@@ -31,18 +31,20 @@ func (r Repository) q(ctx context.Context) *repositorycredentialsqlc.Queries {
 	})
 }
 
-func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, search string) (repository.Page[model.Credential], error) {
+func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, search string, types []string) (repository.Page[model.Credential], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
 	raw, pattern := dbmodel.SearchPattern(search)
 	searchPattern := sql.NullString{String: pattern, Valid: raw != ""}
 	q := r.q(ctx)
 	total, err := q.CountRepositoryCredentials(ctx, repositorycredentialsqlc.CountRepositoryCredentialsParams{
+		Types:         types,
 		SearchPattern: searchPattern,
 	})
 	if err != nil {
 		return repository.Page[model.Credential]{}, fmt.Errorf("count credentials: %w", err)
 	}
 	rows, err := q.ListRepositoryCredentials(ctx, repositorycredentialsqlc.ListRepositoryCredentialsParams{
+		Types:         types,
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage),
 		Offset:        int32((page - 1) * perPage),
@@ -52,13 +54,21 @@ func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, 
 	}
 	items := make([]model.Credential, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, credentialFrom(row.Id, row.Name, row.Type, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt))
+		items = append(items, model.Credential{Id: row.Id, Name: row.Name, Type: row.Type, Revision: row.Revision, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
 	}
 	return repository.Page[model.Credential]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
 
 func (r Repository) Credential(ctx context.Context, id string) (model.Credential, error) {
-	row, err := r.q(ctx).RepositoryCredentialById(ctx, id)
+	return r.credentialById(ctx, id, model.CredentialTypes(""))
+}
+
+func (r Repository) GitCredential(ctx context.Context, id string) (model.Credential, error) {
+	return r.credentialById(ctx, id, model.CredentialTypes("git"))
+}
+
+func (r Repository) credentialById(ctx context.Context, id string, types []string) (model.Credential, error) {
+	row, err := r.q(ctx).RepositoryCredentialById(ctx, repositorycredentialsqlc.RepositoryCredentialByIdParams{Id: id, Types: types})
 	if err != nil {
 		return model.Credential{}, fmt.Errorf("load credential %s: %w", id, sqlcommon.TranslateError(err))
 	}
@@ -73,16 +83,8 @@ func (r Repository) CredentialByName(ctx context.Context, name string) (model.Cr
 	return credentialFrom(row.Id, row.Name, row.Type, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
 }
 
-func (r Repository) CredentialExists(ctx context.Context, id string) (bool, error) {
-	count, err := r.q(ctx).RepositoryCredentialExists(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("check credential exists %s: %w", id, err)
-	}
-	return count > 0, nil
-}
-
-func (r Repository) CredentialName(ctx context.Context, id string) (*string, error) {
-	name, err := r.q(ctx).RepositoryCredentialName(ctx, id)
+func (r Repository) GitCredentialName(ctx context.Context, id string) (*string, error) {
+	name, err := r.q(ctx).GitCredentialName(ctx, repositorycredentialsqlc.GitCredentialNameParams{Id: id, Types: model.CredentialTypes("git")})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -124,6 +126,9 @@ func (r Repository) UpdateCredential(ctx context.Context, credential model.Crede
 
 func (r Repository) DeleteCredential(ctx context.Context, id string) error {
 	if err := r.q(ctx).DeleteRepositoryCredential(ctx, id); err != nil {
+		if sqlcommon.IsForeignKeyViolation(err) {
+			return errors.Join(repository.ErrReferenced, err)
+		}
 		return fmt.Errorf("delete credential %s: %w", id, err)
 	}
 	return nil

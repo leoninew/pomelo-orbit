@@ -51,9 +51,3 @@ func (s stores) DeleteRepository(ctx context.Context, id string) error {
 func (s stores) RepositoryHasBoundPipelines(ctx context.Context, id string) (bool, error) {
 	return s.repository.RepositoryHasBoundPipelines(ctx, id)
 }
-func (s stores) CredentialExists(ctx context.Context, id string) (bool, error) {
-	return s.credential.CredentialExists(ctx, id)
-}
-func (s stores) CredentialName(ctx context.Context, id string) (*string, error) {
-	return s.credential.CredentialName(ctx, id)
-}

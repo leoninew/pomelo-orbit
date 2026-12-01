@@ -5,16 +5,21 @@ package credentialsvc
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
 	credentialdto "github.com/leoninew/pomelo-orbit/internal/application/credential/dto"
+	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
+	repositorysvc "github.com/leoninew/pomelo-orbit/internal/application/repository/usecase"
 	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 	vcsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/repository"
@@ -117,7 +122,7 @@ func TestCredentialServiceTracksUpdatesWithoutChangingCreationTime(t *testing.T)
 		}
 		previous = updated
 	}
-	items, err := service.ListCredentials(ctx, ciTestUserId, ciTestProjectId, 1, 10, "Tracked")
+	items, err := service.ListCredentials(ctx, ciTestUserId, ciTestProjectId, 1, 10, "Tracked", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +147,48 @@ func TestNonRepositoryCredentialCannotBeReadOrBoundAsRepositoryCredential(t *tes
 	if _, err := service.ExportCredential(ctx, ciTestUserId, ciTestProjectId, credentialId); !apperror.IsKind(err, apperror.KindNotFound) {
 		t.Fatalf("expected non-repository credential export to be unavailable, got %v", err)
 	}
-	exists, err := credentialrepo.NewRepository(database).CredentialExists(ctx, credentialId)
-	if err != nil || exists {
-		t.Fatalf("expected non-repository credential to be unavailable for repository binding, exists=%t err=%v", exists, err)
+	name, err := credentialrepo.NewRepository(database).GitCredentialName(ctx, credentialId)
+	if err != nil || name != nil {
+		t.Fatalf("expected non-repository credential to be unavailable for repository binding, name=%v err=%v", name, err)
+	}
+}
+
+func TestCredentialUsageFiltersBeforePaginationAndIsolatesGitBinding(t *testing.T) {
+	service, database := newCredentialIntegrationService(t)
+	defer func() { _ = database.Close() }()
+	ctx := t.Context()
+	credentials := credentialrepo.NewRepository(database)
+	repos := repositorysvc.New(projectrepo.NewRepository(database), credentials, vcsrepo.NewRepository(database), nil, nil)
+	if _, err := database.Exec(`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<101)
+		INSERT INTO repository_credential (id,name,type,encrypted_data) SELECT printf('z%03d',n),printf('usage-%03d',n),'registry_token','fixture' FROM ids;
+		INSERT INTO repository_credential (id,name,type,encrypted_data) VALUES ('a','usage-a','git_ssh','fixture')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		usage             string
+		page, total, size int
+		first             string
+	}{{"git", 1, 1, 1, "a"}, {"registry", 2, 101, 1, "z001"}, {"", 2, 102, 2, "z001"}} {
+		page, err := service.ListCredentials(ctx, ciTestUserId, ciTestProjectId, test.page, 100, "usage-", test.usage)
+		if err != nil || page.Total != test.total || len(page.Items) != test.size || page.Items[0].Id != test.first {
+			t.Fatalf("usage %q: total=%d size=%d err=%v", test.usage, page.Total, len(page.Items), err)
+		}
+	}
+	gitId, registryId := "a", "z001"
+	gitInput := repositorydto.RepositoryCreateInput{ProjectId: ciTestProjectId, Code: "usage", Name: "Usage", RepositoryType: model.RepositoryTypeRemoteGit, RepositoryUrl: "https://example.test/source.git", GitCredentialId: &registryId}
+	if _, err := repos.CreateRepository(ctx, ciTestUserId, gitInput); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("bind registry credential to Git: %v", err)
+	}
+	gitInput.GitCredentialId = &gitId
+	createdRepo, err := repos.CreateRepository(ctx, ciTestUserId, gitInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repos.UpdateRepository(ctx, ciTestUserId, ciTestProjectId, createdRepo.Repository.Id, repositorydto.RepositoryUpdateInput{GitCredentialId: &registryId}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("replace Git credential with registry credential: %v", err)
+	}
+	if _, err := credentials.GitCredential(ctx, registryId); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("load registry credential for Git execution: %v", err)
 	}
 }
 

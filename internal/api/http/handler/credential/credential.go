@@ -18,7 +18,7 @@ func (h Handler) ListCredentials(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Request.URL.Query().Get("page"), 1)
 	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 20)
-	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), page, perPage, c.Request.URL.Query().Get("search"))
+	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, c.Query("project_id"), page, perPage, c.Query("search"), c.Query("usage"))
 	if err != nil {
 		transport.WriteError(c, err)
 		return

@@ -61,14 +61,17 @@
       const result = await credentialApi.list(projectId, {
         page: nextPage,
         per_page: 100,
+        usage: 'git',
         search: query.value || undefined,
       });
       if (requestGeneration !== generation || props.projectId !== projectId) {
         return;
       }
-      const items: ComboboxOption[] = result.items
-        .filter((item) => item.type !== 'registry_token')
-        .map((item) => ({ value: item.id, label: item.name, description: item.type }));
+      const items: ComboboxOption[] = result.items.map((item) => ({
+        value: item.id,
+        label: item.name,
+        description: item.type,
+      }));
       rows.value = nextPage === 1 ? items : [...rows.value, ...items];
       page.value = nextPage;
       hasMore.value = nextPage * 100 < result.total;

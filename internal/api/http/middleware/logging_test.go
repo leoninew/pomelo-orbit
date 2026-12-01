@@ -24,6 +24,28 @@ import (
 
 const testBodyMaxBytes = 32
 
+func TestLogRequestSkipsRepositoryCredentialBodies(t *testing.T) {
+	const body = `{"data":"registry-user:registry-password"}`
+	for _, path := range []string{"/api/repository-credential", "/api/repository-credential/import", "/api/repository-credential/id/export"} {
+		t.Run(path, func(t *testing.T) {
+			entries, response := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", body, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+				data, err := io.ReadAll(request.Body)
+				if err != nil || string(data) != body {
+					t.Fatalf("request body did not reach handler: %v", err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(data)
+			}))
+			started, completed := assertStartedAndCompleted(t, entries)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+			if response.Body.String() != body {
+				t.Fatal("response body did not reach client")
+			}
+		})
+	}
+}
+
 func TestLogRequestRecordsTerminalBodies(t *testing.T) {
 	for _, path := range []string{"/api/environment/terminal/ticket", "/api/environment/terminal"} {
 		t.Run(path, func(t *testing.T) {

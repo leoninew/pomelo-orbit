@@ -49,6 +49,33 @@ func TestCreateCredentialAcceptsGiteaTokenAndRejectsUnknownType(t *testing.T) {
 	}
 }
 
+func TestRegistryCredentialAcceptsUserAndPasswordAndRejectsBareToken(t *testing.T) {
+	store := &credentialCreateStore{}
+	service := New(credentialProjectFacts{}, store, nil, ciTestSecretKey)
+	ctx := context.Background()
+	input := credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "Registry", Type: "registry_token", Data: "bare-token"}
+	if _, err := service.CreateCredential(ctx, ciTestUserId, input); !apperror.IsKind(err, apperror.KindValidation) || len(store.saved) != 0 {
+		t.Fatalf("expected invalid registry credential not to be stored: %v", err)
+	}
+	input.Data = "user:password:suffix"
+	created, err := service.CreateCredential(ctx, ciTestUserId, input)
+	if err != nil || created.EncryptedData == input.Data {
+		t.Fatalf("expected registry credential to be encrypted: %v", err)
+	}
+	invalid := "user:"
+	if _, err := service.UpdateCredential(ctx, ciTestUserId, ciTestProjectId, created.Id, credentialdto.CredentialUpdateInput{Data: &invalid}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected invalid rotation to be rejected: %v", err)
+	}
+	rotated := "user:replacement"
+	if _, err := service.UpdateCredential(ctx, ciTestUserId, ciTestProjectId, created.Id, credentialdto.CredentialUpdateInput{Data: &rotated}); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := service.ExportCredential(ctx, ciTestUserId, ciTestProjectId, created.Id)
+	if err != nil || exported.Data != rotated {
+		t.Fatalf("expected the updated credential to decrypt: %v", err)
+	}
+}
+
 type credentialProjectFacts struct{ repository.ProjectReader }
 
 func (credentialProjectFacts) Project(_ context.Context, id string) (model.Project, error) {
@@ -77,4 +104,14 @@ func (s *credentialCreateStore) Credential(_ context.Context, id string) (model.
 		}
 	}
 	return model.Credential{}, repository.ErrNotFound
+}
+
+func (s *credentialCreateStore) UpdateCredential(_ context.Context, item model.Credential) error {
+	for index, credential := range s.saved {
+		if credential.Id == item.Id {
+			s.saved[index] = item
+			return nil
+		}
+	}
+	return repository.ErrNotFound
 }

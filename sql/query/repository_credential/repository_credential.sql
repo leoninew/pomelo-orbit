@@ -3,7 +3,7 @@ SELECT id, name, type, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
 WHERE id = sqlc.arg(id)
   AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token');
+  AND type IN (sqlc.slice('types'));
 
 -- name: RepositoryCredentialByName :one
 SELECT id, name, type, encrypted_data, revision, created_at, updated_at
@@ -12,34 +12,27 @@ WHERE project_id IS NULL
   AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
   AND name = sqlc.arg(name);
 
--- name: RepositoryCredentialExists :one
-SELECT COUNT(*)
-FROM repository_credential
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token');
-
--- name: RepositoryCredentialName :one
+-- name: GitCredentialName :one
 SELECT name
 FROM repository_credential
 WHERE id = sqlc.arg(id)
   AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token');
+  AND type IN (sqlc.slice('types'));
 
 -- name: CountRepositoryCredentials :one
 SELECT COUNT(*)
 FROM repository_credential
 WHERE project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
+  AND type IN (sqlc.slice('types'))
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR name LIKE sqlc.narg(search_pattern)
     OR type LIKE sqlc.narg(search_pattern));
 
 -- name: ListRepositoryCredentials :many
-SELECT id, name, type, encrypted_data, revision, created_at, updated_at
+SELECT id, name, type, revision, created_at, updated_at
 FROM repository_credential
 WHERE project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
+  AND type IN (sqlc.slice('types'))
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR name LIKE sqlc.narg(search_pattern)
     OR type LIKE sqlc.narg(search_pattern))

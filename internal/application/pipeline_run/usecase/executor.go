@@ -203,7 +203,7 @@ func (e Executor) pipelineStageRunConfig(ctx context.Context, repo model.Reposit
 	if repo.RepositoryType == model.RepositoryTypeLocalDirectory || repo.GitCredentialId == nil || !stageUsesRepositoryUrl(stage.Script, repo.RepositoryUrl) {
 		return script, environment, nil
 	}
-	credential, err := e.store.Credential(ctx, *repo.GitCredentialId)
+	credential, err := e.store.GitCredential(ctx, *repo.GitCredentialId)
 	if err != nil {
 		return "", nil, fmt.Errorf("load git credential: %w", err)
 	}

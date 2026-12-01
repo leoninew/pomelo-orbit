@@ -17,6 +17,7 @@ export const credentialApi = {
       page?: number;
       per_page?: number;
       search?: string;
+      usage?: 'git' | 'registry';
     }
   ): Promise<CredentialPaginatedResp> {
     return request.get('/api/repository-credential', {

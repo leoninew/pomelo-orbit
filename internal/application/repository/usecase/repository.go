@@ -89,9 +89,6 @@ func (s Service) UpdateRepository(ctx context.Context, userId string, projectId 
 	}
 	if input.GitCredentialId != nil {
 		item.GitCredentialId = normalizeOptionalString(input.GitCredentialId)
-		if err := s.ensureCredential(ctx, item.GitCredentialId); err != nil {
-			return repositorydto.RepositoryDetail{}, err
-		}
 	}
 	if input.VariableOverrides != nil {
 		variables, err := marshalVariableOverrides(sanitizeRepositoryVariables(*input.VariableOverrides))
@@ -107,6 +104,9 @@ func (s Service) UpdateRepository(ctx context.Context, userId string, projectId 
 		return repositorydto.RepositoryDetail{}, apperror.New(apperror.KindValidation, "Invalid repository fields")
 	}
 	if err := s.normalizeRepositorySource(ctx, &item); err != nil {
+		return repositorydto.RepositoryDetail{}, err
+	}
+	if err := s.ensureCredential(ctx, item.GitCredentialId); err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
 	if err := s.store.UpdateRepository(ctx, item); err != nil {
@@ -178,12 +178,12 @@ func (s Service) ensureCredential(ctx context.Context, credentialId *string) err
 	if credentialId == nil {
 		return nil
 	}
-	exists, err := s.store.CredentialExists(ctx, *credentialId)
+	name, err := s.store.credential.GitCredentialName(ctx, *credentialId)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check credential", err)
 	}
-	if !exists {
-		return apperror.New(apperror.KindNotFound, "Credential "+*credentialId+" not found")
+	if name == nil {
+		return apperror.New(apperror.KindValidation, "git_credential_id must reference a shared Git credential")
 	}
 	return nil
 }
@@ -202,7 +202,7 @@ func (s Service) repositoryCredentialName(ctx context.Context, credentialId *str
 	if credentialId == nil {
 		return nil, nil
 	}
-	value, err := s.store.CredentialName(ctx, *credentialId)
+	value, err := s.store.credential.GitCredentialName(ctx, *credentialId)
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load repository credential", err)
 	}

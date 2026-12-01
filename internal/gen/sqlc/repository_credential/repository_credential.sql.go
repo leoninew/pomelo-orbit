@@ -8,6 +8,7 @@ package repositorycredential
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -15,18 +16,32 @@ const countRepositoryCredentials = `-- name: CountRepositoryCredentials :one
 SELECT COUNT(*)
 FROM repository_credential
 WHERE project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
+  AND type IN (/*SLICE:types*/?)
   AND (CAST(? AS CHAR) IS NULL
     OR name LIKE ?
     OR type LIKE ?)
 `
 
 type CountRepositoryCredentialsParams struct {
+	Types         []string       `db:"types"`
 	SearchPattern sql.NullString `db:"search_pattern"`
 }
 
 func (q *Queries) CountRepositoryCredentials(ctx context.Context, arg CountRepositoryCredentialsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countRepositoryCredentials, arg.SearchPattern, arg.SearchPattern, arg.SearchPattern)
+	query := countRepositoryCredentials
+	var queryParams []interface{}
+	if len(arg.Types) > 0 {
+		for _, v := range arg.Types {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:types*/?", strings.Repeat(",?", len(arg.Types))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:types*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.SearchPattern)
+	queryParams = append(queryParams, arg.SearchPattern)
+	queryParams = append(queryParams, arg.SearchPattern)
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -72,11 +87,42 @@ func (q *Queries) DeleteRepositoryCredential(ctx context.Context, id string) err
 	return err
 }
 
+const gitCredentialName = `-- name: GitCredentialName :one
+SELECT name
+FROM repository_credential
+WHERE id = ?
+  AND project_id IS NULL
+  AND type IN (/*SLICE:types*/?)
+`
+
+type GitCredentialNameParams struct {
+	Id    string   `db:"id"`
+	Types []string `db:"types"`
+}
+
+func (q *Queries) GitCredentialName(ctx context.Context, arg GitCredentialNameParams) (string, error) {
+	query := gitCredentialName
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Id)
+	if len(arg.Types) > 0 {
+		for _, v := range arg.Types {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:types*/?", strings.Repeat(",?", len(arg.Types))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:types*/?", "NULL", 1)
+	}
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const listRepositoryCredentials = `-- name: ListRepositoryCredentials :many
-SELECT id, name, type, encrypted_data, revision, created_at, updated_at
+SELECT id, name, type, revision, created_at, updated_at
 FROM repository_credential
 WHERE project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
+  AND type IN (/*SLICE:types*/?)
   AND (CAST(? AS CHAR) IS NULL
     OR name LIKE ?
     OR type LIKE ?)
@@ -85,29 +131,38 @@ LIMIT ? OFFSET ?
 `
 
 type ListRepositoryCredentialsParams struct {
+	Types         []string       `db:"types"`
 	SearchPattern sql.NullString `db:"search_pattern"`
 	Limit         int32          `db:"limit"`
 	Offset        int32          `db:"offset"`
 }
 
 type ListRepositoryCredentialsRow struct {
-	Id            string    `db:"id"`
-	Name          string    `db:"name"`
-	Type          string    `db:"type"`
-	EncryptedData string    `db:"encrypted_data"`
-	Revision      int64     `db:"revision"`
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
+	Id        string    `db:"id"`
+	Name      string    `db:"name"`
+	Type      string    `db:"type"`
+	Revision  int64     `db:"revision"`
+	CreatedAt time.Time `db:"created_at"`
+	UpdatedAt time.Time `db:"updated_at"`
 }
 
 func (q *Queries) ListRepositoryCredentials(ctx context.Context, arg ListRepositoryCredentialsParams) ([]ListRepositoryCredentialsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listRepositoryCredentials,
-		arg.SearchPattern,
-		arg.SearchPattern,
-		arg.SearchPattern,
-		arg.Limit,
-		arg.Offset,
-	)
+	query := listRepositoryCredentials
+	var queryParams []interface{}
+	if len(arg.Types) > 0 {
+		for _, v := range arg.Types {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:types*/?", strings.Repeat(",?", len(arg.Types))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:types*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.SearchPattern)
+	queryParams = append(queryParams, arg.SearchPattern)
+	queryParams = append(queryParams, arg.SearchPattern)
+	queryParams = append(queryParams, arg.Limit)
+	queryParams = append(queryParams, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +174,6 @@ func (q *Queries) ListRepositoryCredentials(ctx context.Context, arg ListReposit
 			&i.Id,
 			&i.Name,
 			&i.Type,
-			&i.EncryptedData,
 			&i.Revision,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -142,8 +196,13 @@ SELECT id, name, type, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
 WHERE id = ?
   AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
+  AND type IN (/*SLICE:types*/?)
 `
+
+type RepositoryCredentialByIdParams struct {
+	Id    string   `db:"id"`
+	Types []string `db:"types"`
+}
 
 type RepositoryCredentialByIdRow struct {
 	Id            string    `db:"id"`
@@ -155,8 +214,19 @@ type RepositoryCredentialByIdRow struct {
 	UpdatedAt     time.Time `db:"updated_at"`
 }
 
-func (q *Queries) RepositoryCredentialById(ctx context.Context, id string) (RepositoryCredentialByIdRow, error) {
-	row := q.db.QueryRowContext(ctx, repositoryCredentialById, id)
+func (q *Queries) RepositoryCredentialById(ctx context.Context, arg RepositoryCredentialByIdParams) (RepositoryCredentialByIdRow, error) {
+	query := repositoryCredentialById
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Id)
+	if len(arg.Types) > 0 {
+		for _, v := range arg.Types {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:types*/?", strings.Repeat(",?", len(arg.Types))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:types*/?", "NULL", 1)
+	}
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
 	var i RepositoryCredentialByIdRow
 	err := row.Scan(
 		&i.Id,
@@ -201,36 +271,6 @@ func (q *Queries) RepositoryCredentialByName(ctx context.Context, name string) (
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const repositoryCredentialExists = `-- name: RepositoryCredentialExists :one
-SELECT COUNT(*)
-FROM repository_credential
-WHERE id = ?
-  AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
-`
-
-func (q *Queries) RepositoryCredentialExists(ctx context.Context, id string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, repositoryCredentialExists, id)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const repositoryCredentialName = `-- name: RepositoryCredentialName :one
-SELECT name
-FROM repository_credential
-WHERE id = ?
-  AND project_id IS NULL
-  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token', 'registry_token')
-`
-
-func (q *Queries) RepositoryCredentialName(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRowContext(ctx, repositoryCredentialName, id)
-	var name string
-	err := row.Scan(&name)
-	return name, err
 }
 
 const updateRepositoryCredential = `-- name: UpdateRepositoryCredential :exec

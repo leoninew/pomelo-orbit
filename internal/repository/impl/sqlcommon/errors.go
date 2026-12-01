@@ -4,6 +4,11 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/go-sql-driver/mysql"
+	"github.com/lib/pq"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -14,6 +19,15 @@ func TranslateError(err error) error {
 		return err
 	}
 	return notFoundError{err: err}
+}
+
+func IsForeignKeyViolation(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	var postgresErr *pq.Error
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &mysqlErr) && (mysqlErr.Number == 1451 || mysqlErr.Number == 1452) ||
+		errors.As(err, &postgresErr) && postgresErr.Code == "23503" ||
+		errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
 }
 
 type notFoundError struct {

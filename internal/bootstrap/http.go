@@ -123,7 +123,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		googleProvider = googleclient.New(cfg.Google)
 	}
 	googleAuthService := authsvc.NewGoogle(authService, googleProvider, transactionRunner)
-	credentialService := credentialsvc.New(stores.project, stores.credential, stores.repository, cfg.Jwt.SecretKey)
+	credentialService := credentialsvc.New(stores.project, stores.credential, cfg.Jwt.SecretKey)
 	pipelineLogStore := executionlog.Store{}
 	deploymentLogStore := executionlog.NewDeploymentStore(cfg.Logging.DeploymentRoot)
 	dockerPathResolver := dockerDaemonPathResolver()

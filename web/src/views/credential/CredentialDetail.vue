@@ -41,12 +41,14 @@
           <dd class="text-foreground">{{ credential.name }}</dd>
         </div>
         <div class="flex gap-2">
-          <dt>用途</dt>
-          <dd class="text-foreground">{{ credentialUsage }}</dd>
+          <dt>类型</dt>
+          <dd class="text-foreground">{{ credentialTypeLabel(credential.type) }}</dd>
         </div>
         <div class="flex gap-2">
-          <dt>认证方式</dt>
-          <dd class="text-foreground">{{ credentialType?.label }}</dd>
+          <dt>子类</dt>
+          <dd class="text-foreground">
+            {{ credentialSubtypeLabel(credential.type, credential.subtype) }}
+          </dd>
         </div>
         <div class="flex gap-2">
           <dt>创建时间</dt>
@@ -54,8 +56,8 @@
         </div>
         <div class="flex gap-2 sm:col-span-2">
           <dt>凭据内容</dt>
-          <dd class="min-w-0 flex-1 whitespace-pre-wrap break-all text-foreground">
-            {{ credential.data }}
+          <dd class="min-w-0 flex-1">
+            <SensitiveValue :value="credential.data" label="凭据内容" />
           </dd>
         </div>
       </dl>
@@ -82,12 +84,20 @@
           <p v-if="errors.name" class="app-field-error">{{ errors.name }}</p>
         </div>
         <div class="space-y-1.5">
-          <label for="edit-credential-usage" class="app-field-label block">用途</label>
-          <AppInput id="edit-credential-usage" :model-value="credentialUsage" disabled />
+          <label for="edit-credential-type" class="app-field-label block">类型</label>
+          <AppInput
+            id="edit-credential-type"
+            :model-value="credential ? credentialTypeLabel(credential.type) : ''"
+            disabled
+          />
         </div>
-        <div class="space-y-1.5">
-          <label for="edit-credential-auth-type" class="app-field-label block">认证方式</label>
-          <AppInput id="edit-credential-auth-type" :model-value="credentialType?.label" disabled />
+        <div v-if="credential?.type === 'git'" class="space-y-1.5">
+          <label for="edit-credential-subtype" class="app-field-label block">子类</label>
+          <AppInput
+            id="edit-credential-subtype"
+            :model-value="credentialSubtypeLabel(credential.type, credential.subtype)"
+            disabled
+          />
         </div>
         <div class="space-y-1.5">
           <label class="app-field-label block">
@@ -98,12 +108,14 @@
             v-model="form.data"
             :class="errors.data ? 'app-input-error' : ''"
             rows="8"
-            :placeholder="credential ? credentialDataPlaceholder(credential.type) : ''"
+            :placeholder="
+              credential ? credentialDataPlaceholder(credential.type, credential.subtype) : ''
+            "
             :aria-invalid="errors.data ? 'true' : undefined"
             @input="errors.data = ''"
           />
           <p v-if="errors.data" class="app-field-error">{{ errors.data }}</p>
-          <p v-if="credentialType?.usage === 'registry'" class="app-field-hint">
+          <p v-if="credential?.type === 'registry'" class="app-field-hint">
             格式：用户名:密码或令牌
           </p>
         </div>
@@ -145,19 +157,20 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { ArrowLeft, Download, Trash2 } from '@lucide/vue';
-  import { computed, reactive, ref, watch } from 'vue';
+  import { reactive, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
   import { credentialApi } from '@/api/credential/credential';
   import {
     credentialDataError,
     credentialDataPlaceholder,
-    credentialTypeInfo,
-    credentialUsageLabels,
+    credentialSubtypeLabel,
+    credentialTypeLabel,
   } from './credentialForm';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
+  import SensitiveValue from '@/components/ui/SensitiveValue.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { CredentialDetailResp } from '@/gen/proto/orbit/v1/credential/credential';
@@ -172,12 +185,6 @@
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
   const credential = ref<CredentialDetailResp>();
-  const credentialType = computed(
-    () => credential.value && credentialTypeInfo(credential.value.type)
-  );
-  const credentialUsage = computed(
-    () => credentialType.value && credentialUsageLabels[credentialType.value.usage]
-  );
   const isEditModalOpen = ref(false);
   const isDeleteModalOpen = ref(false);
   const form = reactive({ name: '', data: '' });

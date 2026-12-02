@@ -12,6 +12,7 @@ export interface CredentialResp {
   id: string;
   name: string;
   type: string;
+  subtype: string;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +21,7 @@ export interface CredentialDetailResp {
   id: string;
   name: string;
   type: string;
+  subtype: string;
   data: string;
   created_at: string;
   updated_at: string;
@@ -28,6 +30,7 @@ export interface CredentialDetailResp {
 export interface CredentialCreateReq {
   name: string;
   type: string;
+  subtype: string;
   data: string;
 }
 
@@ -40,6 +43,7 @@ export interface CredentialExportResp {
   version: string;
   name: string;
   type: string;
+  subtype: string;
   data: string;
 }
 
@@ -47,6 +51,7 @@ export interface CredentialImportReq {
   version: string;
   name: string;
   type: string;
+  subtype: string;
   data: string;
 }
 

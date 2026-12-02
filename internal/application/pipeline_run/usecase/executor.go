@@ -220,23 +220,26 @@ func stageUsesRepositoryUrl(script string, repositoryUrl string) bool {
 }
 
 func (e Executor) authenticatedRepositoryUrl(repositoryUrl string, credential model.Credential) (string, error) {
+	if credential.Type != model.CredentialTypeGit {
+		return "", fmt.Errorf("unsupported credential type for git repository: %s", credential.Type)
+	}
 	credentialData, err := security.DecryptString(e.secretKey, credential.EncryptedData)
 	if err != nil {
 		return "", fmt.Errorf("decrypt git credential: %w", err)
 	}
-	switch credential.Type {
-	case "github_token":
+	switch credential.Subtype {
+	case model.CredentialSubtypeGitHubToken:
 		return buildAuthenticatedRepositoryUrl(repositoryUrl, credentialData)
-	case "gitee_token", "gitea_token":
-		username, token, err := splitUsernameTokenCredential(credential.Type, credentialData)
+	case model.CredentialSubtypeGiteeToken, model.CredentialSubtypeGiteaToken:
+		username, token, err := splitUsernameTokenCredential(credential.Subtype, credentialData)
 		if err != nil {
 			return "", err
 		}
 		return buildAuthenticatedRepositoryUrl(repositoryUrl, username+":"+token)
-	case "git_ssh":
+	case model.CredentialSubtypeGitSSH:
 		return "", fmt.Errorf("git_ssh credentials are not supported by pomelo-orbit pipeline execution")
 	default:
-		return "", fmt.Errorf("unsupported git credential type: %s", credential.Type)
+		return "", fmt.Errorf("unsupported git credential subtype: %s", credential.Subtype)
 	}
 }
 

@@ -38,7 +38,7 @@ flowchart TD
 
 | 身份 | 用途 |
 | --- | --- |
-| [仓库凭据](../guides/repository-credentials.md) | 获取源码，跨项目共享 |
+| 仓库凭据 | 获取源码或访问容器仓库，跨项目共享 |
 | 环境 SSH 凭据 | 连接项目执行主机，归属环境 |
 | [个人访问令牌](../guides/access-tokens.md) | 以用户身份调用本地 MCP / CLI |
 | [Cloudflare Token](../guides/dns.md) | 管理授权 Zone 的 DNS 和 DNS-01 挑战 |

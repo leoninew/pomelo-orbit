@@ -66,11 +66,11 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	pipelines := pipelinerepo.NewRepository(database)
 	runs := pipelinerunrepo.NewRepository(database)
 	applications := applicationrepo.NewRepository(database)
-	credentialService := credentialsvc.New(projects, credentials, repositories, secretKey)
+	credentialService := credentialsvc.New(projects, credentials, secretKey)
 	repositoryService := repositorysvc.New(projects, credentials, repositories, nil, nil)
 	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, nil)
 	credential, err := credentialService.CreateCredential(ctx, userId, credentialdto.CredentialCreateInput{
-		ProjectId: projectA, Name: "Shared run token", Type: "github_token", Data: secretData,
+		ProjectId: projectA, Name: "Shared run token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: secretData,
 	})
 	if err != nil {
 		t.Fatal(err)

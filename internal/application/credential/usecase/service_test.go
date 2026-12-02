@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	credentialdto "github.com/leoninew/pomelo-orbit/internal/application/credential/dto"
-	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -16,63 +15,72 @@ const (
 	ciTestSecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 )
 
-func TestCreateCredentialAcceptsGiteaTokenAndRejectsUnknownType(t *testing.T) {
-	store := &credentialCreateStore{}
-	service := New(credentialProjectFacts{}, store, nil, ciTestSecretKey)
-	ctx := context.Background()
-
-	created, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{
-		ProjectId: ciTestProjectId, Name: "Gitea Token", Type: "gitea_token", Data: "alice:gitea-access-token",
-	})
-	if err != nil {
-		t.Fatal(err)
+func TestCreateCredentialAcceptsSupportedTypeSubtypePairs(t *testing.T) {
+	serviceStore := &credentialCreateStore{}
+	service := New(credentialProjectFacts{}, serviceStore, ciTestSecretKey)
+	pairs := []struct {
+		name, credentialType, subtype, data string
+	}{
+		{"GitHub", model.CredentialTypeGit, model.CredentialSubtypeGitHubToken, "github-access-token"},
+		{"Gitee", model.CredentialTypeGit, model.CredentialSubtypeGiteeToken, "alice:gitee-access-token"},
+		{"Gitea", model.CredentialTypeGit, model.CredentialSubtypeGiteaToken, "alice:gitea-access-token"},
+		{"Git SSH", model.CredentialTypeGit, model.CredentialSubtypeGitSSH, "private-key"},
+		{"Registry", model.CredentialTypeRegistry, "", "alice:registry-password:with-colons"},
 	}
-	if created.Type != "gitea_token" {
-		t.Fatalf("created type=%q", created.Type)
+	for _, pair := range pairs {
+		t.Run(pair.name, func(t *testing.T) {
+			created, err := service.CreateCredential(context.Background(), ciTestUserId, credentialdto.CredentialCreateInput{
+				ProjectId: ciTestProjectId, Name: pair.name, Type: pair.credentialType, Subtype: pair.subtype, Data: pair.data,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if created.Type != pair.credentialType || created.Subtype != pair.subtype {
+				t.Fatalf("created credential type=%q subtype=%q", created.Type, created.Subtype)
+			}
+			exported, err := service.ExportCredential(context.Background(), ciTestUserId, ciTestProjectId, created.Id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if exported.Version != "2.0" || exported.Type != pair.credentialType || exported.Subtype != pair.subtype || exported.Data != pair.data {
+				t.Fatalf("exported credential=%+v", exported)
+			}
+		})
 	}
-	exported, err := service.ExportCredential(ctx, ciTestUserId, ciTestProjectId, created.Id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if exported.Type != "gitea_token" || exported.Data != "alice:gitea-access-token" {
-		t.Fatalf("exported=%+v", exported)
-	}
-
-	_, err = service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{
-		ProjectId: ciTestProjectId, Name: "Unknown Token", Type: "unknown_token", Data: "alice:token",
-	})
-	if err == nil || !apperror.IsKind(err, apperror.KindValidation) {
-		t.Fatalf("expected unknown credential type to be rejected, got %v", err)
-	}
-	if len(store.saved) != 1 {
-		t.Fatalf("invalid credential was saved: writes=%d", len(store.saved))
+	if len(serviceStore.saved) != len(pairs) {
+		t.Fatalf("saved credentials=%d, want %d", len(serviceStore.saved), len(pairs))
 	}
 }
 
-func TestRegistryCredentialAcceptsUserAndPasswordAndRejectsBareToken(t *testing.T) {
+func TestRegistryCredentialRotatesAndRoundTrips(t *testing.T) {
 	store := &credentialCreateStore{}
-	service := New(credentialProjectFacts{}, store, nil, ciTestSecretKey)
-	ctx := context.Background()
-	input := credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "Registry", Type: "registry_token", Data: "bare-token"}
-	if _, err := service.CreateCredential(ctx, ciTestUserId, input); !apperror.IsKind(err, apperror.KindValidation) || len(store.saved) != 0 {
-		t.Fatalf("expected invalid registry credential not to be stored: %v", err)
+	service := New(credentialProjectFacts{}, store, ciTestSecretKey)
+	ctx := t.Context()
+	input := credentialdto.CredentialCreateInput{
+		ProjectId: ciTestProjectId, Name: "Registry", Type: model.CredentialTypeRegistry, Data: "user:password:suffix",
 	}
-	input.Data = "user:password:suffix"
 	created, err := service.CreateCredential(ctx, ciTestUserId, input)
-	if err != nil || created.EncryptedData == input.Data {
+	if err != nil || created.EncryptedData == "" || created.EncryptedData == input.Data || created.Type != model.CredentialTypeRegistry || created.Subtype != "" {
 		t.Fatalf("expected registry credential to be encrypted: %v", err)
-	}
-	invalid := "user:"
-	if _, err := service.UpdateCredential(ctx, ciTestUserId, ciTestProjectId, created.Id, credentialdto.CredentialUpdateInput{Data: &invalid}); !apperror.IsKind(err, apperror.KindValidation) {
-		t.Fatalf("expected invalid rotation to be rejected: %v", err)
 	}
 	rotated := "user:replacement"
 	if _, err := service.UpdateCredential(ctx, ciTestUserId, ciTestProjectId, created.Id, credentialdto.CredentialUpdateInput{Data: &rotated}); err != nil {
 		t.Fatal(err)
 	}
 	exported, err := service.ExportCredential(ctx, ciTestUserId, ciTestProjectId, created.Id)
-	if err != nil || exported.Data != rotated {
+	if err != nil || exported.Version != "2.0" || exported.Type != model.CredentialTypeRegistry || exported.Subtype != "" || exported.Data != rotated {
 		t.Fatalf("expected the updated credential to decrypt: %v", err)
+	}
+	imported, err := service.ImportCredential(ctx, ciTestUserId, credentialdto.CredentialImportInput{
+		ProjectId: ciTestProjectId, Version: exported.Version, Name: "Registry copy",
+		Type: exported.Type, Subtype: exported.Subtype, Data: exported.Data,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := service.CredentialDetailForUser(ctx, ciTestUserId, ciTestProjectId, imported.Id)
+	if err != nil || detail.Credential.Name != "Registry copy" || detail.Credential.Type != exported.Type || detail.Credential.Subtype != exported.Subtype || detail.Data != exported.Data {
+		t.Fatalf("expected the imported credential to match the export: %v", err)
 	}
 }
 

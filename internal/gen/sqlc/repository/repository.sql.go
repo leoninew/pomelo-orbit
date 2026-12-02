@@ -251,20 +251,6 @@ func (q *Queries) RepositoryById(ctx context.Context, id string) (RepositoryById
 	return i, err
 }
 
-const repositoryReferencesCredential = `-- name: RepositoryReferencesCredential :one
-SELECT COUNT(*)
-FROM repository
-WHERE project_id IS NULL
-  AND git_credential_id = ?
-`
-
-func (q *Queries) RepositoryReferencesCredential(ctx context.Context, gitCredentialID sql.NullString) (int64, error) {
-	row := q.db.QueryRowContext(ctx, repositoryReferencesCredential, gitCredentialID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const updateRepository = `-- name: UpdateRepository :exec
 UPDATE repository
 SET name = ?,

@@ -49,7 +49,6 @@ export default defineConfig({
         text: '持续集成',
         items: [
           { text: '代码仓库', link: '/guides/repositories' },
-          { text: '仓库凭据', link: '/guides/repository-credentials' },
           { text: '阶段', link: '/guides/stages' },
           { text: '流水线', link: '/guides/pipelines' },
           { text: '运行记录', link: '/guides/runs' },

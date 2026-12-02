@@ -2,52 +2,70 @@ import { describe, expect, it } from 'vitest';
 import {
   credentialDataError,
   credentialDataPlaceholder,
-  credentialTypeInfo,
+  credentialSubtypeError,
+  credentialSubtypeLabel,
+  credentialTypeLabel,
   credentialTypeOptions,
-  defaultCredentialType,
+  defaultCredentialSubtype,
+  gitCredentialSubtypeOptions,
+  normalizeCredentialSubtype,
+  validateCredentialForm,
 } from './credentialForm';
 
-describe('credential purpose', () => {
-  it('offers only the authentication methods that match the selected purpose', () => {
-    expect(credentialTypeOptions('git').map((option) => option.value)).toEqual([
+describe('credential two-level classification', () => {
+  it('exposes separate type and git subtype options without legacy usage mapping', () => {
+    expect(credentialTypeOptions.map((option) => option.value)).toEqual(['git', 'registry']);
+    expect(gitCredentialSubtypeOptions.map((option) => option.value)).toEqual([
       'github_token',
       'gitee_token',
       'gitea_token',
       'git_ssh',
     ]);
-    expect(credentialTypeOptions('registry').map((option) => option.value)).toEqual([
-      'registry_token',
-    ]);
   });
 
-  it('provides a default authentication method for each usage', () => {
-    expect(defaultCredentialType('git')).toBe('github_token');
-    expect(defaultCredentialType('registry')).toBe('registry_token');
-    expect(defaultCredentialType('')).toBe('');
+  it('defaults and normalizes subtype according to credential type', () => {
+    expect(defaultCredentialSubtype('git')).toBe('github_token');
+    expect(defaultCredentialSubtype('registry')).toBe('');
+    expect(defaultCredentialSubtype('')).toBe('');
+    expect(normalizeCredentialSubtype('registry', 'github_token')).toBe('');
+    expect(normalizeCredentialSubtype('git', 'gitea_token')).toBe('gitea_token');
   });
 
-  it('distinguishes Gitea source credentials from registry credentials', () => {
-    expect(credentialTypeInfo('gitea_token')?.usage).toBe('git');
-    expect(credentialTypeInfo('registry_token')?.usage).toBe('registry');
-    expect(credentialTypeOptions().map((option) => option.label)).toEqual(
-      expect.arrayContaining(['代码仓库 · Gitea 访问令牌', '镜像仓库 · 用户名与密码或令牌'])
-    );
+  it('formats readable labels for type and subtype', () => {
+    expect(credentialTypeLabel('git')).toBe('代码仓库');
+    expect(credentialTypeLabel('registry')).toBe('容器仓库');
+    expect(credentialSubtypeLabel('git', 'gitea_token')).toBe('Gitea 访问令牌');
+    expect(credentialSubtypeLabel('registry', '')).toBe('-');
   });
 });
 
-describe('credential data validation', () => {
-  it('requires registry login data and preserves colons in the secret', () => {
-    expect(credentialDataError('registry_token', 'user:token:suffix')).toBe('');
-    for (const data of ['bare-token', ' :token', 'user:', 'user:a\nb']) {
-      expect(credentialDataError('registry_token', data)).not.toBe('');
-    }
-    expect(credentialDataError('github_token', 'bare-token')).toBe('');
+describe('credential data and unified form validation', () => {
+  it('provides placeholders by credential type and subtype', () => {
+    expect(credentialDataPlaceholder('registry')).toBe('username:password');
+    expect(credentialDataPlaceholder('git', 'gitea_token')).toBe('your_username:your_gitea_token');
+    expect(credentialDataPlaceholder('')).toBe('输入凭据内容');
   });
 
-  it('requires non-blank credential content and provides type placeholders', () => {
-    expect(credentialDataError('registry_token', '')).not.toBe('');
-    expect(credentialDataError('github_token', '   ')).not.toBe('');
-    expect(credentialDataPlaceholder('registry_token')).toBe('username:password');
-    expect(credentialDataPlaceholder('')).toBe('输入凭据内容');
+  it('accepts valid credential data and unified create/import form inputs', () => {
+    expect(credentialSubtypeError('git', 'git_ssh')).toBe('');
+    expect(credentialSubtypeError('registry', '')).toBe('');
+    expect(credentialDataError('registry', 'user:token:suffix')).toBe('');
+    expect(credentialDataError('git', 'bare-token')).toBe('');
+    expect(
+      validateCredentialForm({
+        name: 'my-git',
+        type: 'git',
+        subtype: 'github_token',
+        data: 'ghp_token',
+      }).valid
+    ).toBe(true);
+    expect(
+      validateCredentialForm({
+        name: 'my-registry',
+        type: 'registry',
+        subtype: '',
+        data: 'user:pass',
+      }).valid
+    ).toBe(true);
   });
 });

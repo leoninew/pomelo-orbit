@@ -19,6 +19,7 @@
   import { computed, onBeforeUnmount, ref, watch } from 'vue';
   import { credentialApi } from '@/api/credential/credential';
   import ComboboxSelect, { type ComboboxOption } from '@/components/ui/ComboboxSelect.vue';
+  import { credentialSubtypeLabel } from '@/views/credential/credentialForm';
 
   const props = withDefaults(
     defineProps<{
@@ -61,7 +62,7 @@
       const result = await credentialApi.list(projectId, {
         page: nextPage,
         per_page: 100,
-        usage: 'git',
+        type: 'git',
         search: query.value || undefined,
       });
       if (requestGeneration !== generation || props.projectId !== projectId) {
@@ -70,7 +71,7 @@
       const items: ComboboxOption[] = result.items.map((item) => ({
         value: item.id,
         label: item.name,
-        description: item.type,
+        description: credentialSubtypeLabel(item.type, item.subtype),
       }));
       rows.value = nextPage === 1 ? items : [...rows.value, ...items];
       page.value = nextPage;

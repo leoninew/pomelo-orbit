@@ -3,7 +3,6 @@ package credentialsvc
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,28 +15,26 @@ import (
 )
 
 type Service struct {
-	project      repository.ProjectReader
-	credential   repository.CredentialStore
-	repositories repository.RepositoryStore
-	secretKey    string
+	project    repository.ProjectReader
+	credential repository.CredentialStore
+	secretKey  string
 }
 
-func New(project repository.ProjectReader, credential repository.CredentialStore, repositories repository.RepositoryStore, secretKey string) Service {
-	return Service{project: project, credential: credential, repositories: repositories, secretKey: secretKey}
+func New(project repository.ProjectReader, credential repository.CredentialStore, secretKey string) Service {
+	return Service{project: project, credential: credential, secretKey: secretKey}
 }
 
-func (s Service) ListCredentials(ctx context.Context, userId string, projectId string, page int, perPage int, search, usage string) (repository.Page[model.Credential], error) {
+func (s Service) ListCredentials(ctx context.Context, userId string, projectId string, page int, perPage int, search, credentialType string) (repository.Page[model.Credential], error) {
 	if projectId == "" {
 		return repository.Page[model.Credential]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[model.Credential]{}, err
 	}
-	types := model.CredentialTypes(usage)
-	if types == nil {
-		return repository.Page[model.Credential]{}, apperror.New(apperror.KindValidation, "usage must be git or registry")
+	if credentialType != "" && credentialType != model.CredentialTypeGit && credentialType != model.CredentialTypeRegistry {
+		return repository.Page[model.Credential]{}, apperror.New(apperror.KindValidation, "type must be git or registry")
 	}
-	items, err := s.credential.ListCredentials(ctx, page, perPage, search, types)
+	items, err := s.credential.ListCredentials(ctx, page, perPage, search, credentialType)
 	if err != nil {
 		return repository.Page[model.Credential]{}, apperror.Wrap(apperror.KindInternal, "Failed to list credentials", err)
 	}
@@ -45,18 +42,21 @@ func (s Service) ListCredentials(ctx context.Context, userId string, projectId s
 }
 
 func (s Service) CreateCredential(ctx context.Context, userId string, input credentialdto.CredentialCreateInput) (model.Credential, error) {
-	projectId, name, credentialType, data, err := normalizeCredentialCreateInput(input)
+	input, err := normalizeCredentialCreateInput(input)
 	if err != nil {
 		return model.Credential{}, err
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := s.ensureProjectMembership(ctx, input.ProjectId, userId); err != nil {
 		return model.Credential{}, err
 	}
-	return s.createCredentialRecord(ctx, name, credentialType, data)
+	return s.createCredentialRecord(ctx, input)
 }
 
-func (s Service) ImportCredential(ctx context.Context, userId string, input credentialdto.CredentialCreateInput) (model.Credential, error) {
-	return s.CreateCredential(ctx, userId, input)
+func (s Service) ImportCredential(ctx context.Context, userId string, input credentialdto.CredentialImportInput) (model.Credential, error) {
+	if strings.TrimSpace(input.Version) != credentialdto.CredentialExportVersion {
+		return model.Credential{}, apperror.New(apperror.KindValidation, "Unsupported credential import version")
+	}
+	return s.CreateCredential(ctx, userId, credentialdto.CredentialCreateInput{ProjectId: input.ProjectId, Name: input.Name, Type: input.Type, Subtype: input.Subtype, Data: input.Data})
 }
 
 func (s Service) CredentialForUser(ctx context.Context, userId string, projectId string, credentialId string) (model.Credential, error) {
@@ -117,16 +117,9 @@ func (s Service) DeleteCredential(ctx context.Context, userId string, projectId 
 	if err != nil {
 		return err
 	}
-	referenced, err := s.repositories.RepositoryReferencesCredential(ctx, credential.Id)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check credential references", err)
-	}
-	if referenced {
-		return apperror.New(apperror.KindValidation, "Credential is still used by repositories. Remove it from those repositories before deleting it.")
-	}
 	if err := s.credential.DeleteCredential(ctx, credential.Id); err != nil {
 		if errors.Is(err, repository.ErrReferenced) {
-			return apperror.New(apperror.KindConflict, "Credential is still used by repositories. Remove it from those repositories before deleting it.")
+			return apperror.New(apperror.KindConflict, "Credential is still used by repositories. Remove its references before deleting it.")
 		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete credential", err)
 	}
@@ -142,19 +135,19 @@ func (s Service) ExportCredential(ctx context.Context, userId string, projectId 
 	if err != nil {
 		return credentialdto.CredentialExport{}, err
 	}
-	return credentialdto.CredentialExport{Version: credentialdto.CredentialExportVersion, Name: credential.Name, Type: credential.Type, Data: decrypted}, nil
+	return credentialdto.CredentialExport{Version: credentialdto.CredentialExportVersion, Name: credential.Name, Type: credential.Type, Subtype: credential.Subtype, Data: decrypted}, nil
 }
 
-func (s Service) createCredentialRecord(ctx context.Context, name string, credentialType string, data string) (model.Credential, error) {
-	if err := s.ensureCredentialNameAvailable(ctx, name, ""); err != nil {
+func (s Service) createCredentialRecord(ctx context.Context, input credentialdto.CredentialCreateInput) (model.Credential, error) {
+	if err := s.ensureCredentialNameAvailable(ctx, input.Name, ""); err != nil {
 		return model.Credential{}, err
 	}
-	encrypted, err := s.encryptCredentialData(data)
+	encrypted, err := s.encryptCredentialData(input.Data)
 	if err != nil {
 		return model.Credential{}, err
 	}
 	now := time.Now().UTC()
-	credential := model.Credential{Id: idutil.NewId(), Name: name, Type: credentialType, EncryptedData: encrypted, Revision: 1, CreatedAt: now, UpdatedAt: now}
+	credential := model.Credential{Id: idutil.NewId(), Name: input.Name, Type: input.Type, Subtype: input.Subtype, EncryptedData: encrypted, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	if err := s.credential.CreateCredential(ctx, credential); err != nil {
 		return model.Credential{}, apperror.Wrap(apperror.KindInternal, "Failed to create credential", err)
 	}
@@ -215,24 +208,45 @@ func (s Service) ensureCredentialNameAvailable(ctx context.Context, name string,
 	return nil
 }
 
-func normalizeCredentialCreateInput(input credentialdto.CredentialCreateInput) (string, string, string, string, error) {
-	projectId := input.ProjectId
-	name := strings.TrimSpace(input.Name)
-	credentialType := strings.TrimSpace(input.Type)
-	if projectId == "" {
-		return "", "", "", "", apperror.New(apperror.KindValidation, "project_id is required")
+func normalizeCredentialCreateInput(input credentialdto.CredentialCreateInput) (credentialdto.CredentialCreateInput, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	input.Type = strings.TrimSpace(input.Type)
+	input.Subtype = strings.TrimSpace(input.Subtype)
+	if input.ProjectId == "" {
+		return credentialdto.CredentialCreateInput{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if name == "" || !slices.Contains(model.CredentialTypes(""), credentialType) {
-		return "", "", "", "", apperror.New(apperror.KindValidation, "Invalid credential fields")
+	if input.Name == "" {
+		return credentialdto.CredentialCreateInput{}, apperror.New(apperror.KindValidation, "Invalid credential fields")
 	}
-	if err := validateCredentialData(credentialType, input.Data); err != nil {
-		return "", "", "", "", err
+	if err := validateCredentialKind(input.Type, input.Subtype); err != nil {
+		return credentialdto.CredentialCreateInput{}, err
 	}
-	return projectId, name, credentialType, input.Data, nil
+	if err := validateCredentialData(input.Type, input.Data); err != nil {
+		return credentialdto.CredentialCreateInput{}, err
+	}
+	return input, nil
+}
+
+func validateCredentialKind(credentialType, subtype string) error {
+	switch credentialType {
+	case model.CredentialTypeGit:
+		switch subtype {
+		case model.CredentialSubtypeGitHubToken, model.CredentialSubtypeGiteeToken, model.CredentialSubtypeGiteaToken, model.CredentialSubtypeGitSSH:
+			return nil
+		}
+		return apperror.New(apperror.KindValidation, "Git credential subtype must be github_token, gitee_token, gitea_token or git_ssh")
+	case model.CredentialTypeRegistry:
+		if subtype != "" {
+			return apperror.New(apperror.KindValidation, "Registry credential subtype must be empty")
+		}
+		return nil
+	default:
+		return apperror.New(apperror.KindValidation, "Credential type must be git or registry")
+	}
 }
 
 func validateCredentialData(credentialType, data string) error {
-	if credentialType == "registry_token" {
+	if credentialType == model.CredentialTypeRegistry {
 		username, password, found := strings.Cut(data, ":")
 		if !found || strings.TrimSpace(username) == "" || password == "" || strings.ContainsAny(data, "\r\n\x00") {
 			return apperror.New(apperror.KindValidation, "Registry credential must use username:password format")

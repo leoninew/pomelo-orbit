@@ -6,7 +6,7 @@
 
 | 类型 | 要求 | 限制 |
 | --- | --- | --- |
-| 远程 Git | 可访问的 Git 地址；私有仓库绑定[仓库凭据](./repository-credentials.md) | 令牌认证及 SSH CI 使用 HTTPS 地址 |
+| 远程 Git | 可访问的 Git 地址；私有仓库绑定代码仓库凭据 | 令牌认证及 SSH CI 使用 HTTPS 地址 |
 | 本地目录 | 后端能读取的普通 Git 工作目录或裸仓库 | 不支持 linked worktree、普通文件目录或 SSH CI；不绑定 Git 凭据 |
 
 本地目录由后端和实际 Docker 执行侧读取。未提交的修改不等于构建某个 ref 时会取到的内容。

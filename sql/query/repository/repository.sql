@@ -63,9 +63,3 @@ WHERE kind = 'application'
 DELETE FROM repository
 WHERE id = sqlc.arg(id)
   AND project_id IS NULL;
-
--- name: RepositoryReferencesCredential :one
-SELECT COUNT(*)
-FROM repository
-WHERE project_id IS NULL
-  AND git_credential_id = sqlc.arg(git_credential_id);

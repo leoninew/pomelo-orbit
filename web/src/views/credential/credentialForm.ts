@@ -1,60 +1,97 @@
-export const credentialUsageLabels = { git: '代码仓库', registry: '镜像仓库' } as const;
-export type CredentialUsage = keyof typeof credentialUsageLabels;
+export const credentialTypeLabels = {
+  git: '代码仓库',
+  registry: '容器仓库',
+} as const;
+export type CredentialType = keyof typeof credentialTypeLabels;
 
-export const credentialUsageOptions = Object.entries(credentialUsageLabels).map(
+export const credentialTypeOptions = Object.entries(credentialTypeLabels).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+export const gitCredentialSubtypeLabels = {
+  github_token: 'GitHub 访问令牌',
+  gitee_token: 'Gitee 访问令牌',
+  gitea_token: 'Gitea 访问令牌',
+  git_ssh: 'Git SSH 私钥',
+} as const;
+export type GitCredentialSubtype = keyof typeof gitCredentialSubtypeLabels;
+
+export const gitCredentialSubtypeOptions = Object.entries(gitCredentialSubtypeLabels).map(
   ([value, label]) => ({ value, label })
 );
 
-const credentialTypes = {
-  github_token: { usage: 'git', label: 'GitHub 访问令牌' },
-  gitee_token: { usage: 'git', label: 'Gitee 访问令牌' },
-  gitea_token: { usage: 'git', label: 'Gitea 访问令牌' },
-  git_ssh: { usage: 'git', label: 'Git SSH 私钥' },
-  registry_token: { usage: 'registry', label: '用户名与密码或令牌' },
-} as const;
-
-export function isCredentialType(type: string) {
-  return Object.keys(credentialTypes).includes(type);
+export interface CredentialFormState {
+  name: string;
+  type: string;
+  subtype: string;
+  data: string;
 }
 
-export function credentialTypeInfo(type: string) {
-  return credentialTypes[type as keyof typeof credentialTypes];
+export interface CredentialFormErrors {
+  name: string;
+  type: string;
+  subtype: string;
+  data: string;
 }
 
-export function credentialTypeOptions(usage: CredentialUsage | '' = '') {
-  return Object.entries(credentialTypes)
-    .filter(([, item]) => !usage || item.usage === usage)
-    .map(([value, item]) => ({
-      value,
-      label: usage ? item.label : `${credentialUsageLabels[item.usage]} · ${item.label}`,
-    }));
+export function isCredentialType(type: string): type is CredentialType {
+  return Object.prototype.hasOwnProperty.call(credentialTypeLabels, type);
 }
 
-export function defaultCredentialType(usage: CredentialUsage | ''): string {
-  if (usage === 'git') {
-    return 'github_token';
-  }
-  if (usage === 'registry') {
-    return 'registry_token';
-  }
-  return '';
+export function isGitCredentialSubtype(subtype: string): subtype is GitCredentialSubtype {
+  return Object.prototype.hasOwnProperty.call(gitCredentialSubtypeLabels, subtype);
 }
 
-export function credentialDataPlaceholder(type: string): string {
-  if (type === 'git_ssh') {
-    return '-----BEGIN OPENSSH PRIVATE KEY-----\n...';
+export function credentialTypeLabel(type: string): string {
+  return isCredentialType(type) ? credentialTypeLabels[type] : type;
+}
+
+export function credentialSubtypeLabel(type: string, subtype: string): string {
+  if (type === 'registry') {
+    return '-';
   }
-  if (type === 'github_token') {
-    return 'ghp_xxxxxxxxxxxxxxxxxxxx';
+  if (type === 'git') {
+    return isGitCredentialSubtype(subtype) ? gitCredentialSubtypeLabels[subtype] : subtype || '-';
   }
-  if (type === 'gitee_token') {
-    return 'your_username:your_gitee_token';
+  return subtype || '-';
+}
+
+export function defaultCredentialSubtype(type: CredentialType | ''): string {
+  return type === 'git' ? 'github_token' : '';
+}
+
+export function normalizeCredentialSubtype(type: string, subtype: string): string {
+  return type === 'registry' ? '' : subtype;
+}
+
+export function credentialSubtypeError(type: string, subtype: string): string {
+  if (!isCredentialType(type)) {
+    return '';
   }
-  if (type === 'gitea_token') {
-    return 'your_username:your_gitea_token';
+  if (type === 'git') {
+    return isGitCredentialSubtype(subtype) ? '' : '请选择凭据子类';
   }
-  if (type === 'registry_token') {
+  return subtype === '' ? '' : '容器仓库凭据不支持子类';
+}
+
+export function credentialDataPlaceholder(type: string, subtype = ''): string {
+  if (type === 'registry') {
     return 'username:password';
+  }
+  if (type === 'git') {
+    if (subtype === 'git_ssh') {
+      return '-----BEGIN OPENSSH PRIVATE KEY-----\n...';
+    }
+    if (subtype === 'github_token') {
+      return 'ghp_xxxxxxxxxxxxxxxxxxxx';
+    }
+    if (subtype === 'gitee_token') {
+      return 'your_username:your_gitee_token';
+    }
+    if (subtype === 'gitea_token') {
+      return 'your_username:your_gitea_token';
+    }
   }
   return '输入凭据内容';
 }
@@ -63,7 +100,7 @@ export function credentialDataError(type: string, data: string): string {
   if (!data.trim()) {
     return '请输入凭据内容';
   }
-  if (type === 'registry_token') {
+  if (type === 'registry') {
     const separator = data.indexOf(':');
     if (
       separator < 1 ||
@@ -77,4 +114,22 @@ export function credentialDataError(type: string, data: string): string {
     }
   }
   return '';
+}
+
+export function validateCredentialForm(form: CredentialFormState): {
+  valid: boolean;
+  errors: CredentialFormErrors;
+} {
+  const typeError = isCredentialType(form.type) ? '' : '请选择凭据类型';
+  const subtypeError = typeError ? '' : credentialSubtypeError(form.type, form.subtype);
+  const errors: CredentialFormErrors = {
+    name: form.name.trim() ? '' : '请输入凭据名称',
+    type: typeError,
+    subtype: subtypeError,
+    data: credentialDataError(form.type, form.data),
+  };
+  return {
+    valid: !errors.name && !errors.type && !errors.subtype && !errors.data,
+    errors,
+  };
 }

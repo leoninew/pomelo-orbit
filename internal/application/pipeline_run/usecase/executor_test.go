@@ -147,7 +147,7 @@ func TestAuthenticatedRepositoryUrlRewritesGiteaToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	executor := Executor{secretKey: secretKey}
-	credential := model.Credential{Type: "gitea_token", EncryptedData: encrypted}
+	credential := model.Credential{Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGiteaToken, EncryptedData: encrypted}
 
 	got, err := executor.authenticatedRepositoryUrl("https://git.example.com:3000/org/repo.git", credential)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestAuthenticatedRepositoryUrlRewritesGiteaToken(t *testing.T) {
 		t.Fatalf("url=%q want %q", got, want)
 	}
 
-	_, err = executor.authenticatedRepositoryUrl("https://git.example.com/org/repo.git", model.Credential{Type: "gitea_token", EncryptedData: mustEncrypt(t, secretKey, "gitea-access-token")})
+	_, err = executor.authenticatedRepositoryUrl("https://git.example.com/org/repo.git", model.Credential{Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGiteaToken, EncryptedData: mustEncrypt(t, secretKey, "gitea-access-token")})
 	if err == nil || !strings.Contains(err.Error(), "gitea_token credential must be username:token") {
 		t.Fatalf("expected username:token validation error, got %v", err)
 	}

@@ -25,20 +25,20 @@ func TestCredentialTimestampMigrationPreservesCredentialsAndRepositoryReferences
 	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatal(err)
 	}
-	var name, encryptedData string
+	var credentialType, subtype, name, encryptedData string
 	var revision int64
 	var createdAt, updatedAt time.Time
 	if err := database.QueryRow(`
-		SELECT c.name, c.encrypted_data, c.revision, c.created_at, c.updated_at
+		SELECT c.type, c.subtype, c.name, c.encrypted_data, c.revision, c.created_at, c.updated_at
 		FROM repository_credential c
 		JOIN repository r ON r.git_credential_id = c.id
 		WHERE r.id = 'timestamp-repository'
-	`).Scan(&name, &encryptedData, &revision, &createdAt, &updatedAt); err != nil {
+	`).Scan(&credentialType, &subtype, &name, &encryptedData, &revision, &createdAt, &updatedAt); err != nil {
 		t.Fatal(err)
 	}
 	wantCreatedAt := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
-	if name != "Timestamp credential" || encryptedData != "encrypted-token" || revision != 4 || !createdAt.Equal(wantCreatedAt) || !updatedAt.Equal(createdAt) {
-		t.Fatalf("unexpected migrated credential: name=%s data=%s revision=%d created=%v updated=%v", name, encryptedData, revision, createdAt, updatedAt)
+	if credentialType != "git" || subtype != "github_token" || name != "Timestamp credential" || encryptedData != "encrypted-token" || revision != 4 || !createdAt.Equal(wantCreatedAt) || !updatedAt.Equal(createdAt) {
+		t.Fatalf("unexpected migrated credential: type=%s subtype=%s name=%s data=%s revision=%d created=%v updated=%v", credentialType, subtype, name, encryptedData, revision, createdAt, updatedAt)
 	}
 	var violations int
 	if err := database.QueryRow(`SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&violations); err != nil {

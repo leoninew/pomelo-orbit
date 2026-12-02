@@ -1,0 +1,13 @@
+ALTER TABLE repository_credential ADD COLUMN subtype TEXT NOT NULL DEFAULT '';
+
+UPDATE repository_credential
+SET subtype = type, type = 'git'
+WHERE project_id IS NULL
+  AND type IN ('git_ssh', 'github_token', 'gitee_token', 'gitea_token');
+
+UPDATE repository_credential
+SET subtype = '', type = 'registry'
+WHERE project_id IS NULL
+  AND type = 'registry_token';
+
+CREATE INDEX idx_repository_credential_type ON repository_credential(project_id, type, id);

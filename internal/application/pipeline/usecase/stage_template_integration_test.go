@@ -47,10 +47,10 @@ func TestSharedRepositoryAndCredentialInstantiateInAnotherProject(t *testing.T) 
 	projectStore := projectrepo.NewRepository(database)
 	credentialStore := credentialrepo.NewRepository(database)
 	repositoryStore := vcsrepo.NewRepository(database)
-	credentialService := credentialsvc.New(projectStore, credentialStore, repositoryStore, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	credentialService := credentialsvc.New(projectStore, credentialStore, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	repositoryService := repositorysvc.New(projectStore, credentialStore, repositoryStore, nil, nil)
 	credential, err := credentialService.CreateCredential(ctx, pipelineTemplateUpdateUserId, credentialdto.CredentialCreateInput{
-		ProjectId: pipelineTemplateUpdateProjectId, Name: "Shared Git token", Type: "github_token", Data: "shared-secret",
+		ProjectId: pipelineTemplateUpdateProjectId, Name: "Shared Git token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: "shared-secret",
 	})
 	if err != nil {
 		t.Fatalf("create credential in first project: %v", err)

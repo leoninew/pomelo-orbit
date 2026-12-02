@@ -17,7 +17,6 @@ type Querier interface {
 	ListRepositories(ctx context.Context, arg ListRepositoriesParams) ([]ListRepositoriesRow, error)
 	RepositoryByCode(ctx context.Context, code string) (RepositoryByCodeRow, error)
 	RepositoryById(ctx context.Context, id string) (RepositoryByIdRow, error)
-	RepositoryReferencesCredential(ctx context.Context, gitCredentialID sql.NullString) (int64, error)
 	UpdateRepository(ctx context.Context, arg UpdateRepositoryParams) error
 }
 

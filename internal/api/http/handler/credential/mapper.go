@@ -12,6 +12,7 @@ func credentialResponse(item model.Credential) credentialv1.CredentialResp {
 		Id:        item.Id,
 		Name:      item.Name,
 		Type:      item.Type,
+		Subtype:   item.Subtype,
 		CreatedAt: transport.FormatTime(item.CreatedAt),
 		UpdatedAt: transport.FormatTime(item.UpdatedAt),
 	}
@@ -23,6 +24,7 @@ func credentialDetailResponse(item credentialdto.CredentialDetail) credentialv1.
 		Id:        credential.Id,
 		Name:      credential.Name,
 		Type:      credential.Type,
+		Subtype:   credential.Subtype,
 		Data:      item.Data,
 		CreatedAt: credential.CreatedAt,
 		UpdatedAt: credential.UpdatedAt,

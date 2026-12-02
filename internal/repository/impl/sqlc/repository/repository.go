@@ -132,14 +132,6 @@ func (r Repository) RepositoryHasBoundPipelines(ctx context.Context, id string) 
 	return count > 0, nil
 }
 
-func (r Repository) RepositoryReferencesCredential(ctx context.Context, credentialId string) (bool, error) {
-	count, err := r.q(ctx).RepositoryReferencesCredential(ctx, sql.NullString{String: credentialId, Valid: true})
-	if err != nil {
-		return false, fmt.Errorf("count credential repository references %s: %w", credentialId, err)
-	}
-	return count > 0, nil
-}
-
 func repositoryFrom(
 	id string,
 	name, code, repositoryType, repositoryUrl string,

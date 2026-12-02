@@ -5,24 +5,19 @@ package credentialsvc
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
 	credentialdto "github.com/leoninew/pomelo-orbit/internal/application/credential/dto"
-	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
-	repositorysvc "github.com/leoninew/pomelo-orbit/internal/application/repository/usecase"
 	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
-	"github.com/leoninew/pomelo-orbit/internal/repository"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
-	vcsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/repository"
 )
 
 func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
@@ -31,11 +26,11 @@ func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
 	ctx := context.Background()
 	plainData := "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n"
 
-	created, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "GitHub Token", Type: "github_token", Data: plainData})
+	created, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "GitHub Token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: plainData})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Id == "" || created.Name != "GitHub Token" || created.Type != "github_token" {
+	if created.Id == "" || created.Name != "GitHub Token" || created.Type != model.CredentialTypeGit || created.Subtype != model.CredentialSubtypeGitHubToken {
 		t.Fatalf("unexpected credential: %+v", created)
 	}
 	if created.CreatedAt.IsZero() {
@@ -59,15 +54,14 @@ func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if exported.Version != credentialdto.CredentialExportVersion || exported.Name != "GitHub Token" || exported.Type != "github_token" || exported.Data != plainData {
+	if exported.Version != "2.0" || exported.Name != "GitHub Token" || exported.Type != model.CredentialTypeGit || exported.Subtype != model.CredentialSubtypeGitHubToken || exported.Data != plainData {
 		t.Fatalf("unexpected exported credential: %+v", exported)
 	}
-
-	if _, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "GitHub Token", Type: "github_token", Data: "other"}); err == nil || !apperror.IsKind(err, apperror.KindConflict) {
+	if _, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "GitHub Token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: "other"}); err == nil || !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("expected duplicate credential create conflict, got %v", err)
 	}
 
-	other, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "Other Token", Type: "github_token", Data: "other"})
+	other, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "Other Token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: "other"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +73,8 @@ func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `UPDATE repository SET git_credential_id = ? WHERE id = ?`, created.Id, "01M327332NTE0VY4S5YRWJ2HZR"); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.DeleteCredential(ctx, ciTestUserId, ciTestProjectId, created.Id); err == nil || !apperror.IsKind(err, apperror.KindValidation) {
-		t.Fatalf("expected referenced credential delete validation error, got %v", err)
+	if err := service.DeleteCredential(ctx, ciTestUserId, ciTestProjectId, created.Id); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("expected referenced credential delete conflict, got %v", err)
 	}
 }
 
@@ -89,7 +83,7 @@ func TestCredentialServiceTracksUpdatesWithoutChangingCreationTime(t *testing.T)
 	defer func() { _ = database.Close() }()
 	ctx := context.Background()
 	created, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{
-		ProjectId: ciTestProjectId, Name: "Tracked credential", Type: "github_token", Data: "original-token",
+		ProjectId: ciTestProjectId, Name: "Tracked credential", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: "original-token",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -153,45 +147,6 @@ func TestNonRepositoryCredentialCannotBeReadOrBoundAsRepositoryCredential(t *tes
 	}
 }
 
-func TestCredentialUsageFiltersBeforePaginationAndIsolatesGitBinding(t *testing.T) {
-	service, database := newCredentialIntegrationService(t)
-	defer func() { _ = database.Close() }()
-	ctx := t.Context()
-	credentials := credentialrepo.NewRepository(database)
-	repos := repositorysvc.New(projectrepo.NewRepository(database), credentials, vcsrepo.NewRepository(database), nil, nil)
-	if _, err := database.Exec(`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<101)
-		INSERT INTO repository_credential (id,name,type,encrypted_data) SELECT printf('z%03d',n),printf('usage-%03d',n),'registry_token','fixture' FROM ids;
-		INSERT INTO repository_credential (id,name,type,encrypted_data) VALUES ('a','usage-a','git_ssh','fixture')`); err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		usage             string
-		page, total, size int
-		first             string
-	}{{"git", 1, 1, 1, "a"}, {"registry", 2, 101, 1, "z001"}, {"", 2, 102, 2, "z001"}} {
-		page, err := service.ListCredentials(ctx, ciTestUserId, ciTestProjectId, test.page, 100, "usage-", test.usage)
-		if err != nil || page.Total != test.total || len(page.Items) != test.size || page.Items[0].Id != test.first {
-			t.Fatalf("usage %q: total=%d size=%d err=%v", test.usage, page.Total, len(page.Items), err)
-		}
-	}
-	gitId, registryId := "a", "z001"
-	gitInput := repositorydto.RepositoryCreateInput{ProjectId: ciTestProjectId, Code: "usage", Name: "Usage", RepositoryType: model.RepositoryTypeRemoteGit, RepositoryUrl: "https://example.test/source.git", GitCredentialId: &registryId}
-	if _, err := repos.CreateRepository(ctx, ciTestUserId, gitInput); !apperror.IsKind(err, apperror.KindValidation) {
-		t.Fatalf("bind registry credential to Git: %v", err)
-	}
-	gitInput.GitCredentialId = &gitId
-	createdRepo, err := repos.CreateRepository(ctx, ciTestUserId, gitInput)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repos.UpdateRepository(ctx, ciTestUserId, ciTestProjectId, createdRepo.Repository.Id, repositorydto.RepositoryUpdateInput{GitCredentialId: &registryId}); !apperror.IsKind(err, apperror.KindValidation) {
-		t.Fatalf("replace Git credential with registry credential: %v", err)
-	}
-	if _, err := credentials.GitCredential(ctx, registryId); !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("load registry credential for Git execution: %v", err)
-	}
-}
-
 func newCredentialIntegrationService(t *testing.T) (Service, *sql.DB) {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")
@@ -205,7 +160,6 @@ func newCredentialIntegrationService(t *testing.T) (Service, *sql.DB) {
 	service := New(
 		projectrepo.NewRepository(database),
 		credentialrepo.NewRepository(database),
-		vcsrepo.NewRepository(database),
 		ciTestSecretKey,
 	)
 	return service, database

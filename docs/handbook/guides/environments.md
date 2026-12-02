@@ -24,7 +24,7 @@
 
 初始化命令会写入公钥、准备目录；Windows 还可能安装或调整 OpenSSH、服务和防火墙。Docker、WSL2、Docker Desktop 等条件仍需按目标平台准备。
 
-环境 SSH 凭据只用于连接执行主机，[仓库凭据](./repository-credentials.md)用于获取源码。
+环境 SSH 凭据只用于连接执行主机，仓库凭据用于获取源码或访问容器仓库。
 
 ### 主机身份策略
 

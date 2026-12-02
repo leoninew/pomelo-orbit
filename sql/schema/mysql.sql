@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS repository_credential (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     type TEXT NOT NULL,
+    subtype VARCHAR(64) NOT NULL DEFAULT '',
     encrypted_data TEXT NOT NULL,
     revision BIGINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -125,6 +126,7 @@ CREATE TABLE IF NOT EXISTS repository_credential (
     CONSTRAINT uq_repository_credential_name UNIQUE (name)
 );
 
+CREATE INDEX idx_repository_credential_type ON repository_credential(project_id, type, id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline (

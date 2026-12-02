@@ -8,13 +8,13 @@
         @search="handleSearch"
       />
       <SelectControl
-        :model-value="usageFilter"
-        :options="credentialUsageOptions"
+        :model-value="typeFilter"
+        :options="credentialTypeOptions"
         :disabled="status === 'loading'"
-        aria-label="按凭据用途筛选"
-        placeholder="全部用途"
+        aria-label="按凭据类型筛选"
+        placeholder="全部类型"
         width-class="w-40"
-        @update:model-value="changeUsageFilter($event as CredentialUsage | '')"
+        @update:model-value="changeTypeFilter($event as CredentialType | '')"
       />
       <div class="flex items-center gap-3">
         <button class="app-button px-5" @click="triggerImport">
@@ -39,8 +39,8 @@
           <thead>
             <tr>
               <th>名称</th>
-              <th>用途</th>
-              <th>认证方式</th>
+              <th>类型</th>
+              <th>子类</th>
               <th>创建时间</th>
               <th>更新时间</th>
               <th>操作</th>
@@ -53,10 +53,10 @@
                   {{ cred.name }}
                 </router-link>
               </td>
-              <td>{{ credentialUsageLabels[credentialTypeInfo(cred.type).usage] }}</td>
+              <td>{{ credentialTypeLabel(cred.type) }}</td>
               <td>
                 <span class="text-sm text-muted-foreground">
-                  {{ credentialTypeInfo(cred.type).label }}
+                  {{ credentialSubtypeLabel(cred.type, cred.subtype) }}
                 </span>
               </td>
               <td class="text-foreground"><AppTableTime :time="cred.created_at" /></td>
@@ -105,55 +105,55 @@
         <p v-if="errors.name" class="app-field-error">{{ errors.name }}</p>
       </div>
       <div class="space-y-1.5">
-        <label for="credential-usage" class="app-field-label block">
-          用途
+        <label for="credential-type" class="app-field-label block">
+          类型
           <span v-if="!isEditing" class="text-destructive">*</span>
         </label>
         <AppInput
           v-if="isEditing"
-          id="credential-usage"
-          :model-value="credentialUsageLabels[formUsage as CredentialUsage] ?? ''"
+          id="credential-type"
+          :model-value="credentialTypeLabel(form.type)"
           disabled
         />
         <SelectControl
           v-else
-          id="credential-usage"
-          :model-value="formUsage"
-          :options="credentialUsageOptions"
-          :invalid="!!errors.usage"
-          :aria-invalid="!!errors.usage"
-          :aria-describedby="errors.usage ? 'credential-usage-error' : undefined"
-          placeholder="选择代码仓库或镜像仓库"
-          @update:model-value="setFormUsage($event as CredentialUsage | '')"
-        />
-        <p v-if="errors.usage" id="credential-usage-error" class="app-field-error">
-          {{ errors.usage }}
-        </p>
-      </div>
-      <div class="space-y-1.5">
-        <label for="credential-auth-type" class="app-field-label block">
-          认证方式
-          <span v-if="!isEditing && formUsage !== 'registry'" class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-if="isEditing || formUsage === 'registry'"
-          id="credential-auth-type"
-          :model-value="credentialTypeInfo(form.type)?.label ?? ''"
-          disabled
-        />
-        <SelectControl
-          v-else
-          id="credential-auth-type"
-          v-model="form.type"
-          :options="credentialTypeOptions(formUsage)"
+          id="credential-type"
+          :model-value="form.type"
+          :options="credentialTypeOptions"
           :invalid="!!errors.type"
           :aria-invalid="!!errors.type"
-          :aria-describedby="errors.type ? 'credential-auth-error' : undefined"
-          placeholder="选择认证方式"
-          @update:model-value="handleFormTypeChange(String($event))"
+          :aria-describedby="errors.type ? 'credential-type-error' : undefined"
+          placeholder="选择凭据类型"
+          @update:model-value="setFormType($event as CredentialType | '')"
         />
-        <p v-if="errors.type" id="credential-auth-error" class="app-field-error">
+        <p v-if="errors.type" id="credential-type-error" class="app-field-error">
           {{ errors.type }}
+        </p>
+      </div>
+      <div v-if="form.type === 'git'" class="space-y-1.5">
+        <label for="credential-subtype" class="app-field-label block">
+          子类
+          <span v-if="!isEditing" class="text-destructive">*</span>
+        </label>
+        <AppInput
+          v-if="isEditing"
+          id="credential-subtype"
+          :model-value="credentialSubtypeLabel(form.type, form.subtype)"
+          disabled
+        />
+        <SelectControl
+          v-else
+          id="credential-subtype"
+          v-model="form.subtype"
+          :options="gitCredentialSubtypeOptions"
+          :invalid="!!errors.subtype"
+          :aria-invalid="!!errors.subtype"
+          :aria-describedby="errors.subtype ? 'credential-subtype-error' : undefined"
+          placeholder="选择凭据子类"
+          @update:model-value="clearSubtypeErrors"
+        />
+        <p v-if="errors.subtype" id="credential-subtype-error" class="app-field-error">
+          {{ errors.subtype }}
         </p>
       </div>
       <div class="space-y-1.5">
@@ -164,13 +164,13 @@
         <AppTextarea
           v-model="form.data"
           rows="8"
-          :placeholder="credentialDataPlaceholder(form.type)"
+          :placeholder="credentialDataPlaceholder(form.type, form.subtype)"
           :class="errors.data ? 'app-input-error' : ''"
           :aria-invalid="errors.data ? 'true' : undefined"
           @input="errors.data = ''"
         />
         <p v-if="errors.data" class="app-field-error">{{ errors.data }}</p>
-        <p v-if="formUsage === 'registry'" class="app-field-hint">格式：用户名:密码或令牌</p>
+        <p v-if="form.type === 'registry'" class="app-field-hint">格式：用户名:密码或令牌</p>
       </div>
     </div>
     <p v-if="credentialSubmitError" class="app-field-error mt-3" role="alert">
@@ -227,21 +227,40 @@
       </div>
       <div class="space-y-1.5">
         <label for="import-credential-type" class="app-field-label block">
-          用途与认证方式
+          类型
           <span class="text-destructive">*</span>
         </label>
         <SelectControl
           id="import-credential-type"
-          v-model="importForm.type"
-          :options="credentialTypeOptions()"
+          :model-value="importForm.type"
+          :options="credentialTypeOptions"
           :invalid="!!importErrors.type"
           :aria-invalid="!!importErrors.type"
           :aria-describedby="importErrors.type ? 'import-credential-type-error' : undefined"
-          placeholder="选择用途与认证方式"
-          @update:model-value="clearImportTypeErrors"
+          placeholder="选择凭据类型"
+          @update:model-value="setImportType($event as CredentialType | '')"
         />
         <p v-if="importErrors.type" id="import-credential-type-error" class="app-field-error">
           {{ importErrors.type }}
+        </p>
+      </div>
+      <div v-if="importForm.type === 'git'" class="space-y-1.5">
+        <label for="import-credential-subtype" class="app-field-label block">
+          子类
+          <span class="text-destructive">*</span>
+        </label>
+        <SelectControl
+          id="import-credential-subtype"
+          v-model="importForm.subtype"
+          :options="gitCredentialSubtypeOptions"
+          :invalid="!!importErrors.subtype"
+          :aria-invalid="!!importErrors.subtype"
+          :aria-describedby="importErrors.subtype ? 'import-credential-subtype-error' : undefined"
+          placeholder="选择凭据子类"
+          @update:model-value="clearImportSubtypeErrors"
+        />
+        <p v-if="importErrors.subtype" id="import-credential-subtype-error" class="app-field-error">
+          {{ importErrors.subtype }}
         </p>
       </div>
       <div class="space-y-1.5">
@@ -252,7 +271,7 @@
         <AppTextarea
           v-model="importForm.data"
           rows="8"
-          :placeholder="credentialDataPlaceholder(importForm.type)"
+          :placeholder="credentialDataPlaceholder(importForm.type, importForm.subtype)"
           :class="importErrors.data ? 'app-input-error' : ''"
           :aria-invalid="importErrors.data ? 'true' : undefined"
           @input="importErrors.data = ''"
@@ -260,9 +279,7 @@
         <p v-if="importErrors.data" class="app-field-error">
           {{ importErrors.data }}
         </p>
-        <p v-if="importForm.type === 'registry_token'" class="app-field-hint">
-          格式：用户名:密码或令牌
-        </p>
+        <p v-if="importForm.type === 'registry'" class="app-field-hint">格式：用户名:密码或令牌</p>
       </div>
     </div>
     <p v-if="importSubmitError" class="app-field-error mt-3" role="alert">
@@ -288,13 +305,15 @@
   import {
     credentialDataError,
     credentialDataPlaceholder,
-    credentialTypeInfo,
+    credentialSubtypeLabel,
+    credentialTypeLabel,
     credentialTypeOptions,
-    credentialUsageLabels,
-    credentialUsageOptions,
-    defaultCredentialType,
-    isCredentialType,
-    type CredentialUsage,
+    defaultCredentialSubtype,
+    gitCredentialSubtypeOptions,
+    normalizeCredentialSubtype,
+    validateCredentialForm,
+    type CredentialFormErrors,
+    type CredentialType,
   } from './credentialForm';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
@@ -323,7 +342,7 @@
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
   const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
   const searchText = ref('');
-  const usageFilter = ref<CredentialUsage | ''>('');
+  const typeFilter = ref<CredentialType | ''>('');
 
   const fileInput = ref<HTMLInputElement>();
   const showCredentialDialog = ref(false);
@@ -336,10 +355,10 @@
   const form = reactive({
     name: '',
     type: '',
+    subtype: '',
     data: '',
   });
-  const formUsage = ref<CredentialUsage | ''>('');
-  const errors = reactive({ name: '', usage: '', type: '', data: '' });
+  const errors = reactive<CredentialFormErrors>({ name: '', type: '', subtype: '', data: '' });
   const credentialSubmitError = ref('');
   const deleteSubmitError = ref('');
   const importSubmitError = ref('');
@@ -347,16 +366,27 @@
     version: '',
     name: '',
     type: '',
+    subtype: '',
     data: '',
   });
-  const importErrors = reactive({ name: '', type: '', data: '' });
+  const importErrors = reactive<CredentialFormErrors>({
+    name: '',
+    type: '',
+    subtype: '',
+    data: '',
+  });
 
-  function validate() {
-    errors.name = form.name.trim() ? '' : '请输入凭据名称';
-    errors.usage = formUsage.value ? '' : '请选择凭据用途';
-    errors.type = form.type ? '' : '请选择认证方式';
-    errors.data = credentialDataError(form.type, form.data);
-    return !errors.name && !errors.usage && !errors.type && !errors.data;
+  function validateModalForm() {
+    if (isEditing.value) {
+      errors.name = form.name.trim() ? '' : '请输入凭据名称';
+      errors.type = '';
+      errors.subtype = '';
+      errors.data = credentialDataError(form.type, form.data);
+      return !errors.name && !errors.data;
+    }
+    const result = validateCredentialForm(form);
+    Object.assign(errors, result.errors);
+    return result.valid;
   }
 
   async function fetchCredentials() {
@@ -365,16 +395,16 @@
       toast.error('请先选择项目');
       return;
     }
-    const usage = usageFilter.value;
+    const selectedType = typeFilter.value;
     try {
       await execute(async () => {
         const res = await credentialApi.list(projectId, {
           page: pagination.current,
           per_page: pagination.pageSize,
           search: searchText.value.trim() || undefined,
-          usage: usage || undefined,
+          type: selectedType || undefined,
         });
-        if (projectStore.activeProjectId !== projectId || usageFilter.value !== usage) {
+        if (projectStore.activeProjectId !== projectId || typeFilter.value !== selectedType) {
           return;
         }
         credentials.value = res.items;
@@ -390,8 +420,8 @@
     fetchCredentials();
   }
 
-  function changeUsageFilter(usage: CredentialUsage | '') {
-    usageFilter.value = usage;
+  function changeTypeFilter(type: CredentialType | '') {
+    typeFilter.value = type;
     handleSearch();
   }
 
@@ -410,7 +440,7 @@
     isEditing.value = false;
     currentId.value = '';
     Object.assign(form, { name: '', data: '' });
-    setFormUsage(usageFilter.value || 'git');
+    setFormType(typeFilter.value || 'git');
     errors.name = '';
     credentialSubmitError.value = '';
     showCredentialDialog.value = true;
@@ -430,13 +460,13 @@
         }
         isEditing.value = true;
         currentId.value = record.id;
-        formUsage.value = credentialTypeInfo(detail.type)?.usage ?? '';
         Object.assign(form, {
           name: detail.name,
           type: detail.type,
+          subtype: detail.subtype,
           data: detail.data,
         });
-        Object.assign(errors, { name: '', usage: '', type: '', data: '' });
+        Object.assign(errors, { name: '', type: '', subtype: '', data: '' });
         credentialSubmitError.value = '';
         showCredentialDialog.value = true;
       });
@@ -445,34 +475,33 @@
     }
   }
 
-  function setFormUsage(usage: CredentialUsage | '') {
-    formUsage.value = usage;
-    form.type = defaultCredentialType(usage);
-    errors.usage = '';
-    clearTypeErrors();
-  }
-
-  function handleFormTypeChange(type: string) {
-    if (type && !formUsage.value) {
-      formUsage.value = credentialTypeInfo(type)?.usage ?? '';
-      errors.usage = '';
-    }
-    clearTypeErrors();
-  }
-
-  function clearTypeErrors() {
+  function setFormType(type: CredentialType | '') {
+    form.type = type;
+    form.subtype = defaultCredentialSubtype(type);
     errors.type = '';
+    clearSubtypeErrors();
+  }
+
+  function clearSubtypeErrors() {
+    errors.subtype = '';
     errors.data = '';
   }
 
-  function clearImportTypeErrors() {
+  function setImportType(type: CredentialType | '') {
+    importForm.type = type;
+    importForm.subtype = defaultCredentialSubtype(type);
     importErrors.type = '';
+    clearImportSubtypeErrors();
+  }
+
+  function clearImportSubtypeErrors() {
+    importErrors.subtype = '';
     importErrors.data = '';
   }
 
   async function handleModalOk() {
     credentialSubmitError.value = '';
-    if (!validate()) {
+    if (!validateModalForm()) {
       return;
     }
     const projectId = projectStore.activeProjectId;
@@ -494,6 +523,7 @@
           const created = await credentialApi.create(projectId, {
             name: form.name,
             type: form.type,
+            subtype: normalizeCredentialSubtype(form.type, form.subtype),
             data: form.data,
           });
           toast.success('创建成功');
@@ -552,10 +582,11 @@
       Object.assign(importForm, {
         version: data.version,
         name: data.name || '',
-        type: data.type,
+        type: data.type || '',
+        subtype: data.subtype || '',
         data: data.data || '',
       });
-      Object.assign(importErrors, { name: '', type: '', data: '' });
+      Object.assign(importErrors, { name: '', type: '', subtype: '', data: '' });
       importSubmitError.value = '';
       showImportDialog.value = true;
     } catch {
@@ -567,12 +598,9 @@
 
   async function handleImportOk() {
     importSubmitError.value = '';
-    importErrors.name = importForm.name.trim() ? '' : '请输入凭据名称';
-    importErrors.type = isCredentialType(importForm.type) ? '' : '请选择有效的用途与认证方式';
-    importErrors.data = importErrors.type
-      ? ''
-      : credentialDataError(importForm.type, importForm.data);
-    if (importErrors.name || importErrors.type || importErrors.data) {
+    const result = validateCredentialForm(importForm);
+    Object.assign(importErrors, result.errors);
+    if (!result.valid) {
       return;
     }
     const projectId = projectStore.activeProjectId;
@@ -586,6 +614,7 @@
           version: importForm.version,
           name: importForm.name,
           type: importForm.type,
+          subtype: normalizeCredentialSubtype(importForm.type, importForm.subtype),
           data: importForm.data,
         });
         toast.success('导入成功');
@@ -609,7 +638,7 @@
       importForm.data = '';
       credentials.value = [];
       searchText.value = '';
-      usageFilter.value = '';
+      typeFilter.value = '';
       pagination.current = 1;
       pagination.total = 0;
       void fetchCredentials();

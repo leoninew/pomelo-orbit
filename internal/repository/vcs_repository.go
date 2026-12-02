@@ -16,5 +16,4 @@ type RepositoryStore interface {
 	UpdateRepository(ctx context.Context, repo model.Repository) error
 	DeleteRepository(ctx context.Context, id string) error
 	RepositoryHasBoundPipelines(ctx context.Context, id string) (bool, error)
-	RepositoryReferencesCredential(ctx context.Context, credentialId string) (bool, error)
 }

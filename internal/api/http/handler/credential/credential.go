@@ -18,7 +18,7 @@ func (h Handler) ListCredentials(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Request.URL.Query().Get("page"), 1)
 	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 20)
-	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, c.Query("project_id"), page, perPage, c.Query("search"), c.Query("usage"))
+	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, c.Query("project_id"), page, perPage, c.Query("search"), c.Query("type"))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -40,7 +40,7 @@ func (h Handler) CreateCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	created, err := h.service.CreateCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{ProjectId: c.Request.URL.Query().Get("project_id"), Name: req.Name, Type: req.Type, Data: req.Data})
+	created, err := h.service.CreateCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{ProjectId: c.Request.URL.Query().Get("project_id"), Name: req.Name, Type: req.Type, Subtype: req.Subtype, Data: req.Data})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -59,10 +59,7 @@ func (h Handler) ImportCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	if req.Version == "" {
-		req.Version = credentialdto.CredentialExportVersion
-	}
-	created, err := h.service.ImportCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{ProjectId: c.Request.URL.Query().Get("project_id"), Name: req.Name, Type: req.Type, Data: req.Data})
+	created, err := h.service.ImportCredential(c.Request.Context(), current.Id, credentialdto.CredentialImportInput{ProjectId: c.Request.URL.Query().Get("project_id"), Version: req.Version, Name: req.Name, Type: req.Type, Subtype: req.Subtype, Data: req.Data})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -126,5 +123,5 @@ func (h Handler) ExportCredential(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialExportResp{Version: exported.Version, Name: exported.Name, Type: exported.Type, Data: exported.Data})
+	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialExportResp{Version: exported.Version, Name: exported.Name, Type: exported.Type, Subtype: exported.Subtype, Data: exported.Data})
 }

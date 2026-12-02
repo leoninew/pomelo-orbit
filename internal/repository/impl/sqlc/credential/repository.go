@@ -31,48 +31,49 @@ func (r Repository) q(ctx context.Context) *repositorycredentialsqlc.Queries {
 	})
 }
 
-func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, search string, types []string) (repository.Page[model.Credential], error) {
+func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, search string, credentialType string) (repository.Page[model.Credential], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
 	raw, pattern := dbmodel.SearchPattern(search)
 	searchPattern := sql.NullString{String: pattern, Valid: raw != ""}
+	typeFilter := sql.NullString{String: credentialType, Valid: credentialType != ""}
 	q := r.q(ctx)
 	total, err := q.CountRepositoryCredentials(ctx, repositorycredentialsqlc.CountRepositoryCredentialsParams{
-		Types:         types,
-		SearchPattern: searchPattern,
+		CredentialType: typeFilter,
+		SearchPattern:  searchPattern,
 	})
 	if err != nil {
 		return repository.Page[model.Credential]{}, fmt.Errorf("count credentials: %w", err)
 	}
 	rows, err := q.ListRepositoryCredentials(ctx, repositorycredentialsqlc.ListRepositoryCredentialsParams{
-		Types:         types,
-		SearchPattern: searchPattern,
-		Limit:         int32(perPage),
-		Offset:        int32((page - 1) * perPage),
+		CredentialType: typeFilter,
+		SearchPattern:  searchPattern,
+		Limit:          int32(perPage),
+		Offset:         int32((page - 1) * perPage),
 	})
 	if err != nil {
 		return repository.Page[model.Credential]{}, fmt.Errorf("list credentials: %w", err)
 	}
 	items := make([]model.Credential, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, model.Credential{Id: row.Id, Name: row.Name, Type: row.Type, Revision: row.Revision, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
+		items = append(items, model.Credential{Id: row.Id, Name: row.Name, Type: row.Type, Subtype: row.Subtype, Revision: row.Revision, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
 	}
 	return repository.Page[model.Credential]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
 
 func (r Repository) Credential(ctx context.Context, id string) (model.Credential, error) {
-	return r.credentialById(ctx, id, model.CredentialTypes(""))
-}
-
-func (r Repository) GitCredential(ctx context.Context, id string) (model.Credential, error) {
-	return r.credentialById(ctx, id, model.CredentialTypes("git"))
-}
-
-func (r Repository) credentialById(ctx context.Context, id string, types []string) (model.Credential, error) {
-	row, err := r.q(ctx).RepositoryCredentialById(ctx, repositorycredentialsqlc.RepositoryCredentialByIdParams{Id: id, Types: types})
+	row, err := r.q(ctx).RepositoryCredentialById(ctx, id)
 	if err != nil {
 		return model.Credential{}, fmt.Errorf("load credential %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return credentialFrom(row.Id, row.Name, row.Type, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
+	return credentialFrom(row.Id, row.Name, row.Type, row.Subtype, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
+}
+
+func (r Repository) GitCredential(ctx context.Context, id string) (model.Credential, error) {
+	row, err := r.q(ctx).GitCredentialById(ctx, id)
+	if err != nil {
+		return model.Credential{}, fmt.Errorf("load git credential %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return credentialFrom(row.Id, row.Name, row.Type, row.Subtype, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
 }
 
 func (r Repository) CredentialByName(ctx context.Context, name string) (model.Credential, error) {
@@ -80,11 +81,11 @@ func (r Repository) CredentialByName(ctx context.Context, name string) (model.Cr
 	if err != nil {
 		return model.Credential{}, fmt.Errorf("load credential by name %s: %w", name, sqlcommon.TranslateError(err))
 	}
-	return credentialFrom(row.Id, row.Name, row.Type, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
+	return credentialFrom(row.Id, row.Name, row.Type, row.Subtype, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
 }
 
 func (r Repository) GitCredentialName(ctx context.Context, id string) (*string, error) {
-	name, err := r.q(ctx).GitCredentialName(ctx, repositorycredentialsqlc.GitCredentialNameParams{Id: id, Types: model.CredentialTypes("git")})
+	name, err := r.q(ctx).GitCredentialName(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -99,6 +100,7 @@ func (r Repository) CreateCredential(ctx context.Context, credential model.Crede
 		Id:            credential.Id,
 		Name:          credential.Name,
 		Type:          credential.Type,
+		Subtype:       credential.Subtype,
 		EncryptedData: credential.EncryptedData,
 		Revision:      credential.Revision,
 		CreatedAt:     credential.CreatedAt,
@@ -134,11 +136,12 @@ func (r Repository) DeleteCredential(ctx context.Context, id string) error {
 	return nil
 }
 
-func credentialFrom(id string, name, typ, encryptedData string, revision int64, createdAt, updatedAt time.Time) model.Credential {
+func credentialFrom(id string, name, typ, subtype, encryptedData string, revision int64, createdAt, updatedAt time.Time) model.Credential {
 	return model.Credential{
 		Id:            id,
 		Name:          name,
 		Type:          typ,
+		Subtype:       subtype,
 		EncryptedData: encryptedData,
 		Revision:      revision,
 		CreatedAt:     createdAt,

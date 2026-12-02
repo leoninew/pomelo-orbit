@@ -3,6 +3,7 @@ package pipelinerepo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	pipelinesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/pipeline"
@@ -131,7 +132,7 @@ func (r Repository) CreateApplicationPipelineWithStages(ctx context.Context, pip
 		return err
 	}
 	for _, stage := range stages {
-		if err := translate(r.q(ctx).InsertApplicationPipelineStage(ctx, applicationStageParams(stage))); err != nil {
+		if err := r.insertApplicationStage(ctx, stage); err != nil {
 			return err
 		}
 	}
@@ -146,7 +147,7 @@ func (r Repository) UpdateApplicationPipelineWithStages(ctx context.Context, pro
 		return err
 	}
 	for _, stage := range stages {
-		if err := translate(q.InsertApplicationPipelineStage(ctx, applicationStageParams(stage))); err != nil {
+		if err := r.insertApplicationStage(ctx, stage); err != nil {
 			return err
 		}
 	}
@@ -172,8 +173,36 @@ func (r Repository) UpdateApplicationPipelineWithStagesIfVersion(ctx context.Con
 		return err
 	}
 	for _, stage := range stages {
-		if err := translate(q.InsertApplicationPipelineStage(ctx, applicationStageParams(stage))); err != nil {
+		if err := r.insertApplicationStage(ctx, stage); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (r Repository) insertApplicationStage(ctx context.Context, stage model.PipelineStage) error {
+	queries := r.q(ctx)
+	if err := queries.InsertApplicationPipelineStage(ctx, applicationStageParams(stage)); err != nil {
+		return translate(err)
+	}
+	if stage.Artifacts == nil {
+		return nil
+	}
+	var artifacts []model.ArtifactConfig
+	if err := json.Unmarshal([]byte(*stage.Artifacts), &artifacts); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, artifact := range artifacts {
+		if artifact.RegistryId == nil || seen[*artifact.RegistryId] {
+			continue
+		}
+		seen[*artifact.RegistryId] = true
+		if err := queries.InsertStageRegistry(ctx, pipelinesqlc.InsertStageRegistryParams{StageId: stage.Id, RegistryId: *artifact.RegistryId}); err != nil {
+			if sqlcommon.IsForeignKeyViolation(err) {
+				return repository.ErrMissingReference
+			}
+			return translate(err)
 		}
 	}
 	return nil

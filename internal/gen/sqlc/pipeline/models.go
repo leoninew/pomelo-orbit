@@ -40,6 +40,14 @@ type Artifact struct {
 	CreatedAt        time.Time      `db:"created_at"`
 }
 
+type ArtifactRegistry struct {
+	Id           string `db:"id"`
+	Name         string `db:"name"`
+	Host         string `db:"host"`
+	Namespace    string `db:"namespace"`
+	CredentialId string `db:"credential_id"`
+}
+
 type BackgroundTask struct {
 	Id           string         `db:"id"`
 	TaskType     string         `db:"task_type"`
@@ -232,6 +240,11 @@ type PipelineRun struct {
 	CreatedAt                 time.Time      `db:"created_at"`
 }
 
+type PipelineRunArchive struct {
+	PipelineRunId string `db:"pipeline_run_id"`
+	Targets       string `db:"targets"`
+}
+
 type PipelineRunVersionBinding struct {
 	PipelineRunId         string         `db:"pipeline_run_id"`
 	ApplicationId         string         `db:"application_id"`
@@ -300,6 +313,11 @@ type PipelineStageReference struct {
 	SortOrder                      int64     `db:"sort_order"`
 	CreatedAt                      time.Time `db:"created_at"`
 	UpdatedAt                      time.Time `db:"updated_at"`
+}
+
+type PipelineStageRegistry struct {
+	StageId    string `db:"stage_id"`
+	RegistryId string `db:"registry_id"`
 }
 
 type PipelineStageRun struct {

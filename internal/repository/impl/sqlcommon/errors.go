@@ -21,6 +21,15 @@ func TranslateError(err error) error {
 	return notFoundError{err: err}
 }
 
+func IsUniqueViolation(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	var postgresErr *pq.Error
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 ||
+		errors.As(err, &postgresErr) && postgresErr.Code == "23505" ||
+		errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+}
+
 func IsForeignKeyViolation(err error) bool {
 	var mysqlErr *mysql.MySQLError
 	var postgresErr *pq.Error

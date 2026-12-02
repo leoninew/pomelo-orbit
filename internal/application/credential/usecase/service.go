@@ -119,7 +119,7 @@ func (s Service) DeleteCredential(ctx context.Context, userId string, projectId 
 	}
 	if err := s.credential.DeleteCredential(ctx, credential.Id); err != nil {
 		if errors.Is(err, repository.ErrReferenced) {
-			return apperror.New(apperror.KindConflict, "Credential is still used by repositories. Remove its references before deleting it.")
+			return apperror.New(apperror.KindConflict, "Credential is still used by repositories or artifact registries. Remove its references before deleting it.")
 		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete credential", err)
 	}

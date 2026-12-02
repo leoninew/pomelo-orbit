@@ -11,6 +11,7 @@ import (
 	transportmiddleware "github.com/leoninew/pomelo-orbit/internal/api/http/middleware"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
+	artifactregistrysvc "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/usecase"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
@@ -47,6 +48,7 @@ type Dependencies struct {
 	ProjectInitializationService projectinitializationsvc.Service
 	SettingsService              settingssvc.Service
 	CredentialService            credentialsvc.Service
+	ArtifactRegistryService      artifactregistrysvc.Service
 	RepositoryService            repositorysvc.Service
 	PipelineService              pipelinesvc.Service
 	PipelineRunService           pipelinerunsvc.Service
@@ -110,6 +112,7 @@ func (r Router) Handler() http.Handler {
 	r.registerProjectInitialization(engine)
 	r.registerEnvironment(engine)
 	r.registerCredential(engine)
+	r.registerArtifactRegistry(engine)
 	r.registerRepository(engine)
 	r.registerPipeline(engine)
 	r.registerPipelineRun(engine)

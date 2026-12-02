@@ -128,6 +128,17 @@ CREATE TABLE IF NOT EXISTS repository_credential (
 
 CREATE INDEX idx_repository_credential_type ON repository_credential(project_id, type, id);
 
+CREATE TABLE IF NOT EXISTS artifact_registry (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    host TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    credential_id TEXT NOT NULL REFERENCES repository_credential(id),
+    CONSTRAINT uq_artifact_registry_name UNIQUE (name)
+);
+
+CREATE INDEX idx_artifact_registry_credential ON artifact_registry(credential_id);
+
 
 CREATE TABLE IF NOT EXISTS pipeline (
     id TEXT PRIMARY KEY,
@@ -265,6 +276,15 @@ CREATE TABLE IF NOT EXISTS pipeline_run (
 );
 
 
+CREATE TABLE IF NOT EXISTS pipeline_stage_registry (
+    stage_id TEXT NOT NULL REFERENCES pipeline_stage(id) ON DELETE CASCADE,
+    registry_id TEXT NOT NULL REFERENCES artifact_registry(id),
+    PRIMARY KEY (stage_id, registry_id)
+);
+CREATE TABLE IF NOT EXISTS pipeline_run_archive (
+    pipeline_run_id TEXT PRIMARY KEY REFERENCES pipeline_run(id) ON DELETE CASCADE,
+    targets TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pipeline_stage_run (
     id TEXT PRIMARY KEY,
     pipeline_run_id TEXT NOT NULL,

@@ -207,7 +207,7 @@ func (s Service) UpdatePipelineStageNode(ctx context.Context, userId string, pro
 		return pipelinedto.PipelineDetail{}, err
 	}
 	if pipeline.Kind == model.PipelineKindTemplate {
-		if input.Image != nil || input.Script != nil {
+		if input.Image != nil || input.Script != nil || input.ArchiveBindings != nil {
 			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "template pipeline stage references only accept name, description, dependencies, and sort order")
 		}
 		references, err := s.store.TemplatePipelineStageReferences(ctx, projectId, pipeline.Id)
@@ -249,6 +249,9 @@ func (s Service) UpdatePipelineStageNode(ctx context.Context, userId string, pro
 	if changed {
 		pipeline.Version++
 		if err := s.store.UpdateApplicationPipelineWithStages(ctx, projectId, pipeline, stages); err != nil {
+			if errors.Is(err, repository.ErrMissingReference) {
+				return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
+			}
 			return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update pipeline stage", err)
 		}
 	}
@@ -428,6 +431,11 @@ func (s Service) PipelineStageTemplateUpdatePreview(ctx context.Context, userId 
 		return pipelinedto.PipelineStageTemplateUpdatePreview{Available: false, Node: node, CurrentTemplate: template}, nil
 	}
 	differences := templateDifferences(node.Node, template)
+	if pipeline.Kind == model.PipelineKindApplication {
+		if _, err := mergeTemplateStageArtifacts(template, node.Node.Artifacts); err != nil {
+			return pipelinedto.PipelineStageTemplateUpdatePreview{}, err
+		}
+	}
 	return pipelinedto.PipelineStageTemplateUpdatePreview{Available: true, Node: node, CurrentTemplate: template, ExpectedSourceTemplateVersion: node.Node.SourceTemplateStageVersion, TargetTemplateVersion: *template.Version, Differences: differences}, nil
 }
 
@@ -613,16 +621,26 @@ func mergeTemplateStageArtifacts(template model.PipelineStage, existing *string)
 	if err != nil {
 		return nil, err
 	}
-	mappings := make(map[string]*string, len(existingArtifacts))
+	mappings := make(map[string]model.ArtifactConfig, len(existingArtifacts))
 	for _, artifact := range existingArtifacts {
-		if artifact.Collector == "docker_image" && artifact.ComponentName != nil {
-			mappings[artifact.Name] = artifact.ComponentName
+		if artifact.Collector == "docker_image" {
+			mappings[artifact.Name] = artifact
 		}
 	}
 	items := make([]pipelinedto.ArtifactConfig, 0, len(artifacts))
 	for _, artifact := range artifacts {
-		componentName := mappings[artifact.Name]
-		items = append(items, pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: componentName})
+		previous := mappings[artifact.Name]
+		artifact.ComponentName = previous.ComponentName
+		if artifact.Collector == "docker_image" {
+			artifact.RegistryId, artifact.ImageName = previous.RegistryId, previous.ImageName
+			delete(mappings, artifact.Name)
+		}
+		items = append(items, artifact)
+	}
+	for _, previous := range existingArtifacts {
+		if mappings[previous.Name].RegistryId != nil {
+			return nil, apperror.New(apperror.KindConflict, "Template removes or changes archived image output: "+previous.Name+". Clear the archive binding before applying the update.")
+		}
 	}
 	data, err := marshalPipelineStageArtifacts(items)
 	if err != nil {
@@ -781,9 +799,7 @@ func (s Service) applicationNodeDetail(ctx context.Context, projectId string, st
 		return pipelinedto.PipelineStageNodeDetail{}, err
 	}
 	artifactViews := make([]pipelinedto.ArtifactConfig, 0, len(artifacts))
-	for _, artifact := range artifacts {
-		artifactViews = append(artifactViews, pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName})
-	}
+	artifactViews = append(artifactViews, artifacts...)
 	node := model.PipelineStageNode{Id: stage.Id, NodeType: model.PipelineStageNodeTypeApplication, PipelineId: *stage.PipelineId, Name: stage.Name, Image: stage.Image, Script: stage.Script, Description: stage.Description, DependsOn: *stage.DependsOn, SortOrder: stage.SortOrder, SourceTemplateStageId: *stage.SourceTemplateStageId, SourceTemplateStageName: *stage.SourceTemplateStageName, SourceTemplateStageVersion: *stage.SourceTemplateStageVersion, SourceTemplateStageDescription: *stage.SourceTemplateStageDescription, Artifacts: stage.Artifacts, CreatedAt: stage.CreatedAt, UpdatedAt: stage.UpdatedAt}
 	return s.withLatestTemplateStageVersion(ctx, projectId, pipelinedto.PipelineStageNodeDetail{Node: node, Artifacts: artifactViews, DependsOn: dependsOn})
 }
@@ -896,6 +912,13 @@ func applyApplicationStageUpdate(stages []model.PipelineStage, stageId string, i
 			continue
 		}
 		changed := false
+		if input.ArchiveBindings != nil {
+			updated, err := applyArchiveBindings(&stages[index], *input.ArchiveBindings)
+			if err != nil {
+				return false, true, err
+			}
+			changed = updated
+		}
 		if input.Name != nil {
 			name := strings.TrimSpace(*input.Name)
 			if name == "" {

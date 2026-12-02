@@ -308,6 +308,52 @@
             {{ stage.name }}
           </label>
         </fieldset>
+        <fieldset v-if="archiveDraft.length" class="space-y-4">
+          <legend class="app-field-label">镜像输出归档</legend>
+          <p v-if="registryLoadError" class="app-field-error" role="alert">
+            {{ registryLoadError }}
+          </p>
+          <div v-for="(row, index) in archiveDraft" :key="row.artifact_name" class="space-y-2">
+            <p class="break-words text-sm">{{ row.artifact_name }}</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label :for="`archive-registry-${index}`" class="app-field-label">制品仓库</label>
+                <SelectControl
+                  :id="`archive-registry-${index}`"
+                  :model-value="row.registry_id"
+                  :options="registryOptions"
+                  :placeholder="registriesLoading ? '正在加载仓库…' : '不归档'"
+                  :disabled="registriesLoading || !!registryLoadError"
+                  @update:model-value="selectArchiveRegistry(index, String($event))"
+                />
+              </div>
+              <div v-if="row.registry_id" class="space-y-1.5">
+                <label :for="`archive-image-${index}`" class="app-field-label">
+                  目标镜像名
+                  <span class="text-destructive">*</span>
+                </label>
+                <AppInput
+                  :id="`archive-image-${index}`"
+                  v-model="row.image_name"
+                  placeholder="orders-api"
+                  :disabled="registriesLoading || !!registryLoadError"
+                  :aria-invalid="!!archiveErrors[index]"
+                  :aria-describedby="archiveErrors[index] ? `archive-error-${index}` : undefined"
+                  :class="{ 'app-input-error': archiveErrors[index] }"
+                  @update:model-value="archiveErrors[index] = ''"
+                />
+                <p
+                  v-if="archiveErrors[index]"
+                  :id="`archive-error-${index}`"
+                  class="app-field-error"
+                  role="alert"
+                >
+                  {{ archiveErrors[index] }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </fieldset>
         <p v-if="stageError" class="app-field-error" role="alert">{{ stageError }}</p>
       </form>
       <template #title-actions>
@@ -458,6 +504,9 @@
   import { ensureProjectExecutionReady } from '@/router/projectReadiness';
   import { applicationApi } from '@/api/application/application';
   import { pipelineApi } from '@/api/pipeline/pipeline';
+  import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
+  import SelectControl, { type SelectOption } from '@/components/ui/SelectControl.vue';
+  import { archiveRows, archiveUpdate } from './archiveBindings';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import { pipelineRunApi } from '@/api/pipeline_run/pipeline_run';
   import { repositoryApi } from '@/api/repository/repository';
@@ -526,6 +575,11 @@
   const infoErrors = reactive({ name: '', applicationId: '' });
   const applications = ref<ApplicationResp[]>([]);
   const stageError = ref('');
+  const archiveDraft = ref<ReturnType<typeof archiveRows>>([]);
+  const archiveErrors = ref<string[]>([]);
+  const registryOptions = ref<SelectOption[]>([]);
+  const registriesLoading = ref(false);
+  const registryLoadError = ref('');
   const variableError = ref('');
   const deleteError = ref('');
   const runFieldError = ref('');
@@ -874,6 +928,13 @@
 
   function openStageDialog(stage?: PipelineStageNodeResp) {
     editingStage.value = stage;
+    archiveDraft.value = stage && !isTemplate.value ? archiveRows(stage.artifacts) : [];
+    archiveErrors.value = [];
+    registryOptions.value = [];
+    registryLoadError.value = '';
+    if (archiveDraft.value.length) {
+      void loadArchiveRegistries();
+    }
     Object.assign(
       stageForm,
       stage
@@ -894,6 +955,50 @@
     );
     stageError.value = '';
     stageOpen.value = true;
+  }
+
+  function selectArchiveRegistry(index: number, id: string) {
+    const row = archiveDraft.value[index];
+    row.registry_id = id;
+    if (!id) {
+      row.image_name = '';
+    }
+    archiveErrors.value[index] = '';
+  }
+
+  async function loadArchiveRegistries() {
+    const draft = archiveDraft.value;
+    const projectId = selectedProjectId();
+    registriesLoading.value = true;
+    try {
+      const options: SelectOption[] = [];
+      for (let page = 1; ; page += 1) {
+        const result = await artifactRegistryApi.list(projectId, {
+          page,
+          per_page: 100,
+          search: '',
+        });
+        if (draft !== archiveDraft.value || projectId !== projectStore.activeProjectId) {
+          return;
+        }
+        for (const registry of result.items) {
+          const prefix = [registry.host, registry.namespace].filter(Boolean).join('/');
+          options.push({ value: registry.id, label: `${registry.name} (${prefix})` });
+        }
+        if (page >= result.pages) {
+          break;
+        }
+      }
+      registryOptions.value = options;
+    } catch (reason) {
+      if (draft === archiveDraft.value) {
+        registryLoadError.value = reason instanceof Error ? reason.message : '加载制品仓库失败';
+      }
+    } finally {
+      if (draft === archiveDraft.value) {
+        registriesLoading.value = false;
+      }
+    }
   }
 
   async function openTemplateUpdate() {
@@ -1021,6 +1126,14 @@
   }
 
   async function saveStage() {
+    const archive =
+      editingStage.value && !isTemplate.value
+        ? archiveUpdate(archiveDraft.value, editingStage.value.artifacts)
+        : undefined;
+    archiveErrors.value = archive?.errors ?? [];
+    if (archiveErrors.value.some(Boolean)) {
+      return;
+    }
     stageError.value =
       !editingStage.value && !stageForm.source_template_stage_id
         ? '请选择阶段'
@@ -1046,6 +1159,7 @@
             {
               name: payload.name,
               depends_on: { items: payload.depends_on },
+              archive_bindings: archive?.bindings,
               sort_order: payload.sort_order,
               description: payload.description,
             }

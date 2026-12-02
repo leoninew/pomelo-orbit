@@ -124,7 +124,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 			nil, nil, directTriggerWorkspace{}, secretKey, slog.New(slog.NewTextHandler(io.Discard, nil)),
 			30*time.Second, time.Second, nil, nil, nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: runner, logs: &remoteLogStub{}})
-		service := New(projects, repositories, pipelines, runs, applications,
+		service := New(nil, projects, repositories, pipelines, runs, applications,
 			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
 			nil, nil, directTriggerWorkspace{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: runner, logs: &remoteLogStub{}})

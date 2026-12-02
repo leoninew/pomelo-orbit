@@ -197,6 +197,7 @@ export default {
     routes: '自定义路由',
     traefikRoutes: 'Traefik 路由',
     repositories: '仓库',
+    artifactRegistries: '制品仓库',
     buildStages: '阶段',
     pipelines: '流水线',
     pipelineStages: '阶段',

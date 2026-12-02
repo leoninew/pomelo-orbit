@@ -28,6 +28,8 @@ describe('domain navigation declarations', () => {
     ['/settings', 'settings'],
     ['/environment', 'settings'],
     ['/pipeline/example', 'pipeline'],
+    ['/artifact-registry', 'pipeline'],
+    ['/artifact-registry/example', 'pipeline'],
     ['/pipeline-run/artifact', 'pipeline'],
     ['/application/example', 'deployment'],
     ['/gateway', 'deployment'],
@@ -43,6 +45,7 @@ describe('domain navigation declarations', () => {
         key: 'code',
         children: [
           expect.objectContaining({ key: 'repository', path: '/repository' }),
+          expect.objectContaining({ key: 'artifact-registries', path: '/artifact-registry' }),
           expect.objectContaining({ key: 'credentials', path: '/repository-credential' }),
         ],
       }),

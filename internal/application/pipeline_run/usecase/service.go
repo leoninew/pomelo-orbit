@@ -25,6 +25,7 @@ import (
 )
 
 type Service struct {
+	registries        repository.ArtifactRegistryReader
 	store             stores
 	environments      repository.EnvironmentStore
 	targetResolver    environmentport.TargetResolver
@@ -61,9 +62,9 @@ type stores struct {
 	application repository.ApplicationStore
 }
 
-func New(project repository.ProjectReader, repos repository.RepositoryStore, pipeline repository.PipelineStore, pipelineRun repository.PipelineRunStore, application repository.ApplicationStore, environments repository.EnvironmentStore, targetResolver environmentport.TargetResolver, transactionRunner pipelinerunport.TransactionRunner, dispatcher pipelinerunport.PipelineRunDispatcher, workspace pipelinerunport.Workspace, logger *slog.Logger, logStore pipelinerunport.LogReader) Service {
+func New(registries repository.ArtifactRegistryReader, project repository.ProjectReader, repos repository.RepositoryStore, pipeline repository.PipelineStore, pipelineRun repository.PipelineRunStore, application repository.ApplicationStore, environments repository.EnvironmentStore, targetResolver environmentport.TargetResolver, transactionRunner pipelinerunport.TransactionRunner, dispatcher pipelinerunport.PipelineRunDispatcher, workspace pipelinerunport.Workspace, logger *slog.Logger, logStore pipelinerunport.LogReader) Service {
 	store := stores{project: project, repository: repos, pipeline: pipeline, pipelineRun: pipelineRun, application: application}
-	return Service{store: store, environments: environments, targetResolver: targetResolver, transactionRunner: transactionRunner, dispatcher: dispatcher, workspace: workspace, logger: logger, logStore: logStore}
+	return Service{registries: registries, store: store, environments: environments, targetResolver: targetResolver, transactionRunner: transactionRunner, dispatcher: dispatcher, workspace: workspace, logger: logger, logStore: logStore}
 }
 func (s Service) WithRemoteRuntime(runtime pipelinerunport.RemoteRuntimeFactory) Service {
 	s.remoteRuntime = runtime
@@ -309,6 +310,10 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 	}
 	run := model.PipelineRun{Id: idutil.NewId(), ProjectId: pipeline.ProjectId, RepositoryId: repo.Id, RepositoryName: repo.Name, SnapshotId: snapshot.Id, PipelineId: pipeline.Id, PipelineName: pipeline.Name, PipelineVersion: pipeline.Version, Trigger: "manual", RepositoryRef: ref, VariablesSnapshot: variables, Status: status.WorkStatusWaitingToRun, RetryOf: retryOf}
 	applyRunTargetSnapshot(&run, target)
+	run.ArchiveTargets, err = freezeArchiveTargets(ctx, s.registries, run.Id, stages)
+	if err != nil {
+		return pipelinerundto.PipelineRunDetail{}, err
+	}
 	stageRuns, err := pipelineStageRuns(run.Id, snapshot.StagesSnapshot)
 	if err != nil {
 		return pipelinerundto.PipelineRunDetail{}, err

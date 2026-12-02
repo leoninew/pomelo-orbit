@@ -200,6 +200,12 @@ const pipelineNavigation: NavigationBranch[] = [
         path: '/repository',
       },
       {
+        key: 'artifact-registries',
+        label: '制品仓库',
+        labelKey: 'nav.artifactRegistries',
+        path: '/artifact-registry',
+      },
+      {
         key: 'credentials',
         label: '凭据',
         labelKey: 'nav.credentials',
@@ -346,6 +352,8 @@ export function getNavigationScope(path: string): NavigationScope | null {
     path.startsWith('/pipeline-run/') ||
     path === '/repository' ||
     path.startsWith('/repository/') ||
+    path === '/artifact-registry' ||
+    path.startsWith('/artifact-registry/') ||
     path === '/repository-credential' ||
     path.startsWith('/repository-credential/')
   ) {

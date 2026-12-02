@@ -214,6 +214,11 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			stage.SourceTemplateStageVersion = intPtr(target.SourceTemplateStageVersion)
 			artifacts := target.Artifacts
 			mergedArtifacts, err := mergeTemplateStageArtifacts(model.PipelineStage{Artifacts: &artifacts}, stage.Artifacts)
+			if apperror.IsKind(err, apperror.KindConflict) {
+				conflicts = append(conflicts, err.Error())
+				merged = append(merged, currentBySource[sourceId])
+				continue
+			}
 			if err != nil {
 				return nil, nil, nil, err
 			}

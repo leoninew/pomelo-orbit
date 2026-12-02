@@ -150,7 +150,15 @@ func (h Handler) UpdatePipelineStageNode(c *gin.Context) {
 		values := req.DependsOn.Items
 		dependsOn = &values
 	}
-	detail, err := h.service.UpdatePipelineStageNode(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("pipeline_id"), c.Param("stage_id"), pipelinedto.PipelineStageNodeUpdateInput{Name: req.Name, Image: req.Image, Script: req.Script, DependsOn: dependsOn, SortOrder: int32PtrToInt(req.SortOrder), Description: req.Description})
+	var bindings *[]pipelinedto.ArchiveBinding
+	if req.ArchiveBindings != nil {
+		items := make([]pipelinedto.ArchiveBinding, 0, len(req.ArchiveBindings.Items))
+		for _, item := range req.ArchiveBindings.Items {
+			items = append(items, pipelinedto.ArchiveBinding{ArtifactName: item.ArtifactName, RegistryId: item.RegistryId, ImageName: item.ImageName})
+		}
+		bindings = &items
+	}
+	detail, err := h.service.UpdatePipelineStageNode(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("pipeline_id"), c.Param("stage_id"), pipelinedto.PipelineStageNodeUpdateInput{Name: req.Name, Image: req.Image, Script: req.Script, DependsOn: dependsOn, SortOrder: int32PtrToInt(req.SortOrder), Description: req.Description, ArchiveBindings: bindings})
 	if err != nil {
 		transport.WriteError(c, err)
 		return

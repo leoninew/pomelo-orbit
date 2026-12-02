@@ -3,6 +3,7 @@ package model
 import "time"
 
 type PipelineRun struct {
+	ArchiveTargets            []RunArchiveTarget
 	Id                        string     `db:"id"`
 	ProjectId                 *string    `db:"project_id"`
 	RepositoryId              string     `db:"repository_id"`
@@ -25,6 +26,17 @@ type PipelineRun struct {
 	FinishedAt                *time.Time `db:"finished_at"`
 	ErrorMessage              *string    `db:"error_message"`
 	CreatedAt                 time.Time  `db:"created_at"`
+}
+
+type RunArchiveTarget struct {
+	StageId      string `json:"stage_id"`
+	ArtifactName string `json:"artifact_name"`
+	RegistryId   string `json:"registry_id"`
+	Host         string `json:"host"`
+	Namespace    string `json:"namespace"`
+	ImageName    string `json:"image_name"`
+	CredentialId string `json:"credential_id"`
+	Tag          string `json:"tag"`
 }
 
 type PipelineStageRun struct {

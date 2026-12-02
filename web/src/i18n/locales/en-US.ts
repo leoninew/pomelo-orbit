@@ -201,6 +201,7 @@ export default {
     routes: 'Custom Routes',
     traefikRoutes: 'Traefik Routes',
     repositories: 'Repository',
+    artifactRegistries: 'Artifact Registries',
     buildStages: 'Stages',
     pipelines: 'Pipelines',
     pipelineStages: 'Stages',

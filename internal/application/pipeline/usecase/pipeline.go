@@ -479,9 +479,7 @@ func applyPipelineArtifactBindings(stages []model.PipelineStage, references []mo
 			return apperror.New(apperror.KindValidation, "pipeline artifact binding artifact does not exist")
 		}
 		items := make([]pipelinedto.ArtifactConfig, 0, len(artifacts))
-		for _, artifact := range artifacts {
-			items = append(items, pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName})
-		}
+		items = append(items, artifacts...)
 		data, err := marshalPipelineStageArtifacts(items)
 		if err != nil {
 			return err
@@ -699,11 +697,11 @@ func marshalPipelineStageArtifacts(input []pipelinedto.ArtifactConfig) (*string,
 		if err != nil {
 			return nil, err
 		}
-		artifact = pipelinedto.ArtifactConfig{Name: strings.TrimSpace(artifact.Name), Collector: strings.TrimSpace(artifact.Collector), Reference: strings.TrimSpace(artifact.Reference), Command: strings.TrimSpace(artifact.Command), Format: strings.TrimSpace(artifact.Format), ComponentName: componentName}
+		artifact.Name, artifact.Collector, artifact.Reference, artifact.Command, artifact.Format, artifact.ComponentName = strings.TrimSpace(artifact.Name), strings.TrimSpace(artifact.Collector), strings.TrimSpace(artifact.Reference), strings.TrimSpace(artifact.Command), strings.TrimSpace(artifact.Format), componentName
 		if err := validateArtifact(artifact); err != nil {
 			return nil, err
 		}
-		artifacts = append(artifacts, model.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName})
+		artifacts = append(artifacts, artifact)
 	}
 	seen := map[string]struct{}{}
 	for _, artifact := range artifacts {
@@ -786,8 +784,7 @@ func pipelineStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, 
 	}
 	seen := map[string]struct{}{}
 	for _, artifact := range artifacts {
-		input := pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName}
-		if err := validateArtifact(input); err != nil {
+		if err := validateArtifact(artifact); err != nil {
 			return nil, err
 		}
 		if _, exists := seen[artifact.Name]; exists {

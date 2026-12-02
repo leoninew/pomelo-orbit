@@ -1,0 +1,46 @@
+-- name: ArtifactRegistryById :one
+SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
+       credential.name AS credential_name
+FROM artifact_registry AS registry
+JOIN repository_credential AS credential ON credential.id = registry.credential_id
+WHERE registry.id = sqlc.arg(id);
+
+-- name: CountArtifactRegistries :one
+SELECT COUNT(*)
+FROM artifact_registry
+WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
+    OR LOWER(name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(host) LIKE sqlc.narg(search_pattern)
+    OR namespace LIKE sqlc.narg(search_pattern));
+
+-- name: ListArtifactRegistries :many
+SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
+       credential.name AS credential_name
+FROM artifact_registry AS registry
+JOIN repository_credential AS credential ON credential.id = registry.credential_id
+WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
+    OR LOWER(registry.name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(registry.host) LIKE sqlc.narg(search_pattern)
+    OR registry.namespace LIKE sqlc.narg(search_pattern))
+ORDER BY registry.id DESC
+LIMIT ? OFFSET ?;
+
+-- name: ArtifactRegistryCredentialExists :one
+SELECT COUNT(*)
+FROM repository_credential
+WHERE id = sqlc.arg(id)
+  AND project_id IS NULL
+  AND type = 'registry';
+
+-- name: CreateArtifactRegistry :exec
+INSERT INTO artifact_registry (id, name, host, namespace, credential_id)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(host), sqlc.arg(namespace), sqlc.arg(credential_id));
+
+-- name: UpdateArtifactRegistry :execrows
+UPDATE artifact_registry
+SET name = sqlc.arg(name), host = sqlc.arg(host), namespace = sqlc.arg(namespace), credential_id = sqlc.arg(credential_id)
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteArtifactRegistry :execrows
+DELETE FROM artifact_registry
+WHERE id = sqlc.arg(id);

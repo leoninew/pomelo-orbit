@@ -15,6 +15,8 @@ export interface ArtifactConfigResp {
   command: string;
   format: string;
   component_name?: string | undefined;
+  registry_id?: string | undefined;
+  image_name?: string | undefined;
 }
 
 export interface ArtifactConfigReq {
@@ -107,6 +109,17 @@ export interface PipelineStageNodeUpdateReq {
   depends_on?: StringListReq | undefined;
   sort_order?: number | undefined;
   description?: string | undefined;
+  archive_bindings?: ArtifactArchiveBindingListReq | undefined;
+}
+
+export interface ArtifactArchiveBindingReq {
+  artifact_name: string;
+  registry_id: string;
+  image_name: string;
+}
+
+export interface ArtifactArchiveBindingListReq {
+  items: ArtifactArchiveBindingReq[];
 }
 
 export interface PipelineStageTemplateFieldDifferenceResp {

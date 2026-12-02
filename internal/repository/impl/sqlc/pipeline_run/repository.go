@@ -3,6 +3,8 @@ package pipelinerunrepo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -62,7 +64,19 @@ func (r Repository) ListPipelineRunsByPipeline(ctx context.Context, projectId st
 
 func (r Repository) PipelineRun(ctx context.Context, projectId string, id string) (model.PipelineRun, error) {
 	item, err := r.q(ctx).PipelineRunById(ctx, pipelinerunsqlc.PipelineRunByIdParams{Id: id, ProjectId: nullableArgument(projectId)})
-	return pipelineRunModel(item), translate(err)
+	if err != nil {
+		return model.PipelineRun{}, translate(err)
+	}
+	run := pipelineRunModel(item)
+	data, err := r.q(ctx).RunArchive(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return run, nil
+	}
+	if err != nil {
+		return model.PipelineRun{}, translate(err)
+	}
+	err = json.Unmarshal([]byte(data), &run.ArchiveTargets)
+	return run, err
 }
 
 func (r Repository) DeletePipelineRun(ctx context.Context, projectId, id string) error {
@@ -150,6 +164,15 @@ func (r Repository) CreatePipelineRun(ctx context.Context, run model.PipelineRun
 	q := r.q(ctx)
 	if err := q.InsertPipelineRun(ctx, pipelineRunParams(run)); err != nil {
 		return translate(err)
+	}
+	if len(run.ArchiveTargets) > 0 {
+		data, err := json.Marshal(run.ArchiveTargets)
+		if err != nil {
+			return err
+		}
+		if err := q.InsertRunArchive(ctx, pipelinerunsqlc.InsertRunArchiveParams{PipelineRunId: run.Id, Targets: string(data)}); err != nil {
+			return translate(err)
+		}
 	}
 	for _, stageRun := range stageRuns {
 		if err := q.InsertPipelineStageRun(ctx, pipelineStageRunParams(stageRun)); err != nil {

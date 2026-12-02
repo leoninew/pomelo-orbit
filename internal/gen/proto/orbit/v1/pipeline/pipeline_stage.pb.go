@@ -29,6 +29,8 @@ type ArtifactConfigResp struct {
 	Command       string                 `protobuf:"bytes,4,opt,name=command,proto3" json:"command,omitempty"`
 	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
 	ComponentName *string                `protobuf:"bytes,6,opt,name=component_name,json=componentName,proto3,oneof" json:"component_name,omitempty"`
+	RegistryId    *string                `protobuf:"bytes,7,opt,name=registry_id,json=registryId,proto3,oneof" json:"registry_id,omitempty"`
+	ImageName     *string                `protobuf:"bytes,8,opt,name=image_name,json=imageName,proto3,oneof" json:"image_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -101,6 +103,20 @@ func (x *ArtifactConfigResp) GetFormat() string {
 func (x *ArtifactConfigResp) GetComponentName() string {
 	if x != nil && x.ComponentName != nil {
 		return *x.ComponentName
+	}
+	return ""
+}
+
+func (x *ArtifactConfigResp) GetRegistryId() string {
+	if x != nil && x.RegistryId != nil {
+		return *x.RegistryId
+	}
+	return ""
+}
+
+func (x *ArtifactConfigResp) GetImageName() string {
+	if x != nil && x.ImageName != nil {
+		return *x.ImageName
 	}
 	return ""
 }
@@ -878,15 +894,16 @@ func (x *PipelineStageImportReq) GetSortOrder() int32 {
 }
 
 type PipelineStageNodeUpdateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
-	Image         *string                `protobuf:"bytes,2,opt,name=image,proto3,oneof" json:"image,omitempty"`
-	Script        *string                `protobuf:"bytes,3,opt,name=script,proto3,oneof" json:"script,omitempty"`
-	DependsOn     *StringListReq         `protobuf:"bytes,4,opt,name=depends_on,json=dependsOn,proto3,oneof" json:"depends_on,omitempty"`
-	SortOrder     *int32                 `protobuf:"varint,5,opt,name=sort_order,json=sortOrder,proto3,oneof" json:"sort_order,omitempty"`
-	Description   *string                `protobuf:"bytes,6,opt,name=description,proto3,oneof" json:"description,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState         `protogen:"open.v1"`
+	Name            *string                        `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Image           *string                        `protobuf:"bytes,2,opt,name=image,proto3,oneof" json:"image,omitempty"`
+	Script          *string                        `protobuf:"bytes,3,opt,name=script,proto3,oneof" json:"script,omitempty"`
+	DependsOn       *StringListReq                 `protobuf:"bytes,4,opt,name=depends_on,json=dependsOn,proto3,oneof" json:"depends_on,omitempty"`
+	SortOrder       *int32                         `protobuf:"varint,5,opt,name=sort_order,json=sortOrder,proto3,oneof" json:"sort_order,omitempty"`
+	Description     *string                        `protobuf:"bytes,6,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	ArchiveBindings *ArtifactArchiveBindingListReq `protobuf:"bytes,7,opt,name=archive_bindings,json=archiveBindings,proto3,oneof" json:"archive_bindings,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PipelineStageNodeUpdateReq) Reset() {
@@ -961,6 +978,117 @@ func (x *PipelineStageNodeUpdateReq) GetDescription() string {
 	return ""
 }
 
+func (x *PipelineStageNodeUpdateReq) GetArchiveBindings() *ArtifactArchiveBindingListReq {
+	if x != nil {
+		return x.ArchiveBindings
+	}
+	return nil
+}
+
+type ArtifactArchiveBindingReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ArtifactName  string                 `protobuf:"bytes,1,opt,name=artifact_name,json=artifactName,proto3" json:"artifact_name,omitempty"`
+	RegistryId    string                 `protobuf:"bytes,2,opt,name=registry_id,json=registryId,proto3" json:"registry_id,omitempty"`
+	ImageName     string                 `protobuf:"bytes,3,opt,name=image_name,json=imageName,proto3" json:"image_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArtifactArchiveBindingReq) Reset() {
+	*x = ArtifactArchiveBindingReq{}
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArtifactArchiveBindingReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArtifactArchiveBindingReq) ProtoMessage() {}
+
+func (x *ArtifactArchiveBindingReq) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArtifactArchiveBindingReq.ProtoReflect.Descriptor instead.
+func (*ArtifactArchiveBindingReq) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ArtifactArchiveBindingReq) GetArtifactName() string {
+	if x != nil {
+		return x.ArtifactName
+	}
+	return ""
+}
+
+func (x *ArtifactArchiveBindingReq) GetRegistryId() string {
+	if x != nil {
+		return x.RegistryId
+	}
+	return ""
+}
+
+func (x *ArtifactArchiveBindingReq) GetImageName() string {
+	if x != nil {
+		return x.ImageName
+	}
+	return ""
+}
+
+type ArtifactArchiveBindingListReq struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Items         []*ArtifactArchiveBindingReq `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArtifactArchiveBindingListReq) Reset() {
+	*x = ArtifactArchiveBindingListReq{}
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArtifactArchiveBindingListReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArtifactArchiveBindingListReq) ProtoMessage() {}
+
+func (x *ArtifactArchiveBindingListReq) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArtifactArchiveBindingListReq.ProtoReflect.Descriptor instead.
+func (*ArtifactArchiveBindingListReq) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ArtifactArchiveBindingListReq) GetItems() []*ArtifactArchiveBindingReq {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 type PipelineStageTemplateFieldDifferenceResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Field         string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
@@ -972,7 +1100,7 @@ type PipelineStageTemplateFieldDifferenceResp struct {
 
 func (x *PipelineStageTemplateFieldDifferenceResp) Reset() {
 	*x = PipelineStageTemplateFieldDifferenceResp{}
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[11]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -984,7 +1112,7 @@ func (x *PipelineStageTemplateFieldDifferenceResp) String() string {
 func (*PipelineStageTemplateFieldDifferenceResp) ProtoMessage() {}
 
 func (x *PipelineStageTemplateFieldDifferenceResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[11]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -997,7 +1125,7 @@ func (x *PipelineStageTemplateFieldDifferenceResp) ProtoReflect() protoreflect.M
 
 // Deprecated: Use PipelineStageTemplateFieldDifferenceResp.ProtoReflect.Descriptor instead.
 func (*PipelineStageTemplateFieldDifferenceResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{11}
+	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PipelineStageTemplateFieldDifferenceResp) GetField() string {
@@ -1034,7 +1162,7 @@ type PipelineStageTemplateUpdatePreviewResp struct {
 
 func (x *PipelineStageTemplateUpdatePreviewResp) Reset() {
 	*x = PipelineStageTemplateUpdatePreviewResp{}
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[12]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1046,7 +1174,7 @@ func (x *PipelineStageTemplateUpdatePreviewResp) String() string {
 func (*PipelineStageTemplateUpdatePreviewResp) ProtoMessage() {}
 
 func (x *PipelineStageTemplateUpdatePreviewResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[12]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1059,7 +1187,7 @@ func (x *PipelineStageTemplateUpdatePreviewResp) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use PipelineStageTemplateUpdatePreviewResp.ProtoReflect.Descriptor instead.
 func (*PipelineStageTemplateUpdatePreviewResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{12}
+	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PipelineStageTemplateUpdatePreviewResp) GetAvailable() bool {
@@ -1107,7 +1235,7 @@ type PipelineStageTemplateUpdateReq struct {
 
 func (x *PipelineStageTemplateUpdateReq) Reset() {
 	*x = PipelineStageTemplateUpdateReq{}
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[13]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1119,7 +1247,7 @@ func (x *PipelineStageTemplateUpdateReq) String() string {
 func (*PipelineStageTemplateUpdateReq) ProtoMessage() {}
 
 func (x *PipelineStageTemplateUpdateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[13]
+	mi := &file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1132,7 +1260,7 @@ func (x *PipelineStageTemplateUpdateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PipelineStageTemplateUpdateReq.ProtoReflect.Descriptor instead.
 func (*PipelineStageTemplateUpdateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{13}
+	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PipelineStageTemplateUpdateReq) GetExpectedSourceTemplateStageVersion() int32 {
@@ -1153,15 +1281,21 @@ var File_orbit_v1_pipeline_pipeline_stage_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc = "" +
 	"\n" +
-	"&orbit/v1/pipeline/pipeline_stage.proto\x12\x11orbit.v1.pipeline\"\xd5\x01\n" +
+	"&orbit/v1/pipeline/pipeline_stage.proto\x12\x11orbit.v1.pipeline\"\xbe\x02\n" +
 	"\x12ArtifactConfigResp\x12\x1c\n" +
 	"\tcollector\x18\x01 \x01(\tR\tcollector\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x18\n" +
 	"\acommand\x18\x04 \x01(\tR\acommand\x12\x16\n" +
 	"\x06format\x18\x05 \x01(\tR\x06format\x12*\n" +
-	"\x0ecomponent_name\x18\x06 \x01(\tH\x00R\rcomponentName\x88\x01\x01B\x11\n" +
-	"\x0f_component_name\"\xd4\x01\n" +
+	"\x0ecomponent_name\x18\x06 \x01(\tH\x00R\rcomponentName\x88\x01\x01\x12$\n" +
+	"\vregistry_id\x18\a \x01(\tH\x01R\n" +
+	"registryId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"image_name\x18\b \x01(\tH\x02R\timageName\x88\x01\x01B\x11\n" +
+	"\x0f_component_nameB\x0e\n" +
+	"\f_registry_idB\r\n" +
+	"\v_image_name\"\xd4\x01\n" +
 	"\x11ArtifactConfigReq\x12\x1c\n" +
 	"\tcollector\x18\x01 \x01(\tR\tcollector\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x12\n" +
@@ -1248,7 +1382,7 @@ const file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc = "" +
 	"\n" +
 	"sort_order\x18\x05 \x01(\x05R\tsortOrderB\a\n" +
 	"\x05_nameB\x0e\n" +
-	"\f_description\"\xca\x02\n" +
+	"\f_description\"\xc1\x03\n" +
 	"\x1aPipelineStageNodeUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x19\n" +
 	"\x05image\x18\x02 \x01(\tH\x01R\x05image\x88\x01\x01\x12\x1b\n" +
@@ -1257,13 +1391,23 @@ const file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc = "" +
 	"depends_on\x18\x04 \x01(\v2 .orbit.v1.pipeline.StringListReqH\x03R\tdependsOn\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"sort_order\x18\x05 \x01(\x05H\x04R\tsortOrder\x88\x01\x01\x12%\n" +
-	"\vdescription\x18\x06 \x01(\tH\x05R\vdescription\x88\x01\x01B\a\n" +
+	"\vdescription\x18\x06 \x01(\tH\x05R\vdescription\x88\x01\x01\x12`\n" +
+	"\x10archive_bindings\x18\a \x01(\v20.orbit.v1.pipeline.ArtifactArchiveBindingListReqH\x06R\x0farchiveBindings\x88\x01\x01B\a\n" +
 	"\x05_nameB\b\n" +
 	"\x06_imageB\t\n" +
 	"\a_scriptB\r\n" +
 	"\v_depends_onB\r\n" +
 	"\v_sort_orderB\x0e\n" +
-	"\f_description\"r\n" +
+	"\f_descriptionB\x13\n" +
+	"\x11_archive_bindings\"\x80\x01\n" +
+	"\x19ArtifactArchiveBindingReq\x12#\n" +
+	"\rartifact_name\x18\x01 \x01(\tR\fartifactName\x12\x1f\n" +
+	"\vregistry_id\x18\x02 \x01(\tR\n" +
+	"registryId\x12\x1d\n" +
+	"\n" +
+	"image_name\x18\x03 \x01(\tR\timageName\"c\n" +
+	"\x1dArtifactArchiveBindingListReq\x12B\n" +
+	"\x05items\x18\x01 \x03(\v2,.orbit.v1.pipeline.ArtifactArchiveBindingReqR\x05items\"r\n" +
 	"(PipelineStageTemplateFieldDifferenceResp\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x18\n" +
 	"\acurrent\x18\x02 \x01(\tR\acurrent\x12\x16\n" +
@@ -1291,7 +1435,7 @@ func file_orbit_v1_pipeline_pipeline_stage_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_pipeline_pipeline_stage_proto_rawDescData
 }
 
-var file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_orbit_v1_pipeline_pipeline_stage_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_orbit_v1_pipeline_pipeline_stage_proto_goTypes = []any{
 	(*ArtifactConfigResp)(nil),                       // 0: orbit.v1.pipeline.ArtifactConfigResp
 	(*ArtifactConfigReq)(nil),                        // 1: orbit.v1.pipeline.ArtifactConfigReq
@@ -1304,9 +1448,11 @@ var file_orbit_v1_pipeline_pipeline_stage_proto_goTypes = []any{
 	(*PipelineStageNodeResp)(nil),                    // 8: orbit.v1.pipeline.PipelineStageNodeResp
 	(*PipelineStageImportReq)(nil),                   // 9: orbit.v1.pipeline.PipelineStageImportReq
 	(*PipelineStageNodeUpdateReq)(nil),               // 10: orbit.v1.pipeline.PipelineStageNodeUpdateReq
-	(*PipelineStageTemplateFieldDifferenceResp)(nil), // 11: orbit.v1.pipeline.PipelineStageTemplateFieldDifferenceResp
-	(*PipelineStageTemplateUpdatePreviewResp)(nil),   // 12: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp
-	(*PipelineStageTemplateUpdateReq)(nil),           // 13: orbit.v1.pipeline.PipelineStageTemplateUpdateReq
+	(*ArtifactArchiveBindingReq)(nil),                // 11: orbit.v1.pipeline.ArtifactArchiveBindingReq
+	(*ArtifactArchiveBindingListReq)(nil),            // 12: orbit.v1.pipeline.ArtifactArchiveBindingListReq
+	(*PipelineStageTemplateFieldDifferenceResp)(nil), // 13: orbit.v1.pipeline.PipelineStageTemplateFieldDifferenceResp
+	(*PipelineStageTemplateUpdatePreviewResp)(nil),   // 14: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp
+	(*PipelineStageTemplateUpdateReq)(nil),           // 15: orbit.v1.pipeline.PipelineStageTemplateUpdateReq
 }
 var file_orbit_v1_pipeline_pipeline_stage_proto_depIdxs = []int32{
 	1,  // 0: orbit.v1.pipeline.ArtifactConfigListReq.items:type_name -> orbit.v1.pipeline.ArtifactConfigReq
@@ -1316,13 +1462,15 @@ var file_orbit_v1_pipeline_pipeline_stage_proto_depIdxs = []int32{
 	3,  // 4: orbit.v1.pipeline.PipelineStagePaginatedResp.items:type_name -> orbit.v1.pipeline.PipelineStageResp
 	0,  // 5: orbit.v1.pipeline.PipelineStageNodeResp.artifacts:type_name -> orbit.v1.pipeline.ArtifactConfigResp
 	6,  // 6: orbit.v1.pipeline.PipelineStageNodeUpdateReq.depends_on:type_name -> orbit.v1.pipeline.StringListReq
-	8,  // 7: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp.node:type_name -> orbit.v1.pipeline.PipelineStageNodeResp
-	11, // 8: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp.differences:type_name -> orbit.v1.pipeline.PipelineStageTemplateFieldDifferenceResp
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	12, // 7: orbit.v1.pipeline.PipelineStageNodeUpdateReq.archive_bindings:type_name -> orbit.v1.pipeline.ArtifactArchiveBindingListReq
+	11, // 8: orbit.v1.pipeline.ArtifactArchiveBindingListReq.items:type_name -> orbit.v1.pipeline.ArtifactArchiveBindingReq
+	8,  // 9: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp.node:type_name -> orbit.v1.pipeline.PipelineStageNodeResp
+	13, // 10: orbit.v1.pipeline.PipelineStageTemplateUpdatePreviewResp.differences:type_name -> orbit.v1.pipeline.PipelineStageTemplateFieldDifferenceResp
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_pipeline_pipeline_stage_proto_init() }
@@ -1342,7 +1490,7 @@ func file_orbit_v1_pipeline_pipeline_stage_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc), len(file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

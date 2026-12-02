@@ -48,7 +48,7 @@ func pipelineStageNodeResponse(detail pipelinedto.PipelineStageNodeDetail) *pipe
 	item := detail.Node
 	artifacts := make([]*pipelinev1.ArtifactConfigResp, 0, len(detail.Artifacts))
 	for _, artifact := range detail.Artifacts {
-		artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName})
+		artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName, RegistryId: artifact.RegistryId, ImageName: artifact.ImageName})
 	}
 	return &pipelinev1.PipelineStageNodeResp{Id: item.Id, NodeType: item.NodeType, PipelineId: item.PipelineId, Name: item.Name, Image: item.Image, Script: item.Script, Artifacts: artifacts, DependsOn: detail.DependsOn, SortOrder: int32(item.SortOrder), Description: item.Description, SourceTemplateStageId: item.SourceTemplateStageId, SourceTemplateStageName: item.SourceTemplateStageName, SourceTemplateStageDescription: item.SourceTemplateStageDescription, SourceTemplateStageVersion: int32(item.SourceTemplateStageVersion), LatestTemplateStageVersion: transport.OptionalInt32(detail.LatestTemplateStageVersion), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }
@@ -65,7 +65,7 @@ func pipelineSnapshotResponse(detail pipelinedto.PipelineSnapshotDetail) *pipeli
 	for _, stage := range detail.StagesSnapshot {
 		artifacts := make([]*pipelinev1.ArtifactConfigResp, 0, len(stage.Artifacts))
 		for _, artifact := range stage.Artifacts {
-			artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName})
+			artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName, RegistryId: artifact.RegistryId, ImageName: artifact.ImageName})
 		}
 		stages = append(stages, &pipelinev1.SnapshotStageResp{Id: stage.Id, Name: stage.Name, Image: stage.Image, DependsOn: stage.DependsOn, Script: stage.Script, Artifacts: artifacts, SortOrder: int32(stage.SortOrder), Description: stage.Description})
 	}

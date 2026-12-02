@@ -57,6 +57,11 @@ func GetOrCreatePipelineSnapshot(ctx context.Context, store SnapshotStore, proje
 	if err := validatePipelineDAG(definitions); err != nil {
 		return model.PipelineSnapshot{}, apperror.New(apperror.KindValidation, err.Error())
 	}
+	for _, stage := range definitions {
+		for index := range stage.Artifacts {
+			stage.Artifacts[index].RegistryId, stage.Artifacts[index].ImageName = nil, nil
+		}
+	}
 	stageData, err := json.Marshal(definitions)
 	if err != nil {
 		return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Invalid pipeline snapshot stages", err)

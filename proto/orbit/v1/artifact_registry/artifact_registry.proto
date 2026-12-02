@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package orbit.v1.artifact_registry;
+
+message ArtifactRegistryResp {
+  string id = 1;
+  string name = 2;
+  string host = 3;
+  string namespace = 4;
+  string credential_id = 5;
+  string credential_name = 6;
+}
+
+message ArtifactRegistryCreateReq {
+  string name = 1;
+  string host = 2;
+  string namespace = 3;
+  string credential_id = 4;
+}
+
+message ArtifactRegistryUpdateReq {
+  optional string name = 1;
+  optional string host = 2;
+  optional string namespace = 3;
+  optional string credential_id = 4;
+}
+
+message ArtifactRegistryPaginatedResp {
+  repeated ArtifactRegistryResp items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 per_page = 4;
+  int32 pages = 5;
+}

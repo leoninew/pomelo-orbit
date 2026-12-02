@@ -5,13 +5,12 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-type ArtifactConfig struct {
-	Name          string
-	Collector     string
-	Reference     string
-	Command       string
-	Format        string
-	ComponentName *string
+type ArtifactConfig = model.ArtifactConfig
+
+type ArchiveBinding struct {
+	ArtifactName string
+	RegistryId   string
+	ImageName    string
 }
 
 type PipelineCreateInput struct {
@@ -86,12 +85,13 @@ type PipelineStageImportInput struct {
 }
 
 type PipelineStageNodeUpdateInput struct {
-	Name        *string
-	Image       *string
-	Script      *string
-	DependsOn   *[]string
-	SortOrder   *int
-	Description *string
+	ArchiveBindings *[]ArchiveBinding
+	Name            *string
+	Image           *string
+	Script          *string
+	DependsOn       *[]string
+	SortOrder       *int
+	Description     *string
 }
 
 type PipelineStageNodeDetail struct {

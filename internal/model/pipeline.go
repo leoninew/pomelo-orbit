@@ -151,6 +151,8 @@ type ArtifactConfig struct {
 	Command       string  `json:"command,omitempty"`
 	Format        string  `json:"format,omitempty"`
 	ComponentName *string `json:"component_name,omitempty"`
+	RegistryId    *string `json:"registry_id,omitempty"`
+	ImageName     *string `json:"image_name,omitempty"`
 }
 
 type StageVariableDefault struct {

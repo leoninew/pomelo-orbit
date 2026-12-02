@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
+	artifactregistryrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/artifact_registry"
 	authrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/auth"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	deploymentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/deployment"
@@ -29,6 +30,7 @@ type domainStores struct {
 	role                  rolerepo.Repository
 	project               projectrepo.Repository
 	credential            credentialrepo.Repository
+	artifactRegistry      artifactregistryrepo.Repository
 	environmentCredential environmentcredentialrepo.Repository
 	repository            vcsrepo.Repository
 	pipeline              pipelinerepo.Repository
@@ -49,6 +51,7 @@ func newDomainStores(database *sql.DB) domainStores {
 		role:                  rolerepo.NewRepository(database),
 		project:               projectrepo.NewRepository(database),
 		credential:            credentialrepo.NewRepository(database),
+		artifactRegistry:      artifactregistryrepo.NewRepository(database),
 		environmentCredential: environmentcredentialrepo.NewRepository(database),
 		repository:            vcsrepo.NewRepository(database),
 		pipeline:              pipelinerepo.NewRepository(database),

@@ -244,6 +244,19 @@ const router = createRouter({
       meta: { title: '仓库详情', menuKey: 'repository' },
     },
     {
+      path: '/artifact-registry',
+      name: 'ArtifactRegistries',
+      component: () => import('@/views/artifact_registry/ArtifactRegistryPage.vue'),
+      meta: { title: '制品仓库', menuKey: 'artifact-registries' },
+    },
+    {
+      path: '/artifact-registry/:id',
+      name: 'ArtifactRegistryDetail',
+      component: () => import('@/views/artifact_registry/ArtifactRegistryDetail.vue'),
+      props: true,
+      meta: { title: '制品仓库详情', menuKey: 'artifact-registries' },
+    },
+    {
       path: '/pipeline-run',
       name: 'PipelineRuns',
       component: () => import('@/views/pipeline_run/PipelineRunPage.vue'),

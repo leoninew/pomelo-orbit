@@ -9,6 +9,8 @@ message ArtifactConfigResp {
   string command = 4;
   string format = 5;
   optional string component_name = 6;
+  optional string registry_id = 7;
+  optional string image_name = 8;
 }
 
 message ArtifactConfigReq {
@@ -97,7 +99,16 @@ message PipelineStageNodeUpdateReq {
   optional StringListReq depends_on = 4;
   optional int32 sort_order = 5;
   optional string description = 6;
+  optional ArtifactArchiveBindingListReq archive_bindings = 7;
 }
+
+message ArtifactArchiveBindingReq {
+  string artifact_name = 1;
+  string registry_id = 2;
+  string image_name = 3;
+}
+
+message ArtifactArchiveBindingListReq { repeated ArtifactArchiveBindingReq items = 1; }
 
 message PipelineStageTemplateFieldDifferenceResp {
   string field = 1;

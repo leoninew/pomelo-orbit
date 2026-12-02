@@ -21,6 +21,7 @@ type Querier interface {
 	InsertApplicationPipelineStage(ctx context.Context, arg InsertApplicationPipelineStageParams) error
 	InsertPipelineSnapshot(ctx context.Context, arg InsertPipelineSnapshotParams) error
 	InsertPipelineStageTemplate(ctx context.Context, arg InsertPipelineStageTemplateParams) error
+	InsertStageRegistry(ctx context.Context, arg InsertStageRegistryParams) error
 	InsertTemplatePipelineStageReference(ctx context.Context, arg InsertTemplatePipelineStageReferenceParams) error
 	LatestPipelineSnapshot(ctx context.Context, arg LatestPipelineSnapshotParams) (PipelineSnapshot, error)
 	ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]ListPipelineStageTemplatesRow, error)

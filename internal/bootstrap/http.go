@@ -11,6 +11,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	deliverymcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/delivery"
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
+	artifactregistrysvc "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/usecase"
 	authport "github.com/leoninew/pomelo-orbit/internal/application/auth/port"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
@@ -70,6 +71,7 @@ type applicationServices struct {
 	ProjectInitializationService projectinitializationsvc.Service
 	SettingsService              settingssvc.Service
 	CredentialService            credentialsvc.Service
+	ArtifactRegistryService      artifactregistrysvc.Service
 	EnvironmentService           environmentsvc.Service
 	EnvironmentTerminalService   *environmentsvc.TerminalService
 	EnvironmentTerminalRunner    environmentport.TerminalRunner
@@ -172,6 +174,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	gatewayService := gatewayCore
 	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, logger)
 	pipelineRunService := pipelinerunsvc.New(
+		stores.artifactRegistry,
 		stores.project,
 		stores.repository,
 		stores.pipeline,
@@ -210,6 +213,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		ProjectInitializationService: projectInitializationService,
 		SettingsService:              settingssvc.New(cfg.Runtime, envfile.NewStore(cfg.Runtime.OverridePath())),
 		CredentialService:            credentialService,
+		ArtifactRegistryService:      artifactregistrysvc.New(stores.project, stores.artifactRegistry),
 		EnvironmentService:           environmentService,
 		EnvironmentTerminalService:   terminalService,
 		EnvironmentTerminalRunner:    runtime,
@@ -276,6 +280,7 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 		ProjectInitializationService: services.ProjectInitializationService,
 		SettingsService:              services.SettingsService,
 		CredentialService:            services.CredentialService,
+		ArtifactRegistryService:      services.ArtifactRegistryService,
 		EnvironmentService:           services.EnvironmentService,
 		EnvironmentTerminalService:   services.EnvironmentTerminalService,
 		EnvironmentTerminalRunner:    services.EnvironmentTerminalRunner,

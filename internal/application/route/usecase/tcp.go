@@ -179,6 +179,9 @@ func (s Service) componentPortConflict(ctx context.Context, projectId string, li
 			}
 			for _, component := range components {
 				for _, endpoint := range component.Endpoints {
+					if endpoint.Protocol == "udp" {
+						continue
+					}
 					if (endpoint.Mode == "local" || endpoint.Mode == "host") && endpoint.ListenPort != nil && *endpoint.ListenPort == listenPort {
 						return app.Code + "/" + service.Code + "/" + component.Name + "/" + model.EndpointDisplayName(endpoint.Protocol, endpoint.ContainerPort), nil
 					}

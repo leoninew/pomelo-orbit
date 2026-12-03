@@ -362,10 +362,10 @@ describe('componentForm', () => {
     });
   });
 
-  it('omits HTTP routing settings from TCP endpoints', () => {
+  it.each(['tcp', 'udp'])('omits HTTP routing settings from %s endpoints', (protocol) => {
     const form = emptyComponentForm();
     form.ports.push({
-      protocol: 'tcp',
+      protocol,
       host_port: '5432',
       container_port: '5432',
       mode: 'host',
@@ -379,7 +379,7 @@ describe('componentForm', () => {
       value: {
         endpoints: [
           {
-            protocol: 'tcp',
+            protocol,
             container_port: 5432,
             mode: 'host',
             listen_port: 5432,

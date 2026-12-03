@@ -19,6 +19,19 @@ func TestValidateControlledFileRejectsReadOnly(t *testing.T) {
 	}
 }
 
+func TestValidateUDPComponentEndpoint(t *testing.T) {
+	component := model.VersionComponent{PullPolicy: "missing", Endpoints: []model.VersionComponentEndpoint{
+		{Protocol: "udp", ContainerPort: 4433, Mode: "internal"},
+	}}
+	if err := validateComponentFields(component, false); err != nil {
+		t.Fatal(err)
+	}
+	component.Endpoints[0].Mode = "gateway"
+	if err := validateComponentFields(component, false); err == nil {
+		t.Fatal("accepted UDP as an HTTP gateway endpoint")
+	}
+}
+
 func TestValidateComponentRuntimeFieldsRestartPolicy(t *testing.T) {
 	for _, policy := range []string{"no", "on-failure", "always", "unless-stopped"} {
 		policy := policy

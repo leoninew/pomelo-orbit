@@ -274,7 +274,11 @@ func resourceValues(cpus, memory *string) map[string]string {
 func applyComposePolicy(services map[string]any, plan model.EffectiveServicePlan, policy composePolicy) {
 	for _, port := range policy.ports {
 		service := services[port.component].(map[string]any)
-		appendString(service, "ports", net.JoinHostPort(port.address, strconv.Itoa(port.hostPort))+":"+strconv.Itoa(port.containerPort))
+		binding := net.JoinHostPort(port.address, strconv.Itoa(port.hostPort)) + ":" + strconv.Itoa(port.containerPort)
+		if port.protocol == "udp" {
+			binding += "/udp"
+		}
+		appendString(service, "ports", binding)
 	}
 	for _, route := range policy.routes {
 		service := services[route.component].(map[string]any)

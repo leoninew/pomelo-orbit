@@ -20,6 +20,7 @@ type composePolicy struct {
 
 type publishedPort struct {
 	component     string
+	protocol      string
 	address       string
 	hostPort      int
 	containerPort int
@@ -79,7 +80,10 @@ func resolveComposePolicy(plan model.EffectiveServicePlan) (composePolicy, error
 				if endpoint.Mode == "local" && address != "127.0.0.1" && address != "::1" {
 					return composePolicy{}, fmt.Errorf("local endpoint %s/%s must bind loopback", component.Name, displayName)
 				}
-				policy.ports = append(policy.ports, publishedPort{component.Name, address, *endpoint.ListenPort, endpoint.ContainerPort})
+				policy.ports = append(policy.ports, publishedPort{
+					component: component.Name, protocol: endpoint.Protocol, address: address,
+					hostPort: *endpoint.ListenPort, containerPort: endpoint.ContainerPort,
+				})
 			case "gateway":
 				if !policy.joinNetwork {
 					continue

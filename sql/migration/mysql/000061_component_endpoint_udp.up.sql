@@ -1,0 +1,2 @@
+ALTER TABLE version_component_endpoint DROP CHECK chk_version_component_endpoint_protocol;
+ALTER TABLE service_component_endpoint DROP CHECK chk_service_component_endpoint_protocol;

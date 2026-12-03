@@ -48,6 +48,34 @@ func TestRenderComposeBracketsIPv6LoopbackPort(t *testing.T) {
 	}
 }
 
+func TestRenderComposePublishesUDPByExposureMode(t *testing.T) {
+	disabled := false
+	compose, err := RenderCompose(context.Background(), RenderInput{Plan: model.EffectiveServicePlan{
+		Application:        model.Application{Code: "relay", Kind: status.ApplicationKindStandard},
+		JoinTraefikNetwork: &disabled,
+		Components: []model.EffectiveServiceComponent{{
+			Name: "relay", Image: "relay:test",
+			Endpoints: []model.VersionComponentEndpoint{
+				{Protocol: "udp", ContainerPort: 4433, Mode: "host", BindAddress: stringPointer("10.126.126.6"), ListenPort: intPointer(4433)},
+				{Protocol: "tcp", ContainerPort: 4433, Mode: "host", BindAddress: stringPointer("10.126.126.6"), ListenPort: intPointer(4433)},
+				{Protocol: "udp", ContainerPort: 53, Mode: "local", ListenPort: intPointer(1053)},
+				{Protocol: "udp", ContainerPort: 123, Mode: "internal"},
+			},
+		}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, binding := range []string{"10.126.126.6:4433:4433/udp\n", "10.126.126.6:4433:4433\n", "127.0.0.1:1053:53/udp\n"} {
+		if !strings.Contains(compose, binding) {
+			t.Fatalf("missing binding %q in compose:\n%s", binding, compose)
+		}
+	}
+	if strings.Contains(compose, ":123") {
+		t.Fatalf("internal UDP endpoint published:\n%s", compose)
+	}
+}
+
 func TestRenderComposeJoinsSharedGatewayNetworkByDefault(t *testing.T) {
 	compose, err := RenderCompose(context.Background(), RenderInput{Plan: model.EffectiveServicePlan{
 		Application: model.Application{Code: "demo", Kind: status.ApplicationKindStandard},

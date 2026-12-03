@@ -20,6 +20,8 @@ import type {
 } from '@/gen/proto/orbit/v1/application/version';
 import { parseGroupAdd, validComponentUser } from '@/utils/componentIdentity';
 
+export const endpointProtocolValues = ['http', 'tcp', 'udp'];
+
 export interface PortRow {
   protocol?: string;
   host_port: string;
@@ -293,7 +295,7 @@ function buildPorts(rows: PortRow[]): ComponentEndpoint[] | null {
       !isInteger(row.container_port) ||
       (requiresListenPort && !isInteger(row.host_port)) ||
       (!requiresListenPort && row.host_port !== '' && !isInteger(row.host_port)) ||
-      !['http', 'tcp'].includes(protocol) ||
+      !endpointProtocolValues.includes(protocol) ||
       !['internal', 'local', 'host', 'gateway'].includes(mode) ||
       (mode === 'gateway' && protocol !== 'http')
     ) {

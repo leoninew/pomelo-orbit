@@ -456,7 +456,7 @@ CREATE TABLE IF NOT EXISTS version_component_env (
 
 CREATE TABLE IF NOT EXISTS version_component_endpoint (
     component_id TEXT NOT NULL,
-    protocol TEXT NOT NULL CHECK (protocol IN ('http', 'tcp')),
+    protocol TEXT NOT NULL,
     container_port INTEGER NOT NULL CHECK (container_port BETWEEN 1 AND 65535),
     mode TEXT NOT NULL DEFAULT 'internal' CHECK (mode IN ('internal', 'local', 'host', 'gateway')),
     bind_address TEXT,
@@ -671,7 +671,7 @@ CREATE TABLE IF NOT EXISTS service_component_resource (
 CREATE TABLE IF NOT EXISTS service_component_endpoint (
     id TEXT PRIMARY KEY,
     service_component_id TEXT NOT NULL,
-    protocol TEXT NOT NULL CHECK (protocol IN ('http', 'tcp')),
+    protocol TEXT NOT NULL,
     container_port INTEGER NOT NULL CHECK (container_port BETWEEN 1 AND 65535),
     mode TEXT CHECK (mode IS NULL OR mode IN ('internal', 'local', 'host', 'gateway')),
     bind_address TEXT,

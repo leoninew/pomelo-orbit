@@ -1472,6 +1472,7 @@
     componentDependenciesRequestFromForm,
     componentDevicesRequestFromForm,
     componentFormFromResponse,
+    endpointProtocolValues,
     componentMountsRequestFromForm,
     componentEndpointsRequestFromForm,
     componentResourcesRequestFromForm,
@@ -1615,7 +1616,6 @@
   const pullPolicyValues = ['always', 'missing', 'never'];
   const restartPolicyValues = ['no', 'on-failure', 'always', 'unless-stopped'];
   const mountSourceTypes = ['directory', 'file', 'named_volume', 'controlled_file'];
-  const endpointProtocolValues = ['http', 'tcp'];
   function selectedProjectId(): string | undefined {
     const projectId = projectStore.activeProjectId;
     if (!projectId) {

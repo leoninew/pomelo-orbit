@@ -1,0 +1,2 @@
+ALTER TABLE version_component_endpoint DROP CONSTRAINT version_component_endpoint_protocol_check;
+ALTER TABLE service_component_endpoint DROP CONSTRAINT service_component_endpoint_protocol_check;

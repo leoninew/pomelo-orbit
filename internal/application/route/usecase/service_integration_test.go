@@ -520,6 +520,16 @@ func TestRouteTCPPortConflictsUseEndpointOverlays(t *testing.T) {
 	if err != nil || conflict != "" {
 		t.Fatalf("deleted endpoint exposure conflict = %q, err = %v", conflict, err)
 	}
+	component.Endpoints = []model.ServiceComponentEndpoint{{
+		Protocol: "udp", ContainerPort: 6380, Mode: &mode, ListenPort: &listenPort, State: model.ServiceComponentOverlayOverride,
+	}}
+	if err := serviceRepo.UpdateServiceComponentOverlay(ctx, routeTestProjectId, component); err != nil {
+		t.Fatal(err)
+	}
+	conflict, err = service.componentPortConflict(ctx, routeTestProjectId, listenPort)
+	if err != nil || conflict != "" {
+		t.Fatalf("UDP overlay conflicts with TCP route: %q, err = %v", conflict, err)
+	}
 }
 
 func seedTCPRouteTarget(t *testing.T, database *sql.DB, projectId, appId, versionId, serviceId string) model.Service {
@@ -539,6 +549,7 @@ func seedTCPRouteTarget(t *testing.T, database *sql.DB, projectId, appId, versio
 		Endpoints: []model.VersionComponentEndpoint{
 			{Protocol: "tcp", ContainerPort: 6379, Mode: "internal"},
 			{Protocol: "tcp", ContainerPort: 6380, Mode: "local", ListenPort: &conflictingPort},
+			{Protocol: "udp", ContainerPort: 6380, Mode: "internal"},
 		},
 	}
 	if err := appRepo.CreateVersionWithVersionComponents(ctx, projectId, version, []model.VersionComponent{component}); err != nil {

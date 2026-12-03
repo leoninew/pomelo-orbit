@@ -110,7 +110,7 @@ func validateComponentFields(component model.VersionComponent, requireRestartPol
 	}
 	endpoints := make(map[string]struct{}, len(component.Endpoints))
 	for _, item := range component.Endpoints {
-		if (item.Protocol != "http" && item.Protocol != "tcp") || item.ContainerPort < 1 || item.ContainerPort > 65535 {
+		if (item.Protocol != "http" && item.Protocol != "tcp" && item.Protocol != "udp") || item.ContainerPort < 1 || item.ContainerPort > 65535 {
 			return fmt.Errorf("component %s endpoint is invalid", component.Name)
 		}
 		if item.Mode != "internal" && item.Mode != "local" && item.Mode != "host" && item.Mode != "gateway" {

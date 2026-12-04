@@ -37,14 +37,14 @@ func (h Handler) ListZones(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusOK, resp)
 }
 
-func (h Handler) ListARecords(c *gin.Context) {
+func (h Handler) ListRecords(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
 	}
 	page := transport.QueryInt(c.Query("page"), 1)
 	perPage := transport.QueryInt(c.Query("per_page"), 20)
-	items, err := h.service.ListARecords(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Query("search"), page, perPage)
+	items, err := h.service.ListRecords(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Query("type"), c.Query("search"), page, perPage)
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -56,7 +56,7 @@ func (h Handler) ListARecords(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusOK, resp)
 }
 
-func (h Handler) CreateARecord(c *gin.Context) {
+func (h Handler) CreateRecord(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
@@ -70,7 +70,7 @@ func (h Handler) CreateARecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.CreateARecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), dnsdto.CreateRecordInput{Name: req.Name, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied}})
+	item, err := h.service.CreateRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), dnsdto.CreateRecordInput{Name: req.Name, Type: req.Type, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied}})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -78,7 +78,7 @@ func (h Handler) CreateARecord(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusCreated, recordResponse(item))
 }
 
-func (h Handler) UpdateARecord(c *gin.Context) {
+func (h Handler) UpdateRecord(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
@@ -92,7 +92,7 @@ func (h Handler) UpdateARecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.UpdateARecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id"), dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied})
+	item, err := h.service.UpdateRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id"), dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -100,12 +100,12 @@ func (h Handler) UpdateARecord(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusOK, recordResponse(item))
 }
 
-func (h Handler) DeleteARecord(c *gin.Context) {
+func (h Handler) DeleteRecord(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteARecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id")); err != nil {
+	if err := h.service.DeleteRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id")); err != nil {
 		transport.WriteError(c, err)
 		return
 	}

@@ -17,7 +17,7 @@ func TestDNSHandlersRequireAuthentication(t *testing.T) {
 		name    string
 		handler gin.HandlerFunc
 	}{
-		{"zones", (Handler{}).ListZones}, {"records", (Handler{}).ListARecords}, {"update", (Handler{}).UpdateARecord}, {"create", (Handler{}).CreateARecord}, {"delete", (Handler{}).DeleteARecord},
+		{"zones", (Handler{}).ListZones}, {"records", (Handler{}).ListRecords}, {"update", (Handler{}).UpdateRecord}, {"create", (Handler{}).CreateRecord}, {"delete", (Handler{}).DeleteRecord},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := gin.New()

@@ -25,7 +25,7 @@ Pomelo Orbit 管理 CI 流水线、Docker Compose 应用部署与 Traefik 网关
 
 开发与常用命令见 [项目 README](../README.md)，工程约定见 [AGENTS.md](../AGENTS.md)。具体业务规则以对应实现、测试及进行中的变更规格为准。
 
-Cloudflare DNS 管理复用当前环境 Gateway 的 DNS API Token，需为目标 Zone 授予 Zone Read 和 DNS Edit 权限。网络接入中的 DNS 页面支持搜索、新增和删除 A 记录，以及修改已有记录的 IPv4、TTL 和代理状态，操作直接写入 Cloudflare，无需网关容器运行。可见 Zone 以 Token 权限范围为准，可能由多个环境共享。
+Cloudflare DNS 管理复用当前环境 Gateway 的 DNS API Token，需为目标 Zone 授予 Zone Read 和 DNS Edit 权限。网络接入中的 DNS 页面支持搜索、新增、编辑和删除 A 与 CNAME 记录，操作直接写入 Cloudflare，无需网关容器运行。可见 Zone 以 Token 权限范围为准，可能由多个环境共享。
 
 前端布局、文字、表格及共享控件遵循[前端界面规范](frontend-design.md)。
 

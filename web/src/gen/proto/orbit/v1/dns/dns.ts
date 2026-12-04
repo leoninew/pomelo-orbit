@@ -46,4 +46,5 @@ export interface RecordCreateReq {
   content: string;
   ttl: number;
   proxied?: boolean | undefined;
+  type: string;
 }

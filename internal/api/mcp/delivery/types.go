@@ -144,8 +144,8 @@ var (
 
 type DNSService interface {
 	ListZones(context.Context, string, string) ([]dnsdto.Zone, error)
-	ListARecords(context.Context, string, string, string, string, int, int) (repository.Page[dnsdto.Record], error)
-	CreateARecord(context.Context, string, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
-	DeleteARecord(context.Context, string, string, string, string) error
-	UpdateARecord(context.Context, string, string, string, string, dnsdto.UpdateRecordInput) (dnsdto.Record, error)
+	ListRecords(context.Context, string, string, string, string, string, int, int) (repository.Page[dnsdto.Record], error)
+	CreateRecord(context.Context, string, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
+	DeleteRecord(context.Context, string, string, string, string) error
+	UpdateRecord(context.Context, string, string, string, string, dnsdto.UpdateRecordInput) (dnsdto.Record, error)
 }

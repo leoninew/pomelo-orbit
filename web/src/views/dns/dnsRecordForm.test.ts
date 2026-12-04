@@ -6,15 +6,15 @@ describe('DNS A record editing', () => {
     expect(validateDNSRecordForm({ content: ' 192.0.2.1 ', ttl: '1', proxied: false })).toEqual({});
     expect(validateDNSRecordForm({ content: '192.0.2.1', ttl: '300', proxied: false })).toEqual({});
   });
-  it.each(['2001:db8::1', '192.0.2.256', '192.000.2.1', '192.0.2'])(
-    'rejects invalid A record address %s',
-    (content) => {
-      expect(validateDNSRecordForm({ content, ttl: '300', proxied: false }).content).toBe(
-        'invalidIPv4'
-      );
-    }
-  );
-  it.each(['', '0', '29', '86401', '1.5', '3e2'])('rejects invalid TTL %s', (ttl) => {
+  it('leaves record value validation to Cloudflare', () => {
+    expect(
+      validateDNSRecordForm({ content: 'target.example.com', ttl: '29', proxied: false })
+    ).toEqual({});
+    expect(validateDNSRecordForm({ content: ' ', ttl: '1', proxied: false }).content).toBe(
+      'requiredContent'
+    );
+  });
+  it.each(['', '1.5', '3e2'])('rejects non-integer TTL %s', (ttl) => {
     expect(validateDNSRecordForm({ content: '192.0.2.1', ttl, proxied: false }).ttl).toBe(
       'invalidTTL'
     );
@@ -26,9 +26,9 @@ describe('DNS A record editing', () => {
 
 describe('DNS A record creation', () => {
   it('requires a name and validates record fields', () => {
-    expect(validateDNSCreateForm({ name: ' ', content: 'bad', ttl: '1', proxied: false })).toEqual({
+    expect(validateDNSCreateForm({ name: ' ', content: '', ttl: '1', proxied: false })).toEqual({
       name: 'invalidName',
-      content: 'invalidIPv4',
+      content: 'requiredContent',
     });
     expect(
       validateDNSCreateForm({ name: '@', content: '192.0.2.1', ttl: '1', proxied: false })

@@ -23,8 +23,9 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		}
 		return map[string]any{"zones": items}, nil
 	})
-	addTool(server, "orbit_list_dns_a_records", "List only existing A records in a Cloudflare Zone using the selected Project's Gateway DNS token. Read the current values before updating a record.", func(ctx context.Context, input struct {
+	addTool(server, "orbit_list_dns_records", "List A or CNAME records in a Cloudflare Zone using the selected Project's Gateway DNS token. Read current values before updating a record.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id" jsonschema:"required"`
+		Type    string `json:"type" jsonschema:"required"`
 		Search  string `json:"search,omitempty"`
 		Page    int    `json:"page,omitempty"`
 		PerPage int    `json:"per_page,omitempty"`
@@ -39,7 +40,7 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		if input.PerPage == 0 {
 			input.PerPage = 20
 		}
-		result, err := c.deps.DNS.ListARecords(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.Search, input.Page, input.PerPage)
+		result, err := c.deps.DNS.ListRecords(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.Type, input.Search, input.Page, input.PerPage)
 		if err != nil {
 			return nil, err
 		}
@@ -49,9 +50,10 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		}
 		return map[string]any{"records": items, "total": result.Total, "page": result.Page, "per_page": result.PerPage}, nil
 	})
-	addTool(server, "orbit_create_dns_a_record", "Create a Cloudflare A record in the selected Project's Zone. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addTool(server, "orbit_create_dns_record", "Create a Cloudflare A or CNAME record. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id" jsonschema:"required"`
 		Name    string `json:"name" jsonschema:"required"`
+		Type    string `json:"type" jsonschema:"required"`
 		Content string `json:"content" jsonschema:"required"`
 		TTL     int    `json:"ttl" jsonschema:"required"`
 		Proxied bool   `json:"proxied" jsonschema:"required"`
@@ -60,13 +62,13 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		record, err := c.deps.DNS.CreateARecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, dnsdto.CreateRecordInput{Name: input.Name, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}})
+		record, err := c.deps.DNS.CreateRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, dnsdto.CreateRecordInput{Name: input.Name, Type: input.Type, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}})
 		if err != nil {
 			return nil, err
 		}
-		return writeResult("create_dns_a_record", map[string]string{"zone_id": input.ZoneId, "record_id": record.Id}, "POST", "/api/dns/zone/"+input.ZoneId+"/record", map[string]any{"record": dnsRecordOutput(record)}), nil
+		return writeResult("create_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": record.Id}, "POST", "/api/dns/zone/"+input.ZoneId+"/record", map[string]any{"record": dnsRecordOutput(record)}), nil
 	})
-	addTool(server, "orbit_delete_dns_a_record", "Delete an existing Cloudflare A record. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addTool(server, "orbit_delete_dns_record", "Delete an existing Cloudflare A or CNAME record. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id" jsonschema:"required"`
 		RecordId string `json:"record_id" jsonschema:"required"`
 	}) (map[string]any, error) {
@@ -74,12 +76,12 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.DNS.DeleteARecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId); err != nil {
+		if err := c.deps.DNS.DeleteRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId); err != nil {
 			return nil, err
 		}
-		return writeResult("delete_dns_a_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, "DELETE", "/api/dns/zone/"+input.ZoneId+"/record/"+input.RecordId, nil), nil
+		return writeResult("delete_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, "DELETE", "/api/dns/zone/"+input.ZoneId+"/record/"+input.RecordId, nil), nil
 	})
-	addTool(server, "orbit_update_dns_a_record", "Modify an existing Cloudflare A record's IPv4 content, TTL and proxy status after reviewing its current values. Requires DNS Edit permission. Keeps name and other fields unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addTool(server, "orbit_update_dns_record", "Modify an existing Cloudflare A or CNAME record's content, TTL and proxy status. Keeps name and type unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id" jsonschema:"required"`
 		RecordId string `json:"record_id" jsonschema:"required"`
 		Content  string `json:"content" jsonschema:"required"`
@@ -90,11 +92,11 @@ func (c *core) registerDNSTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		record, err := c.deps.DNS.UpdateARecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId, dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied})
+		record, err := c.deps.DNS.UpdateRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId, dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied})
 		if err != nil {
 			return nil, err
 		}
-		return writeResult("update_dns_a_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, "PUT", "/api/dns/zone/"+input.ZoneId+"/record/"+input.RecordId, map[string]any{"record": dnsRecordOutput(record)}), nil
+		return writeResult("update_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, "PUT", "/api/dns/zone/"+input.ZoneId+"/record/"+input.RecordId, map[string]any{"record": dnsRecordOutput(record)}), nil
 	})
 }
 

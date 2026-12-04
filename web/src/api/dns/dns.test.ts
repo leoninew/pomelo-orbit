@@ -9,13 +9,13 @@ vi.mock('@/utils/request', () => ({
 describe('DNS API project scope', () => {
   beforeEach(() => vi.clearAllMocks());
   it('sends the current project, Zone and pagination when listing A records', async () => {
-    await dnsApi.records('project-1', 'zone-1', 2, 20, 'api');
+    await dnsApi.records('project-1', 'zone-1', 'CNAME', 2, 20, 'api');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
-      params: { project_id: 'project-1', page: 2, per_page: 20, search: 'api' },
+      params: { project_id: 'project-1', type: 'CNAME', page: 2, per_page: 20, search: 'api' },
     });
   });
   it('creates an A record for the selected project and Zone', async () => {
-    const input = { name: '@', content: '192.0.2.1', ttl: 1, proxied: false };
+    const input = { name: '@', type: 'A', content: '192.0.2.1', ttl: 1, proxied: false };
     await dnsApi.create('project-1', 'zone-1', input);
     expect(request.post).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', input, {
       params: { project_id: 'project-1' },

@@ -19,9 +19,9 @@ type GatewayReader interface {
 
 type Provider interface {
 	ListZones(context.Context, string) ([]dnsdto.Zone, error)
-	ListARecords(context.Context, string, string, string, int, int) (repository.Page[dnsdto.Record], error)
-	CreateARecord(context.Context, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
-	DeleteARecord(context.Context, string, string, string) error
+	ListRecords(context.Context, string, string, string, string, int, int) (repository.Page[dnsdto.Record], error)
+	CreateRecord(context.Context, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
+	DeleteRecord(context.Context, string, string, string) error
 	Record(context.Context, string, string, string) (dnsdto.Record, error)
-	UpdateARecord(context.Context, string, string, string, string, dnsdto.UpdateRecordInput) (dnsdto.Record, error)
+	UpdateRecord(context.Context, string, string, string, string, string, dnsdto.UpdateRecordInput) (dnsdto.Record, error)
 }

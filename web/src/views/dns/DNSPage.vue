@@ -10,6 +10,15 @@
           width-class="app-toolbar-select"
           @update:model-value="selectZone(String($event))"
         />
+        <SelectControl
+          :model-value="recordType"
+          :options="['A', 'CNAME']"
+          :aria-label="t('dns.type')"
+          :disabled="saving || creating || deleting"
+          reset-value="A"
+          width-class="w-32"
+          @update:model-value="selectType(String($event))"
+        />
         <SearchControl
           v-model="searchText"
           :placeholder="t('dns.searchPlaceholder')"
@@ -64,7 +73,9 @@
             <tbody>
               <tr v-for="record in records" :key="record.id">
                 <td class="max-w-80 text-foreground"><AppTruncatedText :text="record.name" /></td>
-                <td><AppBadge variant="category">A</AppBadge></td>
+                <td>
+                  <AppBadge variant="category">{{ record.type }}</AppBadge>
+                </td>
                 <td class="whitespace-nowrap text-foreground">{{ record.content }}</td>
                 <td class="whitespace-nowrap">
                   {{
@@ -134,7 +145,7 @@
           :class="errors.content ? 'app-input-error' : ''"
           :aria-invalid="errors.content ? 'true' : undefined"
           :aria-describedby="errors.content ? 'dns-content-error' : undefined"
-          placeholder="192.0.2.1"
+          :placeholder="editing?.type === 'CNAME' ? 'target.example.com' : '192.0.2.1'"
           @input="delete errors.content"
         />
         <p v-if="errors.content" id="dns-content-error" class="app-field-error" role="alert">
@@ -182,6 +193,16 @@
   <AppDialog :open="creatorOpen" :title="t('dns.createTitle')" @update:open="closeCreator">
     <form class="space-y-4" novalidate @submit.prevent="createRecord">
       <div class="space-y-1.5">
+        <label for="dns-create-type" class="app-field-label block">{{ t('dns.type') }}</label>
+        <SelectControl
+          id="dns-create-type"
+          v-model="createForm.type"
+          :options="['A', 'CNAME']"
+          reset-value="A"
+          :disabled="creating"
+        />
+      </div>
+      <div class="space-y-1.5">
         <label for="dns-create-name" class="app-field-label block">
           {{ t('dns.name') }}
           <span class="text-destructive">*</span>
@@ -209,7 +230,7 @@
           id="dns-create-content"
           v-model="createForm.content"
           :disabled="creating"
-          placeholder="192.0.2.1"
+          :placeholder="createForm.type === 'CNAME' ? 'target.example.com' : '192.0.2.1'"
           :class="createErrors.content ? 'app-input-error' : ''"
           :aria-invalid="createErrors.content ? 'true' : undefined"
           :aria-describedby="createErrors.content ? 'dns-create-content-error' : undefined"
@@ -221,7 +242,7 @@
           class="app-field-error"
           role="alert"
         >
-          {{ t('dns.invalidIPv4') }}
+          {{ t(`dns.${createErrors.content}`) }}
         </p>
       </div>
       <div class="space-y-1.5">
@@ -301,6 +322,7 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
+  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
   import type { RecordResp, ZoneResp } from '@/gen/proto/orbit/v1/dns/dns';
   import { useProjectStore } from '@/stores/project';
@@ -318,6 +340,7 @@
   const zones = ref<ZoneResp[]>([]);
   const records = ref<RecordResp[]>([]);
   const zoneId = ref('');
+  const recordType = ref('A');
   const searchText = ref('');
   const search = ref('');
   const creatorOpen = ref(false);
@@ -326,8 +349,9 @@
   const pendingDelete = ref<RecordResp | null>(null);
   const deleteError = ref('');
   const createError = ref('');
-  const createForm = reactive<DNSRecordForm & { name: string }>({
+  const createForm = reactive<DNSRecordForm & { name: string; type: string }>({
     name: '',
+    type: 'A',
     content: '',
     ttl: '1',
     proxied: false,
@@ -429,7 +453,14 @@
     }
     recordsLoading.value = true;
     try {
-      const result = await dnsApi.records(projectId, zone, page.value, perPage.value, search.value);
+      const result = await dnsApi.records(
+        projectId,
+        zone,
+        recordType.value,
+        page.value,
+        perPage.value,
+        search.value
+      );
       if (
         recordVersion !== version ||
         projectStore.activeProjectId !== projectId ||
@@ -465,6 +496,12 @@
     pendingDelete.value = null;
     searchText.value = '';
     search.value = '';
+    void loadRecords();
+  }
+
+  function selectType(value: string) {
+    recordType.value = value;
+    page.value = 1;
     void loadRecords();
   }
 
@@ -556,7 +593,13 @@
   }
 
   function openCreator() {
-    Object.assign(createForm, { name: '', content: '', ttl: '1', proxied: false });
+    Object.assign(createForm, {
+      name: '',
+      type: recordType.value,
+      content: '',
+      ttl: '1',
+      proxied: false,
+    });
     createErrors.value = {};
     createError.value = '';
     creatorOpen.value = true;
@@ -592,6 +635,7 @@
     try {
       await dnsApi.create(projectId, zone, {
         name: createForm.name.trim(),
+        type: createForm.type,
         content: createForm.content.trim(),
         ttl: createForm.proxied ? 1 : Number(createForm.ttl),
         proxied: createForm.proxied,
@@ -605,6 +649,7 @@
       }
       creatorOpen.value = false;
       toast.success(t('dns.created'));
+      recordType.value = createForm.type;
       page.value = 1;
       void loadRecords();
     } catch (error) {

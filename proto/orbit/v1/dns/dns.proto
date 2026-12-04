@@ -40,4 +40,5 @@ message RecordCreateReq {
   string content = 2;
   int32 ttl = 3;
   optional bool proxied = 4;
+  string type = 5;
 }

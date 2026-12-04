@@ -1,5 +1,17 @@
 # Verification / 验证：Cloudflare A 记录管理
-最后修改时间: 2026-10-30 11:31:25
+最后修改时间: 2026-12-04 16:34:00
+
+## 2026-12-04：CNAME 验证
+
+Draft。CNAME 支持已实现；用户表示自行验证功能。以下为本轮已执行的开发检查，真实 Cloudflare 读写与用户验收尚未执行：
+
+- `task proto` 通过；DNS 用例、Cloudflare 适配、HTTP handler 和 MCP delivery 的定向 Go 测试通过。
+- Node 24.22.2 下前端 `corepack pnpm lint:fix` 和 `corepack pnpm typecheck` 通过。首次执行时 Node 18 不符合项目要求，改用本机已安装版本。
+- 未运行完整 `task check`、全量 Go 测试或前端单测。未访问真实 Cloudflare 或修改 DNS。
+- 实现扩展页面、HTTP/MCP、DNS 用例与 Cloudflare 客户端；创建和列表明确指定类型，编辑保留原名称与类型。A/CNAME 记录内容合法性由上游判断。接口调整要求已有调用方同步更新。
+- `git diff --check` 对既有 CRLF 格式的 proto 新行报告尾随空白；proto 既有文件使用 CRLF。
+
+以下为原 A 记录交付的历史验证。
 
 ## Review status / 审查状态
 

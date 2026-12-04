@@ -4,21 +4,20 @@ export interface DNSRecordForm {
   proxied: boolean;
 }
 
-export type DNSRecordErrors = Partial<Record<'content' | 'ttl', 'invalidIPv4' | 'invalidTTL'>>;
+export type DNSRecordErrors = Partial<Record<'content' | 'ttl', 'requiredContent' | 'invalidTTL'>>;
 
 export function validateDNSRecordForm(form: DNSRecordForm): DNSRecordErrors {
   const errors: DNSRecordErrors = {};
-  const octets = form.content.trim().split('.');
-  if (
-    octets.length !== 4 ||
-    octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)
-  ) {
-    errors.content = 'invalidIPv4';
+  if (!form.content.trim()) {
+    errors.content = 'requiredContent';
   }
   const ttl = Number(form.ttl.trim());
   if (
     !form.proxied &&
-    (!/^\d+$/.test(form.ttl.trim()) || (ttl !== 1 && (ttl < 30 || ttl > 86400)))
+    (!/^-?\d+$/.test(form.ttl.trim()) ||
+      !Number.isInteger(ttl) ||
+      ttl < -2147483648 ||
+      ttl > 2147483647)
   ) {
     errors.ttl = 'invalidTTL';
   }
@@ -28,6 +27,6 @@ export function validateDNSRecordForm(form: DNSRecordForm): DNSRecordErrors {
 export function validateDNSCreateForm(form: DNSRecordForm & { name: string }) {
   return {
     ...validateDNSRecordForm(form),
-    ...(!form.name.trim() || form.name.trim().length > 253 ? { name: 'invalidName' as const } : {}),
+    ...(!form.name.trim() ? { name: 'invalidName' as const } : {}),
   };
 }

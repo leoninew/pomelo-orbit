@@ -48,7 +48,7 @@ func TestListARecordsFiltersAndPaginates(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []record{{Id: "record", Type: "A", Content: "192.0.2.1", TTL: 300, Proxiable: true}}, "result_info": map[string]int{"total_count": 11}})
 	})
-	page, err := client.ListARecords(context.Background(), "test-token", "zone", "api", 2, 10)
+	page, err := client.ListRecords(context.Background(), "test-token", "zone", "A", "api", 2, 10)
 	if err != nil || page.Total != 11 || page.Page != 2 || page.PerPage != 10 || len(page.Items) != 1 || page.Items[0].Content != "192.0.2.1" || !page.Items[0].Proxiable {
 		t.Fatalf("page=%#v err=%v", page, err)
 	}
@@ -68,7 +68,7 @@ func TestUpdateARecordPatchesOnlyEditableFields(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"record","name":"api.example.test","type":"A","content":"192.0.2.2","ttl":300,"proxied":false,"proxiable":true,"comment":"keep","tags":["keep"]}}`))
 	})
-	record, err := client.UpdateARecord(context.Background(), "test-token", "zone", "record", "api.example.test", dnsdto.UpdateRecordInput{Content: "192.0.2.2", TTL: 300})
+	record, err := client.UpdateRecord(context.Background(), "test-token", "zone", "record", "api.example.test", "A", dnsdto.UpdateRecordInput{Content: "192.0.2.2", TTL: 300})
 	if err != nil || record.Name != "api.example.test" || record.Content != "192.0.2.2" || record.TTL != 300 {
 		t.Fatalf("record=%#v err=%v", record, err)
 	}
@@ -94,7 +94,7 @@ func TestCloudflareErrorsAreSanitizedAndWritesAreNotRetried(t *testing.T) {
 				w.WriteHeader(tc.status)
 				_, _ = w.Write([]byte(tc.body))
 			})
-			_, err := client.UpdateARecord(context.Background(), "secret-token", "zone", "record", "api.example.test", dnsdto.UpdateRecordInput{Content: "192.0.2.2", TTL: 1})
+			_, err := client.UpdateRecord(context.Background(), "secret-token", "zone", "record", "api.example.test", "A", dnsdto.UpdateRecordInput{Content: "192.0.2.2", TTL: 1})
 			if !apperror.IsKind(err, tc.kind) || strings.Contains(err.Error(), "secret-token") || calls != 1 {
 				t.Fatalf("err=%v calls=%d", err, calls)
 			}
@@ -129,7 +129,7 @@ func TestCreateARecordPostsFields(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"new","type":"A","name":"api.example.test","content":"192.0.2.1","ttl":300}}`))
 	})
-	result, err := client.CreateARecord(context.Background(), "test-token", "zone", dnsdto.CreateRecordInput{Name: "api.example.test", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300}})
+	result, err := client.CreateRecord(context.Background(), "test-token", "zone", dnsdto.CreateRecordInput{Name: "api.example.test", Type: "A", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300}})
 	if err != nil || result.Id != "new" {
 		t.Fatalf("result=%#v err=%v", result, err)
 	}
@@ -142,7 +142,50 @@ func TestDeleteARecord(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"record"}}`))
 	})
-	if err := client.DeleteARecord(context.Background(), "test-token", "zone", "record"); err != nil {
+	if err := client.DeleteRecord(context.Background(), "test-token", "zone", "record"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCNAMEListCreateAndUpdate(t *testing.T) {
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if r.URL.Query().Get("type") != "CNAME" || r.URL.Query().Get("page") != "2" {
+				t.Errorf("query=%s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"record","type":"CNAME","content":"target.example.test"}],"result_info":{"total_count":1}}`))
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body["type"] != "CNAME" || body["content"] != "target.example.test" || body["name"] != "alias.example.test" {
+			t.Errorf("body=%#v", body)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"record","name":"alias.example.test","type":"CNAME","content":"target.example.test"}}`))
+	})
+	ctx := context.Background()
+	page, err := client.ListRecords(ctx, "token", "zone", "CNAME", "", 2, 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Type != "CNAME" {
+		t.Fatalf("page=%#v err=%v", page, err)
+	}
+	input := dnsdto.CreateRecordInput{Name: "alias.example.test", Type: "CNAME", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "target.example.test", TTL: 300}}
+	if _, err := client.CreateRecord(ctx, "token", "zone", input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.UpdateRecord(ctx, "token", "zone", "record", input.Name, input.Type, input.UpdateRecordInput); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCloudflareConflictUsesSafeError(t *testing.T) {
+	client := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"errors":[{"code":81053,"message":"secret-token"}]}`))
+	})
+	_, err := client.CreateRecord(context.Background(), "secret-token", "zone", dnsdto.CreateRecordInput{})
+	if !apperror.IsKind(err, apperror.KindValidation) || !strings.Contains(err.Error(), "81053") || strings.Contains(err.Error(), "secret-token") {
+		t.Fatalf("err=%v", err)
 	}
 }

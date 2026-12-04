@@ -3,7 +3,6 @@ package dnssvc
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"regexp"
 	"strings"
 
@@ -61,7 +60,7 @@ func (s Service) ListZones(ctx context.Context, userId, projectId string) ([]dns
 	return s.provider.ListZones(ctx, token)
 }
 
-func (s Service) ListARecords(ctx context.Context, userId, projectId, zoneId, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return repository.Page[dnsdto.Record]{}, err
@@ -69,13 +68,16 @@ func (s Service) ListARecords(ctx context.Context, userId, projectId, zoneId, se
 	if !resourceIdPattern.MatchString(zoneId) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
+	if !supportedType(recordType) {
+		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "type must be A or CNAME")
+	}
 	if page < 1 || perPage < 1 || perPage > 100 {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "page must be positive and per_page must be between 1 and 100")
 	}
-	return s.provider.ListARecords(ctx, token, zoneId, strings.TrimSpace(search), page, perPage)
+	return s.provider.ListRecords(ctx, token, zoneId, recordType, strings.TrimSpace(search), page, perPage)
 }
 
-func (s Service) UpdateARecord(ctx context.Context, userId, projectId, zoneId, recordId string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
+func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, recordId string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return dnsdto.Record{}, err
@@ -91,8 +93,8 @@ func (s Service) UpdateARecord(ctx context.Context, userId, projectId, zoneId, r
 	if err != nil {
 		return dnsdto.Record{}, err
 	}
-	if record.Type != "A" {
-		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Only existing A records can be modified")
+	if !supportedType(record.Type) {
+		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Only A and CNAME records can be modified")
 	}
 	if input.Proxied && !record.Proxiable {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "This record does not support Cloudflare proxying")
@@ -100,10 +102,10 @@ func (s Service) UpdateARecord(ctx context.Context, userId, projectId, zoneId, r
 	if input.Proxied {
 		input.TTL = 1
 	}
-	return s.provider.UpdateARecord(ctx, token, zoneId, recordId, record.Name, input)
+	return s.provider.UpdateRecord(ctx, token, zoneId, recordId, record.Name, record.Type, input)
 }
 
-func (s Service) CreateARecord(ctx context.Context, userId, projectId, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
+func (s Service) CreateRecord(ctx context.Context, userId, projectId, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return dnsdto.Record{}, err
@@ -111,9 +113,12 @@ func (s Service) CreateARecord(ctx context.Context, userId, projectId, zoneId st
 	if !resourceIdPattern.MatchString(zoneId) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
+	if !supportedType(input.Type) {
+		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "type must be A or CNAME")
+	}
 	input.Name = strings.TrimSpace(input.Name)
-	if input.Name == "" || len(input.Name) > 253 {
-		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "name is required and must not exceed 253 characters")
+	if input.Name == "" {
+		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "name is required")
 	}
 	input.UpdateRecordInput, err = validateRecordInput(input.UpdateRecordInput)
 	if err != nil {
@@ -122,22 +127,22 @@ func (s Service) CreateARecord(ctx context.Context, userId, projectId, zoneId st
 	if input.Proxied {
 		input.TTL = 1
 	}
-	return s.provider.CreateARecord(ctx, token, zoneId, input)
+	return s.provider.CreateRecord(ctx, token, zoneId, input)
 }
 
 func validateRecordInput(input dnsdto.UpdateRecordInput) (dnsdto.UpdateRecordInput, error) {
-	address, err := netip.ParseAddr(strings.TrimSpace(input.Content))
-	if err != nil || !address.Is4() {
-		return input, apperror.New(apperror.KindValidation, "content must be a valid IPv4 address")
+	input.Content = strings.TrimSpace(input.Content)
+	if input.Content == "" {
+		return input, apperror.New(apperror.KindValidation, "content is required")
 	}
-	if input.TTL != 1 && (input.TTL < 30 || input.TTL > 86400) {
-		return input, apperror.New(apperror.KindValidation, "ttl must be 1 (automatic) or between 30 and 86400 seconds")
-	}
-	input.Content = address.String()
 	return input, nil
 }
 
-func (s Service) DeleteARecord(ctx context.Context, userId, projectId, zoneId, recordId string) error {
+func supportedType(recordType string) bool {
+	return recordType == "A" || recordType == "CNAME"
+}
+
+func (s Service) DeleteRecord(ctx context.Context, userId, projectId, zoneId, recordId string) error {
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return err
@@ -149,8 +154,8 @@ func (s Service) DeleteARecord(ctx context.Context, userId, projectId, zoneId, r
 	if err != nil {
 		return err
 	}
-	if record.Type != "A" {
-		return apperror.New(apperror.KindValidation, "Only existing A records can be deleted")
+	if !supportedType(record.Type) {
+		return apperror.New(apperror.KindValidation, "Only A and CNAME records can be deleted")
 	}
-	return s.provider.DeleteARecord(ctx, token, zoneId, recordId)
+	return s.provider.DeleteRecord(ctx, token, zoneId, recordId)
 }

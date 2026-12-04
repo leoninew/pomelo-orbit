@@ -351,6 +351,7 @@ type RecordCreateReq struct {
 	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	Ttl           int32                  `protobuf:"varint,3,opt,name=ttl,proto3" json:"ttl,omitempty"`
 	Proxied       *bool                  `protobuf:"varint,4,opt,name=proxied,proto3,oneof" json:"proxied,omitempty"`
+	Type          string                 `protobuf:"bytes,5,opt,name=type,proto3" json:"type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,6 +414,13 @@ func (x *RecordCreateReq) GetProxied() bool {
 	return false
 }
 
+func (x *RecordCreateReq) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
 var File_orbit_v1_dns_dns_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_dns_dns_proto_rawDesc = "" +
@@ -443,12 +451,13 @@ const file_orbit_v1_dns_dns_proto_rawDesc = "" +
 	"\x03ttl\x18\x02 \x01(\x05R\x03ttl\x12\x1d\n" +
 	"\aproxied\x18\x03 \x01(\bH\x00R\aproxied\x88\x01\x01B\n" +
 	"\n" +
-	"\b_proxied\"|\n" +
+	"\b_proxied\"\x90\x01\n" +
 	"\x0fRecordCreateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x10\n" +
 	"\x03ttl\x18\x03 \x01(\x05R\x03ttl\x12\x1d\n" +
-	"\aproxied\x18\x04 \x01(\bH\x00R\aproxied\x88\x01\x01B\n" +
+	"\aproxied\x18\x04 \x01(\bH\x00R\aproxied\x88\x01\x01\x12\x12\n" +
+	"\x04type\x18\x05 \x01(\tR\x04typeB\n" +
 	"\n" +
 	"\b_proxiedB\xb0\x01\n" +
 	"\x10com.orbit.v1.dnsB\bDnsProtoP\x01Z@github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/dns\xa2\x02\x03OVD\xaa\x02\fOrbit.V1.Dns\xca\x02\fOrbit\\V1\\Dns\xe2\x02\x18Orbit\\V1\\Dns\\GPBMetadata\xea\x02\x0eOrbit::V1::Dnsb\x06proto3"

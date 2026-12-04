@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -93,7 +94,18 @@ func (c *Client) request(ctx context.Context, token, method, path string, body a
 		return apperror.New(apperror.KindUnavailable, "Cloudflare is temporarily unavailable")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return apperror.New(apperror.KindValidation, "Cloudflare rejected the request; check the record values and Zone permissions (30-second TTL requires Enterprise)")
+		var failure struct {
+			Errors []struct {
+				Code int `json:"code"`
+			} `json:"errors"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&failure) == nil && len(failure.Errors) > 0 {
+			if failure.Errors[0].Code == 81053 {
+				return apperror.New(apperror.KindValidation, "Cloudflare rejected the record: a record with this name already exists (81053)")
+			}
+			return apperror.New(apperror.KindValidation, fmt.Sprintf("Cloudflare rejected the request (error %d); check the record values and Zone permissions", failure.Errors[0].Code))
+		}
+		return apperror.New(apperror.KindValidation, "Cloudflare rejected the request; check the record values and Zone permissions")
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(output); err != nil {
 		return apperror.New(apperror.KindUnavailable, "Cloudflare returned an invalid response; refresh records before retrying")
@@ -120,8 +132,8 @@ func (c *Client) ListZones(ctx context.Context, token string) ([]dnsdto.Zone, er
 	}
 }
 
-func (c *Client) ListARecords(ctx context.Context, token, zoneId, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
-	query := url.Values{"type": {"A"}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}, "order": {"name"}, "direction": {"asc"}}
+func (c *Client) ListRecords(ctx context.Context, token, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+	query := url.Values{"type": {recordType}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}, "order": {"name"}, "direction": {"asc"}}
 	if search != "" {
 		query.Set("name.contains", search)
 	}
@@ -134,7 +146,7 @@ func (c *Client) ListARecords(ctx context.Context, token, zoneId, search string,
 	}
 	items := make([]dnsdto.Record, 0, len(response.Result))
 	for _, item := range response.Result {
-		if item.Type != "A" {
+		if item.Type != recordType {
 			return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindUnavailable, "Cloudflare returned an unexpected record type")
 		}
 		items = append(items, item.view())
@@ -142,14 +154,14 @@ func (c *Client) ListARecords(ctx context.Context, token, zoneId, search string,
 	return repository.Page[dnsdto.Record]{Items: items, Total: response.ResultInfo.TotalCount, Page: page, PerPage: perPage}, nil
 }
 
-func (c *Client) CreateARecord(ctx context.Context, token, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
+func (c *Client) CreateRecord(ctx context.Context, token, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
 	body := struct {
 		Name    string `json:"name"`
 		Type    string `json:"type"`
 		Content string `json:"content"`
 		TTL     int    `json:"ttl"`
 		Proxied bool   `json:"proxied"`
-	}{input.Name, "A", input.Content, input.TTL, input.Proxied}
+	}{input.Name, input.Type, input.Content, input.TTL, input.Proxied}
 	var response envelope[record]
 	if err := c.request(ctx, token, http.MethodPost, "/zones/"+zoneId+"/dns_records", body, &response); err != nil {
 		return dnsdto.Record{}, err
@@ -160,7 +172,7 @@ func (c *Client) CreateARecord(ctx context.Context, token, zoneId string, input 
 	return response.Result.view(), nil
 }
 
-func (c *Client) DeleteARecord(ctx context.Context, token, zoneId, recordId string) error {
+func (c *Client) DeleteRecord(ctx context.Context, token, zoneId, recordId string) error {
 	var response envelope[struct {
 		Id string `json:"id"`
 	}]
@@ -184,14 +196,14 @@ func (c *Client) Record(ctx context.Context, token, zoneId, recordId string) (dn
 	return response.Result.view(), nil
 }
 
-func (c *Client) UpdateARecord(ctx context.Context, token, zoneId, recordId, name string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
+func (c *Client) UpdateRecord(ctx context.Context, token, zoneId, recordId, name, recordType string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
 	body := struct {
 		Name    string `json:"name"`
 		Type    string `json:"type"`
 		Content string `json:"content"`
 		TTL     int    `json:"ttl"`
 		Proxied bool   `json:"proxied"`
-	}{Name: name, Type: "A", Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}
+	}{Name: name, Type: recordType, Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}
 	var response envelope[record]
 	if err := c.request(ctx, token, http.MethodPatch, "/zones/"+zoneId+"/dns_records/"+recordId, body, &response); err != nil {
 		return dnsdto.Record{}, err

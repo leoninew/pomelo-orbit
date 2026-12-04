@@ -14,12 +14,13 @@ export const dnsApi = {
   records(
     projectId: string,
     zoneId: string,
+    type: string,
     page: number,
     perPage: number,
     search: string
   ): Promise<RecordPaginatedResp> {
     return request.get(`/api/dns/zone/${zoneId}/record`, {
-      params: { project_id: projectId, page, per_page: perPage, search: search || undefined },
+      params: { project_id: projectId, type, page, per_page: perPage, search: search || undefined },
     });
   },
   create(projectId: string, zoneId: string, data: RecordCreateReq): Promise<RecordResp> {

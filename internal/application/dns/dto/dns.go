@@ -17,6 +17,7 @@ type Record struct {
 
 type CreateRecordInput struct {
 	Name string
+	Type string
 	UpdateRecordInput
 }
 

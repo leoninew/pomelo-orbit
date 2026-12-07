@@ -354,6 +354,19 @@ logging:
 		if cfg.Workspace.Root != filepath.Join(root, "ci") || cfg.Logging.DeploymentRoot != filepath.Join(root, "logs") {
 			t.Fatalf("unexpected normalized roots: workspace=%#v logging=%#v", cfg.Workspace, cfg.Logging)
 		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := cfg.TraefikConfigPath(), filepath.Join(cwd, DefaultTraefikConfigFile); got != want {
+			t.Fatalf("TraefikConfigPath() = %q, want %q (not under orbit.root %q)", got, want, root)
+		}
+		if got := (Config{}).TraefikConfigPath(); got != DefaultTraefikConfigFile {
+			t.Fatalf("zero Config TraefikConfigPath() = %q, want %q", got, DefaultTraefikConfigFile)
+		}
+		if got := (Config{Runtime: &Runtime{}}).TraefikConfigPath(); got != DefaultTraefikConfigFile {
+			t.Fatalf("empty Runtime TraefikConfigPath() = %q, want %q", got, DefaultTraefikConfigFile)
+		}
 	})
 
 	t.Run("keeps absolute roots outside orbit root", func(t *testing.T) {

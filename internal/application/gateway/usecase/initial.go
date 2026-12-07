@@ -1,7 +1,12 @@
 package gatewaysvc
 
 import (
-	"strings"
+	"bytes"
+	"fmt"
+	"io"
+	"slices"
+
+	"gopkg.in/yaml.v3"
 
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -28,7 +33,7 @@ type initialGatewayVersion struct {
 	Component model.VersionComponent
 }
 
-func buildInitialGatewayVersions(applicationId, image, pullPolicy, componentName, networkName string) []initialGatewayVersion {
+func buildInitialGatewayVersions(applicationId, image, pullPolicy, componentName, networkName string, template []byte) ([]initialGatewayVersion, error) {
 	roles := []string{gatewayVersionRoleBase, gatewayVersionProfileHTTP, gatewayVersionProfileDNS, gatewayVersionProfileBoth}
 	items := make([]initialGatewayVersion, 0, len(roles))
 	for _, role := range roles {
@@ -43,18 +48,26 @@ func buildInitialGatewayVersions(applicationId, image, pullPolicy, componentName
 			Status:           "unpublished",
 			ComponentSummary: componentName,
 		}
+		component, err := buildInitialGatewayComponent(version.Id, image, pullPolicy, componentName, role, networkName, template)
+		if err != nil {
+			return nil, fmt.Errorf("gateway profile %q: %w", role, err)
+		}
 		items = append(items, initialGatewayVersion{
 			Role:      role,
 			Version:   version,
-			Component: buildInitialGatewayComponent(version.Id, image, pullPolicy, componentName, role, networkName),
+			Component: component,
 		})
 	}
-	return items
+	return items, nil
 }
 
 // buildInitialGatewayComponent creates an ordinary Version declaration. The
 // resolver layout is fixed per profile and never derived from GatewayConfig.
-func buildInitialGatewayComponent(versionId, image, pullPolicy, componentName, role, networkName string) model.VersionComponent {
+func buildInitialGatewayComponent(versionId, image, pullPolicy, componentName, role, networkName string, template []byte) (model.VersionComponent, error) {
+	staticConfig, err := renderTraefikStaticConfig(template, role, networkName)
+	if err != nil {
+		return model.VersionComponent{}, err
+	}
 	return model.VersionComponent{
 		Id:            idutil.NewId(),
 		VersionId:     versionId,
@@ -69,73 +82,95 @@ func buildInitialGatewayComponent(versionId, image, pullPolicy, componentName, r
 		},
 		Mounts: []model.VersionComponentMount{
 			{SourceType: "file", Source: gatewayDockerSocketPath, SourceIsHostPath: true, Target: gatewayDockerSocketPath, ReadOnly: true},
-			{SourceType: "controlled_file", Source: "./traefik.yml", Target: gatewayMountTargetTraefikYml, Content: initialTraefikStaticConfig(role, networkName), Mode: "0644"},
+			{SourceType: "controlled_file", Source: "./traefik.yml", Target: gatewayMountTargetTraefikYml, Content: staticConfig, Mode: "0644"},
 			{SourceType: "directory", Source: "./gateway/certs", Target: gatewayMountTargetCertDir, ReadOnly: true},
 			{SourceType: "directory", Source: "./gateway/acme", Target: gatewayMountTargetAcmeDir},
 			{SourceType: "directory", Source: model.GatewayRouteConfigSource, Target: model.GatewayRouteConfigTarget, ReadOnly: true},
 		},
-	}
+	}, nil
 }
 
-func initialTraefikStaticConfig(role, networkName string) string {
-	var builder strings.Builder
-	builder.WriteString(`api:
-  dashboard: true
-  insecure: true
+func renderTraefikStaticConfig(template []byte, role, networkName string) (string, error) {
+	var document yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(template))
+	if err := decoder.Decode(&document); err != nil {
+		return "", fmt.Errorf("parse Traefik YAML: %w", err)
+	}
+	if len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
+		return "", fmt.Errorf("expected a YAML mapping for Traefik static config")
+	}
+	if err := decoder.Decode(&yaml.Node{}); err != io.EOF {
+		return "", fmt.Errorf("expected a single YAML document for Traefik static config")
+	}
+	var values map[string]any
+	if err := document.Decode(&values); err != nil {
+		return "", fmt.Errorf("invalid Traefik YAML mapping: %w", err)
+	}
+	root := document.Content[0]
+	providers, _ := mappingEntry(root, "providers")
+	docker, _ := mappingEntry(providers, "docker")
+	if docker == nil || docker.Kind != yaml.MappingNode {
+		return "", fmt.Errorf("providers.docker must be a YAML mapping")
+	}
+	network, _ := mappingEntry(docker, "network")
+	if network == nil {
+		network = &yaml.Node{}
+		docker.Content = append(docker.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "network"}, network)
+	} else if network.Kind != yaml.ScalarNode {
+		return "", fmt.Errorf("providers.docker.network must be a YAML scalar")
+	}
+	network.SetString(networkName)
+	if err := selectProfileResolvers(root, role); err != nil {
+		return "", err
+	}
+	result, err := yaml.Marshal(&document)
+	if err != nil {
+		return "", fmt.Errorf("marshal Traefik static config: %w", err)
+	}
+	return string(result), nil
+}
 
-entryPoints:
-  web:
-    address: ":80"
-  websecure:
-    address: ":443"
-providers:
-  docker:
-    endpoint: "unix:///var/run/docker.sock"
-    exposedByDefault: false
-    network: ` + networkName + `
-  file:
-    directory: /etc/traefik/dynamic
-    watch: true
-
-log:
-  level: INFO
-`)
-	builder.WriteByte('\n')
+func selectProfileResolvers(root *yaml.Node, role string) error {
+	resolvers, index := mappingEntry(root, "certificatesResolvers")
+	if resolvers == nil || resolvers.Kind != yaml.MappingNode {
+		return fmt.Errorf("certificatesResolvers must be a YAML mapping")
+	}
+	var names []string
 	switch role {
+	case gatewayVersionRoleBase:
+		root.Content = slices.Delete(root.Content, index, index+2)
+		return nil
 	case gatewayVersionProfileHTTP:
-		builder.WriteString(acmeHTTPResolver)
+		names = []string{"letsencrypt"}
 	case gatewayVersionProfileDNS:
-		builder.WriteString(acmeDNSResolver)
+		names = []string{"letsencrypt-dns"}
 	case gatewayVersionProfileBoth:
-		builder.WriteString(acmeHTTPResolver)
-		builder.WriteString("\n")
-		builder.WriteString(strings.TrimPrefix(acmeDNSResolver, "certificatesResolvers:\n"))
+		names = []string{"letsencrypt", "letsencrypt-dns"}
+	default:
+		return fmt.Errorf("unknown gateway profile %q", role)
 	}
-	return builder.String()
+	var selected []*yaml.Node
+	for _, name := range names {
+		resolver, index := mappingEntry(resolvers, name)
+		if resolver == nil || resolver.Kind != yaml.MappingNode {
+			return fmt.Errorf("certificatesResolvers.%s must be a YAML mapping", name)
+		}
+		selected = append(selected, resolvers.Content[index], resolver)
+	}
+	resolvers.Content = selected
+	return nil
 }
 
-const acmeHTTPResolver = `certificatesResolvers:
-  letsencrypt:
-    acme:
-      email: ""
-      storage: /letsencrypt/acme.json
-      httpChallenge:
-        entryPoint: web
-`
-
-const acmeDNSResolver = `certificatesResolvers:
-  letsencrypt-dns:
-    acme:
-      email: ""
-      storage: /letsencrypt/acme.json
-      dnsChallenge:
-        provider: cloudflare
-        resolvers:
-          - "1.1.1.1:53"
-          - "8.8.8.8:53"
-        propagation:
-          delayBeforeChecks: 60s
-`
+func mappingEntry(mapping *yaml.Node, key string) (*yaml.Node, int) {
+	if mapping != nil && mapping.Kind == yaml.MappingNode {
+		for index := 0; index+1 < len(mapping.Content); index += 2 {
+			if mapping.Content[index].Value == key {
+				return mapping.Content[index+1], index
+			}
+		}
+	}
+	return nil, -1
+}
 
 func stringRef(value string) *string { return &value }
 func intRef(value int) *int          { return &value }

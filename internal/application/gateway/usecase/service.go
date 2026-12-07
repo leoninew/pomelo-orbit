@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
+	"github.com/leoninew/pomelo-orbit/internal/config"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -45,6 +47,12 @@ type Service struct {
 	applicationDefinitions applicationsvc.Service
 	serviceDefinitions     servicesvc.Service
 	definitionsConfigured  bool
+	staticConfigPath       string
+}
+
+func (s Service) WithStaticConfigPath(path string) Service {
+	s.staticConfigPath = path
+	return s
 }
 
 // WithDefinitionServices connects Gateway's complete business definition to
@@ -68,7 +76,7 @@ func New(
 	return Service{
 		project: project, environment: environment, application: application, config: configStore, service: service,
 		deployment: deployment, serviceCommands: servicesvc.New(project, application, service, deployment),
-		transaction: transaction,
+		transaction: transaction, staticConfigPath: config.DefaultTraefikConfigFile,
 	}
 }
 
@@ -391,8 +399,14 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 		if environment.GatewayApplicationId != nil {
 			return apperror.New(apperror.KindConflict, "Project environment already has a gateway")
 		}
-		networkName := model.GatewayNetworkName()
-		versions := buildInitialGatewayVersions(app.Id, *image, imagePullPolicy, componentName, networkName)
+		template, err := os.ReadFile(s.staticConfigPath)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to read Traefik static config template", err)
+		}
+		versions, err := buildInitialGatewayVersions(app.Id, *image, imagePullPolicy, componentName, model.GatewayNetworkName(), template)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, fmt.Sprintf("Failed to render Traefik static config template %q", s.staticConfigPath), err)
+		}
 		cfg.VersionBindings = make([]model.GatewayVersionBinding, 0, len(versions))
 		for _, item := range versions {
 			cfg.VersionBindings = append(cfg.VersionBindings, model.GatewayVersionBinding{Profile: item.Role, VersionId: item.Version.Id})

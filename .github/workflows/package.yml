@@ -109,6 +109,7 @@ jobs:
             unzip -t "$archive" >/dev/null
             test "$(unzip -p "$archive" "$root/VERSION")" = "$version"
             zipinfo -1 "$archive" | grep -Fx "$root/configs/config.yaml"
+            zipinfo -1 "$archive" | grep -Fx "$root/configs/traefik.yml"
             zipinfo -1 "$archive" | grep -Fx "$root/static/index.html"
             zipinfo -1 "$archive" | grep -Fx "$root/.env.example"
             zipinfo -1 "$archive" | grep -Fx "$root/pomelo-orbit.sh"

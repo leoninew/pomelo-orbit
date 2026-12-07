@@ -23,8 +23,9 @@ import (
 )
 
 const (
-	DefaultConfigFile = "configs/config.yaml"
-	DefaultLLMTimeout = 60 * time.Second
+	DefaultConfigFile        = "configs/config.yaml"
+	DefaultTraefikConfigFile = "configs/traefik.yml"
+	DefaultLLMTimeout        = 60 * time.Second
 )
 
 func EnvConfigFile(env string) string {
@@ -642,4 +643,11 @@ func validateJwtSecretKey(secretKey string) error {
 
 func (c Config) OrbitRoot() string {
 	return filepath.Clean(c.Orbit.Root)
+}
+
+func (c Config) TraefikConfigPath() string {
+	if c.Runtime != nil && c.Runtime.cwd != "" {
+		return filepath.Join(c.Runtime.cwd, DefaultTraefikConfigFile)
+	}
+	return DefaultTraefikConfigFile
 }

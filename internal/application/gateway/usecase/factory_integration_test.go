@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewayport "github.com/leoninew/pomelo-orbit/internal/application/gateway/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	databasepkg "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	databasetx "github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -230,7 +233,7 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 		servicerepo.NewRepository(database),
 		deploymentrepo.NewRepository(database),
 		databasetx.NewTransactionRunner(database),
-	)
+	).WithStaticConfigPath(testTraefikConfigPath)
 
 	_, err = service.CreateGateway(context.Background(), gatewayFactoryUserId, gatewayFactoryProjectId, managedGatewayCreateInput())
 	if err == nil {
@@ -238,6 +241,40 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 	}
 	if _, err := applications.ApplicationByCode(context.Background(), gatewayFactoryProjectId, managedGatewayCode); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("gateway application survived failed factory: %v", err)
+	}
+}
+
+func TestCreateGatewayRejectsStaticTemplateBeforeWriting(t *testing.T) {
+	service, _, _, database := newGatewayFactoryService(t, nil)
+	defer func() { _ = database.Close() }()
+	totalChanges := func() int64 {
+		t.Helper()
+		var changes int64
+		if err := database.QueryRow(`SELECT total_changes()`).Scan(&changes); err != nil {
+			t.Fatal(err)
+		}
+		return changes
+	}
+	for _, test := range []struct{ name, content, wantError string }{
+		{"missing file", "", "Failed to read Traefik static config template"},
+		{"invalid YAML", "providers: [", "parse Traefik YAML"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "traefik.yml")
+			if test.content != "" {
+				if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := totalChanges()
+			_, err := service.WithStaticConfigPath(path).CreateGateway(context.Background(), gatewayFactoryUserId, gatewayFactoryProjectId, managedGatewayCreateInput())
+			if !apperror.IsKind(err, apperror.KindInternal) || !strings.Contains(err.Error(), test.wantError) {
+				t.Fatalf("CreateGateway error = %v, want internal error containing %q", err, test.wantError)
+			}
+			if after := totalChanges(); after != before {
+				t.Fatalf("CreateGateway changed %d database rows", after-before)
+			}
+		})
 	}
 }
 
@@ -276,7 +313,7 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 		services,
 		deploymentrepo.NewRepository(database),
 		databasetx.NewTransactionRunner(database),
-	), applications, services, database
+	).WithStaticConfigPath(testTraefikConfigPath), applications, services, database
 }
 
 func seedGatewayFactoryEnvironment(t *testing.T, database *sql.DB) {

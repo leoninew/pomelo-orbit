@@ -152,6 +152,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		routeSyncTimeouts(cfg.Route),
 	)
 	gatewayCore := gatewaysvc.New(stores.project, stores.environment, stores.application, stores.gateway, stores.service, stores.deployment, transactionRunner).
+		WithStaticConfigPath(cfg.TraefikConfigPath()).
 		WithDefinitionServices(applicationService, serviceService)
 	projectInitializationService := projectinitializationsvc.New(projectService, environmentService, gatewayCore, cfg.ProjectInitialization, localDisplay)
 	deploymentService := deploymentsvc.NewCommandService(

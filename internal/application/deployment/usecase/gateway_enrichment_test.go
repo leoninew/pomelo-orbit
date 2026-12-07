@@ -3,11 +3,13 @@ package deploymentsvc
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	"github.com/leoninew/pomelo-orbit/internal/config"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -78,14 +80,49 @@ func TestRenderPreparedGatewayPlanPreservesPlan(t *testing.T) {
 
 func TestEnrichGatewayPlanPatchesDeclaredResolverAndInjectsDNSToken(t *testing.T) {
 	plan := testGatewayEnrichmentPlan("http-dns", "ops@example.test", "cfat_gateway_token")
+	template, err := os.ReadFile("../../../../" + config.DefaultTraefikConfigFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Components[0].Mounts[0].Content = string(template)
 	if err := enrichGatewayPlan(&plan); err != nil {
 		t.Fatal(err)
 	}
 	component := plan.Components[0]
+	type staticConfig struct {
+		Providers struct {
+			File struct {
+				Directory string `yaml:"directory"`
+				Watch     bool   `yaml:"watch"`
+			} `yaml:"file"`
+			Rest any `yaml:"rest"`
+		} `yaml:"providers"`
+		EntryPoints      map[string]any `yaml:"entryPoints"`
+		Resolvers        map[string]any `yaml:"certificatesResolvers"`
+		ServersTransport map[string]any `yaml:"serversTransport"`
+	}
+	var before, after staticConfig
+	if err := yaml.Unmarshal(template, &before); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal([]byte(component.Mounts[0].Content), &after); err != nil {
+		t.Fatal(err)
+	}
+	if after.Providers.File.Directory != model.GatewayRouteConfigTarget || !after.Providers.File.Watch || after.Providers.Rest != nil {
+		t.Fatalf("managed providers = %+v", after.Providers)
+	}
+	for _, name := range []string{"web", "websecure"} {
+		if before.EntryPoints[name] == nil || !reflect.DeepEqual(before.EntryPoints[name], after.EntryPoints[name]) {
+			t.Fatalf("entryPoints.%s changed: %v -> %v", name, before.EntryPoints[name], after.EntryPoints[name])
+		}
+	}
+	if before.ServersTransport == nil || !reflect.DeepEqual(before.ServersTransport, after.ServersTransport) {
+		t.Fatalf("serversTransport changed: %v -> %v", before.ServersTransport, after.ServersTransport)
+	}
 	if !strings.Contains(component.Mounts[0].Content, `email: "ops@example.test"`) {
 		t.Fatalf("resolver email was not patched: %s", component.Mounts[0].Content)
 	}
-	if !strings.Contains(component.Mounts[0].Content, "letsencrypt:") || !strings.Contains(component.Mounts[0].Content, "letsencrypt-dns:") {
+	if after.Resolvers["letsencrypt"] == nil || after.Resolvers["letsencrypt-dns"] == nil {
 		t.Fatalf("declared resolver structure changed: %s", component.Mounts[0].Content)
 	}
 	if len(component.Env) != 1 || component.Env[0].Key != gatewayDNSApiEnvKey || component.Env[0].Value != "cfat_gateway_token" {

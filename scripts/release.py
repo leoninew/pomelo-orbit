@@ -46,8 +46,9 @@ def build_release(root: Path) -> list[Path]:
     if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is None:
         raise RuntimeError("VERSION must contain a numeric major.minor.patch version")
     assets = root / "scripts" / "package"
+    configs = (root / "configs" / "config.yaml", root / "configs" / "traefik.yml")
     for path in (
-        root / "configs" / "config.yaml",
+        *configs,
         root / ".env.example",
         assets / "env.release",
         assets / "pomelo-orbit.cmd",
@@ -86,9 +87,8 @@ def build_release(root: Path) -> list[Path]:
                 raise RuntimeError(f"The Go build did not produce {binary.name}")
             shutil.copytree(frontend, package / "static")
             (package / "configs").mkdir()
-            shutil.copy2(
-                root / "configs" / "config.yaml", package / "configs" / "config.yaml"
-            )
+            for source in configs:
+                shutil.copy2(source, package / "configs" / source.name)
             for source in (root / ".env.example", root / "VERSION"):
                 shutil.copy2(source, package / source.name)
             shutil.copy2(assets / "env.release", package / ".env.release")

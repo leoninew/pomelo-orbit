@@ -1,32 +1,82 @@
 import { describe, expect, it } from 'vitest';
-import { archiveRows, archiveUpdate } from './archiveBindings';
+import { archiveImageNameError, archiveImageRef, stageArchiveBindings } from './archiveBindings';
 
 const base = { collector: 'docker_image', reference: 'local', command: '', format: '' };
 const artifacts = [
   { ...base, name: 'api', component_name: 'web', registry_id: 'shared', image_name: 'orders' },
+  { ...base, name: 'ui', registry_id: 'ci', image_name: 'frontend' },
   { ...base, name: 'worker' },
   { ...base, name: 'report', collector: 'file' },
 ];
 
 describe('stage archive bindings', () => {
-  it('changes one image output without component or non-image fields', () => {
-    const rows = archiveRows(artifacts);
-    Object.assign(rows[1], { registry_id: 'ci', image_name: 'jobs' });
-    expect(archiveUpdate(rows, artifacts)).toEqual({
-      errors: ['', ''],
-      bindings: {
-        items: [
-          { artifact_name: 'api', registry_id: 'shared', image_name: 'orders' },
-          { artifact_name: 'worker', registry_id: 'ci', image_name: 'jobs' },
-        ],
-      },
+  it('adds a target to an unbound image output', () => {
+    expect(
+      stageArchiveBindings([artifacts[2], artifacts[3]], 'worker', {
+        registry_id: 'ci',
+        image_name: 'jobs',
+      })
+    ).toEqual({ items: [{ artifact_name: 'worker', registry_id: 'ci', image_name: 'jobs' }] });
+  });
+
+  it('replaces one output while preserving the other image bindings', () => {
+    expect(
+      stageArchiveBindings(artifacts, 'api', { registry_id: 'ci', image_name: 'orders-api' })
+    ).toEqual({
+      items: [
+        { artifact_name: 'api', registry_id: 'ci', image_name: 'orders-api' },
+        { artifact_name: 'ui', registry_id: 'ci', image_name: 'frontend' },
+      ],
     });
   });
 
-  it('distinguishes unchanged bindings from clearing the last target', () => {
-    const rows = archiveRows(artifacts);
-    expect(archiveUpdate(rows, artifacts).bindings).toBeUndefined();
-    rows[0].registry_id = '';
-    expect(archiveUpdate(rows, artifacts).bindings).toEqual({ items: [] });
+  it('clears just the selected image output', () => {
+    expect(stageArchiveBindings(artifacts, 'api')).toEqual({
+      items: [{ artifact_name: 'ui', registry_id: 'ci', image_name: 'frontend' }],
+    });
+  });
+
+  it('sends an explicit empty list when clearing the last target', () => {
+    expect(stageArchiveBindings([artifacts[0], artifacts[2]], 'api')).toEqual({ items: [] });
+  });
+});
+
+describe('archive image name', () => {
+  it('accepts a lowercase repository path', () => {
+    expect(archiveImageNameError('services/orders-api')).toBe('');
+  });
+
+  it('requires a name without a tag', () => {
+    expect(archiveImageNameError('')).toBe('请输入目标镜像名');
+    expect(archiveImageNameError('orders:latest')).not.toBe('');
+  });
+});
+
+describe('archive image reference', () => {
+  it('previews the destination with a lowercase host and a namespace', () => {
+    expect(archiveImageRef('Registry.Example:5000', 'team', 'orders', 'run-<runId>')).toBe(
+      'registry.example:5000/team/orders:run-<runId>'
+    );
+  });
+
+  it('uses the frozen tag and skips an empty namespace', () => {
+    expect(archiveImageRef('Registry.Example', '', 'worker', 'run-01EXAMPLE')).toBe(
+      'registry.example/worker:run-01EXAMPLE'
+    );
+  });
+
+  it.each(['docker.io', 'Index.Docker.IO'])('uses the Docker Hub library path for %s', (host) => {
+    expect(archiveImageRef(host, '', 'orders', 'run-01EXAMPLE')).toBe(
+      'docker.io/library/orders:run-01EXAMPLE'
+    );
+  });
+
+  it.each([
+    ['team', 'orders'],
+    ['', 'team/orders'],
+  ])('keeps a qualified Docker Hub path (namespace %j, image %j)', (namespace, imageName) => {
+    expect(archiveImageRef('index.docker.io', namespace, imageName, 'run-<runId>')).toBe(
+      'docker.io/team/orders:run-<runId>'
+    );
   });
 });

@@ -198,6 +198,79 @@
         </div>
       </DetailInfoCard>
 
+      <DetailInfoCard v-if="!isTemplate && imageOutputs.length" title="镜像推送">
+        <div class="overflow-x-auto">
+          <table class="app-data-table min-w-[920px]">
+            <thead>
+              <tr>
+                <th>构建阶段</th>
+                <th>制品名</th>
+                <th>制品仓库</th>
+                <th>目标镜像名</th>
+                <th>推送地址</th>
+                <th class="w-32">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="output in imageOutputs"
+                :key="`${output.stage.id}:${output.artifact.name}`"
+              >
+                <td>{{ output.stage.name }}</td>
+                <td>{{ output.artifact.name }}</td>
+                <td>
+                  <router-link
+                    v-if="output.artifact.registry_id"
+                    :to="`/artifact-registry/${output.artifact.registry_id}`"
+                    class="app-link"
+                  >
+                    {{ output.artifact.registry_name }}
+                  </router-link>
+                  <span v-else class="text-muted-foreground">未配置</span>
+                </td>
+                <td>
+                  <code v-if="output.artifact.image_name" class="app-code-content break-all">
+                    {{ output.artifact.image_name }}
+                  </code>
+                  <span v-else class="text-muted-foreground">—</span>
+                </td>
+                <td>
+                  <code
+                    v-if="output.artifact.registry_host && output.artifact.image_name"
+                    class="app-code-content break-all"
+                  >
+                    {{
+                      archiveImageRef(
+                        output.artifact.registry_host,
+                        output.artifact.registry_namespace,
+                        output.artifact.image_name,
+                        archivePreviewTag
+                      )
+                    }}
+                  </code>
+                  <span v-else class="text-muted-foreground">—</span>
+                </td>
+                <td class="app-table-actions">
+                  <div class="flex items-center gap-3">
+                    <button class="app-link" :disabled="saving" @click="openArchiveDialog(output)">
+                      配置
+                    </button>
+                    <button
+                      v-if="output.artifact.registry_id"
+                      class="app-link-danger"
+                      :disabled="saving"
+                      @click="updateImagePush(output)"
+                    >
+                      清除
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </DetailInfoCard>
+
       <DetailInfoCard :title="isTemplate ? '变量配置' : '变量管理'">
         <template #actions>
           <button class="app-button-primary h-9 px-3" @click="openAddVariableDialog">
@@ -308,52 +381,6 @@
             {{ stage.name }}
           </label>
         </fieldset>
-        <fieldset v-if="archiveDraft.length" class="space-y-4">
-          <legend class="app-field-label">镜像输出归档</legend>
-          <p v-if="registryLoadError" class="app-field-error" role="alert">
-            {{ registryLoadError }}
-          </p>
-          <div v-for="(row, index) in archiveDraft" :key="row.artifact_name" class="space-y-2">
-            <p class="break-words text-sm">{{ row.artifact_name }}</p>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1.5">
-                <label :for="`archive-registry-${index}`" class="app-field-label">制品仓库</label>
-                <SelectControl
-                  :id="`archive-registry-${index}`"
-                  :model-value="row.registry_id"
-                  :options="registryOptions"
-                  :placeholder="registriesLoading ? '正在加载仓库…' : '不归档'"
-                  :disabled="registriesLoading || !!registryLoadError"
-                  @update:model-value="selectArchiveRegistry(index, String($event))"
-                />
-              </div>
-              <div v-if="row.registry_id" class="space-y-1.5">
-                <label :for="`archive-image-${index}`" class="app-field-label">
-                  目标镜像名
-                  <span class="text-destructive">*</span>
-                </label>
-                <AppInput
-                  :id="`archive-image-${index}`"
-                  v-model="row.image_name"
-                  placeholder="orders-api"
-                  :disabled="registriesLoading || !!registryLoadError"
-                  :aria-invalid="!!archiveErrors[index]"
-                  :aria-describedby="archiveErrors[index] ? `archive-error-${index}` : undefined"
-                  :class="{ 'app-input-error': archiveErrors[index] }"
-                  @update:model-value="archiveErrors[index] = ''"
-                />
-                <p
-                  v-if="archiveErrors[index]"
-                  :id="`archive-error-${index}`"
-                  class="app-field-error"
-                  role="alert"
-                >
-                  {{ archiveErrors[index] }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </fieldset>
         <p v-if="stageError" class="app-field-error" role="alert">{{ stageError }}</p>
       </form>
       <template #title-actions>
@@ -368,6 +395,83 @@
       </template>
       <template #footer>
         <AppDialogActions :busy="saving" @cancel="stageOpen = false" @confirm="saveStage" />
+      </template>
+    </AppDialog>
+
+    <AppDialog v-model:open="archiveOpen" title="配置镜像推送">
+      <form v-if="editingImageOutput" class="space-y-4" @submit.prevent="saveImagePush">
+        <p class="break-words text-muted-foreground">
+          {{ editingImageOutput.stage.name }} / {{ editingImageOutput.artifact.name }}
+        </p>
+        <div class="space-y-1.5">
+          <label for="archive-registry" class="app-field-label">
+            制品仓库
+            <span class="text-destructive">*</span>
+          </label>
+          <SelectControl
+            id="archive-registry"
+            v-model="archiveForm.registry_id"
+            :options="registryOptions"
+            :placeholder="registriesLoading ? '正在加载仓库…' : '选择制品仓库'"
+            :disabled="saving || registriesLoading || !!registryLoadError"
+            :invalid="!!archiveErrors.registry_id"
+            :aria-invalid="!!archiveErrors.registry_id"
+            :aria-describedby="archiveErrors.registry_id ? 'archive-registry-error' : undefined"
+            @update:model-value="archiveErrors.registry_id = ''"
+          />
+          <p
+            v-if="archiveErrors.registry_id"
+            id="archive-registry-error"
+            class="app-field-error"
+            role="alert"
+          >
+            {{ archiveErrors.registry_id }}
+          </p>
+        </div>
+        <div class="space-y-1.5">
+          <label for="archive-image" class="app-field-label">
+            目标镜像名
+            <span class="text-destructive">*</span>
+          </label>
+          <AppInput
+            id="archive-image"
+            v-model="archiveForm.image_name"
+            placeholder="orders-api"
+            :disabled="saving"
+            :class="{ 'app-input-error': archiveErrors.image_name }"
+            :aria-invalid="!!archiveErrors.image_name"
+            :aria-describedby="archiveErrors.image_name ? 'archive-image-error' : undefined"
+            @update:model-value="archiveErrors.image_name = ''"
+          />
+          <p
+            v-if="archiveErrors.image_name"
+            id="archive-image-error"
+            class="app-field-error"
+            role="alert"
+          >
+            {{ archiveErrors.image_name }}
+          </p>
+        </div>
+        <dl class="space-y-1.5">
+          <dt class="app-field-label">推送地址预览</dt>
+          <dd v-if="archivePreview" class="app-code-content break-all">
+            <code>{{ archivePreview }}</code>
+          </dd>
+          <dd v-else class="text-muted-foreground">—</dd>
+        </dl>
+        <p v-if="registryLoadError" class="app-field-error" role="alert">{{ registryLoadError }}</p>
+        <p v-if="archiveSubmitError" class="app-field-error" role="alert">
+          {{ archiveSubmitError }}
+        </p>
+      </form>
+      <template #footer>
+        <AppDialogActions
+          :busy="saving"
+          :confirm-disabled="registriesLoading || !!registryLoadError"
+          confirm-label="保存"
+          @cancel="archiveOpen = false"
+          @confirm="saveImagePush"
+        />
       </template>
     </AppDialog>
 
@@ -505,8 +609,8 @@
   import { applicationApi } from '@/api/application/application';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
-  import SelectControl, { type SelectOption } from '@/components/ui/SelectControl.vue';
-  import { archiveRows, archiveUpdate } from './archiveBindings';
+  import SelectControl from '@/components/ui/SelectControl.vue';
+  import { archiveImageNameError, archiveImageRef, stageArchiveBindings } from './archiveBindings';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import { pipelineRunApi } from '@/api/pipeline_run/pipeline_run';
   import { repositoryApi } from '@/api/repository/repository';
@@ -526,10 +630,13 @@
   import { formatTime } from '@/utils/time';
   import type { VariableDeclarationReq, VariableResp } from '@/gen/proto/orbit/v1/common/common';
   import type {
+    ArtifactArchiveBindingReq,
+    ArtifactConfigResp,
     PipelineStageNodeResp,
     PipelineStageTemplateUpdatePreviewResp,
   } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
+  import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
@@ -575,11 +682,17 @@
   const infoErrors = reactive({ name: '', applicationId: '' });
   const applications = ref<ApplicationResp[]>([]);
   const stageError = ref('');
-  const archiveDraft = ref<ReturnType<typeof archiveRows>>([]);
-  const archiveErrors = ref<string[]>([]);
-  const registryOptions = ref<SelectOption[]>([]);
+  type ImageOutput = { stage: PipelineStageNodeResp; artifact: ArtifactConfigResp };
+  const archiveOpen = ref(false);
+  const editingImageOutput = ref<ImageOutput>();
+  const archiveForm = reactive({ registry_id: '', image_name: '' });
+  const archiveErrors = reactive({ registry_id: '', image_name: '' });
+  const archivePreviewTag = 'run-<runId>';
+  const archiveRegistries = ref<ArtifactRegistryResp[]>([]);
   const registriesLoading = ref(false);
   const registryLoadError = ref('');
+  const archiveSubmitError = ref('');
+  let archiveRegistryLoadId = 0;
   const variableError = ref('');
   const deleteError = ref('');
   const runFieldError = ref('');
@@ -629,6 +742,26 @@
       (left, right) => left.sort_order - right.sort_order
     )
   );
+  const imageOutputs = computed(() =>
+    orderedStages.value.flatMap((stage) =>
+      stage.artifacts
+        .filter((artifact) => artifact.collector === 'docker_image')
+        .map((artifact) => ({ stage, artifact }))
+    )
+  );
+  const registryOptions = computed(() =>
+    archiveRegistries.value.map((registry) => {
+      const prefix = registry.namespace ? `${registry.host}/${registry.namespace}` : registry.host;
+      return { value: registry.id, label: `${registry.name} (${prefix})` };
+    })
+  );
+  const archivePreview = computed(() => {
+    const registry = archiveRegistries.value.find(({ id }) => id === archiveForm.registry_id);
+    const imageName = archiveForm.image_name.trim();
+    return registry && imageName
+      ? archiveImageRef(registry.host, registry.namespace, imageName, archivePreviewTag)
+      : '';
+  });
   const outdatedStages = computed(() => orderedStages.value.filter(isStageOutdated));
   const otherStages = computed(() =>
     orderedStages.value.filter((stage) => stage.id !== editingStage.value?.id)
@@ -928,13 +1061,6 @@
 
   function openStageDialog(stage?: PipelineStageNodeResp) {
     editingStage.value = stage;
-    archiveDraft.value = stage && !isTemplate.value ? archiveRows(stage.artifacts) : [];
-    archiveErrors.value = [];
-    registryOptions.value = [];
-    registryLoadError.value = '';
-    if (archiveDraft.value.length) {
-      void loadArchiveRegistries();
-    }
     Object.assign(
       stageForm,
       stage
@@ -957,46 +1083,93 @@
     stageOpen.value = true;
   }
 
-  function selectArchiveRegistry(index: number, id: string) {
-    const row = archiveDraft.value[index];
-    row.registry_id = id;
-    if (!id) {
-      row.image_name = '';
-    }
-    archiveErrors.value[index] = '';
+  function openArchiveDialog(output: ImageOutput) {
+    editingImageOutput.value = output;
+    archiveForm.registry_id = output.artifact.registry_id ?? '';
+    archiveForm.image_name = output.artifact.image_name ?? '';
+    archiveErrors.registry_id = '';
+    archiveErrors.image_name = '';
+    archiveRegistries.value = [];
+    registryLoadError.value = '';
+    archiveSubmitError.value = '';
+    archiveOpen.value = true;
+    void loadArchiveRegistries();
   }
 
   async function loadArchiveRegistries() {
-    const draft = archiveDraft.value;
-    const projectId = selectedProjectId();
+    const requestId = ++archiveRegistryLoadId;
     registriesLoading.value = true;
     try {
-      const options: SelectOption[] = [];
+      const projectId = selectedProjectId();
+      const registries: ArtifactRegistryResp[] = [];
       for (let page = 1; ; page += 1) {
         const result = await artifactRegistryApi.list(projectId, {
           page,
           per_page: 100,
           search: '',
         });
-        if (draft !== archiveDraft.value || projectId !== projectStore.activeProjectId) {
+        if (requestId !== archiveRegistryLoadId || projectId !== projectStore.activeProjectId) {
           return;
         }
-        for (const registry of result.items) {
-          const prefix = [registry.host, registry.namespace].filter(Boolean).join('/');
-          options.push({ value: registry.id, label: `${registry.name} (${prefix})` });
-        }
+        registries.push(...result.items);
         if (page >= result.pages) {
           break;
         }
       }
-      registryOptions.value = options;
+      archiveRegistries.value = registries;
     } catch (reason) {
-      if (draft === archiveDraft.value) {
+      if (requestId === archiveRegistryLoadId) {
         registryLoadError.value = reason instanceof Error ? reason.message : '加载制品仓库失败';
       }
     } finally {
-      if (draft === archiveDraft.value) {
+      if (requestId === archiveRegistryLoadId) {
         registriesLoading.value = false;
+      }
+    }
+  }
+
+  async function saveImagePush() {
+    const output = editingImageOutput.value;
+    if (!output || registriesLoading.value || registryLoadError.value || saving.value) {
+      return;
+    }
+    archiveSubmitError.value = '';
+    const imageName = archiveForm.image_name.trim();
+    archiveErrors.registry_id = archiveForm.registry_id ? '' : '请选择制品仓库';
+    archiveErrors.image_name = archiveImageNameError(imageName);
+    if (archiveErrors.registry_id || archiveErrors.image_name) {
+      return;
+    }
+    await updateImagePush(output, { registry_id: archiveForm.registry_id, image_name: imageName });
+  }
+
+  async function updateImagePush(
+    output: ImageOutput,
+    binding?: Pick<ArtifactArchiveBindingReq, 'registry_id' | 'image_name'>
+  ) {
+    if (saving.value) {
+      return;
+    }
+    const { stage, artifact } = output;
+    try {
+      await executeSave(async () => {
+        pipeline.value = await pipelineApi.updateStage(
+          selectedProjectId(),
+          pipelineId.value,
+          stage.id,
+          {
+            archive_bindings: stageArchiveBindings(stage.artifacts, artifact.name, binding),
+          }
+        );
+        archiveOpen.value = false;
+        toast.success(binding ? '镜像推送配置已保存' : '镜像推送配置已清除');
+      });
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '更新镜像推送配置失败';
+      if (binding) {
+        archiveSubmitError.value = message;
+      } else {
+        toast.error(message);
       }
     }
   }
@@ -1126,14 +1299,6 @@
   }
 
   async function saveStage() {
-    const archive =
-      editingStage.value && !isTemplate.value
-        ? archiveUpdate(archiveDraft.value, editingStage.value.artifacts)
-        : undefined;
-    archiveErrors.value = archive?.errors ?? [];
-    if (archiveErrors.value.some(Boolean)) {
-      return;
-    }
     stageError.value =
       !editingStage.value && !stageForm.source_template_stage_id
         ? '请选择阶段'
@@ -1159,7 +1324,6 @@
             {
               name: payload.name,
               depends_on: { items: payload.depends_on },
-              archive_bindings: archive?.bindings,
               sort_order: payload.sort_order,
               description: payload.description,
             }
@@ -1276,8 +1440,21 @@
   }
 
   watch(pipelineId, () => {
+    archiveOpen.value = false;
     void fetchPipeline();
   });
+  watch(
+    archiveOpen,
+    (open) => {
+      if (!open) {
+        archiveRegistryLoadId += 1;
+        editingImageOutput.value = undefined;
+        registriesLoading.value = false;
+        archiveSubmitError.value = '';
+      }
+    },
+    { flush: 'sync' }
+  );
   watch(runOpen, (open) => {
     if (open) {
       return;

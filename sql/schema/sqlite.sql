@@ -376,12 +376,15 @@ CREATE TABLE IF NOT EXISTS artifact (
     value_format TEXT,
     image_ref TEXT,
     local_image_sha256 TEXT,
+    artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
+    artifact_registry_name TEXT,
     source_artifact_id TEXT,
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (source_artifact_id) REFERENCES artifact(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_artifact_run ON artifact(pipeline_run_id);
+CREATE INDEX IF NOT EXISTS idx_artifact_registry ON artifact(artifact_registry_id);
 CREATE INDEX IF NOT EXISTS idx_artifact_run_stage ON artifact(pipeline_run_id, pipeline_stage_id);
 CREATE INDEX IF NOT EXISTS idx_artifact_repository ON artifact(repository_id);
 CREATE INDEX IF NOT EXISTS idx_artifact_project ON artifact(project_id);

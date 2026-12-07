@@ -3,7 +3,9 @@ package pipelinerunner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,40 @@ import (
 )
 
 type DockerRunner struct{}
+
+func (DockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (err error) {
+	directory, err := os.MkdirTemp("", "pomelo-orbit-docker-config-*")
+	if err != nil {
+		return fmt.Errorf("create temporary Docker configuration: %w", err)
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(directory)) }()
+	if err := os.WriteFile(filepath.Join(directory, "config.json"), FileStoreConfig(input.RegistryHost), 0o600); err != nil {
+		return err
+	}
+	return PublishWithDocker(input, directory, func(args []string, stdin string) error {
+		cmd := exec.CommandContext(ctx, "docker", args...)
+		cmd.Stdin = strings.NewReader(stdin)
+		cmd.Stdout, cmd.Stderr = input.LogWriter, input.LogWriter
+		return cmd.Run()
+	})
+}
+
+func FileStoreConfig(host string) []byte {
+	return fmt.Appendf(nil, `{"auths":{%q:{}}}`, host)
+}
+
+func PublishWithDocker(input pipelinerunport.PublishImageInput, directory string, run func(args []string, stdin string) error) error {
+	if err := run([]string{"--config", directory, "login", "--username", input.Username, "--password-stdin", input.RegistryHost}, input.Password+"\n"); err != nil {
+		return fmt.Errorf("docker login: %w", err)
+	}
+	if err := run([]string{"tag", input.ImageId, input.TargetRef}, ""); err != nil {
+		return fmt.Errorf("docker tag: %w", err)
+	}
+	if err := run([]string{"--config", directory, "push", input.TargetRef}, ""); err != nil {
+		return fmt.Errorf("docker push: %w", err)
+	}
+	return nil
+}
 
 func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, string, error) {
 	args, err := runArgs(opts)

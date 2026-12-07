@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
@@ -53,7 +52,11 @@ func (r Repository) ListPipelineRuns(ctx context.Context, projectId, repositoryI
 	}
 	items := make([]model.PipelineRun, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, pipelineRunModel(row))
+		run, err := pipelineRunModel(row.PipelineRun, row.Targets)
+		if err != nil {
+			return repository.Page[model.PipelineRun]{}, err
+		}
+		items = append(items, run)
 	}
 	return repository.Page[model.PipelineRun]{Items: items, Total: int(count), Page: page, PerPage: perPage}, nil
 }
@@ -67,16 +70,7 @@ func (r Repository) PipelineRun(ctx context.Context, projectId string, id string
 	if err != nil {
 		return model.PipelineRun{}, translate(err)
 	}
-	run := pipelineRunModel(item)
-	data, err := r.q(ctx).RunArchive(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return run, nil
-	}
-	if err != nil {
-		return model.PipelineRun{}, translate(err)
-	}
-	err = json.Unmarshal([]byte(data), &run.ArchiveTargets)
-	return run, err
+	return pipelineRunModel(item.PipelineRun, item.Targets)
 }
 
 func (r Repository) DeletePipelineRun(ctx context.Context, projectId, id string) error {
@@ -138,7 +132,7 @@ func (r Repository) ListArtifacts(ctx context.Context, projectId, repositoryId, 
 	}
 	items := make([]model.Artifact, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, listArtifactModel(row))
+		items = append(items, artifactModel(pipelinerunsqlc.ArtifactByIdRow(row)))
 	}
 	return repository.Page[model.Artifact]{Items: items, Total: int(count), Page: page, PerPage: perPage}, nil
 }
@@ -150,7 +144,7 @@ func (r Repository) ListArtifactsByRun(ctx context.Context, projectId string, ru
 	}
 	items := make([]model.Artifact, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, runArtifactModel(row))
+		items = append(items, artifactModel(pipelinerunsqlc.ArtifactByIdRow(row)))
 	}
 	return items, nil
 }
@@ -280,11 +274,23 @@ func pipelineStageRunParams(item model.PipelineStageRun) pipelinerunsqlc.InsertP
 }
 
 func artifactParams(item model.Artifact) pipelinerunsqlc.InsertArtifactParams {
-	return pipelinerunsqlc.InsertArtifactParams{Id: item.Id, ProjectId: nullString(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name, Location: nullString(item.Location), Value: nullString(item.Value), ValueFormat: nullString(item.ValueFormat), ImageRef: nullString(item.ImageRef), LocalImageSha256: nullString(item.LocalImageSha256), SourceArtifactId: nullString(item.SourceArtifactId), CreatedAt: timeOrNow(item.CreatedAt)}
+	return pipelinerunsqlc.InsertArtifactParams{
+		Id: item.Id, ProjectId: nullString(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName,
+		PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name,
+		Location: nullString(item.Location), Value: nullString(item.Value), ValueFormat: nullString(item.ValueFormat), ImageRef: nullString(item.ImageRef),
+		LocalImageSha256: nullString(item.LocalImageSha256), SourceArtifactId: nullString(item.SourceArtifactId), CreatedAt: timeOrNow(item.CreatedAt),
+		ArtifactRegistryId: nullString(item.ArtifactRegistryId), ArtifactRegistryName: nullString(item.ArtifactRegistryName),
+	}
 }
 
-func pipelineRunModel(item pipelinerunsqlc.PipelineRun) model.PipelineRun {
-	return model.PipelineRun{Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, SnapshotId: item.SnapshotId, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int(item.PipelineVersion), Trigger: item.Trigger, RepositoryRef: item.RepositoryRef, VariablesSnapshot: item.VariablesSnapshot, Status: item.Status, RetryOf: dbmodel.StringPtr(item.RetryOf), EnvironmentId: dbmodel.StringPtr(item.EnvironmentId), EnvironmentTargetType: dbmodel.StringPtr(item.EnvironmentTargetType), EnvironmentTargetRevision: dbmodel.Int64Ptr(item.EnvironmentTargetRevision), SSHCredentialId: dbmodel.StringPtr(item.SSHCredentialId), SSHCredentialRevision: dbmodel.Int64Ptr(item.SshCredentialRevision), StartedAt: dbmodel.TimePtr(item.StartedAt), FinishedAt: dbmodel.TimePtr(item.FinishedAt), ErrorMessage: dbmodel.StringPtr(item.ErrorMessage), CreatedAt: item.CreatedAt}
+func pipelineRunModel(item pipelinerunsqlc.PipelineRun, targets sql.NullString) (model.PipelineRun, error) {
+	run := model.PipelineRun{Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, SnapshotId: item.SnapshotId, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int(item.PipelineVersion), Trigger: item.Trigger, RepositoryRef: item.RepositoryRef, VariablesSnapshot: item.VariablesSnapshot, Status: item.Status, RetryOf: dbmodel.StringPtr(item.RetryOf), EnvironmentId: dbmodel.StringPtr(item.EnvironmentId), EnvironmentTargetType: dbmodel.StringPtr(item.EnvironmentTargetType), EnvironmentTargetRevision: dbmodel.Int64Ptr(item.EnvironmentTargetRevision), SSHCredentialId: dbmodel.StringPtr(item.SSHCredentialId), SSHCredentialRevision: dbmodel.Int64Ptr(item.SshCredentialRevision), StartedAt: dbmodel.TimePtr(item.StartedAt), FinishedAt: dbmodel.TimePtr(item.FinishedAt), ErrorMessage: dbmodel.StringPtr(item.ErrorMessage), CreatedAt: item.CreatedAt}
+	if targets.Valid {
+		if err := json.Unmarshal([]byte(targets.String), &run.ArchiveTargets); err != nil {
+			return model.PipelineRun{}, err
+		}
+	}
+	return run, nil
 }
 
 func pipelineStageRunModel(item pipelinerunsqlc.PipelineStageRun) model.PipelineStageRun {
@@ -296,15 +302,16 @@ func pipelineRunVersionBindingModel(item pipelinerunsqlc.PipelineRunVersionBindi
 }
 
 func artifactModel(item pipelinerunsqlc.ArtifactByIdRow) model.Artifact {
-	return model.Artifact{Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name, Location: dbmodel.StringPtr(item.Location), Value: dbmodel.StringPtr(item.Value), ValueFormat: dbmodel.StringPtr(item.ValueFormat), ImageRef: dbmodel.StringPtr(item.ImageRef), LocalImageSha256: dbmodel.StringPtr(item.LocalImageSha256), SourceArtifactId: dbmodel.StringPtr(item.SourceArtifactId), SourceCommitSha: dbmodel.StringPtr(item.SourceCommitSha), ApplicationId: dbmodel.StringPtr(item.ApplicationId), ApplicationName: dbmodel.StringPtr(item.ApplicationName), SourceVersionId: dbmodel.StringPtr(item.SourceVersionId), SourceVersionLabel: dbmodel.StringPtr(item.SourceVersionLabel), GeneratedVersionId: dbmodel.StringPtr(item.GeneratedVersionId), GeneratedVersionLabel: dbmodel.StringPtr(item.GeneratedVersionLabel), VersionComponentId: dbmodel.StringPtr(item.VersionComponentId), VersionComponentName: dbmodel.StringPtr(item.VersionComponentName), CreatedAt: item.CreatedAt}
-}
-
-func listArtifactModel(item pipelinerunsqlc.ListArtifactsRow) model.Artifact {
-	return model.Artifact{Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name, Location: dbmodel.StringPtr(item.Location), Value: dbmodel.StringPtr(item.Value), ValueFormat: dbmodel.StringPtr(item.ValueFormat), ImageRef: dbmodel.StringPtr(item.ImageRef), LocalImageSha256: dbmodel.StringPtr(item.LocalImageSha256), SourceArtifactId: dbmodel.StringPtr(item.SourceArtifactId), SourceCommitSha: dbmodel.StringPtr(item.SourceCommitSha), ApplicationId: dbmodel.StringPtr(item.ApplicationId), ApplicationName: dbmodel.StringPtr(item.ApplicationName), SourceVersionId: dbmodel.StringPtr(item.SourceVersionId), SourceVersionLabel: dbmodel.StringPtr(item.SourceVersionLabel), GeneratedVersionId: dbmodel.StringPtr(item.GeneratedVersionId), GeneratedVersionLabel: dbmodel.StringPtr(item.GeneratedVersionLabel), VersionComponentId: dbmodel.StringPtr(item.VersionComponentId), VersionComponentName: dbmodel.StringPtr(item.VersionComponentName), CreatedAt: item.CreatedAt}
-}
-
-func runArtifactModel(item pipelinerunsqlc.ListArtifactsByRunRow) model.Artifact {
-	return model.Artifact{Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name, Location: dbmodel.StringPtr(item.Location), Value: dbmodel.StringPtr(item.Value), ValueFormat: dbmodel.StringPtr(item.ValueFormat), ImageRef: dbmodel.StringPtr(item.ImageRef), LocalImageSha256: dbmodel.StringPtr(item.LocalImageSha256), SourceArtifactId: dbmodel.StringPtr(item.SourceArtifactId), SourceCommitSha: dbmodel.StringPtr(item.SourceCommitSha), ApplicationId: dbmodel.StringPtr(item.ApplicationId), ApplicationName: dbmodel.StringPtr(item.ApplicationName), SourceVersionId: dbmodel.StringPtr(item.SourceVersionId), SourceVersionLabel: dbmodel.StringPtr(item.SourceVersionLabel), GeneratedVersionId: dbmodel.StringPtr(item.GeneratedVersionId), GeneratedVersionLabel: dbmodel.StringPtr(item.GeneratedVersionLabel), VersionComponentId: dbmodel.StringPtr(item.VersionComponentId), VersionComponentName: dbmodel.StringPtr(item.VersionComponentName), CreatedAt: item.CreatedAt}
+	return model.Artifact{
+		Id: item.Id, ProjectId: dbmodel.StringPtr(item.ProjectId), PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName,
+		PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name,
+		Location: dbmodel.StringPtr(item.Location), Value: dbmodel.StringPtr(item.Value), ValueFormat: dbmodel.StringPtr(item.ValueFormat), ImageRef: dbmodel.StringPtr(item.ImageRef),
+		LocalImageSha256: dbmodel.StringPtr(item.LocalImageSha256), SourceArtifactId: dbmodel.StringPtr(item.SourceArtifactId), SourceCommitSha: dbmodel.StringPtr(item.SourceCommitSha),
+		ArtifactRegistryId: dbmodel.StringPtr(item.ArtifactRegistryId), ArtifactRegistryName: dbmodel.StringPtr(item.ArtifactRegistryName),
+		ApplicationId: dbmodel.StringPtr(item.ApplicationId), ApplicationName: dbmodel.StringPtr(item.ApplicationName), SourceVersionId: dbmodel.StringPtr(item.SourceVersionId),
+		SourceVersionLabel: dbmodel.StringPtr(item.SourceVersionLabel), GeneratedVersionId: dbmodel.StringPtr(item.GeneratedVersionId), GeneratedVersionLabel: dbmodel.StringPtr(item.GeneratedVersionLabel),
+		VersionComponentId: dbmodel.StringPtr(item.VersionComponentId), VersionComponentName: dbmodel.StringPtr(item.VersionComponentName), CreatedAt: item.CreatedAt,
+	}
 }
 
 func nullableArgument(value string) sql.NullString {

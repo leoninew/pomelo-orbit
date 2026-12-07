@@ -41,6 +41,7 @@ type pipelineExecutionStore interface {
 	ListPipelineStageRuns(ctx context.Context, projectId string, runId string) ([]model.PipelineStageRun, error)
 	Repository(ctx context.Context, id string) (model.Repository, error)
 	GitCredential(ctx context.Context, id string) (model.Credential, error)
+	RegistryCredential(ctx context.Context, id string) (model.Credential, error)
 	PipelineSnapshot(ctx context.Context, projectId string, id string) (model.PipelineSnapshot, error)
 	BeginPipelineRun(ctx context.Context, projectId string, id string) (bool, error)
 	CompletePipelineRun(ctx context.Context, projectId string, id string, status string, message string) (bool, error)
@@ -81,6 +82,9 @@ func (s stores) Repository(ctx context.Context, id string) (model.Repository, er
 }
 func (s stores) GitCredential(ctx context.Context, id string) (model.Credential, error) {
 	return s.credential.GitCredential(ctx, id)
+}
+func (s stores) RegistryCredential(ctx context.Context, id string) (model.Credential, error) {
+	return s.credential.RegistryCredential(ctx, id)
 }
 func (s stores) Pipeline(ctx context.Context, projectId string, id string) (model.Pipeline, error) {
 	return s.pipeline.Pipeline(ctx, projectId, id)

@@ -10,6 +10,51 @@ import (
 	"database/sql"
 )
 
+const artifactRegistriesByPipeline = `-- name: ArtifactRegistriesByPipeline :many
+SELECT id, name, host, namespace
+FROM artifact_registry
+WHERE id IN (
+    SELECT binding.registry_id FROM pipeline_stage_registry AS binding
+    JOIN pipeline_stage AS stage ON stage.id = binding.stage_id
+    WHERE stage.pipeline_id = ?
+)
+`
+
+type ArtifactRegistriesByPipelineRow struct {
+	Id        string `db:"id"`
+	Name      string `db:"name"`
+	Host      string `db:"host"`
+	Namespace string `db:"namespace"`
+}
+
+func (q *Queries) ArtifactRegistriesByPipeline(ctx context.Context, pipelineID sql.NullString) ([]ArtifactRegistriesByPipelineRow, error) {
+	rows, err := q.db.QueryContext(ctx, artifactRegistriesByPipeline, pipelineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArtifactRegistriesByPipelineRow
+	for rows.Next() {
+		var i ArtifactRegistriesByPipelineRow
+		if err := rows.Scan(
+			&i.Id,
+			&i.Name,
+			&i.Host,
+			&i.Namespace,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const artifactRegistryById = `-- name: ArtifactRegistryById :one
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
        credential.name AS credential_name

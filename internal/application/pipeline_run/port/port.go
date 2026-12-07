@@ -82,3 +82,17 @@ type CommandOutputRunner interface {
 type ImageInspector interface {
 	ImageId(ctx context.Context, imageRef string) (string, error)
 }
+
+type PublishImageInput struct {
+	RunId        string
+	ImageId      string
+	TargetRef    string
+	RegistryHost string
+	Username     string
+	Password     string
+	LogWriter    io.Writer
+}
+
+type ImagePublisher interface {
+	PublishImage(ctx context.Context, input PublishImageInput) error
+}

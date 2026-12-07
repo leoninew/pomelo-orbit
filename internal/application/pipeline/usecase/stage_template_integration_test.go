@@ -20,6 +20,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
+	artifactregistryrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/artifact_registry"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	pipelinerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline"
 	pipelinerunrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline_run"
@@ -326,6 +327,7 @@ func newPipelineTemplateUpdateService(t *testing.T) (Service, repository.Pipelin
 		pipelinerunrepo.NewRepository(database),
 		applicationrepo.NewRepository(database),
 		vcsrepo.NewRepository(database),
+		artifactregistryrepo.NewRepository(database),
 		nil,
 	)
 	return service, pipelineStore, database

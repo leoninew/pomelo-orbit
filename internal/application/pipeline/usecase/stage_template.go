@@ -752,7 +752,33 @@ func (s Service) pipelineStageNodes(ctx context.Context, projectId string, pipel
 		}
 		nodes = append(nodes, node)
 	}
+	if err := s.populateArchiveRegistries(ctx, pipeline.Id, nodes); err != nil {
+		return nil, nil, err
+	}
 	return nodes, stages, nil
+}
+
+func (s Service) populateArchiveRegistries(ctx context.Context, pipelineId string, nodes []pipelinedto.PipelineStageNodeDetail) error {
+	var registries map[string]model.ArtifactRegistry
+	for _, node := range nodes {
+		for index := range node.Artifacts {
+			output := &node.Artifacts[index]
+			if output.RegistryId == nil {
+				continue
+			}
+			if registries == nil {
+				var err error
+				registries, err = s.registries.ArtifactRegistriesByPipeline(ctx, pipelineId)
+				if err != nil {
+					return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline archive registries", err)
+				}
+			}
+			if registry, ok := registries[*output.RegistryId]; ok {
+				output.RegistryName, output.RegistryHost, output.RegistryNamespace = &registry.Name, &registry.Host, &registry.Namespace
+			}
+		}
+	}
+	return nil
 }
 
 func (s Service) pipelineStageNode(ctx context.Context, projectId string, pipeline model.Pipeline, stageId string) (pipelinedto.PipelineStageNodeDetail, error) {
@@ -778,9 +804,9 @@ func (s Service) referenceNodeDetail(ctx context.Context, projectId string, refe
 	if err != nil {
 		return pipelinedto.PipelineStageNodeDetail{}, err
 	}
-	artifactViews := make([]pipelinedto.ArtifactConfig, 0, len(artifacts))
+	artifactViews := make([]pipelinedto.StageArtifactDetail, 0, len(artifacts))
 	for _, artifact := range artifacts {
-		artifactViews = append(artifactViews, pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format})
+		artifactViews = append(artifactViews, pipelinedto.StageArtifactDetail{ArtifactConfig: pipelinedto.ArtifactConfig{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format}})
 	}
 	node := model.PipelineStageNode{Id: reference.Id, NodeType: model.PipelineStageNodeTypeTemplateReference, PipelineId: reference.PipelineId, Name: reference.Name, Image: reference.Image, Script: reference.Script, Description: reference.Description, DependsOn: reference.DependsOn, SortOrder: reference.SortOrder, SourceTemplateStageId: reference.SourceTemplateStageId, SourceTemplateStageName: reference.SourceTemplateStageName, SourceTemplateStageVersion: reference.SourceTemplateStageVersion, SourceTemplateStageDescription: reference.SourceTemplateStageDescription, Artifacts: &artifactData, CreatedAt: reference.CreatedAt, UpdatedAt: reference.UpdatedAt}
 	return s.withLatestTemplateStageVersion(ctx, projectId, pipelinedto.PipelineStageNodeDetail{Node: node, Artifacts: artifactViews, DependsOn: dependsOn})
@@ -798,8 +824,10 @@ func (s Service) applicationNodeDetail(ctx context.Context, projectId string, st
 	if err != nil {
 		return pipelinedto.PipelineStageNodeDetail{}, err
 	}
-	artifactViews := make([]pipelinedto.ArtifactConfig, 0, len(artifacts))
-	artifactViews = append(artifactViews, artifacts...)
+	artifactViews := make([]pipelinedto.StageArtifactDetail, 0, len(artifacts))
+	for _, artifact := range artifacts {
+		artifactViews = append(artifactViews, pipelinedto.StageArtifactDetail{ArtifactConfig: artifact})
+	}
 	node := model.PipelineStageNode{Id: stage.Id, NodeType: model.PipelineStageNodeTypeApplication, PipelineId: *stage.PipelineId, Name: stage.Name, Image: stage.Image, Script: stage.Script, Description: stage.Description, DependsOn: *stage.DependsOn, SortOrder: stage.SortOrder, SourceTemplateStageId: *stage.SourceTemplateStageId, SourceTemplateStageName: *stage.SourceTemplateStageName, SourceTemplateStageVersion: *stage.SourceTemplateStageVersion, SourceTemplateStageDescription: *stage.SourceTemplateStageDescription, Artifacts: stage.Artifacts, CreatedAt: stage.CreatedAt, UpdatedAt: stage.UpdatedAt}
 	return s.withLatestTemplateStageVersion(ctx, projectId, pipelinedto.PipelineStageNodeDetail{Node: node, Artifacts: artifactViews, DependsOn: dependsOn})
 }

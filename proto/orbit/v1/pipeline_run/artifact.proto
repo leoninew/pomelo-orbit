@@ -28,5 +28,7 @@ message ArtifactResp {
   optional string generated_version_label = 23;
   optional string version_component_id = 24;
   optional string version_component_name = 25;
+  optional string artifact_registry_id = 26;
+  optional string artifact_registry_name = 27;
 }
 message ArtifactPaginatedResp { repeated ArtifactResp items = 1; int32 total = 2; int32 page = 3; int32 per_page = 4; int32 pages = 5; }

@@ -12,6 +12,12 @@ import (
 func pipelineRunResponse(detail pipelinerundto.PipelineRunDetail) *pipelinerunv1.PipelineRunResp {
 	item := detail.Run
 	response := &pipelinerunv1.PipelineRunResp{Id: item.Id, ProjectId: item.ProjectId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, SnapshotId: item.SnapshotId, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int32(item.PipelineVersion), Trigger: item.Trigger, RepositoryRef: item.RepositoryRef, Variables: variableResponses(detail.Variables), Status: item.Status, RetryOf: item.RetryOf, StartedAt: transport.FormatOptionalTime(item.StartedAt), FinishedAt: transport.FormatOptionalTime(item.FinishedAt), ErrorMessage: item.ErrorMessage, CreatedAt: transport.FormatTime(item.CreatedAt), PipelineStageRuns: pipelineStageRunsResponse(detail.PipelineStageRuns), EnvironmentId: item.EnvironmentId, EnvironmentTargetType: item.EnvironmentTargetType}
+	for _, target := range item.ArchiveTargets {
+		response.ArchiveTargets = append(response.ArchiveTargets, &pipelinerunv1.RunArchiveTargetResp{
+			StageId: target.StageId, ArtifactName: target.ArtifactName, RegistryId: target.RegistryId, RegistryName: target.RegistryName,
+			Host: target.Host, Namespace: target.Namespace, ImageName: target.ImageName, Tag: target.Tag,
+		})
+	}
 	if detail.VersionBinding != nil {
 		response.VersionBinding = &pipelinerunv1.PipelineRunVersionBindingResp{ApplicationId: detail.VersionBinding.ApplicationId, ApplicationName: detail.VersionBinding.ApplicationName, SourceVersionId: detail.VersionBinding.SourceVersionId, SourceVersionLabel: detail.VersionBinding.SourceVersionLabel, GeneratedVersionId: detail.VersionBinding.GeneratedVersionId, GeneratedVersionLabel: detail.VersionBinding.GeneratedVersionLabel}
 	}
@@ -47,5 +53,13 @@ func pipelineStageRunResponse(item model.PipelineStageRun) *pipelinerunv1.Pipeli
 }
 
 func artifactResponse(item model.Artifact) pipelinerunv1.ArtifactResp {
-	return pipelinerunv1.ArtifactResp{Id: item.Id, PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName, Collector: item.Collector, Name: item.Name, Location: item.Location, Value: item.Value, ValueFormat: item.ValueFormat, CreatedAt: transport.FormatTime(item.CreatedAt), ImageRef: item.ImageRef, LocalImageSha256: item.LocalImageSha256, SourceCommitSha: item.SourceCommitSha, ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, SourceVersionId: item.SourceVersionId, SourceVersionLabel: item.SourceVersionLabel, GeneratedVersionId: item.GeneratedVersionId, GeneratedVersionLabel: item.GeneratedVersionLabel, VersionComponentId: item.VersionComponentId, VersionComponentName: item.VersionComponentName}
+	return pipelinerunv1.ArtifactResp{
+		Id: item.Id, PipelineRunId: item.PipelineRunId, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName,
+		PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineStageId: item.PipelineStageId, StageName: item.StageName,
+		Collector: item.Collector, Name: item.Name, Location: item.Location, Value: item.Value, ValueFormat: item.ValueFormat,
+		CreatedAt: transport.FormatTime(item.CreatedAt), ImageRef: item.ImageRef, LocalImageSha256: item.LocalImageSha256, SourceCommitSha: item.SourceCommitSha,
+		ArtifactRegistryId: item.ArtifactRegistryId, ArtifactRegistryName: item.ArtifactRegistryName,
+		ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, SourceVersionId: item.SourceVersionId, SourceVersionLabel: item.SourceVersionLabel,
+		GeneratedVersionId: item.GeneratedVersionId, GeneratedVersionLabel: item.GeneratedVersionLabel, VersionComponentId: item.VersionComponentId, VersionComponentName: item.VersionComponentName,
+	}
 }

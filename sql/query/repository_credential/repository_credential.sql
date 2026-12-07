@@ -12,6 +12,13 @@ WHERE id = sqlc.arg(id)
   AND project_id IS NULL
   AND type = 'git';
 
+-- name: RegistryCredentialById :one
+SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
+FROM repository_credential
+WHERE id = sqlc.arg(id)
+  AND project_id IS NULL
+  AND type = 'registry';
+
 -- name: RepositoryCredentialByName :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential

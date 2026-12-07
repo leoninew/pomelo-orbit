@@ -48,6 +48,8 @@ type ArtifactResp struct {
 	GeneratedVersionLabel *string                `protobuf:"bytes,23,opt,name=generated_version_label,json=generatedVersionLabel,proto3,oneof" json:"generated_version_label,omitempty"`
 	VersionComponentId    *string                `protobuf:"bytes,24,opt,name=version_component_id,json=versionComponentId,proto3,oneof" json:"version_component_id,omitempty"`
 	VersionComponentName  *string                `protobuf:"bytes,25,opt,name=version_component_name,json=versionComponentName,proto3,oneof" json:"version_component_name,omitempty"`
+	ArtifactRegistryId    *string                `protobuf:"bytes,26,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactRegistryName  *string                `protobuf:"bytes,27,opt,name=artifact_registry_name,json=artifactRegistryName,proto3,oneof" json:"artifact_registry_name,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -257,6 +259,20 @@ func (x *ArtifactResp) GetVersionComponentName() string {
 	return ""
 }
 
+func (x *ArtifactResp) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetArtifactRegistryName() string {
+	if x != nil && x.ArtifactRegistryName != nil {
+		return *x.ArtifactRegistryName
+	}
+	return ""
+}
+
 type ArtifactPaginatedResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*ArtifactResp        `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -337,8 +353,7 @@ var File_orbit_v1_pipeline_run_artifact_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"\n" +
-	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\xad\n" +
-	"\n" +
+	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\xd3\v\n" +
 	"\fArtifactResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\x0fpipeline_run_id\x18\x02 \x01(\tR\rpipelineRunId\x12#\n" +
@@ -369,7 +384,9 @@ const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"R\x12generatedVersionId\x88\x01\x01\x12;\n" +
 	"\x17generated_version_label\x18\x17 \x01(\tH\vR\x15generatedVersionLabel\x88\x01\x01\x125\n" +
 	"\x14version_component_id\x18\x18 \x01(\tH\fR\x12versionComponentId\x88\x01\x01\x129\n" +
-	"\x16version_component_name\x18\x19 \x01(\tH\rR\x14versionComponentName\x88\x01\x01B\v\n" +
+	"\x16version_component_name\x18\x19 \x01(\tH\rR\x14versionComponentName\x88\x01\x01\x125\n" +
+	"\x14artifact_registry_id\x18\x1a \x01(\tH\x0eR\x12artifactRegistryId\x88\x01\x01\x129\n" +
+	"\x16artifact_registry_name\x18\x1b \x01(\tH\x0fR\x14artifactRegistryName\x88\x01\x01B\v\n" +
 	"\t_locationB\b\n" +
 	"\x06_valueB\x0f\n" +
 	"\r_value_formatB\f\n" +
@@ -384,7 +401,9 @@ const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"\x15_generated_version_idB\x1a\n" +
 	"\x18_generated_version_labelB\x17\n" +
 	"\x15_version_component_idB\x19\n" +
-	"\x17_version_component_name\"\xad\x01\n" +
+	"\x17_version_component_nameB\x17\n" +
+	"\x15_artifact_registry_idB\x19\n" +
+	"\x17_artifact_registry_name\"\xad\x01\n" +
 	"\x15ArtifactPaginatedResp\x129\n" +
 	"\x05items\x18\x01 \x03(\v2#.orbit.v1.pipeline_run.ArtifactRespR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +

@@ -17,6 +17,9 @@ export interface ArtifactConfigResp {
   component_name?: string | undefined;
   registry_id?: string | undefined;
   image_name?: string | undefined;
+  registry_name?: string | undefined;
+  registry_host?: string | undefined;
+  registry_namespace?: string | undefined;
 }
 
 export interface ArtifactConfigReq {

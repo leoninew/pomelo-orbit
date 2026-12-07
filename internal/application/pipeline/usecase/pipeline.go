@@ -18,8 +18,9 @@ import (
 )
 
 type Service struct {
-	store  stores
-	logger *slog.Logger
+	store      stores
+	registries repository.ArtifactRegistryReader
+	logger     *slog.Logger
 }
 
 type stores struct {
@@ -30,8 +31,8 @@ type stores struct {
 	repository   repository.RepositoryStore
 }
 
-func New(project repository.ProjectReader, pipeline repository.PipelineStore, pipelineRuns repository.PipelineRunActivityReader, application repository.ApplicationStore, repositories repository.RepositoryStore, logger *slog.Logger) Service {
-	return Service{store: stores{project: project, pipeline: pipeline, pipelineRuns: pipelineRuns, application: application, repository: repositories}, logger: logger}
+func New(project repository.ProjectReader, pipeline repository.PipelineStore, pipelineRuns repository.PipelineRunActivityReader, application repository.ApplicationStore, repositories repository.RepositoryStore, registries repository.ArtifactRegistryReader, logger *slog.Logger) Service {
+	return Service{store: stores{project: project, pipeline: pipeline, pipelineRuns: pipelineRuns, application: application, repository: repositories}, registries: registries, logger: logger}
 }
 
 func (s stores) Project(ctx context.Context, id string) (model.Project, error) {

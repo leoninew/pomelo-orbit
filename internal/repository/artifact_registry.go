@@ -8,6 +8,7 @@ import (
 
 type ArtifactRegistryReader interface {
 	ArtifactRegistry(ctx context.Context, id string) (model.ArtifactRegistry, error)
+	ArtifactRegistriesByPipeline(ctx context.Context, pipelineId string) (map[string]model.ArtifactRegistry, error)
 }
 
 type ArtifactRegistryStore interface {

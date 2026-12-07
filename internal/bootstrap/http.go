@@ -172,7 +172,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		dockerrunner.Commands{},
 	)
 	gatewayService := gatewayCore
-	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, logger)
+	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger)
 	pipelineRunService := pipelinerunsvc.New(
 		stores.artifactRegistry,
 		stores.project,

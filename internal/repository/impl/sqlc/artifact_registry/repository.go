@@ -62,6 +62,18 @@ func (r Repository) ArtifactRegistry(ctx context.Context, id string) (model.Arti
 	return model.ArtifactRegistry(row), nil
 }
 
+func (r Repository) ArtifactRegistriesByPipeline(ctx context.Context, pipelineId string) (map[string]model.ArtifactRegistry, error) {
+	rows, err := r.q(ctx).ArtifactRegistriesByPipeline(ctx, sql.NullString{String: pipelineId, Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("load pipeline artifact registries: %w", err)
+	}
+	registries := make(map[string]model.ArtifactRegistry, len(rows))
+	for _, row := range rows {
+		registries[row.Id] = model.ArtifactRegistry{Id: row.Id, Name: row.Name, Host: row.Host, Namespace: row.Namespace}
+	}
+	return registries, nil
+}
+
 func (r Repository) ArtifactRegistryCredentialExists(ctx context.Context, id string) (bool, error) {
 	count, err := r.q(ctx).ArtifactRegistryCredentialExists(ctx, id)
 	return count > 0, err

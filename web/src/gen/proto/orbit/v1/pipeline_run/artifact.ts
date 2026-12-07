@@ -34,6 +34,8 @@ export interface ArtifactResp {
   generated_version_label?: string | undefined;
   version_component_id?: string | undefined;
   version_component_name?: string | undefined;
+  artifact_registry_id?: string | undefined;
+  artifact_registry_name?: string | undefined;
 }
 
 export interface ArtifactPaginatedResp {

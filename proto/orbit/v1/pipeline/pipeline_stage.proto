@@ -11,6 +11,9 @@ message ArtifactConfigResp {
   optional string component_name = 6;
   optional string registry_id = 7;
   optional string image_name = 8;
+  optional string registry_name = 9;
+  optional string registry_host = 10;
+  optional string registry_namespace = 11;
 }
 
 message ArtifactConfigReq {

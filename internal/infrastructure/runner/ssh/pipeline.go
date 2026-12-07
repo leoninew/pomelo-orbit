@@ -14,7 +14,9 @@ import (
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
+	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	"github.com/leoninew/pomelo-orbit/internal/common/workspacepath"
+	pipelinerunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/pipeline"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -328,6 +330,67 @@ type pipelineDockerRunner struct {
 	runtime *Runtime
 	target  environmentport.Target
 	root    string
+}
+
+func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (err error) {
+	workspace := pipelineWorkspace{root: runner.root}
+	runPath, err := workspace.runPath(input.RunId)
+	if err != nil {
+		return err
+	}
+	directory := path.Join(runPath, "docker-config-"+idutil.NewId())
+	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
+	if err != nil {
+		return err
+	}
+	defer closeClient()
+	if err := client.Mkdir(directory); err != nil {
+		return fmt.Errorf("create remote Docker configuration: %w", err)
+	}
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		err = errors.Join(err, runner.removeDockerConfig(cleanupCtx, directory))
+	}()
+	platform := runner.target.Environment.SSH.Platform
+	if platform == model.EnvironmentPlatformLinux {
+		if err := client.Chmod(directory, 0o700); err != nil {
+			return fmt.Errorf("secure remote Docker configuration: %w", err)
+		}
+	}
+	if err := writeWorkspaceFile(ctx, client, platform, path.Join(directory, "config.json"), pipelinerunner.FileStoreConfig(input.RegistryHost), 0o600, false, input.RunId); err != nil {
+		return err
+	}
+	log := &publishLogWriter{writer: input.LogWriter}
+	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string) error {
+		return runner.runDocker(ctx, args, stdin, log, log)
+	})
+}
+
+type publishLogWriter struct {
+	mu     sync.Mutex
+	writer io.Writer
+}
+
+func (log *publishLogWriter) Write(content []byte) (int, error) {
+	if log.writer == nil {
+		return len(content), nil
+	}
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	return log.writer.Write(content)
+}
+
+func (runner *pipelineDockerRunner) removeDockerConfig(ctx context.Context, directory string) error {
+	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
+	if err != nil {
+		return fmt.Errorf("open SFTP to remove Docker configuration: %w", err)
+	}
+	defer closeClient()
+	if err := client.RemoveAll(directory); err != nil {
+		return fmt.Errorf("remove remote Docker configuration: %w", err)
+	}
+	return nil
 }
 
 func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, containerName string) ([]string, error) {

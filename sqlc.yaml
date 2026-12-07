@@ -15,6 +15,7 @@ sql:
           id: Id
           application_id: ApplicationId
           artifact_id: ArtifactId
+          artifact_registry_id: ArtifactRegistryId
           component_id: ComponentId
           conversation_id: ConversationId
           credential_id: CredentialId

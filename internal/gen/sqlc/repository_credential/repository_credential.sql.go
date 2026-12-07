@@ -205,6 +205,41 @@ func (q *Queries) ListRepositoryCredentials(ctx context.Context, arg ListReposit
 	return items, nil
 }
 
+const registryCredentialById = `-- name: RegistryCredentialById :one
+SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
+FROM repository_credential
+WHERE id = ?
+  AND project_id IS NULL
+  AND type = 'registry'
+`
+
+type RegistryCredentialByIdRow struct {
+	Id            string    `db:"id"`
+	Name          string    `db:"name"`
+	Type          string    `db:"type"`
+	Subtype       string    `db:"subtype"`
+	EncryptedData string    `db:"encrypted_data"`
+	Revision      int64     `db:"revision"`
+	CreatedAt     time.Time `db:"created_at"`
+	UpdatedAt     time.Time `db:"updated_at"`
+}
+
+func (q *Queries) RegistryCredentialById(ctx context.Context, id string) (RegistryCredentialByIdRow, error) {
+	row := q.db.QueryRowContext(ctx, registryCredentialById, id)
+	var i RegistryCredentialByIdRow
+	err := row.Scan(
+		&i.Id,
+		&i.Name,
+		&i.Type,
+		&i.Subtype,
+		&i.EncryptedData,
+		&i.Revision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const repositoryCredentialById = `-- name: RepositoryCredentialById :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential

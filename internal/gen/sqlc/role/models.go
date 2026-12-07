@@ -20,24 +20,26 @@ type Application struct {
 }
 
 type Artifact struct {
-	Id               string         `db:"id"`
-	ProjectId        sql.NullString `db:"project_id"`
-	PipelineRunId    string         `db:"pipeline_run_id"`
-	RepositoryId     string         `db:"repository_id"`
-	RepositoryName   string         `db:"repository_name"`
-	PipelineId       string         `db:"pipeline_id"`
-	PipelineName     string         `db:"pipeline_name"`
-	PipelineStageId  string         `db:"pipeline_stage_id"`
-	StageName        string         `db:"stage_name"`
-	Collector        string         `db:"collector"`
-	Name             string         `db:"name"`
-	Location         sql.NullString `db:"location"`
-	Value            sql.NullString `db:"value"`
-	ValueFormat      sql.NullString `db:"value_format"`
-	ImageRef         sql.NullString `db:"image_ref"`
-	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
-	SourceArtifactId sql.NullString `db:"source_artifact_id"`
-	CreatedAt        time.Time      `db:"created_at"`
+	Id                   string         `db:"id"`
+	ProjectId            sql.NullString `db:"project_id"`
+	PipelineRunId        string         `db:"pipeline_run_id"`
+	RepositoryId         string         `db:"repository_id"`
+	RepositoryName       string         `db:"repository_name"`
+	PipelineId           string         `db:"pipeline_id"`
+	PipelineName         string         `db:"pipeline_name"`
+	PipelineStageId      string         `db:"pipeline_stage_id"`
+	StageName            string         `db:"stage_name"`
+	Collector            string         `db:"collector"`
+	Name                 string         `db:"name"`
+	Location             sql.NullString `db:"location"`
+	Value                sql.NullString `db:"value"`
+	ValueFormat          sql.NullString `db:"value_format"`
+	ImageRef             sql.NullString `db:"image_ref"`
+	LocalImageSha256     sql.NullString `db:"local_image_sha256"`
+	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
+	ArtifactRegistryName sql.NullString `db:"artifact_registry_name"`
+	SourceArtifactId     sql.NullString `db:"source_artifact_id"`
+	CreatedAt            time.Time      `db:"created_at"`
 }
 
 type ArtifactRegistry struct {

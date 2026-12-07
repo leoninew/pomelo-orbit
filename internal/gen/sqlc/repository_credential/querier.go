@@ -15,6 +15,7 @@ type Querier interface {
 	GitCredentialById(ctx context.Context, id string) (GitCredentialByIdRow, error)
 	GitCredentialName(ctx context.Context, id string) (string, error)
 	ListRepositoryCredentials(ctx context.Context, arg ListRepositoryCredentialsParams) ([]ListRepositoryCredentialsRow, error)
+	RegistryCredentialById(ctx context.Context, id string) (RegistryCredentialByIdRow, error)
 	RepositoryCredentialById(ctx context.Context, id string) (RepositoryCredentialByIdRow, error)
 	RepositoryCredentialByName(ctx context.Context, name string) (RepositoryCredentialByNameRow, error)
 	UpdateRepositoryCredential(ctx context.Context, arg UpdateRepositoryCredentialParams) error

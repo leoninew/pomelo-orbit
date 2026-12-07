@@ -326,9 +326,13 @@ CREATE TABLE IF NOT EXISTS artifact (
     value_format TEXT,
     image_ref TEXT,
     local_image_sha256 TEXT,
+    artifact_registry_id VARCHAR(26),
+    artifact_registry_name VARCHAR(255),
     source_artifact_id TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (source_artifact_id) REFERENCES artifact(id) ON DELETE SET NULL
+    FOREIGN KEY (source_artifact_id) REFERENCES artifact(id) ON DELETE SET NULL,
+    CONSTRAINT fk_artifact_registry FOREIGN KEY (artifact_registry_id) REFERENCES artifact_registry(id) ON DELETE SET NULL,
+    INDEX idx_artifact_registry (artifact_registry_id)
 );
 
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
@@ -14,6 +15,75 @@ import (
 )
 
 type failureAtEndReader struct{ *bytes.Reader }
+
+func TestSSHPublishImageCommandsAndCleanup(t *testing.T) {
+	for _, platform := range []string{model.EnvironmentPlatformLinux, model.EnvironmentPlatformWindows} {
+		t.Run(platform, func(t *testing.T) {
+			target, server := startSessionServer(t)
+			target.Environment.SSH.Platform = platform
+			runner := &pipelineDockerRunner{target: target, root: "workspace", runtime: NewRuntime()}
+			client, closeClient, err := runner.runtime.openSFTP(t.Context(), target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeClient()
+			const runPath = "workspace/runs/run-1"
+			if err := client.MkdirAll(runPath); err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			input := pipelinerunport.PublishImageInput{RunId: "run-1", ImageId: "sha256:local", TargetRef: "reg.example/api:run-1", RegistryHost: "reg.example", Username: "tester", Password: "private-input", LogWriter: &logs}
+			if err := runner.PublishImage(t.Context(), input); err != nil {
+				t.Fatal(err)
+			}
+			for _, parts := range [][]string{
+				{"--config", runPath + "/docker-config-", "login", "--username", "tester", "--password-stdin", input.RegistryHost},
+				{"tag", input.ImageId, input.TargetRef},
+				{"--config", runPath + "/docker-config-", "push", input.TargetRef},
+			} {
+				command := <-server.commands
+				if platform == model.EnvironmentPlatformWindows {
+					command = decodePowerShellEncodedCommand(t, command)
+				}
+				if strings.Contains(command, input.Password) {
+					t.Fatal("password in remote command")
+				}
+				for _, part := range parts {
+					if !strings.Contains(command, part) {
+						t.Fatalf("missing %q in %s", part, command)
+					}
+				}
+			}
+			if logs.String() != "okokok" {
+				t.Fatalf("stage log: %q", logs.String())
+			}
+			if entries, err := client.ReadDir(runPath); err != nil || len(entries) != 0 {
+				t.Fatalf("temporary configs after push: %v, %v", entries, err)
+			}
+			if platform == model.EnvironmentPlatformLinux {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				input.Username = "block"
+				done := make(chan error, 1)
+				go func() { done <- runner.PublishImage(ctx, input) }()
+				select {
+				case <-server.blocked:
+					cancel()
+				case err := <-done:
+					t.Fatalf("login returned before cancellation: %v", err)
+				case <-ctx.Done():
+					t.Fatal("timed out waiting for remote login")
+				}
+				if err := <-done; err == nil {
+					t.Fatal("expected canceled SSH publish to fail")
+				}
+				if entries, err := client.ReadDir(runPath); err != nil || len(entries) != 0 {
+					t.Fatalf("temporary configs after cancellation: %v, %v", entries, err)
+				}
+			}
+		})
+	}
+}
 
 func (reader failureAtEndReader) Read(content []byte) (int, error) {
 	count, err := reader.Reader.Read(content)

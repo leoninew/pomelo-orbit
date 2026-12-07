@@ -21,6 +21,17 @@ message PipelineRunVersionBindingResp {
   optional string generated_version_label = 6;
 }
 
+message RunArchiveTargetResp {
+  string stage_id = 1;
+  string artifact_name = 2;
+  string registry_id = 3;
+  string registry_name = 4;
+  string host = 5;
+  string namespace = 6;
+  string image_name = 7;
+  string tag = 8;
+}
+
 message PipelineRunResp {
   string id = 1;
   optional string project_id = 2;
@@ -43,6 +54,7 @@ message PipelineRunResp {
   optional PipelineRunVersionBindingResp version_binding = 19;
   optional string environment_id = 20;
   optional string environment_target_type = 21;
+  repeated RunArchiveTargetResp archive_targets = 22;
 }
 
 message PipelineRunArtifactListResp { repeated ArtifactResp items = 1; }

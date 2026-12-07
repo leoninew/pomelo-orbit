@@ -76,6 +76,14 @@ func (r Repository) GitCredential(ctx context.Context, id string) (model.Credent
 	return credentialFrom(row.Id, row.Name, row.Type, row.Subtype, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
 }
 
+func (r Repository) RegistryCredential(ctx context.Context, id string) (model.Credential, error) {
+	row, err := r.q(ctx).RegistryCredentialById(ctx, id)
+	if err != nil {
+		return model.Credential{}, fmt.Errorf("load registry credential %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return credentialFrom(row.Id, row.Name, row.Type, row.Subtype, row.EncryptedData, row.Revision, row.CreatedAt, row.UpdatedAt), nil
+}
+
 func (r Repository) CredentialByName(ctx context.Context, name string) (model.Credential, error) {
 	row, err := r.q(ctx).RepositoryCredentialByName(ctx, name)
 	if err != nil {

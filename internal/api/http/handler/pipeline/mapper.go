@@ -48,7 +48,11 @@ func pipelineStageNodeResponse(detail pipelinedto.PipelineStageNodeDetail) *pipe
 	item := detail.Node
 	artifacts := make([]*pipelinev1.ArtifactConfigResp, 0, len(detail.Artifacts))
 	for _, artifact := range detail.Artifacts {
-		artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format, ComponentName: artifact.ComponentName, RegistryId: artifact.RegistryId, ImageName: artifact.ImageName})
+		artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{
+			Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command,
+			Format: artifact.Format, ComponentName: artifact.ComponentName, RegistryId: artifact.RegistryId, ImageName: artifact.ImageName,
+			RegistryName: artifact.RegistryName, RegistryHost: artifact.RegistryHost, RegistryNamespace: artifact.RegistryNamespace,
+		})
 	}
 	return &pipelinev1.PipelineStageNodeResp{Id: item.Id, NodeType: item.NodeType, PipelineId: item.PipelineId, Name: item.Name, Image: item.Image, Script: item.Script, Artifacts: artifacts, DependsOn: detail.DependsOn, SortOrder: int32(item.SortOrder), Description: item.Description, SourceTemplateStageId: item.SourceTemplateStageId, SourceTemplateStageName: item.SourceTemplateStageName, SourceTemplateStageDescription: item.SourceTemplateStageDescription, SourceTemplateStageVersion: int32(item.SourceTemplateStageVersion), LatestTemplateStageVersion: transport.OptionalInt32(detail.LatestTemplateStageVersion), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }

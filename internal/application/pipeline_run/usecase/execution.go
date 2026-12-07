@@ -91,6 +91,7 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Variable resolution failed: %v", err))
 	}
 
+	archiveTargets := bindArchiveTargets(stages, run.ArchiveTargets)
 	stages, err = resolveStages(stages, variables)
 	if err != nil {
 		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Stage resolution failed: %v", err))
@@ -106,7 +107,7 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 
 	executionCtx, cancel := s.pipelineExecutionContext(ctx, projectId, run.Id)
 	defer cancel()
-	stageExecutor := Executor{store: s.executionStore, versionForker: s.versionForker, transactionRunner: s.transactionRunner, workspace: runtime.workspace, logStore: runtime.writer, secretKey: s.secretKey, logger: s.logger, executionTimeout: s.executionTimeout, runner: runtime.runner, localSource: s.localSource}
+	stageExecutor := Executor{store: s.executionStore, versionForker: s.versionForker, transactionRunner: s.transactionRunner, workspace: runtime.workspace, logStore: runtime.writer, secretKey: s.secretKey, logger: s.logger, executionTimeout: s.executionTimeout, runner: runtime.runner, localSource: s.localSource, archiveTargets: archiveTargets}
 	ok, message := stageExecutor.Execute(ctx, executionCtx, projectId, run, repo, variables, stages, stageRunByStageId(stageRuns))
 	current, err := s.executionStore.PipelineRun(ctx, projectId, run.Id)
 	if err != nil {

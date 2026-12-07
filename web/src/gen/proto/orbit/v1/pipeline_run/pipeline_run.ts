@@ -30,6 +30,17 @@ export interface PipelineRunVersionBindingResp {
   generated_version_label?: string | undefined;
 }
 
+export interface RunArchiveTargetResp {
+  stage_id: string;
+  artifact_name: string;
+  registry_id: string;
+  registry_name: string;
+  host: string;
+  namespace: string;
+  image_name: string;
+  tag: string;
+}
+
 export interface PipelineRunResp {
   id: string;
   project_id?: string | undefined;
@@ -52,6 +63,7 @@ export interface PipelineRunResp {
   version_binding?: PipelineRunVersionBindingResp | undefined;
   environment_id?: string | undefined;
   environment_target_type?: string | undefined;
+  archive_targets: RunArchiveTargetResp[];
 }
 
 export interface PipelineRunArtifactListResp {

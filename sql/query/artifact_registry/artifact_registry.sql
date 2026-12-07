@@ -5,6 +5,15 @@ FROM artifact_registry AS registry
 JOIN repository_credential AS credential ON credential.id = registry.credential_id
 WHERE registry.id = sqlc.arg(id);
 
+-- name: ArtifactRegistriesByPipeline :many
+SELECT id, name, host, namespace
+FROM artifact_registry
+WHERE id IN (
+    SELECT binding.registry_id FROM pipeline_stage_registry AS binding
+    JOIN pipeline_stage AS stage ON stage.id = binding.stage_id
+    WHERE stage.pipeline_id = sqlc.arg(pipeline_id)
+);
+
 -- name: CountArtifactRegistries :one
 SELECT COUNT(*)
 FROM artifact_registry

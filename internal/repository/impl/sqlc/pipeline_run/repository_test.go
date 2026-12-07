@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,16 +29,19 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	`, "run-1", "project-1", "repository-1", "Repository", "snapshot-1", "pipeline-1", "Pipeline", 1, "manual", "main", "{}", "waiting_to_run", createdAt); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(ctx, `
-		INSERT INTO artifact (
-			id, project_id, pipeline_run_id, repository_id, repository_name, pipeline_id, pipeline_name,
-			pipeline_stage_id, stage_name, collector, name, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, "artifact-1", "project-1", "run-1", "repository-1", "Repository", "pipeline-1", "Pipeline", "stage-1", "Build", "docker_image", "image", createdAt); err != nil {
+	if _, err := database.ExecContext(ctx, `INSERT INTO repository_credential (id,name,type,encrypted_data) VALUES ('push','Push','registry','encrypted');
+		INSERT INTO artifact_registry (id,name,host,namespace,credential_id) VALUES ('registry','Builds','registry.example.test','','push')`); err != nil {
 		t.Fatal(err)
 	}
-
 	repository := NewRepository(database)
+	projectId, registryId, registryName := "project-1", "registry", "Builds"
+	if err := repository.CreateArtifact(ctx, model.Artifact{
+		Id: "artifact-1", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
+		PipelineId: "pipeline-1", PipelineName: "Pipeline", PipelineStageId: "stage-1", StageName: "Build", Collector: "docker_image", Name: "image",
+		ArtifactRegistryId: &registryId, ArtifactRegistryName: &registryName, CreatedAt: createdAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	runs, err := repository.ListPipelineRuns(ctx, "project-1", "", "", nil, nil, 1, 20)
 	if err != nil {
 		t.Fatalf("list pipeline runs: %v", err)
@@ -63,13 +67,21 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 		t.Fatalf("artifacts=%+v", artifacts.Items)
 	}
 
-	projectId := "project-1"
 	runArtifacts, err := repository.ListArtifactsByRun(ctx, projectId, "run-1")
 	if err != nil {
 		t.Fatalf("list artifacts by run: %v", err)
 	}
 	if len(runArtifacts) != 1 || runArtifacts[0].Id != "artifact-1" {
 		t.Fatalf("run artifacts=%+v", runArtifacts)
+	}
+	detail, err := repository.Artifact(ctx, projectId, "artifact-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, artifact := range []model.Artifact{artifacts.Items[0], runArtifacts[0], detail} {
+		if artifact.ArtifactRegistryId == nil || *artifact.ArtifactRegistryId != registryId || artifact.ArtifactRegistryName == nil || *artifact.ArtifactRegistryName != registryName {
+			t.Fatalf("artifact registry lineage: %+v", artifact)
+		}
 	}
 }
 
@@ -194,6 +206,7 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 		Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusWaitingToRun,
 		EnvironmentId: &environmentId, EnvironmentTargetType: &targetType, EnvironmentTargetRevision: &targetRevision,
 		SSHCredentialId: &credentialId, SSHCredentialRevision: &credentialRevision}
+	run.ArchiveTargets = []model.RunArchiveTarget{{StageId: "build", ArtifactName: "app", RegistryId: "registry", RegistryName: "Builds", Host: "registry.example.test", ImageName: "api", Tag: "run-1", CredentialId: "private"}}
 	store := NewRepository(database)
 	if err := store.CreatePipelineRun(context.Background(), run, nil, nil); err != nil {
 		t.Fatal(err)
@@ -202,7 +215,7 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.EnvironmentId == nil || *loaded.EnvironmentId != environmentId ||
+	if !slices.Equal(loaded.ArchiveTargets, run.ArchiveTargets) || loaded.EnvironmentId == nil || *loaded.EnvironmentId != environmentId ||
 		loaded.EnvironmentTargetType == nil || *loaded.EnvironmentTargetType != targetType ||
 		loaded.EnvironmentTargetRevision == nil || *loaded.EnvironmentTargetRevision != targetRevision ||
 		loaded.SSHCredentialId == nil || *loaded.SSHCredentialId != credentialId ||
@@ -210,7 +223,7 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 		t.Fatalf("persisted run target = %+v", loaded)
 	}
 	listed, err := store.ListPipelineRuns(context.Background(), projectId, "", "", nil, nil, 1, 10)
-	if err != nil || len(listed.Items) != 1 || listed.Items[0].SSHCredentialRevision == nil ||
+	if err != nil || len(listed.Items) != 1 || !slices.Equal(listed.Items[0].ArchiveTargets, run.ArchiveTargets) || listed.Items[0].SSHCredentialRevision == nil ||
 		*listed.Items[0].SSHCredentialRevision != credentialRevision {
 		t.Fatalf("listed run target = %+v, err = %v", listed, err)
 	}

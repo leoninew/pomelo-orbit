@@ -1,12 +1,79 @@
 package pipelinerunner
 
 import (
+	"bytes"
+	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 )
+
+func TestPublishImageUsesIsolatedConfigAndCleansUp(t *testing.T) {
+	bin, temp := t.TempDir(), t.TempDir()
+	name := "docker"
+	script := `#!/bin/sh
+if [ "$3" = login ]; then
+  test -f "$2/config.json" || exit 2
+  read -r password
+  test "$password" = 'pass:word' || exit 3
+fi
+echo "$*"
+echo docker-stderr >&2
+if [ "$3" = push ]; then exit "$PUSH_EXIT"; fi
+`
+	if runtime.GOOS == "windows" {
+		name = "docker.cmd"
+		script = `@echo off
+if not "%~3"=="login" goto log
+if not exist "%~2\config.json" exit /b 2
+set /p received=
+if not "%received%"=="pass:word" exit /b 3
+:log
+echo %*
+echo docker-stderr 1>&2
+if "%~3"=="push" exit /b %PUSH_EXIT%
+exit /b 0
+`
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, temp)
+	}
+	for _, exit := range []string{"0", "1"} {
+		t.Setenv("PUSH_EXIT", exit)
+		var logs bytes.Buffer
+		input := pipelinerunport.PublishImageInput{ImageId: "sha256:local", TargetRef: "reg.example/api:run-1", RegistryHost: "reg.example", Username: "tester", Password: "pass:word", LogWriter: &logs}
+		err := (DockerRunner{}).PublishImage(t.Context(), input)
+		if (err == nil) != (exit == "0") {
+			t.Fatalf("push exit %s: %v, output=%q", exit, err, logs.String())
+		}
+		output := logs.String()
+		login := strings.Index(output, "login --username tester --password-stdin reg.example")
+		tag := strings.Index(output, "tag sha256:local reg.example/api:run-1")
+		push := strings.Index(output, "push reg.example/api:run-1")
+		if login < 0 || tag <= login || push <= tag || strings.Count(output, "--config") != 2 || !strings.Contains(output, "docker-stderr") || strings.Contains(output, input.Password) {
+			t.Fatalf("unexpected Docker output: %q", output)
+		}
+		if entries, err := os.ReadDir(temp); err != nil || len(entries) != 0 {
+			t.Fatalf("temporary Docker configs: %v, %v", entries, err)
+		}
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := (DockerRunner{}).PublishImage(cancelled, pipelinerunport.PublishImageInput{}); err == nil {
+		t.Fatal("expected cancelled publish to fail")
+	}
+	if entries, err := os.ReadDir(temp); err != nil || len(entries) != 0 {
+		t.Fatalf("cancelled Docker configs: %v, %v", entries, err)
+	}
+}
 
 func TestRunArgsUseBindMountSyntax(t *testing.T) {
 	hostPath := filepath.Join(t.TempDir(), "workspace")

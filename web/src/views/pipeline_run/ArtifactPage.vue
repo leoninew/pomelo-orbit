@@ -27,14 +27,15 @@
       </div>
       <AppEmptyState v-else-if="artifacts.length === 0" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table table-fixed min-w-[960px]">
+        <table class="app-data-table table-fixed min-w-[1200px]">
           <colgroup>
-            <col class="w-[20%]" />
-            <col class="w-[16%]" />
+            <col class="w-[21%]" />
             <col class="w-[12%]" />
-            <col class="w-[16%]" />
-            <col class="w-[18%]" />
-            <col class="w-[18%]" />
+            <col class="w-[11%]" />
+            <col class="w-[12%]" />
+            <col class="w-[19%]" />
+            <col class="w-[11%]" />
+            <col class="w-[14%]" />
           </colgroup>
           <thead>
             <tr>
@@ -42,6 +43,7 @@
               <th>名称</th>
               <th>收集器</th>
               <th>构建阶段</th>
+              <th>输出</th>
               <th>仓库</th>
               <th>创建时间</th>
             </tr>
@@ -63,6 +65,14 @@
               </td>
               <td class="text-foreground">
                 <AppTruncatedText :text="a.stage_name" />
+              </td>
+              <td>
+                <AppTruncatedText
+                  v-if="artifactOutput(a)"
+                  :text="artifactOutput(a)"
+                  class="app-code-content"
+                />
+                <span v-else class="text-muted-foreground">—</span>
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText :text="a.repository_name" as-child>
@@ -107,6 +117,7 @@
   import { useToast } from '@/composables/useToast';
   import { useProjectStore } from '@/stores/project';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
+  import { artifactOutput } from './artifactOutput';
 
   const { status, error, execute } = useStatusAsync();
   const toast = useToast();

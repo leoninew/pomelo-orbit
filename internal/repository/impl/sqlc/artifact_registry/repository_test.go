@@ -61,6 +61,18 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 		t.Fatalf("unexpected updated registry: %+v, %v", loaded, err)
 	}
 	credentials := credentialrepo.NewRepository(database)
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('scoped', 'Scoped', 'scoped');
+		INSERT INTO repository_credential (id, name, type, encrypted_data, project_id) VALUES ('scoped-token', 'Scoped token', 'registry', 'ciphertext', 'scoped')`); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := credentials.RegistryCredential(ctx, first.CredentialId); err != nil || token.Id != first.CredentialId || token.EncryptedData != "ciphertext" {
+		t.Fatalf("registry token: %+v, %v", token, err)
+	}
+	for _, id := range []string{"git-credential", "scoped-token"} {
+		if _, err := credentials.RegistryCredential(ctx, id); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("registry token %s: %v", id, err)
+		}
+	}
 	if err := credentials.DeleteCredential(ctx, first.CredentialId); !errors.Is(err, repository.ErrReferenced) {
 		t.Fatalf("expected credential in use to be protected: %v", err)
 	}

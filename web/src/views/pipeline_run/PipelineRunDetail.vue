@@ -169,13 +169,14 @@
         <!-- List View -->
         <div v-else-if="stagesView === 'list'">
           <div class="overflow-x-auto">
-            <table class="app-data-table min-w-[800px]">
+            <table class="app-data-table min-w-[1000px]">
               <thead>
                 <tr>
                   <th>#</th>
                   <th>{{ t('pipelineRun.stage') }}</th>
                   <th>执行镜像</th>
                   <th>{{ t('pipelineRun.dependency') }}</th>
+                  <th>制品推送</th>
                   <th>{{ t('common.status') }}</th>
                   <th>{{ t('common.operation') }}</th>
                 </tr>
@@ -193,6 +194,30 @@
                         {{ snapshotStageMap[depId]?.name }}
                       </AppBadge>
                     </div>
+                  </td>
+                  <td class="min-w-56">
+                    <ul v-if="stageArchiveTargets.has(stage.id)" class="space-y-2">
+                      <li
+                        v-for="target in stageArchiveTargets.get(stage.id)"
+                        :key="target.artifact_name"
+                      >
+                        <div class="break-words">
+                          {{ target.artifact_name }} →
+                          {{ target.registry_name || target.registry_id }}
+                        </div>
+                        <code class="app-code-content block break-all">
+                          {{
+                            archiveImageRef(
+                              target.host,
+                              target.namespace,
+                              target.image_name,
+                              target.tag
+                            )
+                          }}
+                        </code>
+                      </li>
+                    </ul>
+                    <span v-else class="text-muted-foreground">—</span>
                   </td>
                   <td>
                     <div class="flex items-center gap-1.5">
@@ -275,6 +300,7 @@
                 <th>{{ t('pipelineRun.stage') }}</th>
                 <th>收集器</th>
                 <th>{{ t('common.name') }}</th>
+                <th>输出</th>
                 <th>{{ t('common.createdAt') }}</th>
               </tr>
             </thead>
@@ -290,6 +316,14 @@
                   <router-link :to="`/pipeline-run/artifact/${artifact.id}`" class="app-link">
                     {{ artifact.name }}
                   </router-link>
+                </td>
+                <td>
+                  <AppTruncatedText
+                    v-if="artifactOutput(artifact)"
+                    :text="artifactOutput(artifact)"
+                    class="app-code-content max-w-xs"
+                  />
+                  <span v-else class="text-muted-foreground">—</span>
                 </td>
                 <td class="text-muted-foreground">
                   <AppTableTime :time="artifact.created_at" />
@@ -368,6 +402,7 @@
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
+  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import LogDrawer from '@/components/log/LogDrawer.vue';
   import StageViewTabs from '@/components/pipeline/StageViewTabs.vue';
@@ -375,7 +410,10 @@
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
-  import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
+  import type {
+    PipelineRunResp,
+    RunArchiveTargetResp,
+  } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
   import type {
     PipelineSnapshotResp,
@@ -386,6 +424,8 @@
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
+  import { archiveImageRef } from '../pipeline/archiveBindings';
+  import { artifactOutput } from './artifactOutput';
 
   const route = useRoute();
   const router = useRouter();
@@ -447,6 +487,18 @@
       map[sr.stage_id] = sr;
     }
     return map;
+  });
+  const stageArchiveTargets = computed(() => {
+    const targetsByStage = new Map<string, RunArchiveTargetResp[]>();
+    run.value?.archive_targets.forEach((target) => {
+      const targets = targetsByStage.get(target.stage_id);
+      if (targets) {
+        targets.push(target);
+      } else {
+        targetsByStage.set(target.stage_id, [target]);
+      }
+    });
+    return targetsByStage;
   });
   const snapshotStageMap = computed<Record<string, SnapshotStageResp>>(() => {
     const map: Record<string, SnapshotStageResp> = {};

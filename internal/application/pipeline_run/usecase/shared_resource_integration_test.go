@@ -27,6 +27,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
+	artifactregistryrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/artifact_registry"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	pipelinerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline"
 	pipelinerunrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline_run"
@@ -68,7 +69,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	applications := applicationrepo.NewRepository(database)
 	credentialService := credentialsvc.New(projects, credentials, secretKey)
 	repositoryService := repositorysvc.New(projects, credentials, repositories, nil, nil)
-	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, nil)
+	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, artifactregistryrepo.NewRepository(database), nil)
 	credential, err := credentialService.CreateCredential(ctx, userId, credentialdto.CredentialCreateInput{
 		ProjectId: projectA, Name: "Shared run token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: secretData,
 	})

@@ -22,17 +22,20 @@ const (
 )
 
 type ArtifactConfigResp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Collector     string                 `protobuf:"bytes,1,opt,name=collector,proto3" json:"collector,omitempty"`
-	Reference     string                 `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Command       string                 `protobuf:"bytes,4,opt,name=command,proto3" json:"command,omitempty"`
-	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
-	ComponentName *string                `protobuf:"bytes,6,opt,name=component_name,json=componentName,proto3,oneof" json:"component_name,omitempty"`
-	RegistryId    *string                `protobuf:"bytes,7,opt,name=registry_id,json=registryId,proto3,oneof" json:"registry_id,omitempty"`
-	ImageName     *string                `protobuf:"bytes,8,opt,name=image_name,json=imageName,proto3,oneof" json:"image_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Collector         string                 `protobuf:"bytes,1,opt,name=collector,proto3" json:"collector,omitempty"`
+	Reference         string                 `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
+	Name              string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Command           string                 `protobuf:"bytes,4,opt,name=command,proto3" json:"command,omitempty"`
+	Format            string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	ComponentName     *string                `protobuf:"bytes,6,opt,name=component_name,json=componentName,proto3,oneof" json:"component_name,omitempty"`
+	RegistryId        *string                `protobuf:"bytes,7,opt,name=registry_id,json=registryId,proto3,oneof" json:"registry_id,omitempty"`
+	ImageName         *string                `protobuf:"bytes,8,opt,name=image_name,json=imageName,proto3,oneof" json:"image_name,omitempty"`
+	RegistryName      *string                `protobuf:"bytes,9,opt,name=registry_name,json=registryName,proto3,oneof" json:"registry_name,omitempty"`
+	RegistryHost      *string                `protobuf:"bytes,10,opt,name=registry_host,json=registryHost,proto3,oneof" json:"registry_host,omitempty"`
+	RegistryNamespace *string                `protobuf:"bytes,11,opt,name=registry_namespace,json=registryNamespace,proto3,oneof" json:"registry_namespace,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ArtifactConfigResp) Reset() {
@@ -117,6 +120,27 @@ func (x *ArtifactConfigResp) GetRegistryId() string {
 func (x *ArtifactConfigResp) GetImageName() string {
 	if x != nil && x.ImageName != nil {
 		return *x.ImageName
+	}
+	return ""
+}
+
+func (x *ArtifactConfigResp) GetRegistryName() string {
+	if x != nil && x.RegistryName != nil {
+		return *x.RegistryName
+	}
+	return ""
+}
+
+func (x *ArtifactConfigResp) GetRegistryHost() string {
+	if x != nil && x.RegistryHost != nil {
+		return *x.RegistryHost
+	}
+	return ""
+}
+
+func (x *ArtifactConfigResp) GetRegistryNamespace() string {
+	if x != nil && x.RegistryNamespace != nil {
+		return *x.RegistryNamespace
 	}
 	return ""
 }
@@ -1281,7 +1305,7 @@ var File_orbit_v1_pipeline_pipeline_stage_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc = "" +
 	"\n" +
-	"&orbit/v1/pipeline/pipeline_stage.proto\x12\x11orbit.v1.pipeline\"\xbe\x02\n" +
+	"&orbit/v1/pipeline/pipeline_stage.proto\x12\x11orbit.v1.pipeline\"\x81\x04\n" +
 	"\x12ArtifactConfigResp\x12\x1c\n" +
 	"\tcollector\x18\x01 \x01(\tR\tcollector\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x12\n" +
@@ -1292,10 +1316,17 @@ const file_orbit_v1_pipeline_pipeline_stage_proto_rawDesc = "" +
 	"\vregistry_id\x18\a \x01(\tH\x01R\n" +
 	"registryId\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"image_name\x18\b \x01(\tH\x02R\timageName\x88\x01\x01B\x11\n" +
+	"image_name\x18\b \x01(\tH\x02R\timageName\x88\x01\x01\x12(\n" +
+	"\rregistry_name\x18\t \x01(\tH\x03R\fregistryName\x88\x01\x01\x12(\n" +
+	"\rregistry_host\x18\n" +
+	" \x01(\tH\x04R\fregistryHost\x88\x01\x01\x122\n" +
+	"\x12registry_namespace\x18\v \x01(\tH\x05R\x11registryNamespace\x88\x01\x01B\x11\n" +
 	"\x0f_component_nameB\x0e\n" +
 	"\f_registry_idB\r\n" +
-	"\v_image_name\"\xd4\x01\n" +
+	"\v_image_nameB\x10\n" +
+	"\x0e_registry_nameB\x10\n" +
+	"\x0e_registry_hostB\x15\n" +
+	"\x13_registry_namespace\"\xd4\x01\n" +
 	"\x11ArtifactConfigReq\x12\x1c\n" +
 	"\tcollector\x18\x01 \x01(\tR\tcollector\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x12\n" +

@@ -22,14 +22,3 @@ func (q *Queries) InsertRunArchive(ctx context.Context, arg InsertRunArchivePara
 	_, err := q.db.ExecContext(ctx, insertRunArchive, arg.PipelineRunId, arg.Targets)
 	return err
 }
-
-const runArchive = `-- name: RunArchive :one
-SELECT targets FROM pipeline_run_archive WHERE pipeline_run_id = ?
-`
-
-func (q *Queries) RunArchive(ctx context.Context, pipelineRunID string) (string, error) {
-	row := q.db.QueryRowContext(ctx, runArchive, pipelineRunID)
-	var targets string
-	err := row.Scan(&targets)
-	return targets, err
-}

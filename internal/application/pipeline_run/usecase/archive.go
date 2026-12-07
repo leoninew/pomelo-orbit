@@ -11,6 +11,55 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
+type stageOutput struct {
+	stageId string
+	index   int
+}
+
+func bindArchiveTargets(stages []model.StageDefinition, targets []model.RunArchiveTarget) map[stageOutput]*model.RunArchiveTarget {
+	byStage := make(map[string]map[string]*model.RunArchiveTarget)
+	for index := range targets {
+		target := &targets[index]
+		if byStage[target.StageId] == nil {
+			byStage[target.StageId] = make(map[string]*model.RunArchiveTarget)
+		}
+		byStage[target.StageId][target.ArtifactName] = target
+	}
+	bound := make(map[stageOutput]*model.RunArchiveTarget, len(targets))
+	for _, stage := range stages {
+		for index, artifact := range stage.Artifacts {
+			if target := byStage[stage.Id][artifact.Name]; target != nil {
+				bound[stageOutput{stage.Id, index}] = target
+			}
+		}
+	}
+	return bound
+}
+
+func archiveRegistryHost(host string) string {
+	host = strings.ToLower(host)
+	if host == "index.docker.io" {
+		return "docker.io"
+	}
+	return host
+}
+
+func archiveImageAddress(host, namespace, imageName string) string {
+	host = archiveRegistryHost(host)
+	path := imageName
+	if namespace != "" {
+		path = namespace + "/" + path
+	}
+	if host == "docker.io" && !strings.Contains(path, "/") {
+		path = "library/" + path
+	}
+	return host + "/" + path
+}
+
+func ArchiveImageRef(target model.RunArchiveTarget) string {
+	return archiveImageAddress(target.Host, target.Namespace, target.ImageName) + ":" + target.Tag
+}
+
 func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, runId string, stages []model.PipelineStage) ([]model.RunArchiveTarget, error) {
 	var targets []model.RunArchiveTarget
 	cache := map[string]model.ArtifactRegistry{}
@@ -40,18 +89,7 @@ func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactReg
 				}
 				cache[id] = registry
 			}
-			path := *output.ImageName
-			if registry.Namespace != "" {
-				path = registry.Namespace + "/" + path
-			}
-			host := strings.ToLower(registry.Host)
-			if host == "index.docker.io" {
-				host = "docker.io"
-			}
-			if host == "docker.io" && !strings.Contains(path, "/") {
-				path = "library/" + path
-			}
-			address := host + "/" + path
+			address := archiveImageAddress(registry.Host, registry.Namespace, *output.ImageName)
 			if len(address) > 255 {
 				return nil, apperror.New(apperror.KindValidation, "Archive image address exceeds 255 characters")
 			}
@@ -59,7 +97,7 @@ func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactReg
 				return nil, apperror.New(apperror.KindValidation, "Duplicate archive image address: "+address)
 			}
 			destinations[address] = true
-			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: registry.CredentialId, Tag: "run-" + runId})
+			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, RegistryName: registry.Name, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: registry.CredentialId, Tag: "run-" + runId})
 		}
 	}
 	return targets, nil

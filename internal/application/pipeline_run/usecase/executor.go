@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 var gitObjectIdPattern = regexp.MustCompile(`^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
 
 type Executor struct {
+	archiveTargets    map[stageOutput]*model.RunArchiveTarget
 	store             pipelineExecutionStore
 	versionForker     applicationport.BuildVersionForker
 	transactionRunner pipelinerunport.TransactionRunner
@@ -175,8 +177,7 @@ func (e Executor) executeStage(ctx context.Context, executionCtx context.Context
 	pipelineStageRun.FinishedAt = &finished
 	pipelineStageRun.Status = status.WorkStatusRanToCompletion
 	pipelineStageRun.ExitCode = &exitCode
-	runtimeDatetime, _ := runtime.Global["runtime_datetime"].(string)
-	if err := e.saveArtifacts(executionCtx, projectId, run, stage, stages, runOptions, runtimeDatetime); err != nil {
+	if err := e.saveArtifacts(executionCtx, projectId, run, stage, stages, runOptions); err != nil {
 		return failStage(err.Error())
 	}
 	if err := logWriter.Close(); err != nil {
@@ -310,8 +311,8 @@ func (e Executor) completeStage(ctx context.Context, projectId string, stage mod
 	return err
 }
 
-func (e Executor) saveArtifacts(ctx context.Context, projectId string, run model.PipelineRun, stage model.StageDefinition, stages map[string]model.StageDefinition, runOptions pipelinerunport.RunOptions, runtimeDatetime string) error {
-	for _, artifact := range stage.Artifacts {
+func (e Executor) saveArtifacts(ctx context.Context, projectId string, run model.PipelineRun, stage model.StageDefinition, stages map[string]model.StageDefinition, runOptions pipelinerunport.RunOptions) error {
+	for index, artifact := range stage.Artifacts {
 		switch artifact.Collector {
 		case "file":
 			exists, err := e.workspace.ArtifactExists(run.Id, artifact.Reference)
@@ -339,7 +340,8 @@ func (e Executor) saveArtifacts(ctx context.Context, projectId string, run model
 				return err
 			}
 		case "docker_image":
-			if err := e.archiveContainerImageArtifact(ctx, run, stage, stages, artifact, projectId); err != nil {
+			target := e.archiveTargets[stageOutput{stage.Id, index}]
+			if err := e.archiveContainerImageArtifact(ctx, run, stage, stages, artifact, projectId, target, runOptions.LogWriter); err != nil {
 				return err
 			}
 		default:
@@ -371,7 +373,7 @@ func (e Executor) archiveCommandArtifact(ctx context.Context, run model.Pipeline
 	return nil
 }
 
-func (e Executor) archiveContainerImageArtifact(ctx context.Context, run model.PipelineRun, stage model.StageDefinition, stages map[string]model.StageDefinition, artifact model.ArtifactConfig, projectId string) error {
+func (e Executor) archiveContainerImageArtifact(ctx context.Context, run model.PipelineRun, stage model.StageDefinition, stages map[string]model.StageDefinition, artifact model.ArtifactConfig, projectId string, target *model.RunArchiveTarget, logWriter io.Writer) error {
 	inspector, ok := e.runner.(pipelinerunport.ImageInspector)
 	if !ok {
 		return fmt.Errorf("local image inspection is unavailable")
@@ -398,7 +400,37 @@ func (e Executor) archiveContainerImageArtifact(ctx context.Context, run model.P
 		created.SourceArtifactId = &sourceArtifact.Id
 		created.SourceCommitSha = sourceArtifact.Value
 	}
+	if target != nil {
+		ref := ArchiveImageRef(*target)
+		if err := e.publishImage(ctx, run.Id, imageId, ref, target, logWriter); err != nil {
+			return fmt.Errorf("publish image %s: %w", ref, err)
+		}
+		created.ImageRef, created.ArtifactRegistryId, created.ArtifactRegistryName = &ref, &target.RegistryId, &target.RegistryName
+	}
 	return e.createArtifact(ctx, created)
+}
+
+func (e Executor) publishImage(ctx context.Context, runId, imageId, targetRef string, target *model.RunArchiveTarget, logWriter io.Writer) error {
+	publisher, ok := e.runner.(pipelinerunport.ImagePublisher)
+	if !ok {
+		return errors.New("image publishing is unavailable")
+	}
+	credential, err := e.store.RegistryCredential(ctx, target.CredentialId)
+	if err != nil {
+		return fmt.Errorf("load registry credential: %w", err)
+	}
+	data, err := security.DecryptString(e.secretKey, credential.EncryptedData)
+	if err != nil {
+		return fmt.Errorf("decrypt registry credential: %w", err)
+	}
+	username, password, err := splitUsernameTokenCredential(model.CredentialTypeRegistry, data)
+	if err != nil {
+		return err
+	}
+	return publisher.PublishImage(ctx, pipelinerunport.PublishImageInput{
+		RunId: runId, ImageId: imageId, TargetRef: targetRef, RegistryHost: archiveRegistryHost(target.Host),
+		Username: username, Password: password, LogWriter: logWriter,
+	})
 }
 
 type forkBuildVersionStore interface {

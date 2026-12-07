@@ -150,7 +150,22 @@
         <dl class="app-detail-info-grid">
           <div v-if="artifact.image_ref !== undefined" class="flex gap-2 sm:col-span-2">
             <dt>镜像引用</dt>
-            <dd class="min-w-0 break-all text-foreground">{{ artifact.image_ref }}</dd>
+            <dd class="app-code-content min-w-0 break-all text-foreground">
+              <code>{{ artifact.image_ref }}</code>
+            </dd>
+          </div>
+          <div v-if="artifact.collector === 'docker_image'" class="flex gap-2 sm:col-span-2">
+            <dt>制品仓库</dt>
+            <dd class="min-w-0 break-words text-foreground">
+              <router-link
+                v-if="artifact.artifact_registry_id"
+                :to="`/artifact-registry/${artifact.artifact_registry_id}`"
+                class="app-link"
+              >
+                {{ artifact.artifact_registry_name }}
+              </router-link>
+              <template v-else>{{ artifact.artifact_registry_name ?? '仅本地' }}</template>
+            </dd>
           </div>
           <div v-if="artifact.local_image_sha256 !== undefined" class="flex gap-2 sm:col-span-2">
             <dt>本地镜像 SHA256</dt>
@@ -212,6 +227,7 @@
   );
   const hasImageMetadata = computed(
     () =>
+      artifact.value?.collector === 'docker_image' ||
       artifact.value?.image_ref !== undefined ||
       artifact.value?.local_image_sha256 !== undefined ||
       artifact.value?.source_commit_sha !== undefined

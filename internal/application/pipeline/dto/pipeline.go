@@ -96,9 +96,16 @@ type PipelineStageNodeUpdateInput struct {
 
 type PipelineStageNodeDetail struct {
 	Node                       model.PipelineStageNode
-	Artifacts                  []ArtifactConfig
+	Artifacts                  []StageArtifactDetail
 	DependsOn                  []string
 	LatestTemplateStageVersion *int
+}
+
+type StageArtifactDetail struct {
+	ArtifactConfig
+	RegistryName      *string
+	RegistryHost      *string
+	RegistryNamespace *string
 }
 
 type PipelineStageTemplateUpdatePreview struct {

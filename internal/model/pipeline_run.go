@@ -32,6 +32,7 @@ type RunArchiveTarget struct {
 	StageId      string `json:"stage_id"`
 	ArtifactName string `json:"artifact_name"`
 	RegistryId   string `json:"registry_id"`
+	RegistryName string `json:"registry_name"`
 	Host         string `json:"host"`
 	Namespace    string `json:"namespace"`
 	ImageName    string `json:"image_name"`
@@ -67,6 +68,8 @@ type Artifact struct {
 	Value                 *string   `db:"value"`
 	ValueFormat           *string   `db:"value_format"`
 	ImageRef              *string   `db:"image_ref"`
+	ArtifactRegistryId    *string   `db:"artifact_registry_id"`
+	ArtifactRegistryName  *string   `db:"artifact_registry_name"`
 	LocalImageSha256      *string   `db:"local_image_sha256"`
 	SourceArtifactId      *string   `db:"source_artifact_id"`
 	SourceCommitSha       *string   `db:"source_commit_sha"`

@@ -45,8 +45,13 @@ type MCPClient interface {
 	Close() error
 }
 
+type SessionOptions struct {
+	Toolsets []string
+	ReadOnly bool
+}
+
 type MCPClientFactory interface {
-	Connect(context.Context, string, string) (MCPClient, error)
+	Connect(context.Context, string, string, SessionOptions) (MCPClient, error)
 }
 
 type TransactionRunner interface {

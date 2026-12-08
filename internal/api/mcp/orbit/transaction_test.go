@@ -1,4 +1,4 @@
-package delivery
+package orbit
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 func TestWriteToolDoesNotExposeSuccessBeforeCommit(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "transaction-test", Version: "1"}, nil)
-	addWriteTool(server, failingToolCommit{}, "write", "write", func(context.Context, struct{}) (map[string]any, error) {
+	addWriteTool(toolRegistry{server: server, runner: failingToolCommit{}}, "write", "write", func(context.Context, struct{}) (map[string]any, error) {
 		return map[string]any{"saved": "uncommitted-result"}, nil
 	})
 	result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "write"})

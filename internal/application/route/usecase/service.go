@@ -2,6 +2,7 @@ package routesvc
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -371,6 +372,9 @@ func (s Service) UploadRouteCert(ctx context.Context, userId, projectId, routeId
 	}
 	if err := requireHTTPRoute(route); err != nil {
 		return model.RouteView{}, err
+	}
+	if _, err := tls.X509KeyPair([]byte(certPEM), []byte(certKey)); err != nil {
+		return model.RouteView{}, apperror.New(apperror.KindValidation, "A matching PEM certificate and private key are required")
 	}
 	route.HTTPSEnabled = true
 	route.CertPEM = &certPEM

@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	deliverymcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/delivery"
+	orbitmcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/orbit"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	database "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	runtimepath "github.com/leoninew/pomelo-orbit/internal/infrastructure/storage/local"
@@ -75,7 +75,7 @@ func (a App) RunMCP(ctx context.Context) error {
 	services := newApplicationServices(a.cfg, a.logger, database, taskRepo)
 
 	accessToken := a.cfg.MCP.AccessToken
-	mcpDeps := newDeliveryMCPDependencies(services)
+	mcpDeps := newOrbitMCPDependencies(services)
 	mcpDeps.ActorAuthenticator = func(ctx context.Context) (string, error) {
 		authenticated, err := services.AuthService.AuthenticateMCPAccessToken(ctx, accessToken)
 		if err != nil {
@@ -83,7 +83,7 @@ func (a App) RunMCP(ctx context.Context) error {
 		}
 		return authenticated.User.Id, nil
 	}
-	server, err := deliverymcp.NewServer(mcpDeps)
+	server, err := orbitmcp.NewServer(mcpDeps, orbitmcp.SessionOptions{})
 	if err != nil {
 		return err
 	}

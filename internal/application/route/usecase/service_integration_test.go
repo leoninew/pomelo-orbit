@@ -206,7 +206,8 @@ func TestRouteServiceRejectsSyncAfterCertificateChangeExpiresPreview(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, route.Id, "CERT", "KEY"); err != nil {
+	cert, key := testCertificatePair(t)
+	if _, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, route.Id, cert, key); err != nil {
 		t.Fatal(err)
 	}
 	_, err = service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
@@ -722,7 +723,8 @@ func TestRouteServicePersistsCertificatesAndDashboardConfiguration(t *testing.T)
 		t.Fatalf("expected no snapshot publication after disable, got %+v", publisher.published)
 	}
 
-	certRoute, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, disabled.Id, "CERT", "KEY")
+	cert, key := testCertificatePair(t)
+	certRoute, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, disabled.Id, cert, key)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package deliverymcp
+package orbitmcp
 
 import (
 	"context"
@@ -14,11 +14,11 @@ import (
 
 const implementationVersion = "0.1.0"
 
-type ServerForActor func(string, string) (*mcp.Server, error)
+type ServerForActor func(string, string, port.SessionOptions) (*mcp.Server, error)
 
 // Factory creates a short-lived in-memory MCP session for one Dialogue turn.
 // The Core is constructed by bootstrap so this infrastructure adapter never
-// imports the delivery API package.
+// imports the MCP API package.
 type Factory struct {
 	serverForActor ServerForActor
 }
@@ -27,19 +27,19 @@ func NewFactory(serverForActor ServerForActor) Factory {
 	return Factory{serverForActor: serverForActor}
 }
 
-func (f Factory) Connect(ctx context.Context, actorUserId string, projectId string) (port.MCPClient, error) {
+func (f Factory) Connect(ctx context.Context, actorUserId string, projectId string, options port.SessionOptions) (port.MCPClient, error) {
 	actorUserId = strings.TrimSpace(actorUserId)
 	if actorUserId == "" {
-		return nil, errors.New("delivery MCP actor user Id is required")
+		return nil, errors.New("actor user ID is required for MCP")
 	}
 	projectId = strings.TrimSpace(projectId)
 	if projectId == "" {
-		return nil, errors.New("delivery MCP project Id is required")
+		return nil, errors.New("project ID is required for MCP")
 	}
 	if f.serverForActor == nil {
-		return nil, errors.New("delivery MCP server factory is required")
+		return nil, errors.New("server factory is required for MCP")
 	}
-	server, err := f.serverForActor(actorUserId, projectId)
+	server, err := f.serverForActor(actorUserId, projectId, options)
 	if err != nil {
 		return nil, err
 	}

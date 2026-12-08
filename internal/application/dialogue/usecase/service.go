@@ -127,7 +127,7 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 		)
 	}
 
-	mcpClient, err := s.mcpFactory.Connect(ctx, userId, projectId)
+	mcpClient, err := s.mcpFactory.Connect(ctx, userId, projectId, port.SessionOptions{})
 	if err != nil {
 		return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindUnavailable, "Deployment dialogue MCP is unavailable", err)
 	}

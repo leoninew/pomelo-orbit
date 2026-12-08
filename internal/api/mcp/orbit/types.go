@@ -1,5 +1,5 @@
-// Package delivery exposes Pomelo Orbit deployment use cases as MCP tools.
-package delivery
+// Package orbit exposes Pomelo Orbit use cases as MCP tools.
+package orbit
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	gatewaysvc "github.com/leoninew/pomelo-orbit/internal/application/gateway/usecase"
 	projectsvc "github.com/leoninew/pomelo-orbit/internal/application/project/usecase"
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
+	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
 	routesvc "github.com/leoninew/pomelo-orbit/internal/application/route/usecase"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	servicesvc "github.com/leoninew/pomelo-orbit/internal/application/service/usecase"
@@ -35,6 +36,8 @@ type Dependencies struct {
 	Project            ProjectService
 	Application        ApplicationService
 	Service            ServiceService
+	ServiceCopy        ServiceCopyService
+	ServiceStatusCheck ServiceStatusCheck
 	Deployment         DeploymentService
 	Environment        EnvironmentService
 	Gateway            GatewayService
@@ -52,10 +55,15 @@ type TransactionRunner interface {
 type ActorAuthenticator func(context.Context) (string, error)
 
 type ProjectService interface {
+	LoadForUser(context.Context, string, string) (model.Project, error)
 	ListByMember(context.Context, string) ([]model.Project, error)
 }
 
 type ApplicationService interface {
+	UpdateApplication(context.Context, string, string, string, applicationdto.ApplicationUpdateInput) (model.Application, error)
+	ForkVersion(context.Context, string, string, string, string) (applicationdto.VersionView, error)
+	UnpublishVersion(context.Context, string, string, string) (applicationdto.VersionView, error)
+	DeleteVersionComponent(context.Context, string, string, string, string) error
 	ListApplications(context.Context, string, string, int, int, string, string) (repository.Page[model.Application], error)
 	CreateApplication(context.Context, string, applicationdto.ApplicationCreateInput) (model.Application, error)
 	ApplicationForUser(context.Context, string, string, string) (model.Application, error)
@@ -64,7 +72,6 @@ type ApplicationService interface {
 	VersionForUser(context.Context, string, string, string) (applicationdto.VersionView, error)
 	CreateVersion(context.Context, string, string, applicationdto.VersionCreateInput) (applicationdto.VersionView, error)
 	UpdateVersion(context.Context, string, string, string, applicationdto.VersionUpdateInput) (applicationdto.VersionView, error)
-	VersionComponentForUser(context.Context, string, string, string, string) (model.VersionComponent, error)
 	CreateVersionComponent(context.Context, string, string, string, applicationdto.VersionComponentInput) (model.VersionComponent, error)
 	UpdateVersionComponentBasic(context.Context, string, string, string, string, applicationdto.VersionComponentBasicUpdateInput) (model.VersionComponent, error)
 	UpdateVersionComponentIdentity(context.Context, string, string, string, string, applicationdto.VersionComponentIdentityUpdateInput) (model.VersionComponent, error)
@@ -80,6 +87,8 @@ type ApplicationService interface {
 }
 
 type ServiceService interface {
+	ListServices(context.Context, string, servicedto.ServiceListInput) (repository.Page[servicedto.ServiceView], error)
+	DeleteService(context.Context, string, string, string) error
 	ListServicesByApplication(context.Context, string, string, string) ([]model.Service, error)
 	GetService(context.Context, string, string, string) (servicedto.ServiceView, error)
 	GetServiceComponent(context.Context, string, string, string, string) (servicedto.ServiceComponentDetail, error)
@@ -89,7 +98,19 @@ type ServiceService interface {
 	UpdateServiceBasic(context.Context, string, string, string, servicedto.ServiceBasicUpdateInput) (servicedto.ServiceView, error)
 }
 
+type ServiceCopyService interface {
+	Copy(context.Context, string, string, string, servicedto.ServiceCopyInput) (model.Service, error)
+}
+
+type ServiceStatusCheck interface {
+	PreviewServiceStatusCheck(context.Context, string, string) (deploymentdto.ServiceStatusCheckPreview, error)
+	ConfirmServiceStatusCheck(context.Context, string, string, string, string) (string, error)
+}
+
 type DeploymentService interface {
+	PreviewVersion(context.Context, string, string, string, deploymentdto.PreviewComposeInput) (string, error)
+	ListDeployments(context.Context, string, deploymentdto.DeploymentListInput) (repository.Page[model.Deployment], error)
+	CancelDeployment(context.Context, string, string, string) (model.Deployment, error)
 	PreviewService(context.Context, string, string, string, deploymentdto.PreviewComposeInput) (string, error)
 	DeployService(context.Context, string, string, string, deploymentdto.DeployServiceInput) (deploymentdto.DeployServiceResult, error)
 	StopApplication(context.Context, string, string, string, deploymentdto.ServiceTargetInput) (string, error)
@@ -122,6 +143,13 @@ type GatewayService interface {
 }
 
 type RouteService interface {
+	DeleteRoute(context.Context, string, string, string) error
+	UploadRouteCert(context.Context, string, string, string, string, string) (model.RouteView, error)
+	EnableRouteLetsEncrypt(context.Context, string, string, string, string) (model.RouteView, error)
+	EnableRouteMkcert(context.Context, string, string, string) (model.RouteView, error)
+	DisableRouteHTTPS(context.Context, string, string, string) (model.RouteView, error)
+	ListTraefikRoutes(context.Context, string, string) ([]routeport.TraefikRouter, error)
+	TraefikRouteConfig(context.Context, string, string) (routedto.TraefikConfigView, error)
 	ListRoutes(context.Context, string, string, int, int, string) (repository.Page[model.RouteView], error)
 	CreateRoute(context.Context, string, string, routedto.RouteCreateInput) (model.RouteView, error)
 	RouteForUser(context.Context, string, string, string) (model.RouteView, error)

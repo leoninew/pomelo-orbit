@@ -29,9 +29,43 @@
 | `orbit_get_current_project` | `{}`，回读项目、环境和网关摘要 |
 | `orbit_list_applications` | `{}`，读取该项目业务应用 |
 
-选择要求当前用户是成员，且项目已有环境、网关及网关服务记录；缺失会返回 `project_not_ready`。这些记录齐全不代表网关容器运行。先在 Web 完成初始化，再接入。
+选择要求项目存在且当前用户是成员。选择与回读均返回 `project`、`environment_ready` 和 `gateway_ready`，并附上已有的环境、网关和网关服务摘要。就绪标志反映配置记录，运行状态可通过运行时工具查询。
 
 选择属于当前连接，新进程重新选择。切换项目后回读确认，再执行写入；浏览器的当前项目与该连接独立。
+
+| 调用前提 | 可用操作 |
+| --- | --- |
+| 项目成员 | 项目、应用、版本、组件及服务的查询和配置、Compose 预览。复制服务时校验目标项目的环境和修订号。未选择项目时，项目内工具返回 `project_not_selected` |
+| 项目已配置环境 | 服务状态核对及确认、部署、日志与运行时诊断 |
+| 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
+
+后两级缺少所需配置时返回 `project_not_ready`。Web 对话固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
+
+## 工具集与调用契约
+
+stdio 与 Web 对话使用同一套工具契约。会话以 `Toolsets` 选择注册的工具集，省略表示全部，显式空列表表示零工具。`ReadOnly` 会去掉数据库写、部署派发、环境探测、证书生成及外部 DNS 写等工具。只读会话仍可选择项目与预览。客户端通过 `tools/list` 获取该连接实际可调用的名称和参数。
+
+| 工具集 | 能力与常用工具 |
+| --- | --- |
+| `core` | 项目选择与回读、环境读取、更新与探测 |
+| `cd_config` | 应用与版本、组件声明、服务配置与状态核对 |
+| `cd_deploy` | 部署、停止、重启、取消、等待、日志、`orbit_runtime_*` 诊断与 `orbit_verify_deployment` |
+| `cd_ingress` | 网关、路由、证书、Traefik、DNS |
+| `ci_config`、`ci_run` | 预留的 CI 工具集 |
+
+写入成功时，读取 `operation`、`resource_ids` 以及操作返回的业务对象。数据库多步写入在提交后返回结果。
+
+| 操作 | 调用要点 |
+| --- | --- |
+| 更新应用 | `orbit_update_application` 接收 `application_id` 及要更新的 `name` 或 `code` |
+| 版本生命周期 | `orbit_preview_version` 渲染 Compose，`orbit_fork_version` 接收来源 `version_id` 与新 `label`，`orbit_unpublish_version` 将版本改回草稿 |
+| 组件配置 | `orbit_delete_version_component` 接收 `version_id` 与 `component_id`。`orbit_update_version_component_advanced` 整组替换 `resources`、`tmpfs`、`ulimits`，应先读取当前版本并保留需要的值 |
+| 服务查询与删除 | `orbit_list_services` 在所选项目分页，支持 `application_id`、`status`、`search`。`orbit_get_service` 读取配置，`orbit_delete_service` 删除已停止或故障的服务 |
+| 跨项目复制 | `orbit_copy_service` 接收源 `service_id`、`target_project_id`、`copy_all_versions`、目标 `deployment_directory` 和 `environment_target_revision` |
+| 服务状态核对 | 先用 `orbit_preview_service_status_check` 读取观测差异，再用返回的 `token` 与选中的 `service_id` 调用 `orbit_confirm_service_status_check` |
+| 部署记录 | `orbit_list_deployments` 支持分页以及应用、状态、搜索与日期过滤，`orbit_cancel_deployment` 接收活动操作的 `deployment_id` |
+| 路由、证书与发布 | `orbit_delete_route` 删除已禁用路由。`orbit_upload_route_cert` 接收 `cert_pem`、`cert_key`，`orbit_enable_route_letsencrypt` 接收 `challenge`（`http` 或 `dns`），`orbit_enable_route_mkcert` 生成本地证书，`orbit_disable_route_https` 清除 HTTPS 配置。这些工具使用 `route_id`，变更通过预览和确认路由同步发布 |
+| Traefik | `orbit_list_traefik_routes` 查询运行中的路由器，`orbit_get_traefik_route_config` 读取网关面板域名和 HTTPS 配置 |
 
 ## 部署结果
 
@@ -39,7 +73,7 @@
 
 | 工具 | 检查结果 |
 | --- | --- |
-| `orbit_deploy` | 保存返回的 `deployment_id` |
+| `orbit_deploy` | 保存 `resource_ids.deployment_id`，在 `deployment.command_text` 查看部署命令 |
 | `orbit_deployment_status` | 查询该次操作状态 |
 | `orbit_deployment_logs` | 按 ID 和 `offset` 读取增量日志，保留新 offset |
 | `orbit_wait_deployment` | 同时检查 `timed_out` 和实际终态 |

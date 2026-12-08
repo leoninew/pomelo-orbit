@@ -9,7 +9,7 @@
 | `cmd/server`、`cmd/migrate` | 配置、启动、信号和退出 | 业务编排不放在进程入口；本项目 worker/MCP 由已有启动路径承载，不要求新增 `cmd/worker`。 |
 | `internal/bootstrap` | 组合根、具体实现选择、资源生命周期 | 注入应用端口与 Repository；不承载独立业务规则。HTTP 与 stdio MCP 复用应用能力。 |
 | `internal/api/http` | Gin 路由、中间件、鉴权、参数与响应映射 | Gin/HTTP 类型留在此边界；handler 调用用例，不直接执行 SQL 或 Compose。 |
-| `internal/api/mcp/delivery` | MCP 工具契约、session actor 与 Project scope | 工具调用同一应用能力，不借 HTTP 入口或浏览器身份定位依赖。 |
+| `internal/api/mcp/orbit` | MCP 工具契约、session actor 与 Project scope | 工具调用同一应用能力，不借 HTTP 入口或浏览器身份定位依赖。 |
 | `internal/queue/worker/handler` | 任务载荷解析和执行入口 | 经注入的应用能力执行业务；queue 基础机制不拥有部署或流水线规则。 |
 | `internal/application/<business>/{usecase,dto,port}` 及已有 `rule` 包 | 用例编排、业务输入输出和所需能力端口 | 依赖 `model`、`repository` 接口及明确应用契约；不依赖 API、bootstrap、Repository 实现、SQLC Row 或具体 runner。 |
 | `internal/model` | 业务数据、值与规则 | 不用 Proto、Gin、数据库 Row、SDK response 表达规则；无需为了通用目录示例新建 `domain/`。 |
@@ -51,8 +51,8 @@
 | [Route publication_test.go](../../../../internal/application/route/usecase/publication_test.go) | 发布范围、修订、失败后继续、安全错误映射及 ACME 准入 | 真实用例 + 存储事实/发布端口替身；锁等待用虚拟时间。条件写入、实际保存与失败后的持久化状态继续在集成测试验证。 |
 | [model/component_identity_test.go](../../../../internal/model/component_identity_test.go) | 组件身份规则 | 直接验证业务值与规则。 |
 | [environment/environment_test.go](../../../../internal/api/http/handler/environment/environment_test.go) | 当前 DTO 与 Proto 的目标字段映射 | 直接调用 mapper，避免数据库和完整服务装配。 |
-| [MCP route_tools_test.go](../../../../internal/api/mcp/delivery/route_tools_test.go) | 工具参数、actor/Project scope 与结果映射 | 内存 MCP 连接 + 应用替身，属于协议契约验证。 |
-| [MCP transaction_integration_test.go](../../../../internal/api/mcp/delivery/transaction_integration_test.go) | MCP 组件集合更新失败不丢原值，成功提交后可见 | 内存 MCP + 真实用例/SQLC/临时 SQLite；一个必要的跨入口原子性验证，不能由应用替身证明回滚。 |
+| [MCP route_tools_test.go](../../../../internal/api/mcp/orbit/route_tools_test.go) | 工具参数、actor/Project scope 与结果映射 | 内存 MCP 连接 + 应用替身，属于协议契约验证。 |
+| [MCP transaction_integration_test.go](../../../../internal/api/mcp/orbit/transaction_integration_test.go) | MCP 组件集合更新失败不丢原值，成功提交后可见 | 内存 MCP + 真实用例/SQLC/临时 SQLite；一个必要的跨入口原子性验证，不能由应用替身证明回滚。 |
 | [user/service_test.go](../../../../internal/application/user/usecase/service_test.go) | 密码长度、必填字段和真实密码处理 | 真实用例 + 存储事实替身，不需要迁移。 |
 | [deployment/service_status_check_test.go](../../../../internal/application/deployment/usecase/service_status_check_test.go) | 预览、操作者隔离和确认时传播条件写入冲突 | 正常构造独立用例 + 结构化事实端口；不依赖 Docker 字符串或 SQLite。 |
 | [deployment/container_log_stream_test.go](../../../../internal/application/deployment/usecase/container_log_stream_test.go) | 等待容器、重建后续读、权限撤销及目标变化后关闭 | 命令服务正常构造 + 容器 ID/日志请求替身；等待编排使用虚拟时间，不断言 CLI。Docker 参数及输出解码在适配器测试验证。 |

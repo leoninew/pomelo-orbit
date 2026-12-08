@@ -1,21 +1,26 @@
-package deliverymcp
+package orbitmcp
 
 import (
 	"context"
 	"encoding/json"
 	"testing"
 
+	"github.com/leoninew/pomelo-orbit/internal/application/dialogue/port"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestFactoryCreatesInMemoryActorBoundSession(t *testing.T) {
-	client, err := NewFactory(func(actorUserId, projectId string) (*mcp.Server, error) {
+	client, err := NewFactory(func(actorUserId, projectId string, options port.SessionOptions) (*mcp.Server, error) {
+		if !options.ReadOnly || len(options.Toolsets) != 1 || options.Toolsets[0] != "core" {
+			t.Fatalf("session options = %+v", options)
+		}
 		server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 		mcp.AddTool(server, &mcp.Tool{Name: "whoami"}, func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, map[string]any, error) {
 			return nil, map[string]any{"actor_user_id": actorUserId, "project_id": projectId}, nil
 		})
 		return server, nil
-	}).Connect(context.Background(), "actor-1", "project-1")
+	}).Connect(context.Background(), "actor-1", "project-1", port.SessionOptions{Toolsets: []string{"core"}, ReadOnly: true})
 	if err != nil {
 		t.Fatalf("Connect() error = %v", err)
 	}

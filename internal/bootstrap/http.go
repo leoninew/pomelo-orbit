@@ -9,13 +9,14 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/api/http/routes"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-	deliverymcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/delivery"
+	orbitmcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/orbit"
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
 	artifactregistrysvc "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/usecase"
 	authport "github.com/leoninew/pomelo-orbit/internal/application/auth/port"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
+	dialogueport "github.com/leoninew/pomelo-orbit/internal/application/dialogue/port"
 	dialoguesvc "github.com/leoninew/pomelo-orbit/internal/application/dialogue/usecase"
 	dnssvc "github.com/leoninew/pomelo-orbit/internal/application/dns/usecase"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
@@ -40,7 +41,7 @@ import (
 	llmclient "github.com/leoninew/pomelo-orbit/internal/infrastructure/external/openai"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/external/traefik"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/external/turnstile"
-	deliverymcpclient "github.com/leoninew/pomelo-orbit/internal/infrastructure/mcp/delivery"
+	orbitmcpclient "github.com/leoninew/pomelo-orbit/internal/infrastructure/mcp/orbit"
 	dockerrunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/docker"
 
 	environmentrunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/environment"
@@ -90,25 +91,34 @@ type applicationServices struct {
 	TaskService                  tasksvc.Service
 }
 
-func newDeliveryMCPServer(actorUserId string, projectId string, services applicationServices, scopeFixed bool) (*mcp.Server, error) {
-	deps := newDeliveryMCPDependencies(services)
+func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, options dialogueport.SessionOptions) (*mcp.Server, error) {
+	deps := newOrbitMCPDependencies(services)
 	deps.ActorUserId = actorUserId
 	deps.SelectedProjectId = projectId
-	deps.ScopeFixed = scopeFixed
-	return deliverymcp.NewServer(deps)
+	deps.ScopeFixed = true
+	var sets []orbitmcp.Toolset
+	if options.Toolsets != nil {
+		sets = make([]orbitmcp.Toolset, len(options.Toolsets))
+		for i, set := range options.Toolsets {
+			sets[i] = orbitmcp.Toolset(set)
+		}
+	}
+	return orbitmcp.NewServer(deps, orbitmcp.SessionOptions{Toolsets: sets, ReadOnly: options.ReadOnly})
 }
 
-func newDeliveryMCPDependencies(services applicationServices) deliverymcp.Dependencies {
-	return deliverymcp.Dependencies{
-		TransactionRunner: services.TransactionRunner,
-		Project:           services.ProjectService,
-		Application:       services.ApplicationService,
-		Service:           services.ServiceService,
-		Deployment:        services.DeploymentService,
-		Environment:       services.EnvironmentService,
-		Gateway:           services.GatewayService,
-		DNS:               services.DNSService,
-		Route:             services.RouteService,
+func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies {
+	return orbitmcp.Dependencies{
+		TransactionRunner:  services.TransactionRunner,
+		Project:            services.ProjectService,
+		Application:        services.ApplicationService,
+		Service:            services.ServiceService,
+		ServiceCopy:        services.ServiceCopyService,
+		ServiceStatusCheck: services.ServiceStatusCheck,
+		Deployment:         services.DeploymentService,
+		Environment:        services.EnvironmentService,
+		Gateway:            services.GatewayService,
+		DNS:                services.DNSService,
+		Route:              services.RouteService,
 	}
 }
 
@@ -243,8 +253,8 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		transactionRunner,
 		cfg.LLM.MaxToolCallRounds,
 		llmclient.New(cfg.LLM),
-		deliverymcpclient.NewFactory(func(actorUserId string, projectId string) (*mcp.Server, error) {
-			return newDeliveryMCPServer(actorUserId, projectId, services, true)
+		orbitmcpclient.NewFactory(func(actorUserId string, projectId string, options dialogueport.SessionOptions) (*mcp.Server, error) {
+			return newOrbitMCPServer(actorUserId, projectId, services, options)
 		}),
 	)
 	return services

@@ -1,4 +1,4 @@
-package delivery
+package orbit
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestToolListIncludesDeliverySurfaceAndFlatCollectionSchemas(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+func TestToolListIncludesFlatCollectionSchemas(t *testing.T) {
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -27,18 +27,9 @@ func TestToolListIncludesDeliverySurfaceAndFlatCollectionSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() error = %v", err)
 	}
-	if len(tools.Tools) != 67 {
-		t.Fatalf("tool count = %d, want 67", len(tools.Tools))
-	}
-
 	byName := make(map[string]*mcp.Tool, len(tools.Tools))
 	for _, tool := range tools.Tools {
 		byName[tool.Name] = tool
-	}
-	for _, name := range deliveryToolNames {
-		if byName[name] == nil {
-			t.Errorf("missing tool %q", name)
-		}
 	}
 	for _, schema := range []struct {
 		tool     string
@@ -52,18 +43,15 @@ func TestToolListIncludesDeliverySurfaceAndFlatCollectionSchemas(t *testing.T) {
 		{"orbit_update_version_component_devices", "devices"},
 		{"orbit_update_version_component_advanced", "tmpfs"},
 		{"orbit_update_version_component_advanced", "ulimits"},
-		{"orbit_update_version_component_tmpfs", "tmpfs"},
-		{"orbit_update_version_component_ulimits", "ulimits"},
 		{"orbit_update_service_env", "env"},
 	} {
 		assertFlatArrayProperty(t, byName[schema.tool], schema.property)
 	}
 	assertFlatObjectProperty(t, byName["orbit_update_version_component_advanced"], "resources")
-	assertFlatObjectProperty(t, byName["orbit_update_version_component_resources"], "resources")
 }
 
 func TestServerReportsPomeloMCPImplementation(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -87,7 +75,7 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable,
 		},
 	}}
-	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}))
+	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -157,7 +145,7 @@ func TestProjectEnvironmentToolsReturnLocalWorkspaceWithoutSSHFields(t *testing.
 		LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
 		Local: &environmentdto.LocalTargetView{WorkspaceRoot: "/srv/orbit/deployment", Platform: "linux", Host: "orbit-host", Username: "orbit"},
 	}}
-	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}))
+	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}), SessionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +183,7 @@ func TestProjectEnvironmentToolsReturnLocalWorkspaceWithoutSSHFields(t *testing.
 
 func TestCreateVersionComponentPassesPolicies(t *testing.T) {
 	application := &versionComponentApplicationService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: application}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: application}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -217,7 +205,7 @@ func TestCreateVersionComponentPassesPolicies(t *testing.T) {
 
 func TestVersionComponentIdentityToolReplacesAndClearsIdentity(t *testing.T) {
 	application := &versionComponentApplicationService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: application}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: application}), SessionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +232,7 @@ func TestVersionComponentIdentityToolReplacesAndClearsIdentity(t *testing.T) {
 }
 
 func TestServerInstructionsAndRuntimeConfigToolsDocumentStatefulServiceBoundary(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -275,7 +263,7 @@ func TestServerInstructionsAndRuntimeConfigToolsDocumentStatefulServiceBoundary(
 }
 
 func TestApplicationErrorBecomesClassifiedMCPToolError(t *testing.T) {
-	server, err := NewServer(withReadyScope(Dependencies{Application: errorApplicationService{}}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: errorApplicationService{}}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -303,7 +291,7 @@ func TestServiceCodeMCPContract(t *testing.T) {
 	projectId := "project-1"
 	application := &serviceApplicationToolService{application: model.Application{Id: "application-1", ProjectId: &projectId, Code: "ragflow"}}
 	service := &serviceToolService{services: []model.Service{{Id: "service-1", ApplicationId: "application-1", Code: "ragflow-default", VersionId: "version-1", Status: "stopped"}}}
-	server, err := NewServer(withReadyScope(Dependencies{Application: application, Service: service}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: application, Service: service}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -376,7 +364,7 @@ func TestServiceCodeMCPContract(t *testing.T) {
 
 func TestServiceComponentOverlayToolMapsRuntimeAndHostPathFields(t *testing.T) {
 	service := &serviceOverlayToolService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: &serviceApplicationToolService{application: model.Application{Id: "application-1", ProjectId: readyProjectId(), Code: "ragflow"}}, Service: service}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: &serviceApplicationToolService{application: model.Application{Id: "application-1", ProjectId: readyProjectId(), Code: "ragflow"}}, Service: service}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -423,7 +411,7 @@ func TestServiceComponentOverlayToolMapsRuntimeAndHostPathFields(t *testing.T) {
 
 func TestGetServiceComponentToolReturnsDeclarationAndOverlay(t *testing.T) {
 	service := &serviceOverlayToolService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: &serviceApplicationToolService{application: model.Application{Id: "application-1", ProjectId: readyProjectId()}}, Service: service}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: &serviceApplicationToolService{application: model.Application{Id: "application-1", ProjectId: readyProjectId()}}, Service: service}), SessionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +438,7 @@ func TestActorAuthenticatorRunsOnlyForToolCallsAndRevalidatesTheSession(t *testi
 			return "current-user", nil
 		},
 		Project: project,
-	})
+	}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -485,7 +473,7 @@ func TestActorAuthenticationFailureStopsToolExecution(t *testing.T) {
 			return "", apperror.New(apperror.KindUnauthorized, "Invalid token")
 		},
 		Project: project,
-	})
+	}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -511,7 +499,7 @@ func TestActorAuthenticatorRejectsActorChangesWithinOneSession(t *testing.T) {
 			return actorUserId, nil
 		},
 		Project: project,
-	})
+	}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -545,7 +533,7 @@ func TestActorAuthenticatorKeepsConcurrentCallsBoundToOneActor(t *testing.T) {
 			return "current-user", nil
 		},
 		Project: project,
-	})
+	}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -605,6 +593,7 @@ func (s *environmentToolService) ProbeForUser(_ context.Context, userId, project
 }
 
 type actorProjectService struct {
+	ProjectService
 	mu          sync.Mutex
 	actorUserId string
 	calls       int
@@ -624,27 +613,9 @@ func (s *actorProjectService) snapshot() (string, int) {
 	return s.actorUserId, s.calls
 }
 
-var deliveryToolNames = []string{
-	"orbit_list_projects", "orbit_select_project", "orbit_get_current_project", "orbit_get_project_environment", "orbit_update_project_environment", "orbit_probe_project_environment",
-	"orbit_list_applications", "orbit_list_application_services", "orbit_list_gateways",
-	"orbit_provision_gateway", "orbit_get_gateway", "orbit_update_gateway",
-	"orbit_list_dns_zones", "orbit_list_dns_records", "orbit_create_dns_record", "orbit_delete_dns_record", "orbit_update_dns_record",
-	"orbit_create_application", "orbit_get_application", "orbit_delete_application", "orbit_list_versions", "orbit_get_version",
-	"orbit_create_version_component", "orbit_create_version", "orbit_update_version",
-	"orbit_update_version_component_basic", "orbit_update_version_component_identity", "orbit_update_version_component_runtime", "orbit_update_version_component_endpoints",
-	"orbit_update_version_component_env", "orbit_update_version_component_mounts", "orbit_update_version_component_dependencies",
-	"orbit_update_version_component_devices", "orbit_update_version_component_advanced", "orbit_update_version_component_resources",
-	"orbit_update_version_component_tmpfs", "orbit_update_version_component_ulimits", "orbit_publish_version", "orbit_delete_version",
-	"orbit_list_routes", "orbit_get_route", "orbit_create_route", "orbit_update_route", "orbit_enable_route", "orbit_disable_route", "orbit_preview_route_sync", "orbit_confirm_route_sync",
-	"orbit_preview_service", "orbit_create_service", "orbit_get_service_component", "orbit_update_service_component_overlay", "orbit_update_service_env",
-	"orbit_update_service_basic", "orbit_deploy", "orbit_stop", "orbit_restart", "orbit_deployment_status", "orbit_deployment_logs",
-	"orbit_wait_deployment", "runtime_doctor", "runtime_compose_config", "runtime_compose_ps", "runtime_compose_logs",
-	"runtime_container_inspect", "runtime_network_inspect", "runtime_http_probe", "verify_deployment",
-}
-
 func TestFlatMountToolMapsCollectionToApplicationInput(t *testing.T) {
 	application := &mountApplicationService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: application}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: application}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -669,7 +640,7 @@ func TestFlatMountToolMapsCollectionToApplicationInput(t *testing.T) {
 
 func TestMountToolDocumentsAndMapsControlledFile(t *testing.T) {
 	application := &mountApplicationService{}
-	server, err := NewServer(withReadyScope(Dependencies{Application: application}))
+	server, err := NewServer(withReadyScope(Dependencies{Application: application}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -726,7 +697,7 @@ func TestMountToolDocumentsAndMapsControlledFile(t *testing.T) {
 }
 
 func TestDeployToolDocumentsConfirmedDirectoryAndOptionalVersion(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}

@@ -1,8 +1,10 @@
-package delivery
+package orbit
 
 import (
 	"context"
 	"testing"
+
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
@@ -43,6 +45,16 @@ func readyGatewayView(projectId string) gatewaydto.GatewayView {
 type readyProjectService struct {
 	ProjectService
 	projects []model.Project
+}
+
+func (s *readyProjectService) LoadForUser(ctx context.Context, id, userId string) (model.Project, error) {
+	projects, _ := s.ListByMember(ctx, userId)
+	for _, project := range projects {
+		if project.Id == id {
+			return project, nil
+		}
+	}
+	return model.Project{}, apperror.New(apperror.KindForbidden, "not a member")
 }
 
 func (s *readyProjectService) ListByMember(context.Context, string) ([]model.Project, error) {
@@ -95,7 +107,7 @@ func (s *readyGatewayService) ProvisionGateway(context.Context, string, gatewayd
 		return s.provision, nil
 	}
 	view := s.view()
-	return gatewaydto.ProvisionGatewayResult{Gateway: view, Service: *view.Service, Steps: []string{"resolved existing gateway"}}, nil
+	return gatewaydto.ProvisionGatewayResult{Gateway: view, Service: *view.Service}, nil
 }
 
 func withReadyScope(deps Dependencies) Dependencies {
@@ -128,7 +140,7 @@ func (toolTransactionStub) RunInTransaction(ctx context.Context, fn func(context
 
 func newScopedServer(t *testing.T, deps Dependencies) *mcp.Server {
 	t.Helper()
-	server, err := NewServer(withReadyScope(deps))
+	server, err := NewServer(withReadyScope(deps), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -142,7 +154,7 @@ func newReadyServer(t *testing.T, deps Dependencies) *mcp.Server {
 	scoped := withReadyScope(deps)
 	scoped.SelectedProjectId = selected
 	scoped.ScopeFixed = fixed
-	server, err := NewServer(scoped)
+	server, err := NewServer(scoped, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}

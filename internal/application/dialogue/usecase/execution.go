@@ -63,7 +63,7 @@ func (e *turnExecution) record(name string, arguments, result json.RawMessage, i
 		if serviceId := stringArgument(values, "service_id"); serviceId != "" {
 			e.servicesNeedingCheck[serviceId] = struct{}{}
 		}
-	case name == "orbit_create_service":
+	case name == "orbit_create_service" || name == "orbit_copy_service":
 		if serviceId := resultResourceId(result, "service_id"); serviceId != "" {
 			e.servicesNeedingCheck[serviceId] = struct{}{}
 		}
@@ -83,7 +83,7 @@ func (e *turnExecution) record(name string, arguments, result json.RawMessage, i
 }
 
 func isVersionComponentWrite(name string) bool {
-	return name == "orbit_create_version_component" || strings.HasPrefix(name, "orbit_update_version_component_")
+	return name == "orbit_create_version_component" || name == "orbit_delete_version_component" || strings.HasPrefix(name, "orbit_update_version_component_")
 }
 
 func isServiceWrite(name string) bool {

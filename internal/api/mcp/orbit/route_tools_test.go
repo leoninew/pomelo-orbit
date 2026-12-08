@@ -1,4 +1,4 @@
-package delivery
+package orbit
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 
 func TestRouteToolsMapCustomRouteFormFields(t *testing.T) {
 	routeService := &routeToolService{}
-	server, err := NewServer(withReadyScope(Dependencies{Route: routeService}))
+	server, err := NewServer(withReadyScope(Dependencies{Route: routeService}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}

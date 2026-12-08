@@ -1,4 +1,4 @@
-package delivery
+package orbit
 
 import (
 	"context"
@@ -37,8 +37,9 @@ func (s *dnsToolService) UpdateRecord(_ context.Context, userId, projectId, zone
 
 func TestDNSToolsUseSelectedProjectWithoutRuntimeOrTransaction(t *testing.T) {
 	service := &dnsToolService{}
-	// Environment, Gateway runtime and TransactionRunner deliberately absent.
-	server, err := NewServer(Dependencies{ActorUserId: "actor", SelectedProjectId: "project-1", DNS: service})
+	deps := withReadyScope(Dependencies{DNS: service})
+	deps.TransactionRunner = nil
+	server, err := NewServer(deps, SessionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

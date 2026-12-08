@@ -1,7 +1,6 @@
-package delivery
+package orbit
 
 import (
-	"errors"
 	"time"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
@@ -10,145 +9,108 @@ import (
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	"github.com/leoninew/pomelo-orbit/internal/common/commandline"
-	applicationv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/application"
-	servicev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/service"
+
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func componentInput(input *applicationv1.VersionComponentReq) (applicationdto.VersionComponentInput, error) {
-	if input == nil {
-		return applicationdto.VersionComponentInput{}, errors.New("component is required")
-	}
+func componentInput(input versionComponentFields) applicationdto.VersionComponentInput {
 	return applicationdto.VersionComponentInput{
-		Name:          input.Name,
-		Image:         input.Image,
-		Command:       input.Command,
+		Name:    input.Name,
+		Image:   input.Image,
+		Command: input.Command, Entrypoint: input.Entrypoint,
 		PullPolicy:    input.PullPolicy,
 		RestartPolicy: input.RestartPolicy, User: input.User, GroupAdd: input.GroupAdd, Env: componentEnvInput(input.Env), Endpoints: componentEndpointsInput(input.Endpoints),
 		Mounts: componentMountsInput(input.Mounts), Dependencies: componentDependenciesInput(input.Dependencies),
 		Healthcheck: healthcheckInput(input.Healthcheck), Resources: resourcesInput(input.Resources), Tmpfs: tmpfsInput(input.Tmpfs),
 		Ulimits: ulimitsInput(input.Ulimits), Devices: devicesInput(input.Devices),
-	}, nil
+	}
 }
 
-func componentEnvInput(values []*applicationv1.ComponentEnv) []model.VersionComponentEnv {
+func componentEnvInput(values []componentEnvFields) []model.VersionComponentEnv {
 	result := make([]model.VersionComponentEnv, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentEnv{Key: value.Key, Value: value.Value})
 	}
 	return result
 }
 
-func componentEndpointsInput(values []*applicationv1.ComponentEndpoint) []model.VersionComponentEndpoint {
+func componentEndpointsInput(values []componentEndpointFields) []model.VersionComponentEndpoint {
 	result := make([]model.VersionComponentEndpoint, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
-		result = append(result, model.VersionComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: intPtr(value.ListenPort), Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix})
+		result = append(result, model.VersionComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix})
 	}
 	return result
 }
 
-func componentMountsInput(values []*applicationv1.ComponentMount) []model.VersionComponentMount {
+func componentMountsInput(values []componentMountFields) []model.VersionComponentMount {
 	result := make([]model.VersionComponentMount, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentMount{SourceType: value.SourceType, Source: value.Source, Target: value.Target, ReadOnly: value.ReadOnly, SourceIsHostPath: value.SourceIsHostPath, Shared: value.Shared, Content: stringValue(value.Content), Mode: value.Mode, IgnoreIfExists: value.IgnoreIfExists})
 	}
 	return result
 }
 
-func componentDependenciesInput(values []*applicationv1.ComponentDependency) []model.VersionComponentDependency {
+func componentDependenciesInput(values []componentDependencyFields) []model.VersionComponentDependency {
 	result := make([]model.VersionComponentDependency, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentDependency{Name: value.Name, Condition: value.Condition})
 	}
 	return result
 }
 
-func healthcheckInput(value *applicationv1.ComponentHealthcheck) *applicationdto.VersionComponentHealthcheckInput {
+func healthcheckInput(value *componentHealthcheckFields) *applicationdto.VersionComponentHealthcheckInput {
 	if value == nil {
 		return nil
 	}
-	return &applicationdto.VersionComponentHealthcheckInput{TestMode: value.TestMode, Test: value.Test, Interval: value.Interval, Timeout: value.Timeout, Retries: intPtr(value.Retries), StartPeriod: value.StartPeriod, StartInterval: value.StartInterval, Disabled: value.Disabled}
+	return &applicationdto.VersionComponentHealthcheckInput{TestMode: value.TestMode, Test: value.Test, Interval: value.Interval, Timeout: value.Timeout, Retries: value.Retries, StartPeriod: value.StartPeriod, StartInterval: value.StartInterval, Disabled: value.Disabled}
 }
 
-func resourcesInput(value *applicationv1.ComponentResources) *model.VersionComponentResources {
+func resourcesInput(value *componentResourcesFields) *model.VersionComponentResources {
 	if value == nil {
 		return nil
 	}
 	return &model.VersionComponentResources{LimitCPUs: value.LimitCpus, LimitMemory: value.LimitMemory, ReservationCPUs: value.ReservationCpus, ReservationMemory: value.ReservationMemory}
 }
 
-func tmpfsInput(values []*applicationv1.ComponentTmpfs) []model.VersionComponentTmpfs {
+func tmpfsInput(values []componentTmpfsFields) []model.VersionComponentTmpfs {
 	result := make([]model.VersionComponentTmpfs, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentTmpfs{Target: value.Target, SizeBytes: value.SizeBytes, Mode: value.Mode})
 	}
 	return result
 }
 
-func ulimitsInput(values []*applicationv1.ComponentUlimit) []model.VersionComponentUlimit {
+func ulimitsInput(values []componentUlimitFields) []model.VersionComponentUlimit {
 	result := make([]model.VersionComponentUlimit, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentUlimit{Name: value.Name, Soft: value.Soft, Hard: value.Hard})
 	}
 	return result
 }
 
-func devicesInput(values []*applicationv1.ComponentDeviceRequest) []model.VersionComponentDeviceRequest {
+func devicesInput(values []componentDeviceRequestFields) []model.VersionComponentDeviceRequest {
 	result := make([]model.VersionComponentDeviceRequest, 0, len(values))
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result = append(result, model.VersionComponentDeviceRequest{Driver: value.Driver, Count: value.Count, Capabilities: append([]string(nil), value.Capabilities...)})
 	}
 	return result
 }
 
-func serviceOverlayInput(input *servicev1.ServiceComponentOverlayUpdateReq) servicedto.ServiceComponentOverlayInput {
-	if input == nil {
-		return servicedto.ServiceComponentOverlayInput{}
-	}
+func serviceOverlayInput(input serviceComponentOverlayUpdateFields) servicedto.ServiceComponentOverlayInput {
 	result := servicedto.ServiceComponentOverlayInput{Entrypoint: input.Entrypoint, Command: input.Command, PullPolicy: input.PullPolicy, RestartPolicy: input.RestartPolicy, User: input.User, GroupAdd: serviceGroupAddInput(input.GroupAdd), Resources: serviceResourcesInput(input.Resources)}
 	for _, value := range input.Env {
-		if value == nil {
-			continue
-		}
 		result.Env = append(result.Env, model.ServiceComponentEnv{Key: value.Key, Value: value.Value, State: model.ServiceComponentOverlayState(value.State)})
 	}
 	for _, value := range input.Mounts {
-		if value == nil {
-			continue
-		}
 		result.Mounts = append(result.Mounts, model.ServiceComponentMount{Target: value.Target, Source: value.Source, SourceIsHostPath: value.SourceIsHostPath, Content: value.Content, Mode: value.Mode, IgnoreIfExists: value.IgnoreIfExists, ReadOnly: value.ReadOnly, State: model.ServiceComponentOverlayState(value.State)})
 	}
 	for _, value := range input.Endpoints {
-		if value == nil {
-			continue
-		}
-		result.Endpoints = append(result.Endpoints, model.ServiceComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: intPtr(value.ListenPort), Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix, State: model.ServiceComponentOverlayState(value.State)})
+		result.Endpoints = append(result.Endpoints, model.ServiceComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix, State: model.ServiceComponentOverlayState(value.State)})
 	}
 	return result
 }
 
-func serviceGroupAddInput(value *servicev1.ServiceComponentGroupAdd) []string {
+func serviceGroupAddInput(value *serviceComponentGroupAddFields) []string {
 	if value == nil {
 		return nil
 	}
@@ -162,30 +124,19 @@ func serviceGroupAddOutput(values []string) any {
 	return map[string]any{"values": append([]string{}, values...)}
 }
 
-func serviceResourcesInput(value *servicev1.ServiceComponentResourceOverlay) *model.ServiceComponentResources {
+func serviceResourcesInput(value *serviceComponentResourceOverlayFields) *model.ServiceComponentResources {
 	if value == nil {
 		return nil
 	}
 	return &model.ServiceComponentResources{LimitCPUs: value.LimitCpus, LimitMemory: value.LimitMemory, ReservationCPUs: value.ReservationCpus, ReservationMemory: value.ReservationMemory, State: model.ServiceComponentOverlayState(value.State)}
 }
 
-func serviceEnvInput(values []*servicev1.ServiceEnv) servicedto.ServiceEnvUpdateInput {
+func serviceEnvInput(values []serviceEnvFields) servicedto.ServiceEnvUpdateInput {
 	result := servicedto.ServiceEnvUpdateInput{Env: make([]model.ServiceEnv, 0, len(values))}
 	for _, value := range values {
-		if value == nil {
-			continue
-		}
 		result.Env = append(result.Env, model.ServiceEnv{Key: value.Key, Value: value.Value})
 	}
 	return result
-}
-
-func intPtr(value *int32) *int {
-	if value == nil {
-		return nil
-	}
-	result := int(*value)
-	return &result
 }
 
 func stringValue(value *string) string {
@@ -211,7 +162,8 @@ func environmentOutput(value environmentdto.View) map[string]any {
 	result := map[string]any{
 		"id": value.Id, "project_id": value.ProjectId, "code": value.Code,
 		"target_type": value.TargetType, "target_revision": value.TargetRevision,
-		"last_probe_revision": value.LastProbeRevision, "last_probe_status": value.LastProbeStatus,
+		"target_may_be_shared": value.TargetMayBeShared,
+		"last_probe_revision":  value.LastProbeRevision, "last_probe_status": value.LastProbeStatus,
 		"last_probe_at": formatTimePointer(value.LastProbeAt), "last_probe_diagnostic": value.LastProbeDiagnostic,
 		"gateway_application_id": value.GatewayApplicationId,
 		"created_at":             formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
@@ -229,21 +181,6 @@ func environmentOutput(value environmentdto.View) map[string]any {
 			"workspace_root": value.Local.WorkspaceRoot, "platform": value.Local.Platform,
 			"host": value.Local.Host, "username": value.Local.Username,
 		}
-	}
-	if value.LastProbeRevision != nil {
-		result["last_probe_revision"] = *value.LastProbeRevision
-	}
-	if value.LastProbeStatus != nil {
-		result["last_probe_status"] = *value.LastProbeStatus
-	}
-	if value.LastProbeAt != nil {
-		result["last_probe_at"] = formatTime(*value.LastProbeAt)
-	}
-	if value.LastProbeDiagnostic != nil {
-		result["last_probe_diagnostic"] = *value.LastProbeDiagnostic
-	}
-	if value.GatewayApplicationId != nil {
-		result["gateway_application_id"] = *value.GatewayApplicationId
 	}
 	return result
 }
@@ -301,7 +238,7 @@ func componentOutput(value model.VersionComponent) map[string]any {
 		result["resources"] = resourcesOutput(*value.Resources)
 	}
 	if value.Artifact != nil {
-		result["artifact"] = map[string]any{"artifact_id": value.Artifact.ArtifactId, "image_ref": value.Artifact.ImageRef, "local_image_sha256": value.Artifact.LocalImageSha256, "source_commit_sha": value.Artifact.SourceCommitSha}
+		result["artifact"] = map[string]any{"artifact_id": value.Artifact.ArtifactId, "artifact_name": value.Artifact.ArtifactName, "image_ref": value.Artifact.ImageRef, "local_image_sha256": value.Artifact.LocalImageSha256, "source_commit_sha": value.Artifact.SourceCommitSha}
 	}
 	return result
 }
@@ -383,7 +320,7 @@ func gatewayOutput(value gatewaydto.GatewayView) map[string]any {
 	}
 	output := map[string]any{"id": value.Application.Id, "project_id": projectId, "code": value.Application.Code, "name": value.Application.Name, "kind": value.Application.Kind, "rest_api_url": value.Config.RestApiUrl, "rest_api_host_url": value.Config.RestApiHostUrl, "internal_domain": value.Config.InternalDomain, "external_domain": value.Config.ExternalDomain, "default_entrypoint": value.Config.DefaultEntrypoint, "tls_mode": value.Config.TLSMode, "exposures": exposures, "created_at": formatTime(value.Application.CreatedAt), "updated_at": formatTime(value.Application.UpdatedAt), "config_updated_at": formatTime(value.Config.UpdatedAt)}
 	if value.Service != nil {
-		output["service"] = gatewayServiceOutput(*value.Service)
+		output["service"] = serviceSummaryOutput(*value.Service)
 	}
 	return output
 }
@@ -394,13 +331,12 @@ func provisionGatewayOutput(value gatewaydto.ProvisionGatewayResult) map[string]
 		"operation":           "provision_gateway",
 		"resource_ids":        resourceIds,
 		"created":             map[string]any{"gateway": value.GatewayCreated, "service": value.ServiceCreated},
-		"service":             gatewayServiceOutput(value.Service),
+		"service":             serviceSummaryOutput(value.Service),
 		"deployment_required": true,
-		"steps":               value.Steps,
 	}
 }
 
-func gatewayServiceOutput(value model.Service) map[string]any {
+func serviceSummaryOutput(value model.Service) map[string]any {
 	return map[string]any{"deployment_directory": value.DeploymentDirectory, "directory_target_revision": value.DirectoryTargetRevision, "runtime_directory": value.RuntimeDirectory, "runtime_target_revision": value.RuntimeTargetRevision, "id": value.Id, "application_id": value.ApplicationId, "code": value.Code, "version_id": value.VersionId, "status": value.Status, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt)}
 }
 
@@ -415,6 +351,7 @@ func routeOutput(value model.RouteView) map[string]any {
 		"listen_port": value.ListenPort, "service_id": value.ServiceId, "service_code": value.ServiceCode, "component_name": value.ComponentName,
 		"endpoint_protocol": value.EndpointProtocol, "endpoint_container_port": value.EndpointContainerPort,
 		"enabled": value.Enabled, "https_enabled": value.HTTPSEnabled, "cert_type": value.CertType,
+		"acme_challenge": value.AcmeChallenge, "http01_available": value.HTTP01Available, "dns01_available": value.DNS01Available, "acme_challenge_hint": value.ACMEChallengeHint,
 		"created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
 	}
 }

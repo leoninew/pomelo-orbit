@@ -1,4 +1,4 @@
-package delivery
+package orbit
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -35,7 +36,7 @@ func TestListProjectsReturnsNameCodeAndActiveState(t *testing.T) {
 }
 
 func TestProjectLevelToolsRequireSelection(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -91,7 +92,7 @@ func TestProjectScopeDoesNotRequireSuccessfulProbe(t *testing.T) {
 			ActorUserId: "actor", Project: &readyProjectService{},
 			Environment: &environmentToolService{environment: environment}, Gateway: &readyGatewayService{},
 		}}
-		if _, err := c.bindReadyProject(context.Background(), "project-1"); err != nil {
+		if _, err := c.selectProject(context.Background(), "project-1"); err != nil {
 			t.Fatal(err)
 		}
 		if projectId, _, err := c.requireReadyEnvironment(context.Background()); err != nil || projectId != "project-1" {
@@ -100,21 +101,78 @@ func TestProjectScopeDoesNotRequireSuccessfulProbe(t *testing.T) {
 	}
 }
 
-func TestSelectProjectRejectsUnreadyProject(t *testing.T) {
-	server := newReadyServer(t, Dependencies{
-		SelectedProjectId: "",
-		Environment:       missingEnvironmentService{},
-	})
-	result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_select_project", Arguments: map[string]any{"project_id": "project-1"}})
-	if err != nil {
-		t.Fatalf("CallTool() error = %v", err)
-	}
-	if !result.IsError {
-		t.Fatal("CallTool() IsError = false, want true")
-	}
-	content, ok := result.Content[0].(*mcp.TextContent)
-	if !ok || !strings.Contains(content.Text, "project_not_ready") {
-		t.Fatalf("error text = %#v", result.Content)
+func TestScopesWithoutEnvironmentOrGateway(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		environment EnvironmentService
+		gateway     GatewayService
+		ready       bool
+	}{
+		{"no environment", missingEnvironmentService{}, nil, false},
+		{"environment without gateway", &environmentToolService{environment: readyEnvironmentView("project-1")}, missingGatewayService{}, true},
+		{"gateway without service", &environmentToolService{environment: readyEnvironmentView("project-1")}, &readyGatewayService{gateway: gatewaydto.GatewayView{Application: model.Application{Id: "gateway-1"}}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session := connectInMemory(t, newReadyServer(t, Dependencies{
+				Environment: tc.environment, Gateway: tc.gateway, Application: &mountApplicationService{},
+				Service: &serviceOverlayToolService{}, Deployment: &deploymentListRecorder{},
+				ServiceStatusCheck: &statusCheckRecorder{},
+			}))
+			call := func(name string, args map[string]any) *mcp.CallToolResult {
+				t.Helper()
+				r, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return r
+			}
+			for _, name := range []string{"orbit_select_project", "orbit_get_current_project"} {
+				var args map[string]any
+				if name == "orbit_select_project" {
+					args = map[string]any{"project_id": "project-1"}
+				}
+				r := call(name, args)
+				if r.IsError {
+					t.Fatal(r.Content)
+				}
+				out := structuredOutput(t, r)
+				if out["environment_ready"] != tc.ready || out["gateway_ready"] != false {
+					t.Fatalf("summary = %#v", out)
+				}
+			}
+			if r := call("orbit_get_application", map[string]any{"application_id": "app"}); r.IsError {
+				t.Fatal(r.Content)
+			}
+			if r := call("orbit_get_version", map[string]any{"version_id": "version-1"}); r.IsError {
+				t.Fatal(r.Content)
+			}
+			if r := call("orbit_get_service", map[string]any{"service_id": "service-1"}); r.IsError {
+				t.Fatal(r.Content)
+			}
+			for name, args := range map[string]map[string]any{
+				"orbit_get_project_environment":      nil,
+				"orbit_preview_service_status_check": nil,
+				"orbit_confirm_service_status_check": {"service_id": "service-1", "token": "reviewed"},
+				"orbit_list_deployments":             nil,
+			} {
+				r := call(name, args)
+				if tc.ready && r.IsError {
+					t.Fatalf("%s: %v", name, r.Content)
+				}
+				if !tc.ready && (!r.IsError || !strings.HasPrefix(r.Content[0].(*mcp.TextContent).Text, "project_not_ready:")) {
+					t.Fatalf("%s: want project_not_ready, got %+v", name, r)
+				}
+			}
+			if r := call("orbit_list_dns_zones", nil); !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "project_not_ready") {
+				t.Fatalf("gateway result = %+v", r)
+			}
+			if r := call("orbit_select_project", map[string]any{"project_id": "not-a-member"}); !r.IsError {
+				t.Fatal("selected unauthorized project")
+			}
+			if r := call("orbit_get_current_project", nil); r.IsError || structuredOutput(t, r)["project"].(map[string]any)["id"] != "project-1" {
+				t.Fatal("failed selection changed current project")
+			}
+		})
 	}
 }
 
@@ -159,7 +217,7 @@ func TestFixedDialogueScopeRejectsProjectSwitch(t *testing.T) {
 }
 
 func TestProjectLevelToolSchemasOmitProjectId(t *testing.T) {
-	server, err := NewServer(Dependencies{ActorUserId: "actor"})
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -201,7 +259,7 @@ func TestApplicationUsesSelectedProjectScope(t *testing.T) {
 func TestProvisionGatewayDoesNotCreateMissingGateway(t *testing.T) {
 	view := readyGatewayView("project-1")
 	gateway := &readyGatewayService{provision: gatewaydto.ProvisionGatewayResult{
-		Gateway: view, Service: *view.Service, GatewayCreated: false, ServiceCreated: false, Steps: []string{"resolved existing gateway"},
+		Gateway: view, Service: *view.Service, GatewayCreated: false, ServiceCreated: false,
 	}}
 	server := newScopedServer(t, Dependencies{Gateway: gateway})
 	result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_provision_gateway"})
@@ -257,6 +315,12 @@ func TestUpdateGatewayPassesBothDomainsAndCanClearExternalDomain(t *testing.T) {
 }
 
 type missingEnvironmentService struct{ EnvironmentService }
+
+type missingGatewayService struct{ GatewayService }
+
+func (missingGatewayService) ListGateways(context.Context, string, string, int, int, string) (repository.Page[gatewaydto.GatewayView], error) {
+	return repository.Page[gatewaydto.GatewayView]{}, nil
+}
 
 func (missingEnvironmentService) EnvironmentForUser(context.Context, string, string) (environmentdto.View, error) {
 	return environmentdto.View{}, apperror.New(apperror.KindNotFound, "Environment not found")

@@ -16,5 +16,6 @@ type DeploymentDialogueMessage struct {
 	ConversationId string
 	Role           string
 	Content        string
+	ToolCallsJSON  string
 	CreatedAt      time.Time
 }

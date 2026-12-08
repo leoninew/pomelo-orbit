@@ -11,7 +11,7 @@ WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
 -- name: ListDeploymentDialogueMessages :many
-SELECT id, conversation_id, role, content, created_at
+SELECT id, conversation_id, role, content, created_at, tool_calls_json
 FROM deployment_dialogue_message
 WHERE conversation_id = sqlc.arg(conversation_id)
   AND EXISTS (
@@ -27,8 +27,8 @@ INSERT INTO deployment_dialogue_conversation (id, project_id, created_by_user_id
 VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: CreateDeploymentDialogueMessage :execrows
-INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at)
-SELECT sqlc.arg(id), sqlc.arg(conversation_id), sqlc.arg(role), sqlc.arg(content), sqlc.arg(created_at)
+INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at, tool_calls_json)
+SELECT sqlc.arg(id), sqlc.arg(conversation_id), sqlc.arg(role), sqlc.arg(content), sqlc.arg(created_at), sqlc.arg(tool_calls_json)
 WHERE EXISTS (
   SELECT 1
   FROM deployment_dialogue_conversation AS conversation

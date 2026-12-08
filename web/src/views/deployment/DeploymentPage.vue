@@ -16,9 +16,14 @@
           class="shrink-0"
           @search="handleSearch"
         />
-        <button class="app-button h-9 px-3" type="button" @click="router.push('/dialogue')">
+        <button
+          v-if="canReadAssistant"
+          class="app-button h-9 px-3"
+          type="button"
+          @click="router.push('/assistant?scope=cd')"
+        >
           <MessageSquareText :size="16" aria-hidden="true" />
-          <span>{{ t('deploymentDialogue.open') }}</span>
+          <span>{{ t('nav.assistant') }}</span>
         </button>
       </div>
     </ToolbarRoot>
@@ -155,6 +160,8 @@
   import SearchControl from '@/components/ui/SearchControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
+  import { PERMISSIONS } from '@/constants/permissions';
+  import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
@@ -166,7 +173,9 @@
   const router = useRouter();
   const { t } = useI18n();
   const toast = useToast();
+  const authStore = useAuthStore();
   const projectStore = useProjectStore();
+  const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
   const { status, error, execute } = useStatusAsync();
   const { loading: operating, execute: executeOperation } = useStatusAsync();
 

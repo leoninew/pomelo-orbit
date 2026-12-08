@@ -10,7 +10,7 @@
 | `role:read` / `role:write` | 查看 / 维护角色与权限 |
 | `login:read` | 查看登录历史 |
 | `setting:read` / `setting:write` | 查看 / 保存系统设置 |
-| `dialogue:read` / `dialogue:write` | 查看 / 发送、继续和删除部署对话，还需属于项目 |
+| `dialogue:read` / `dialogue:write` | 查看 / 发送、继续和删除 [AI 助手对话](./assistant.md)，还需属于项目 |
 
 给用户分配角色时，后端同时要求 `user:write` 和 `role:write`；页面还需两类读取权限。`setting:read` 可读取敏感原值，页面遮罩不构成脱敏权限。
 

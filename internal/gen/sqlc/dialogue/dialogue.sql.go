@@ -7,6 +7,7 @@ package dialogue
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -37,8 +38,8 @@ func (q *Queries) CreateDeploymentDialogueConversation(ctx context.Context, arg 
 }
 
 const createDeploymentDialogueMessage = `-- name: CreateDeploymentDialogueMessage :execrows
-INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at)
-SELECT ?, ?, ?, ?, ?
+INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at, tool_calls_json)
+SELECT ?, ?, ?, ?, ?, ?
 WHERE EXISTS (
   SELECT 1
   FROM deployment_dialogue_conversation AS conversation
@@ -48,12 +49,13 @@ WHERE EXISTS (
 `
 
 type CreateDeploymentDialogueMessageParams struct {
-	Id             string    `db:"id"`
-	ConversationId string    `db:"conversation_id"`
-	Role           string    `db:"role"`
-	Content        string    `db:"content"`
-	CreatedAt      time.Time `db:"created_at"`
-	ProjectId      string    `db:"project_id"`
+	Id             string         `db:"id"`
+	ConversationId string         `db:"conversation_id"`
+	Role           string         `db:"role"`
+	Content        string         `db:"content"`
+	CreatedAt      time.Time      `db:"created_at"`
+	ToolCallsJson  sql.NullString `db:"tool_calls_json"`
+	ProjectId      string         `db:"project_id"`
 }
 
 func (q *Queries) CreateDeploymentDialogueMessage(ctx context.Context, arg CreateDeploymentDialogueMessageParams) (int64, error) {
@@ -63,6 +65,7 @@ func (q *Queries) CreateDeploymentDialogueMessage(ctx context.Context, arg Creat
 		arg.Role,
 		arg.Content,
 		arg.CreatedAt,
+		arg.ToolCallsJson,
 		arg.ConversationId,
 		arg.ProjectId,
 	)
@@ -152,7 +155,7 @@ func (q *Queries) ListDeploymentDialogueConversations(ctx context.Context, proje
 }
 
 const listDeploymentDialogueMessages = `-- name: ListDeploymentDialogueMessages :many
-SELECT id, conversation_id, role, content, created_at
+SELECT id, conversation_id, role, content, created_at, tool_calls_json
 FROM deployment_dialogue_message
 WHERE conversation_id = ?
   AND EXISTS (
@@ -184,6 +187,7 @@ func (q *Queries) ListDeploymentDialogueMessages(ctx context.Context, arg ListDe
 			&i.Role,
 			&i.Content,
 			&i.CreatedAt,
+			&i.ToolCallsJson,
 		); err != nil {
 			return nil, err
 		}

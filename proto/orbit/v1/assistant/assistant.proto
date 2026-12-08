@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package orbit.v1.assistant;
+
+message AssistantConversation {
+  string id = 1;
+  string project_id = 2;
+  string title = 3;
+  string created_at = 4;
+  string updated_at = 5;
+}
+
+message AssistantToolCall {
+  string name = 1;
+  string arguments_json = 2;
+  string result_json = 3;
+  bool is_error = 4;
+}
+
+message AssistantMessage {
+  string role = 1;
+  string content = 2;
+  optional string created_at = 3;
+  repeated AssistantToolCall tool_calls = 4;
+}
+
+message AssistantTurnReq {
+  repeated AssistantMessage messages = 1;
+  optional string conversation_id = 2;
+  repeated string toolsets = 3;
+  bool read_only = 4;
+}
+
+message AssistantConversationListResp {
+  repeated AssistantConversation items = 1;
+}
+
+message AssistantConversationDetailResp {
+  AssistantConversation conversation = 1;
+  repeated AssistantMessage messages = 2;
+}
+
+message AssistantStreamEvent {
+  string type = 1;
+  string message = 2;
+  string delta = 3;
+  AssistantToolCall tool_call = 4;
+  string code = 5;
+  string request_id = 6;
+}

@@ -1,11 +1,11 @@
 <template>
   <footer class="flex max-w-full items-center gap-2 px-1 text-sm text-muted-foreground">
-    <time v-if="createdAt" class="text-xs" :datetime="createdAt">{{ formatTime(createdAt) }}</time>
+    <time v-if="createdAt" :datetime="createdAt">{{ formatTime(createdAt) }}</time>
     <button
       type="button"
       class="app-icon-button size-7 shrink-0"
-      :aria-label="t('deploymentDialogue.copyMessage')"
-      :title="t('deploymentDialogue.copyMessage')"
+      :aria-label="t('assistant.copyMessage')"
+      :title="t('assistant.copyMessage')"
       @click="copyMessage"
     >
       <Copy class="size-4" aria-hidden="true" />
@@ -26,9 +26,9 @@
   async function copyMessage() {
     try {
       await navigator.clipboard.writeText(props.content);
-      toast.success(t('deploymentDialogue.messageCopied'));
+      toast.success(t('assistant.messageCopied'));
     } catch {
-      toast.error(t('deploymentDialogue.copyFailed'));
+      toast.error(t('assistant.copyFailed'));
     }
   }
 </script>

@@ -33,6 +33,14 @@
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
+        <button
+          v-if="canReadAssistant && deployment && deployment.id === deploymentId"
+          type="button"
+          class="app-button h-9 px-3"
+          @click="investigateDeployment(deployment)"
+        >
+          {{ t('assistant.investigateWithAI') }}
+        </button>
         <button class="app-button h-9 px-4" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ backButtonText }}
@@ -218,7 +226,9 @@
   import { provideLogStreamCache, useLogStream } from '@/composables/useLogStream';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
+  import { PERMISSIONS } from '@/constants/permissions';
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
+  import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
@@ -228,6 +238,8 @@
   const { t } = useI18n();
   const deploymentId = computed(() => String(route.params.id ?? ''));
   const toast = useToast();
+  const authStore = useAuthStore();
+  const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
   const projectStore = useProjectStore();
   const { status, execute } = useStatusAsync();
   const { loading: isCancelling, execute: executeCancel } = useStatusAsync();
@@ -305,6 +317,21 @@
     }
     return '返回';
   });
+
+  function investigateDeployment(currentDeployment: DeploymentResp) {
+    void router.push({
+      path: '/assistant',
+      query: {
+        scope: 'cd',
+        readonly: '1',
+        prompt: t('assistant.investigateDeploymentPrompt', {
+          deploymentId: currentDeployment.id,
+          serviceName: deploymentServiceLabel.value,
+          status: currentDeployment.status,
+        }),
+      },
+    });
+  }
 
   function goBack() {
     if (route.query.from === 'application' && deployment.value?.application_id) {

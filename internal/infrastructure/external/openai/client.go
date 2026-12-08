@@ -1,12 +1,16 @@
 package openai
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/leoninew/pomelo-orbit/internal/application/dialogue/port"
@@ -38,49 +42,140 @@ func (c Client) IsConfigured() bool {
 	return c.baseUrl != "" && c.apiKey != "" && c.model != ""
 }
 
-func (c Client) Complete(ctx context.Context, request port.CompletionRequest) (port.CompletionResponse, error) {
-	if !c.IsConfigured() {
-		return port.CompletionResponse{}, apperror.New(apperror.KindUnavailable, "Deployment dialogue is not configured")
-	}
-	payload, err := json.Marshal(completionRequest{Model: c.model, Messages: openAIMessages(request.Messages), Tools: openAITools(request.Tools), ToolChoice: "auto"})
+func (c Client) CompleteStream(ctx context.Context, request port.CompletionRequest, onDelta func(string)) (port.CompletionResponse, error) {
+	body, err := c.openStreamCompletion(ctx, request)
 	if err != nil {
-		return port.CompletionResponse{}, apperror.Wrap(apperror.KindInternal, "encode deployment dialogue request", err)
+		return port.CompletionResponse{}, err
+	}
+	defer func() { _ = body.Close() }()
+
+	reader := bufio.NewReader(body)
+	var content strings.Builder
+	calls := make(map[int]*streamToolCall)
+	for {
+		line, err := reader.ReadString('\n')
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return port.CompletionResponse{}, ctxErr
+		}
+		if err != nil && err != io.EOF {
+			return port.CompletionResponse{}, providerError(ctx, "read AI assistant stream", err)
+		}
+		data, isData := strings.CutPrefix(line, "data:")
+		data = strings.TrimSpace(data)
+		if isData && data == "[DONE]" {
+			break
+		}
+		if err == io.EOF {
+			return port.CompletionResponse{}, providerError(ctx, "AI assistant stream ended before [DONE]", io.ErrUnexpectedEOF)
+		}
+		if !isData || data == "" {
+			continue
+		}
+		var chunk completionChunk
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return port.CompletionResponse{}, providerError(ctx, "decode AI assistant stream chunk", err)
+		}
+		if chunk.Error != nil {
+			msg := strings.TrimSpace(chunk.Error.Message)
+			if msg == "" {
+				msg = "AI assistant provider reported a stream error"
+			} else {
+				msg = "AI assistant provider reported a stream error: " + msg
+			}
+			return port.CompletionResponse{}, providerError(ctx, msg, nil)
+		}
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		delta := chunk.Choices[0].Delta
+		if delta.Content != "" {
+			content.WriteString(delta.Content)
+			if onDelta != nil {
+				onDelta(delta.Content)
+			}
+		}
+		for _, update := range delta.ToolCalls {
+			call := calls[update.Index]
+			if call == nil {
+				call = &streamToolCall{}
+				calls[update.Index] = call
+			}
+			if update.Id != "" {
+				call.id = update.Id
+			}
+			if update.Function.Name != "" {
+				call.name += update.Function.Name
+			}
+			call.arguments.WriteString(update.Function.Arguments)
+		}
+	}
+
+	result := port.CompletionResponse{Content: content.String(), ToolCalls: make([]port.ToolCall, 0, len(calls))}
+	for _, index := range slices.Sorted(maps.Keys(calls)) {
+		call := calls[index]
+		toolCall, err := decodeToolCall(call.id, call.name, call.arguments.String())
+		if err != nil {
+			return port.CompletionResponse{}, err
+		}
+		result.ToolCalls = append(result.ToolCalls, toolCall)
+	}
+	return result, nil
+}
+
+func (c Client) openStreamCompletion(ctx context.Context, request port.CompletionRequest) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !c.IsConfigured() {
+		return nil, apperror.New(apperror.KindUnavailable, "AI assistant is not configured")
+	}
+	payload, err := json.Marshal(completionRequest{
+		Model: c.model, Messages: openAIMessages(request.Messages), Tools: openAITools(request.Tools), ToolChoice: "auto", Stream: true,
+	})
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "encode AI assistant request", err)
 	}
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseUrl+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		return port.CompletionResponse{}, apperror.Wrap(apperror.KindInternal, "create deployment dialogue request", err)
+		return nil, apperror.Wrap(apperror.KindInternal, "create AI assistant request", err)
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+c.apiKey)
 	httpRequest.Header.Set("Content-Type", "application/json")
+	httpRequest.Header.Set("Accept", "text/event-stream")
 	response, err := c.http.Do(httpRequest)
 	if err != nil {
-		return port.CompletionResponse{}, apperror.Wrap(apperror.KindUnavailable, "Deployment dialogue provider is unavailable", err)
+		return nil, providerError(ctx, "AI assistant provider is unavailable", err)
 	}
-	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		_, _ = io.Copy(io.Discard, response.Body)
-		return port.CompletionResponse{}, apperror.New(apperror.KindUnavailable, "Deployment dialogue provider rejected the request")
+		_, err := io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		return nil, providerError(ctx, "AI assistant provider rejected the request", err)
 	}
-	var decoded completionResponse
-	if err := json.NewDecoder(response.Body).Decode(&decoded); err != nil {
-		return port.CompletionResponse{}, apperror.Wrap(apperror.KindUnavailable, "decode deployment dialogue provider response", err)
+	return response.Body, nil
+}
+
+func providerError(ctx context.Context, message string, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
 	}
-	if len(decoded.Choices) == 0 {
-		return port.CompletionResponse{}, apperror.New(apperror.KindUnavailable, "Deployment dialogue provider returned no choices")
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
 	}
-	message := decoded.Choices[0].Message
-	result := port.CompletionResponse{ToolCalls: make([]port.ToolCall, 0, len(message.ToolCalls))}
-	if message.Content != nil {
-		result.Content = *message.Content
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
 	}
-	for _, call := range message.ToolCalls {
-		arguments := json.RawMessage(call.Function.Arguments)
-		if !json.Valid(arguments) {
-			return port.CompletionResponse{}, apperror.New(apperror.KindUnavailable, fmt.Sprintf("Deployment dialogue provider returned invalid arguments for %s", call.Function.Name))
-		}
-		result.ToolCalls = append(result.ToolCalls, port.ToolCall{Id: call.Id, Name: call.Function.Name, Arguments: arguments})
+	if err == nil {
+		return apperror.New(apperror.KindUnavailable, message)
 	}
-	return result, nil
+	return apperror.Wrap(apperror.KindUnavailable, message, err)
+}
+
+func decodeToolCall(id, name, value string) (port.ToolCall, error) {
+	arguments := json.RawMessage(value)
+	if !json.Valid(arguments) {
+		return port.ToolCall{}, apperror.New(apperror.KindUnavailable, fmt.Sprintf("AI assistant provider returned invalid arguments for %s", name))
+	}
+	return port.ToolCall{Id: id, Name: name, Arguments: arguments}, nil
 }
 
 type completionRequest struct {
@@ -88,6 +183,7 @@ type completionRequest struct {
 	Messages   []openAIMessage `json:"messages"`
 	Tools      []openAITool    `json:"tools"`
 	ToolChoice string          `json:"tool_choice"`
+	Stream     bool            `json:"stream,omitempty"`
 }
 
 type openAIMessage struct {
@@ -117,13 +213,25 @@ type openAIToolCall struct {
 	} `json:"function"`
 }
 
-type completionResponse struct {
+type completionChunk struct {
 	Choices []struct {
-		Message struct {
-			Content   *string          `json:"content"`
-			ToolCalls []openAIToolCall `json:"tool_calls"`
-		} `json:"message"`
+		Delta struct {
+			Content   string `json:"content"`
+			ToolCalls []struct {
+				Index int `json:"index"`
+				openAIToolCall
+			} `json:"tool_calls"`
+		} `json:"delta"`
 	} `json:"choices"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+type streamToolCall struct {
+	id        string
+	name      string
+	arguments strings.Builder
 }
 
 func openAIMessages(messages []port.Message) []openAIMessage {

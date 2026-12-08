@@ -19,7 +19,6 @@ import (
 type Service interface {
 	ListConversations(context.Context, string, string) ([]dialoguedto.Conversation, error)
 	Conversation(context.Context, string, string, string) (dialoguedto.ConversationDetail, error)
-	CompleteTurn(context.Context, string, string, dialoguedto.TurnInput) (dialoguedto.TurnResult, error)
 	CompleteTurnWithProgress(context.Context, string, string, dialoguedto.TurnInput, func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error)
 	DeleteConversation(context.Context, string, string, string) error
 }
@@ -43,7 +42,7 @@ func (s service) ListConversations(ctx context.Context, userId, projectId string
 	}
 	items, err := s.dialogue.ListDeploymentDialogueConversations(ctx, projectId)
 	if err != nil {
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list deployment dialogue conversations", err)
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list assistant conversations", err)
 	}
 	result := make([]dialoguedto.Conversation, 0, len(items))
 	for _, item := range items {
@@ -59,21 +58,19 @@ func (s service) Conversation(ctx context.Context, userId, projectId, conversati
 	}
 	messages, err := s.dialogue.ListDeploymentDialogueMessages(ctx, projectId, conversation.Id)
 	if err != nil {
-		return dialoguedto.ConversationDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployment dialogue messages", err)
+		return dialoguedto.ConversationDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load assistant messages", err)
 	}
 	result := dialoguedto.ConversationDetail{Conversation: dialogueConversation(conversation), Messages: make([]dialoguedto.Message, 0, len(messages))}
 	for _, message := range messages {
-		result.Messages = append(result.Messages, dialoguedto.Message{Role: message.Role, Content: message.Content, CreatedAt: message.CreatedAt})
+		item := dialoguedto.Message{Role: message.Role, Content: message.Content, CreatedAt: message.CreatedAt}
+		if message.ToolCallsJSON != "" {
+			if err := json.Unmarshal([]byte(message.ToolCallsJSON), &item.ToolCalls); err != nil {
+				return dialoguedto.ConversationDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to decode assistant tool calls", err)
+			}
+		}
+		result.Messages = append(result.Messages, item)
 	}
 	return result, nil
-}
-
-func (s service) CompleteTurn(ctx context.Context, userId, projectId string, input dialoguedto.TurnInput) (dialoguedto.TurnResult, error) {
-	return s.completeTurn(ctx, userId, projectId, input, nil)
-}
-
-func (s service) CompleteTurnWithProgress(ctx context.Context, userId, projectId string, input dialoguedto.TurnInput, progress func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
-	return s.completeTurn(ctx, userId, projectId, input, progress)
 }
 
 func (s service) DeleteConversation(ctx context.Context, userId, projectId, conversationId string) error {
@@ -82,21 +79,31 @@ func (s service) DeleteConversation(ctx context.Context, userId, projectId, conv
 		return err
 	}
 	if err := s.dialogue.DeleteDeploymentDialogueConversation(ctx, projectId, conversation.Id); err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to delete deployment dialogue conversation", err)
+		return apperror.Wrap(apperror.KindInternal, "Failed to delete assistant conversation", err)
 	}
 	return nil
 }
 
-func (s service) completeTurn(ctx context.Context, userId, projectId string, input dialoguedto.TurnInput, progress func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
+func (s service) CompleteTurnWithProgress(ctx context.Context, userId, projectId string, input dialoguedto.TurnInput, progress func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
 	userCreatedAt := time.Now().UTC()
-	if projectId == "" {
-		return dialoguedto.TurnResult{}, apperror.New(apperror.KindValidation, "project_id is required")
+	if err := ctx.Err(); err != nil {
+		return dialoguedto.TurnResult{}, err
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return dialoguedto.TurnResult{}, err
 	}
 	if len(input.Messages) == 0 {
-		return dialoguedto.TurnResult{}, apperror.New(apperror.KindValidation, "at least one dialogue message is required")
+		return dialoguedto.TurnResult{}, apperror.New(apperror.KindValidation, "at least one assistant message is required")
+	}
+	options := port.SessionOptions{ReadOnly: input.ReadOnly}
+	for _, value := range input.Toolsets {
+		toolset := strings.TrimSpace(value)
+		switch toolset {
+		case "core", "ci_config", "ci_run", "cd_config", "cd_deploy", "cd_ingress":
+			options.Toolsets = append(options.Toolsets, toolset)
+		default:
+			return dialoguedto.TurnResult{}, apperror.New(apperror.KindValidation, fmt.Sprintf("unsupported assistant toolset %q", toolset))
+		}
 	}
 	var conversation model.DeploymentDialogueConversation
 	if input.ConversationId != "" {
@@ -109,39 +116,49 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 			// without adding persistence data to the established SSE complete event.
 			conversation.Id = input.ConversationId
 		default:
-			return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployment dialogue conversation", err)
+			return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load assistant conversation", err)
 		}
 	}
 	messages, err := dialogueMessages(input)
 	if err != nil {
 		return dialoguedto.TurnResult{}, err
 	}
-	if s.llm == nil || s.mcpFactory == nil {
-		return dialoguedto.TurnResult{}, apperror.New(apperror.KindUnavailable, "Deployment dialogue is not configured")
-	}
-	if !s.llm.IsConfigured() {
+	if s.llm == nil || s.mcpFactory == nil || !s.llm.IsConfigured() {
 		return dialoguedto.TurnResult{}, apperror.NewWithCode(
 			apperror.KindUnavailable,
-			"deployment_dialogue_not_configured",
-			"Deployment dialogue is not configured",
+			"assistant_not_configured",
+			"Assistant is not configured",
 		)
 	}
 
-	mcpClient, err := s.mcpFactory.Connect(ctx, userId, projectId, port.SessionOptions{})
+	mcpClient, err := s.mcpFactory.Connect(ctx, userId, projectId, options)
 	if err != nil {
-		return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindUnavailable, "Deployment dialogue MCP is unavailable", err)
+		return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindUnavailable, "Assistant MCP is unavailable", err)
 	}
 	defer func() { _ = mcpClient.Close() }()
 
 	tools, err := mcpClient.ListTools(ctx)
 	if err != nil {
-		return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindUnavailable, "Deployment dialogue MCP is unavailable", err)
+		return dialoguedto.TurnResult{}, apperror.Wrap(apperror.KindUnavailable, "Assistant MCP is unavailable", err)
 	}
 	notifyProgress(progress, dialoguedto.StreamEvent{Type: dialoguedto.StreamEventReady})
 	result := dialoguedto.TurnResult{}
 	execution := newTurnExecution()
 	for range s.maxToolCallRounds {
-		completion, err := s.llm.Complete(ctx, port.CompletionRequest{Messages: messages, Tools: tools})
+		if err := ctx.Err(); err != nil {
+			return dialoguedto.TurnResult{}, err
+		}
+		completion, err := s.llm.CompleteStream(ctx, port.CompletionRequest{Messages: messages, Tools: tools}, func(delta string) {
+			if delta != "" {
+				notifyProgress(progress, dialoguedto.StreamEvent{Type: dialoguedto.StreamEventContentDelta, Delta: delta})
+			}
+		})
+		if errors.Is(err, context.Canceled) {
+			return dialoguedto.TurnResult{}, err
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return dialoguedto.TurnResult{}, ctxErr
+		}
 		if err != nil {
 			return partialTurnResult(result, err)
 		}
@@ -152,10 +169,10 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 			}
 			message := strings.TrimSpace(completion.Content)
 			if message == "" {
-				return partialTurnResult(result, apperror.New(apperror.KindUnavailable, "Deployment dialogue returned an empty response"))
+				return partialTurnResult(result, apperror.New(apperror.KindUnavailable, "Assistant returned an empty response"))
 			}
 			result.Message = message
-			conversation, err = s.persistTurn(ctx, userId, projectId, conversation, input.Messages[len(input.Messages)-1].Content, message, userCreatedAt)
+			conversation, err = s.persistTurn(ctx, userId, projectId, conversation, input.Messages[len(input.Messages)-1].Content, result, userCreatedAt)
 			if err != nil {
 				return dialoguedto.TurnResult{}, err
 			}
@@ -176,7 +193,13 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 					ArgumentsJSON: string(arguments),
 				},
 			})
+			if err := ctx.Err(); err != nil {
+				return dialoguedto.TurnResult{}, err
+			}
 			toolResult, isError, callErr := guardedToolCall(ctx, mcpClient, execution, call.Name, arguments)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return dialoguedto.TurnResult{}, ctxErr
+			}
 			if callErr != nil {
 				toolResult, _ = json.Marshal(map[string]string{"error": callErr.Error()})
 				isError = true
@@ -197,15 +220,23 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 		}
 	}
 
-	return partialTurnResult(result, apperror.New(apperror.KindUnavailable, fmt.Sprintf("Deployment dialogue exceeded %d tool-call rounds", s.maxToolCallRounds)))
+	if err := ctx.Err(); err != nil {
+		return dialoguedto.TurnResult{}, err
+	}
+	return partialTurnResult(result, apperror.New(apperror.KindUnavailable, fmt.Sprintf("Assistant exceeded %d tool-call rounds", s.maxToolCallRounds)))
 }
 
-func (s service) persistTurn(ctx context.Context, userId, projectId string, conversation model.DeploymentDialogueConversation, userContent, assistantContent string, userCreatedAt time.Time) (model.DeploymentDialogueConversation, error) {
+func (s service) persistTurn(ctx context.Context, userId, projectId string, conversation model.DeploymentDialogueConversation, userContent string, result dialoguedto.TurnResult, userCreatedAt time.Time) (model.DeploymentDialogueConversation, error) {
 	now := time.Now().UTC()
 	isNewConversation := conversation.ProjectId == ""
 	userContent = strings.TrimSpace(userContent)
-	if userContent == "" {
-		return model.DeploymentDialogueConversation{}, apperror.New(apperror.KindValidation, "the last dialogue message must be from the user")
+	var toolCallsJSON string
+	if len(result.ToolCalls) > 0 {
+		encoded, err := json.Marshal(result.ToolCalls)
+		if err != nil {
+			return model.DeploymentDialogueConversation{}, apperror.Wrap(apperror.KindInternal, "Failed to encode assistant tool calls", err)
+		}
+		toolCallsJSON = string(encoded)
 	}
 	if isNewConversation {
 		if conversation.Id == "" {
@@ -217,7 +248,7 @@ func (s service) persistTurn(ctx context.Context, userId, projectId string, conv
 		}
 	}
 	userMessage := model.DeploymentDialogueMessage{Id: idutil.NewId(), ConversationId: conversation.Id, Role: "user", Content: userContent, CreatedAt: userCreatedAt}
-	assistantMessage := model.DeploymentDialogueMessage{Id: idutil.NewId(), ConversationId: conversation.Id, Role: "assistant", Content: assistantContent, CreatedAt: now.Add(time.Nanosecond)}
+	assistantMessage := model.DeploymentDialogueMessage{Id: idutil.NewId(), ConversationId: conversation.Id, Role: "assistant", Content: result.Message, ToolCallsJSON: toolCallsJSON, CreatedAt: now.Add(time.Nanosecond)}
 	if err := s.transaction.RunInTransaction(ctx, func(txCtx context.Context) error {
 		if isNewConversation {
 			if err := s.dialogue.CreateDeploymentDialogueConversation(txCtx, conversation); err != nil {
@@ -235,7 +266,7 @@ func (s service) persistTurn(ctx context.Context, userId, projectId string, conv
 		}
 		return nil
 	}); err != nil {
-		return model.DeploymentDialogueConversation{}, apperror.Wrap(apperror.KindInternal, "Failed to save deployment dialogue turn", err)
+		return model.DeploymentDialogueConversation{}, apperror.Wrap(apperror.KindInternal, "Failed to save assistant turn", err)
 	}
 	conversation.UpdatedAt = assistantMessage.CreatedAt
 	return conversation, nil
@@ -248,9 +279,9 @@ func (s service) loadConversationForUser(ctx context.Context, userId, projectId,
 	conversation, err := s.dialogue.DeploymentDialogueConversation(ctx, projectId, conversationId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return model.DeploymentDialogueConversation{}, apperror.New(apperror.KindNotFound, "Deployment dialogue conversation not found")
+			return model.DeploymentDialogueConversation{}, apperror.New(apperror.KindNotFound, "Assistant conversation not found")
 		}
-		return model.DeploymentDialogueConversation{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployment dialogue conversation", err)
+		return model.DeploymentDialogueConversation{}, apperror.Wrap(apperror.KindInternal, "Failed to load assistant conversation", err)
 	}
 	return conversation, nil
 }
@@ -315,7 +346,7 @@ After a Version Component write, call orbit_get_version for that Version. To cha
 		messages = append(messages, port.Message{Role: role, Content: content})
 	}
 	if messages[len(messages)-1].Role != "user" {
-		return nil, apperror.New(apperror.KindValidation, "the last dialogue message must be from the user")
+		return nil, apperror.New(apperror.KindValidation, "the last assistant message must be from the user")
 	}
 	return messages, nil
 }
@@ -331,6 +362,6 @@ func partialTurnResult(result dialoguedto.TurnResult, cause error) (dialoguedto.
 	if len(result.ToolCalls) == 0 {
 		return dialoguedto.TurnResult{}, cause
 	}
-	result.Message = "The project dialogue stopped before a final model response: " + cause.Error() + ". Review the completed tool calls and their resource identifiers before continuing."
+	result.Message = "The AI assistant stopped before a final model response: " + apperror.Classify(cause).Message + ". Review the completed tool calls and their resource identifiers before continuing."
 	return result, nil
 }

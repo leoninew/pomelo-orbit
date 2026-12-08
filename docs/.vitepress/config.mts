@@ -80,7 +80,7 @@ export default defineConfig({
       {
         text: '自动化',
         items: [
-          { text: '部署对话', link: '/guides/deployment-dialogue' },
+          { text: 'AI 助手', link: '/guides/assistant' },
           { text: 'MCP', link: '/reference/mcp' },
           { text: '环境 CLI', link: '/reference/cli' },
         ],

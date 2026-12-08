@@ -2,22 +2,47 @@ import { describe, expect, it } from 'vitest';
 import { PERMISSIONS } from '@/constants/permissions';
 import {
   getNavigationScope,
+  getPrimaryNavigationKey,
   getSecondaryNavigationTitle,
   primaryNavigation,
+  resolvePrimaryNavigation,
+  resolveSecondaryNavigation,
   secondaryNavigation,
 } from './navigation';
 
 describe('domain navigation declarations', () => {
-  it('keeps primary navigation scoped to continuous integration, deployment, and system management', () => {
+  it('gives the assistant an independent primary entry', () => {
     expect(primaryNavigation).toEqual([
       expect.objectContaining({ key: 'pipeline', path: '/repository' }),
-      expect.objectContaining({ key: 'deployment', path: '/dialogue' }),
+      expect.objectContaining({ key: 'deployment', path: '/applications' }),
+      expect.objectContaining({ key: 'assistant', path: '/assistant', labelKey: 'nav.assistant' }),
       expect.objectContaining({
         key: 'settings',
         labelKey: 'nav.systemManagement',
         path: '/projects',
       }),
     ]);
+    expect(getPrimaryNavigationKey('/assistant')).toBe('assistant');
+  });
+
+  it('requires dialogue read permission for assistant navigation', () => {
+    const t = (key: string) => key;
+    expect(
+      resolvePrimaryNavigation({ t, hasPermission: () => false }).map((item) => item.key)
+    ).toEqual(['pipeline', 'deployment', 'settings']);
+    expect(
+      resolvePrimaryNavigation({
+        t,
+        hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
+      }).map((item) => item.key)
+    ).toEqual(['pipeline', 'deployment', 'assistant', 'settings']);
+    expect(resolveSecondaryNavigation('assistant', { t, hasPermission: () => false })).toEqual([]);
+    expect(
+      resolveSecondaryNavigation('assistant', {
+        t,
+        hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
+      })[0].path
+    ).toBe('/assistant');
   });
 
   it.each([
@@ -35,6 +60,7 @@ describe('domain navigation declarations', () => {
     ['/gateway', 'deployment'],
     ['/dns', 'deployment'],
     ['/route/traefik', 'deployment'],
+    ['/assistant', 'assistant'],
   ] as const)('classifies %s as the %s scope', (path, scope) => {
     expect(getNavigationScope(path)).toBe(scope);
   });
@@ -66,7 +92,6 @@ describe('domain navigation declarations', () => {
       expect.objectContaining({
         key: 'delivery',
         children: [
-          expect.objectContaining({ key: 'deployment-dialogue', path: '/dialogue' }),
           expect.objectContaining({ key: 'applications', path: '/applications' }),
           expect.objectContaining({ key: 'services', path: '/services' }),
           expect.objectContaining({ key: 'deployments', path: '/deployments' }),

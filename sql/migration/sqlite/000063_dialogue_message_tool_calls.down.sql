@@ -1,0 +1,1 @@
+ALTER TABLE deployment_dialogue_message DROP COLUMN tool_calls_json;

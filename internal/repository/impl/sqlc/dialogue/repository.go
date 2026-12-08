@@ -82,6 +82,7 @@ func (r Repository) CreateDeploymentDialogueMessage(ctx context.Context, project
 		ConversationId: message.ConversationId,
 		Role:           message.Role,
 		Content:        message.Content,
+		ToolCallsJson:  sql.NullString{String: message.ToolCallsJSON, Valid: true},
 		CreatedAt:      message.CreatedAt,
 		ProjectId:      projectId,
 	})
@@ -125,6 +126,7 @@ func messageFrom(row dialoguesqlc.DeploymentDialogueMessage) model.DeploymentDia
 		ConversationId: row.ConversationId,
 		Role:           row.Role,
 		Content:        row.Content,
+		ToolCallsJSON:  row.ToolCallsJson.String,
 		CreatedAt:      row.CreatedAt,
 	}
 }

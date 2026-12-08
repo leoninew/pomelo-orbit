@@ -106,11 +106,12 @@ type DeploymentDialogueConversation struct {
 }
 
 type DeploymentDialogueMessage struct {
-	Id             string    `db:"id"`
-	ConversationId string    `db:"conversation_id"`
-	Role           string    `db:"role"`
-	Content        string    `db:"content"`
-	CreatedAt      time.Time `db:"created_at"`
+	Id             string         `db:"id"`
+	ConversationId string         `db:"conversation_id"`
+	Role           string         `db:"role"`
+	Content        string         `db:"content"`
+	CreatedAt      time.Time      `db:"created_at"`
+	ToolCallsJson  sql.NullString `db:"tool_calls_json"`
 }
 
 type Environment struct {

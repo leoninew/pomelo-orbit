@@ -43,7 +43,7 @@
         <!-- Main content -->
         <main
           class="app-workspace-main flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-6 xl:p-10"
-          :class="isDeploymentDialogue ? 'overflow-visible' : 'overflow-x-hidden overflow-y-auto'"
+          :class="isAssistant ? 'overflow-visible' : 'overflow-x-hidden overflow-y-auto'"
         >
           <div class="min-h-0 flex-1">
             <RouterView />
@@ -86,7 +86,7 @@
   const currentScope = computed(() => getNavigationScope(route.path));
   const selectedKey = computed(() => (route.meta.menuKey as string) ?? '');
   const currentPrimaryModule = computed(() => getPrimaryNavigationKey(route.path));
-  const isDeploymentDialogue = computed(() => route.name === 'DeploymentDialogue');
+  const isAssistant = computed(() => route.name === 'Assistant');
 
   const sidebarItems = computed(() => {
     if (!currentScope.value) {

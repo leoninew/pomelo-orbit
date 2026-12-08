@@ -5,6 +5,7 @@ package dialogueusecase
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,10 @@ import (
 
 func TestDialogueUsesOrbitRunIdsForRetryAndWait(t *testing.T) {
 	runs := &dialogueCIRuns{}
-	factory := orbitclient.NewFactory(func(actor, project string, _ port.SessionOptions) (*mcp.Server, error) {
+	factory := orbitclient.NewFactory(func(actor, project string, options port.SessionOptions) (*mcp.Server, error) {
+		if !slices.Equal(options.Toolsets, []string{"ci_run"}) || options.ReadOnly {
+			t.Fatalf("session options = %#v", options)
+		}
 		return orbit.NewServer(orbit.Dependencies{
 			ActorUserId: actor, SelectedProjectId: project, ScopeFixed: true,
 			Project: dialogueCIProject{}, Environment: dialogueCIEnvironment{}, PipelineRun: runs,
@@ -47,8 +51,14 @@ func TestDialogueUsesOrbitRunIdsForRetryAndWait(t *testing.T) {
 		{Content: finalReply},
 	}}
 	service := newDialogueService(llm, factory)
-	result, err := service.CompleteTurn(t.Context(), "actor", "project", dialoguedto.TurnInput{
+	var deltas []string
+	result, err := service.CompleteTurnWithProgress(t.Context(), "actor", "project", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "Start pipeline A and retry source B."}},
+		Toolsets: []string{"ci_run"},
+	}, func(event dialoguedto.StreamEvent) {
+		if event.Type == dialoguedto.StreamEventContentDelta {
+			deltas = append(deltas, event.Delta)
+		}
 	})
 	if err != nil || result.Message != finalReply || len(result.ToolCalls) != 6 || len(llm.requests) != 4 {
 		t.Fatalf("turn = %+v, err = %v", result, err)
@@ -60,6 +70,13 @@ func TestDialogueUsesOrbitRunIdsForRetryAndWait(t *testing.T) {
 	}
 	if !strings.Contains(result.ToolCalls[3].ResultJSON, "one call per Pipeline") || runs.triggers != 1 || runs.retries != 1 {
 		t.Fatalf("duplicate guard = %+v, dispatched %d triggers and %d retries", result.ToolCalls[3], runs.triggers, runs.retries)
+	}
+	if !slices.Equal(deltas, []string{"Both builds were dispatched.", finalReply}) {
+		t.Fatalf("content deltas = %q", deltas)
+	}
+	detail, err := service.Conversation(t.Context(), "actor", "project", result.Conversation.Id)
+	if err != nil || len(detail.Messages) != 2 || !slices.Equal(detail.Messages[1].ToolCalls, result.ToolCalls) {
+		t.Fatalf("Conversation() = %#v, %v", detail, err)
 	}
 	messages := llm.requests[2].Messages
 	reminder := messages[len(messages)-1]

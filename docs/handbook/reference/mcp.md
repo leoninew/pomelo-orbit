@@ -39,11 +39,11 @@
 | 项目已配置环境 | CI 触发、重试、取消、等待与阶段日志，有环境即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
 | 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
 
-后两级缺少所需配置时返回 `project_not_ready`。Web 对话固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
+后两级缺少所需配置时返回 `project_not_ready`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
 
 ## 工具集与调用契约
 
-stdio 与 Web 对话使用同一套工具契约。会话以 `Toolsets` 选择注册的工具集，省略表示全部，显式空列表表示零工具。`ReadOnly` 会去掉数据库写、部署派发、环境探测、证书生成及外部 DNS 写等工具。只读会话仍可选择项目与预览。客户端通过 `tools/list` 获取该连接实际可调用的名称和参数。
+stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择注册的工具集，省略表示全部，显式空列表表示零工具。`ReadOnly` 会去掉数据库写、部署派发、环境探测、证书生成及外部 DNS 写等工具。只读会话仍可选择项目与预览。客户端通过 `tools/list` 获取该连接实际可调用的名称和参数。Web 上的工具范围和“只读排查”会传入助手的 MCP 会话，操作步骤见 [AI 助手](../guides/assistant.md)。
 
 | 工具集 | 能力与常用工具 |
 | --- | --- |
@@ -76,7 +76,7 @@ stdio 与 Web 对话使用同一套工具契约。会话以 `Toolsets` 选择注
 | --- | --- |
 | `orbit_list_pipeline_runs` | 可选 `pipeline_id`、`repository_id`、`date_from`、`date_to`（RFC 3339），以及 `page`、`per_page`。从 `runs` 读取结果 |
 | `orbit_get_pipeline_run` | 传 `run_id`，读取 `run.pipeline_id`、`run.status` 和 `run.stages`。阶段日志使用 `stages[].id` |
-| `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web 对话每轮对同一流水线最多发起一次触发或重试 |
+| `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web AI 助手每轮对同一流水线最多发起一次触发或重试 |
 | `orbit_wait_pipeline_run` | 每次触发或重试后，把新 `run_id` 传给等待工具。可选 `timeout_seconds` 默认 300，范围 1–1800。核对 `run_id`、`timed_out` 和 `status`。`ran_to_completion` 表示成功，`faulted` 或 `canceled` 是其他终态，超时则报告当前状态并保留原 ID 继续查询 |
 | `orbit_pipeline_stage_log` | 传 `run_id`、`stage_run_id` 和可选字节 `offset`、`max_bytes`（默认 65536，上限 262144）。用返回的 `offset` 续读。`truncated` 表示有剩余字节，`is_complete` 表示阶段终态。阶段终结且剩余日志读完后停止 |
 | `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | 按 `run_id` 列出当次制品，或按项目分页检索（可选 `repository_id`、`pipeline_id`、`search`、`page`、`per_page`）。用 `artifact_id` 回读制品，核对镜像引用和生成版本后再决定部署 |

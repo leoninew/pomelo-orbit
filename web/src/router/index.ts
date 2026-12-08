@@ -158,10 +158,10 @@ const router = createRouter({
       meta: { title: '项目环境', menuKey: 'environment' },
     },
     {
-      path: '/dialogue',
-      name: 'DeploymentDialogue',
-      component: () => import('@/views/deployment/DeploymentDialoguePage.vue'),
-      meta: { title: '对话', menuKey: 'deployment-dialogue' },
+      path: '/assistant',
+      name: 'Assistant',
+      component: () => import('@/views/assistant/AssistantPage.vue'),
+      meta: { title: 'AI 助手', menuKey: 'assistant', permission: PERMISSIONS.DIALOGUE_READ },
     },
     {
       path: '/deployment/:id',
@@ -307,7 +307,7 @@ router.beforeEach(async (to, _from, next) => {
   const scope = getNavigationScope(to.path);
   const menuKey = typeof to.meta.menuKey === 'string' ? to.meta.menuKey : '';
   const navigationTitle =
-    scope === 'pipeline' || scope === 'deployment' || scope === 'settings'
+    scope && scope !== 'home'
       ? getSecondaryNavigationTitle(scope, menuKey, (key) => i18n.global.t(key))
       : null;
   document.title = `${navigationTitle || to.meta.title || 'Pomelo Orbit'} - Pomelo Orbit`;

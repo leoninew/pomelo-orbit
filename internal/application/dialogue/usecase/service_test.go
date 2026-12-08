@@ -3,6 +3,8 @@ package dialogueusecase
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,11 +26,11 @@ func TestCompleteTurnRunsMCPToolCallsUntilAssistantReply(t *testing.T) {
 	}}
 	service := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 32, llm, factory)
 
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if result.Message != "项目中有两个应用。" {
 		t.Fatalf("Message = %q", result.Message)
@@ -55,6 +57,14 @@ func TestCompleteTurnRunsMCPToolCallsUntilAssistantReply(t *testing.T) {
 	if persisted[0].CreatedAt.IsZero() || persisted[0].CreatedAt.After(llm.firstCompletionAt) || !persisted[1].CreatedAt.After(persisted[0].CreatedAt) {
 		t.Fatalf("message timestamps = %v, %v; model first called at %v", persisted[0].CreatedAt, persisted[1].CreatedAt, llm.firstCompletionAt)
 	}
+	var calls []dialoguedto.ToolCall
+	if persisted[0].ToolCallsJSON != "" || json.Unmarshal([]byte(persisted[1].ToolCallsJSON), &calls) != nil || !slices.Equal(calls, result.ToolCalls) {
+		t.Fatalf("persisted tool calls = %#v", persisted)
+	}
+	detail, err := service.Conversation(t.Context(), "user-1", "project-1", result.Conversation.Id)
+	if err != nil || len(detail.Messages) != 2 || !slices.Equal(detail.Messages[1].ToolCalls, result.ToolCalls) {
+		t.Fatalf("Conversation() = %#v, %v", detail, err)
+	}
 }
 
 func TestCompleteTurnDoesNotPersistWithoutFinalAssistantReply(t *testing.T) {
@@ -71,11 +81,11 @@ func TestCompleteTurnDoesNotPersistWithoutFinalAssistantReply(t *testing.T) {
 		&fakeMCPFactory{client: mcp},
 	)
 
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if result.Conversation.Id != "" {
 		t.Fatalf("Conversation = %#v, want no persisted conversation", result.Conversation)
@@ -96,18 +106,21 @@ func TestCompleteTurnCreatesConversationWithClientConversationId(t *testing.T) {
 		&fakeMCPFactory{client: &fakeMCPClient{}},
 	)
 
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		ConversationId: "client-created-conversation",
 		Messages:       []dialoguedto.Message{{Role: "user", Content: "问题"}},
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if result.Conversation.Id != "client-created-conversation" {
 		t.Fatalf("Conversation = %#v", result.Conversation)
 	}
 	if _, ok := store.conversations[result.Conversation.Id]; !ok {
 		t.Fatalf("store = %#v", store.conversations)
+	}
+	if persisted := store.messages[result.Conversation.Id]; len(persisted) != 2 || persisted[1].ToolCallsJSON != "" {
+		t.Fatalf("persisted messages without tool calls = %#v", persisted)
 	}
 }
 
@@ -131,16 +144,16 @@ func TestCompleteTurnAppendsToExistingConversationAfterFinalAssistantReply(t *te
 		&fakeMCPFactory{client: &fakeMCPClient{}},
 	)
 
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		ConversationId: conversation.Id,
 		Messages: []dialoguedto.Message{
 			{Role: "user", Content: "旧问题"},
 			{Role: "assistant", Content: "旧回答"},
 			{Role: "user", Content: "新问题"},
 		},
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if result.Conversation.Id != conversation.Id || len(store.conversations) != 1 {
 		t.Fatalf("conversations = %#v", store.conversations)
@@ -188,18 +201,24 @@ func TestCompleteTurnWithProgressReportsToolLifecycle(t *testing.T) {
 		{ToolCalls: []port.ToolCall{{Id: "call-1", Name: "orbit_list_applications", Arguments: json.RawMessage(`{"project_id":"project-1"}`)}}},
 		{Content: "项目中有两个应用。"},
 	}}
-	service := newDialogueService(llm, &fakeMCPFactory{client: mcp})
+	factory := &fakeMCPFactory{client: mcp}
+	service := newDialogueService(llm, factory)
 	var events []dialoguedto.StreamEvent
 
 	_, err := service.CompleteTurnWithProgress(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
+		Toolsets: []string{" core ", "ci_run"},
+		ReadOnly: true,
 	}, func(event dialoguedto.StreamEvent) {
 		events = append(events, event)
 	})
 	if err != nil {
 		t.Fatalf("CompleteTurnWithProgress() error = %v", err)
 	}
-	if len(events) != 3 {
+	if !factory.options.ReadOnly || !slices.Equal(factory.options.Toolsets, []string{"core", "ci_run"}) {
+		t.Fatalf("MCP session options = %#v", factory.options)
+	}
+	if len(events) != 4 {
 		t.Fatalf("progress events = %#v", events)
 	}
 	if events[0].Type != dialoguedto.StreamEventReady {
@@ -211,15 +230,54 @@ func TestCompleteTurnWithProgressReportsToolLifecycle(t *testing.T) {
 	if events[2].Type != dialoguedto.StreamEventToolCallCompleted || events[2].ToolCall == nil || events[2].ToolCall.ResultJSON == "" {
 		t.Fatalf("tool completed event = %#v", events[2])
 	}
+	if events[3].Type != dialoguedto.StreamEventContentDelta || events[3].Delta != "项目中有两个应用。" {
+		t.Fatalf("content delta event = %#v", events[3])
+	}
+}
+
+func TestCompleteTurnRejectsInvalidToolsetsBeforeMCPConnect(t *testing.T) {
+	for _, toolset := range []string{"unknown", " "} {
+		factory := &fakeMCPFactory{client: &fakeMCPClient{}}
+		service := newDialogueService(&fakeLLM{configured: true}, factory)
+		_, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
+			Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
+			Toolsets: []string{"core", toolset},
+		}, nil)
+		if !apperror.IsKind(err, apperror.KindValidation) || factory.actorUserId != "" {
+			t.Fatalf("toolset %q returned %v and connected with %q", toolset, err, factory.actorUserId)
+		}
+	}
+}
+
+func TestCompleteTurnCancellationAfterToolCallDoesNotPersist(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store := newFakeDialogueStore()
+	mcp := &fakeMCPClient{}
+	llm := &fakeLLM{configured: true, responses: []port.CompletionResponse{
+		{ToolCalls: []port.ToolCall{{Id: "list", Name: "orbit_list_applications"}}},
+		{Content: "部分回答"},
+	}}
+	service := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 32, llm, &fakeMCPFactory{client: mcp})
+	result, err := service.CompleteTurnWithProgress(ctx, "user-1", "project-1", dialoguedto.TurnInput{
+		Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
+	}, func(event dialoguedto.StreamEvent) {
+		if event.Type == dialoguedto.StreamEventContentDelta {
+			cancel()
+		}
+	})
+	if !errors.Is(err, context.Canceled) || len(mcp.calls) != 1 || result.Message != "" || len(store.conversations) != 0 || len(store.messages) != 0 {
+		t.Fatalf("canceled turn = %#v, %v; calls = %#v; store = %#v", result, err, mcp.calls, store)
+	}
 }
 
 func TestCompleteTurnRequiresUserAsLastMessage(t *testing.T) {
 	service := newDialogueService(&fakeLLM{}, &fakeMCPFactory{client: &fakeMCPClient{}})
-	_, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	_, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "assistant", Content: "hello"}},
-	})
+	}, nil)
 	if err == nil {
-		t.Fatal("CompleteTurn() error = nil, want validation error")
+		t.Fatal("turn error = nil, want validation error")
 	}
 }
 
@@ -227,14 +285,14 @@ func TestCompleteTurnReturnsConfigurationPromptBeforeMCPConnect(t *testing.T) {
 	factory := &fakeMCPFactory{client: &fakeMCPClient{}}
 	service := newDialogueService(&fakeLLM{}, factory)
 
-	_, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	_, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
-	})
+	}, nil)
 	if err == nil {
-		t.Fatal("CompleteTurn() error = nil, want unavailable error")
+		t.Fatal("turn error = nil, want unavailable error")
 	}
 	appErr, ok := apperror.As(err)
-	if !ok || appErr.Kind != apperror.KindUnavailable || appErr.Code != "deployment_dialogue_not_configured" {
+	if !ok || appErr.Kind != apperror.KindUnavailable || appErr.Code != "assistant_not_configured" {
 		t.Fatalf("error = %#v", err)
 	}
 	if factory.actorUserId != "" {
@@ -252,9 +310,9 @@ func TestCompleteTurnRequiresVersionReadBeforeDeploy(t *testing.T) {
 		{Content: "已完成。"},
 	}}
 
-	result, err := newDialogueService(llm, &fakeMCPFactory{client: mcp}).CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "更新并部署"}}})
+	result, err := newDialogueService(llm, &fakeMCPFactory{client: mcp}).CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "更新并部署"}}}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if len(result.ToolCalls) != 4 || !result.ToolCalls[1].IsError {
 		t.Fatalf("ToolCalls = %#v", result.ToolCalls)
@@ -275,9 +333,9 @@ func TestCompleteTurnRejectsDuplicateDeploymentForService(t *testing.T) {
 		{Content: "已提交一次部署。"},
 	}}
 
-	result, err := newDialogueService(llm, &fakeMCPFactory{client: mcp}).CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "部署"}}})
+	result, err := newDialogueService(llm, &fakeMCPFactory{client: mcp}).CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "部署"}}}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if len(result.ToolCalls) != 2 || !result.ToolCalls[1].IsError {
 		t.Fatalf("ToolCalls = %#v", result.ToolCalls)
@@ -316,11 +374,11 @@ func TestCompleteTurnRequiresPipelineAndDeploymentWaitsBeforeFinalReply(t *testi
 	}}
 	store := newFakeDialogueStore()
 	service := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 7, llm, &fakeMCPFactory{client: mcp})
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
 		Messages: []dialoguedto.Message{{Role: "user", Content: "重试前端构建，并独立部署已发布的数据库版本。"}},
-	})
+	}, nil)
 	if err != nil || result.Message != finalReply || result.Conversation.Id == "" {
-		t.Fatalf("CompleteTurn() = %#v, %v", result, err)
+		t.Fatalf("turn = %#v, %v", result, err)
 	}
 	if len(result.ToolCalls) != 7 || !result.ToolCalls[2].IsError || !strings.Contains(result.ToolCalls[2].ResultJSON, "orbit_preview_service") {
 		t.Fatalf("expected the early deployment to require a preview, got %#v", result.ToolCalls)
@@ -357,9 +415,9 @@ func TestCompleteTurnStopsAfterConfiguredToolCallRounds(t *testing.T) {
 		&fakeMCPFactory{client: mcp},
 	)
 
-	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}}})
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "列出应用"}}}, nil)
 	if err != nil {
-		t.Fatalf("CompleteTurn() error = %v", err)
+		t.Fatalf("turn error = %v", err)
 	}
 	if !strings.Contains(result.Message, "exceeded 1 tool-call rounds") {
 		t.Fatalf("Message = %q", result.Message)
@@ -378,7 +436,7 @@ type fakeLLM struct {
 
 func (f *fakeLLM) IsConfigured() bool { return f.configured }
 
-func (f *fakeLLM) Complete(_ context.Context, request port.CompletionRequest) (port.CompletionResponse, error) {
+func (f *fakeLLM) CompleteStream(ctx context.Context, request port.CompletionRequest, onDelta func(string)) (port.CompletionResponse, error) {
 	if len(f.requests) == 0 {
 		f.firstCompletionAt = time.Now().UTC()
 	}
@@ -388,16 +446,19 @@ func (f *fakeLLM) Complete(_ context.Context, request port.CompletionRequest) (p
 	}
 	response := f.responses[0]
 	f.responses = f.responses[1:]
-	return response, nil
+	onDelta(response.Content)
+	return response, ctx.Err()
 }
 
 type fakeMCPFactory struct {
 	actorUserId string
 	client      port.MCPClient
+	options     port.SessionOptions
 }
 
-func (f *fakeMCPFactory) Connect(_ context.Context, actorUserId string, _ string, _ port.SessionOptions) (port.MCPClient, error) {
+func (f *fakeMCPFactory) Connect(_ context.Context, actorUserId string, _ string, options port.SessionOptions) (port.MCPClient, error) {
 	f.actorUserId = actorUserId
+	f.options = options
 	return f.client, nil
 }
 

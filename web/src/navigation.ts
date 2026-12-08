@@ -1,10 +1,18 @@
-import { FolderGit2, Layers, LayoutGrid, Network, Play, Wrench } from '@lucide/vue';
+import {
+  FolderGit2,
+  Layers,
+  LayoutGrid,
+  MessageSquareText,
+  Network,
+  Play,
+  Wrench,
+} from '@lucide/vue';
 import type { Component } from 'vue';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import { PERMISSIONS } from '@/constants/permissions';
 
-export type NavigationScope = 'home' | 'settings' | 'pipeline' | 'deployment';
-export type PrimaryNavigationKey = 'pipeline' | 'deployment' | 'settings';
+export type PrimaryNavigationKey = 'pipeline' | 'deployment' | 'assistant' | 'settings';
+export type NavigationScope = 'home' | PrimaryNavigationKey;
 
 /** Level-2 leaf (navigable route). */
 export interface NavigationLeaf {
@@ -24,6 +32,14 @@ export interface NavigationBranch {
 }
 
 export interface PrimaryNavigationEntry {
+  key: PrimaryNavigationKey;
+  label: string;
+  labelKey: string;
+  path: string;
+  permission?: string;
+}
+
+export interface ResolvedPrimaryNavigationEntry {
   key: PrimaryNavigationKey;
   label: string;
   labelKey: string;
@@ -128,12 +144,6 @@ const deploymentNavigation: NavigationBranch[] = [
     labelKey: 'nav.groups.delivery',
     icon: Layers,
     children: [
-      {
-        key: 'deployment-dialogue',
-        label: '对话',
-        labelKey: 'nav.deploymentDialogue',
-        path: '/dialogue',
-      },
       {
         key: 'applications',
         label: '应用',
@@ -246,12 +256,30 @@ const pipelineNavigation: NavigationBranch[] = [
   },
 ];
 
+const assistantNavigation: NavigationBranch[] = [
+  {
+    key: 'assistant',
+    labelKey: 'nav.assistant',
+    icon: MessageSquareText,
+    children: [
+      {
+        key: 'assistant',
+        label: 'AI 助手',
+        labelKey: 'nav.assistant',
+        path: '/assistant',
+        permission: PERMISSIONS.DIALOGUE_READ,
+      },
+    ],
+  },
+];
+
 /** Two-level secondary navigation keyed by scope. */
 export const secondaryNavigation: Record<NavigationScope, NavigationBranch[]> = {
   home: homeNavigation,
   settings: settingsNavigation,
   pipeline: pipelineNavigation,
   deployment: deploymentNavigation,
+  assistant: assistantNavigation,
 };
 
 export function firstNavigationPath(branches: NavigationBranch[]): string {
@@ -302,7 +330,9 @@ export function getSecondaryNavigationTitle(
   if (!branch || !leaf) {
     return null;
   }
-  return `${t(branch.labelKey)} ${t(leaf.labelKey)}`;
+  return branch.labelKey === leaf.labelKey
+    ? t(leaf.labelKey)
+    : `${t(branch.labelKey)} ${t(leaf.labelKey)}`;
 }
 
 export const primaryNavigation = [
@@ -319,6 +349,13 @@ export const primaryNavigation = [
     path: firstNavigationPath(secondaryNavigation.deployment),
   },
   {
+    key: 'assistant',
+    label: 'AI 助手',
+    labelKey: 'nav.assistant',
+    path: '/assistant',
+    permission: PERMISSIONS.DIALOGUE_READ,
+  },
+  {
     key: 'settings',
     label: '系统管理',
     labelKey: 'nav.systemManagement',
@@ -326,7 +363,23 @@ export const primaryNavigation = [
   },
 ] satisfies PrimaryNavigationEntry[];
 
+export function resolvePrimaryNavigation(
+  options: ResolveNavigationOptions
+): ResolvedPrimaryNavigationEntry[] {
+  return primaryNavigation
+    .filter((item) => !item.permission || options.hasPermission(item.permission))
+    .map(({ key, labelKey, path }) => ({
+      key,
+      label: options.t(labelKey),
+      labelKey,
+      path,
+    }));
+}
+
 export function getNavigationScope(path: string): NavigationScope | null {
+  if (path === '/assistant') {
+    return 'assistant';
+  }
   if (
     path === '/' ||
     path === '/home' ||
@@ -372,7 +425,6 @@ export function getNavigationScope(path: string): NavigationScope | null {
     path === '/deployment' ||
     path.startsWith('/deployment/') ||
     path === '/deployments' ||
-    path === '/dialogue' ||
     path === '/gateway' ||
     path === '/dns' ||
     path === '/route' ||
@@ -386,7 +438,7 @@ export function getNavigationScope(path: string): NavigationScope | null {
 
 export function getPrimaryNavigationKey(path: string): PrimaryNavigationKey | null {
   const scope = getNavigationScope(path);
-  return scope === 'pipeline' || scope === 'deployment' || scope === 'settings' ? scope : null;
+  return scope === 'home' ? null : scope;
 }
 
 export function getProjectSwitchListPath(route: RouteLocationNormalizedLoaded): string | null {

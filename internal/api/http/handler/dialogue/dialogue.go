@@ -1,42 +1,25 @@
 package dialoguehandler
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/requestid"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	dialoguedto "github.com/leoninew/pomelo-orbit/internal/application/dialogue/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
-	dialoguev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/dialogue"
+	assistantv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/assistant"
 )
-
-func (h Handler) CompleteTurn(c *gin.Context) {
-	current, ok := h.authenticator.RequirePermission(c, "dialogue:write")
-	if !ok {
-		return
-	}
-	var req dialoguev1.DeploymentDialogueTurnReq
-	if err := transport.DecodeJSON(c, &req); err != nil {
-		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
-		return
-	}
-	result, err := h.service.CompleteTurn(c.Request.Context(), current.User.Id, c.Request.URL.Query().Get("project_id"), dialogueTurnInput(&req))
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	transport.WriteProtoJSON(c, http.StatusOK, dialogueTurnResponse(result))
-}
 
 func (h Handler) StreamTurn(c *gin.Context) {
 	current, ok := h.authenticator.RequirePermission(c, "dialogue:write")
 	if !ok {
 		return
 	}
-	var req dialoguev1.DeploymentDialogueTurnReq
+	var req assistantv1.AssistantTurnReq
 	if err := transport.DecodeJSON(c, &req); err != nil {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
@@ -55,24 +38,31 @@ func (h Handler) StreamTurn(c *gin.Context) {
 		c.Status(http.StatusOK)
 		c.Writer.Flush()
 	}
-	emit := func(event *dialoguev1.DeploymentDialogueStreamEvent) {
+	ctx := c.Request.Context()
+	emit := func(event *assistantv1.AssistantStreamEvent) {
+		if ctx.Err() != nil {
+			return
+		}
 		startStream()
-		if err := writeStreamEvent(c, event); err != nil {
-			h.logger.Error("write deployment dialogue stream event failed", "request_id", requestid.FromGinContext(c), "error", err)
+		if err := writeStreamEvent(c, event); err != nil && ctx.Err() == nil {
+			h.logger.Error("write assistant stream event failed", "request_id", requestid.FromGinContext(c), "error", err)
 		}
 	}
 
-	result, err := h.service.CompleteTurnWithProgress(c.Request.Context(), current.User.Id, c.Request.URL.Query().Get("project_id"), dialogueTurnInput(&req), func(event dialoguedto.StreamEvent) {
+	result, err := h.service.CompleteTurnWithProgress(ctx, current.User.Id, c.Request.URL.Query().Get("project_id"), dialogueTurnInput(&req), func(event dialoguedto.StreamEvent) {
 		emit(dialogueStreamEvent(event))
 	})
 	if err != nil {
+		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+			return
+		}
 		if !streamStarted {
 			transport.WriteError(c, err)
 			return
 		}
 		classification := apperror.Classify(err)
-		h.logger.Error("deployment dialogue stream failed", "request_id", requestid.FromGinContext(c), "code", classification.Code, "error", err)
-		emit(&dialoguev1.DeploymentDialogueStreamEvent{
+		h.logger.Error("assistant stream failed", "request_id", requestid.FromGinContext(c), "code", classification.Code, "error", err)
+		emit(&assistantv1.AssistantStreamEvent{
 			Type:      "error",
 			Message:   classification.Message,
 			Code:      classification.Code,
@@ -81,7 +71,7 @@ func (h Handler) StreamTurn(c *gin.Context) {
 		return
 	}
 
-	emit(&dialoguev1.DeploymentDialogueStreamEvent{Type: "complete", Message: result.Message})
+	emit(&assistantv1.AssistantStreamEvent{Type: "complete", Message: result.Message})
 }
 
 func (h Handler) ListConversations(c *gin.Context) {
@@ -94,11 +84,11 @@ func (h Handler) ListConversations(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	result := make([]dialoguev1.DeploymentDialogueConversation, 0, len(items))
+	result := make([]*assistantv1.AssistantConversation, 0, len(items))
 	for _, item := range items {
-		result = append(result, *dialogueConversationResponse(item))
+		result = append(result, dialogueConversationResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &dialoguev1.DeploymentDialogueConversationListResp{Items: transport.Ptrs(result)})
+	transport.WriteProtoJSON(c, http.StatusOK, &assistantv1.AssistantConversationListResp{Items: result})
 }
 
 func (h Handler) Conversation(c *gin.Context) {
@@ -111,11 +101,11 @@ func (h Handler) Conversation(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	messages := make([]dialoguev1.DeploymentDialogueMessage, 0, len(detail.Messages))
+	messages := make([]*assistantv1.AssistantMessage, 0, len(detail.Messages))
 	for _, message := range detail.Messages {
 		messages = append(messages, dialogueMessageResponse(message))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &dialoguev1.DeploymentDialogueConversationDetailResp{Conversation: dialogueConversationResponse(detail.Conversation), Messages: transport.Ptrs(messages)})
+	transport.WriteProtoJSON(c, http.StatusOK, &assistantv1.AssistantConversationDetailResp{Conversation: dialogueConversationResponse(detail.Conversation), Messages: messages})
 }
 
 func (h Handler) DeleteConversation(c *gin.Context) {
@@ -130,7 +120,7 @@ func (h Handler) DeleteConversation(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func writeStreamEvent(c *gin.Context, event *dialoguev1.DeploymentDialogueStreamEvent) error {
+func writeStreamEvent(c *gin.Context, event *assistantv1.AssistantStreamEvent) error {
 	encoded, err := transport.MarshalProtoJSON(event)
 	if err != nil {
 		return err
@@ -142,24 +132,21 @@ func writeStreamEvent(c *gin.Context, event *dialoguev1.DeploymentDialogueStream
 	return nil
 }
 
-func dialogueStreamEvent(event dialoguedto.StreamEvent) *dialoguev1.DeploymentDialogueStreamEvent {
-	result := &dialoguev1.DeploymentDialogueStreamEvent{Type: event.Type}
+func dialogueStreamEvent(event dialoguedto.StreamEvent) *assistantv1.AssistantStreamEvent {
+	result := &assistantv1.AssistantStreamEvent{Type: event.Type, Delta: event.Delta}
 	if event.ToolCall != nil {
-		result.ToolCall = &dialoguev1.DeploymentDialogueToolCall{
-			Name:          event.ToolCall.Name,
-			ArgumentsJson: event.ToolCall.ArgumentsJSON,
-			ResultJson:    event.ToolCall.ResultJSON,
-			IsError:       event.ToolCall.IsError,
-		}
+		result.ToolCall = dialogueToolCallResponse(*event.ToolCall)
 	}
 	return result
 }
 
-func dialogueTurnInput(req *dialoguev1.DeploymentDialogueTurnReq) dialoguedto.TurnInput {
-	if req == nil {
-		return dialoguedto.TurnInput{}
+func dialogueTurnInput(req *assistantv1.AssistantTurnReq) dialoguedto.TurnInput {
+	result := dialoguedto.TurnInput{
+		ConversationId: req.GetConversationId(),
+		Messages:       make([]dialoguedto.Message, 0, len(req.Messages)),
+		Toolsets:       req.Toolsets,
+		ReadOnly:       req.ReadOnly,
 	}
-	result := dialoguedto.TurnInput{ConversationId: req.GetConversationId(), Messages: make([]dialoguedto.Message, 0, len(req.Messages))}
 	for _, message := range req.Messages {
 		if message != nil {
 			result.Messages = append(result.Messages, dialoguedto.Message{Role: message.Role, Content: message.Content})
@@ -168,19 +155,17 @@ func dialogueTurnInput(req *dialoguev1.DeploymentDialogueTurnReq) dialoguedto.Tu
 	return result
 }
 
-func dialogueTurnResponse(result dialoguedto.TurnResult) *dialoguev1.DeploymentDialogueTurnResp {
-	toolCalls := make([]*dialoguev1.DeploymentDialogueToolCall, 0, len(result.ToolCalls))
-	for _, call := range result.ToolCalls {
-		toolCalls = append(toolCalls, &dialoguev1.DeploymentDialogueToolCall{Name: call.Name, ArgumentsJson: call.ArgumentsJSON, ResultJson: call.ResultJSON, IsError: call.IsError})
+func dialogueToolCallResponse(call dialoguedto.ToolCall) *assistantv1.AssistantToolCall {
+	return &assistantv1.AssistantToolCall{
+		Name:          call.Name,
+		ArgumentsJson: call.ArgumentsJSON,
+		ResultJson:    call.ResultJSON,
+		IsError:       call.IsError,
 	}
-	return &dialoguev1.DeploymentDialogueTurnResp{Message: result.Message, ToolCalls: toolCalls}
 }
 
-func dialogueConversationResponse(conversation dialoguedto.Conversation) *dialoguev1.DeploymentDialogueConversation {
-	if conversation.Id == "" {
-		return nil
-	}
-	return &dialoguev1.DeploymentDialogueConversation{
+func dialogueConversationResponse(conversation dialoguedto.Conversation) *assistantv1.AssistantConversation {
+	return &assistantv1.AssistantConversation{
 		Id:        conversation.Id,
 		ProjectId: conversation.ProjectId,
 		Title:     conversation.Title,
@@ -189,7 +174,11 @@ func dialogueConversationResponse(conversation dialoguedto.Conversation) *dialog
 	}
 }
 
-func dialogueMessageResponse(message dialoguedto.Message) dialoguev1.DeploymentDialogueMessage {
+func dialogueMessageResponse(message dialoguedto.Message) *assistantv1.AssistantMessage {
+	toolCalls := make([]*assistantv1.AssistantToolCall, 0, len(message.ToolCalls))
+	for _, call := range message.ToolCalls {
+		toolCalls = append(toolCalls, dialogueToolCallResponse(call))
+	}
 	createdAt := transport.FormatTime(message.CreatedAt)
-	return dialoguev1.DeploymentDialogueMessage{Role: message.Role, Content: message.Content, CreatedAt: &createdAt}
+	return &assistantv1.AssistantMessage{Role: message.Role, Content: message.Content, CreatedAt: &createdAt, ToolCalls: toolCalls}
 }

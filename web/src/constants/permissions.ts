@@ -19,6 +19,10 @@ export const PERMISSIONS = {
   // 系统配置权限
   SETTING_READ: 'setting:read',
   SETTING_WRITE: 'setting:write',
+
+  // AI 助手权限
+  DIALOGUE_READ: 'dialogue:read',
+  DIALOGUE_WRITE: 'dialogue:write',
 } as const;
 
 /**

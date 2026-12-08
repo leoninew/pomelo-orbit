@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newDeploymentDialogueConversationId } from './deploymentDialogueConversationId';
+import { newAssistantConversationId } from './assistantConversationId';
 
-describe('newDeploymentDialogueConversationId', () => {
+describe('newAssistantConversationId', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -10,7 +10,7 @@ describe('newDeploymentDialogueConversationId', () => {
     const randomUUID = vi.fn(() => 'e7f1cb49-48dc-47f7-b770-4a6b5c3e2ffb');
     vi.stubGlobal('crypto', { randomUUID });
 
-    expect(newDeploymentDialogueConversationId()).toBe('E7F1CB4948DC47F7B7704A6B5C');
+    expect(newAssistantConversationId()).toBe('E7F1CB4948DC47F7B7704A6B5C');
     expect(randomUUID).toHaveBeenCalledOnce();
   });
 
@@ -21,7 +21,7 @@ describe('newDeploymentDialogueConversationId', () => {
     });
     vi.stubGlobal('crypto', { getRandomValues });
 
-    expect(newDeploymentDialogueConversationId()).toBe('000102030405060708090A0B0C');
+    expect(newAssistantConversationId()).toBe('000102030405060708090A0B0C');
     expect(getRandomValues).toHaveBeenCalledWith(expect.any(Uint8Array));
   });
 });

@@ -773,6 +773,7 @@ CREATE TABLE IF NOT EXISTS deployment_dialogue_message (
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
     created_at DATETIME NOT NULL,
+    tool_calls_json TEXT NOT NULL DEFAULT '',
     FOREIGN KEY (conversation_id) REFERENCES deployment_dialogue_conversation(id) ON DELETE CASCADE
 );
 

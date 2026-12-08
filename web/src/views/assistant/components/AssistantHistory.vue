@@ -1,18 +1,19 @@
 <template>
   <nav
     class="dialogue-history flex h-full min-h-0 min-w-0 flex-1 flex-col"
-    :aria-label="t('deploymentDialogue.history')"
+    :aria-label="t('assistant.history')"
   >
     <div
       v-if="showHeader"
       class="flex h-12 shrink-0 items-center justify-between border-b border-border px-3"
     >
-      <span class="text-sm text-foreground">{{ t('deploymentDialogue.history') }}</span>
+      <span class="text-sm text-foreground">{{ t('assistant.history') }}</span>
       <button
         type="button"
         class="app-icon-button"
-        :aria-label="t('deploymentDialogue.newConversation')"
-        :title="t('deploymentDialogue.newConversation')"
+        :aria-label="t('assistant.newConversation')"
+        :title="t('assistant.newConversation')"
+        :disabled="disabled"
         @click="emit('new')"
       >
         <Plus class="size-4" />
@@ -26,7 +27,7 @@
       v-else-if="conversations.length === 0"
       class="px-4 py-5 text-sm leading-6 text-muted-foreground"
     >
-      {{ t('deploymentDialogue.historyEmpty') }}
+      {{ t('assistant.historyEmpty') }}
     </p>
     <ol v-else class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
       <li
@@ -39,6 +40,7 @@
           type="button"
           class="min-w-0 flex-1 rounded-md px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           :aria-current="conversation.id === activeConversationId ? 'true' : undefined"
+          :disabled="disabled"
           @click="emit('select', conversation.id)"
         >
           <AppTruncatedText :text="conversation.title" as-child>
@@ -49,7 +51,7 @@
           </span>
         </button>
         <AppActionMenu
-          v-if="conversation.id === activeConversationId"
+          v-if="canDelete && !disabled && conversation.id === activeConversationId"
           :options="conversationActions"
           @select="handleConversationAction($event, conversation)"
         >
@@ -57,8 +59,8 @@
             <button
               type="button"
               class="app-icon-button mr-1 shrink-0"
-              :aria-label="t('deploymentDialogue.conversationActions')"
-              :title="t('deploymentDialogue.conversationActions')"
+              :aria-label="t('assistant.conversationActions')"
+              :title="t('assistant.conversationActions')"
             >
               <Ellipsis class="size-4" />
             </button>
@@ -76,15 +78,17 @@
   import AppSpinner from '@/components/ui/AppSpinner.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import AppActionMenu from '@/components/ui/AppActionMenu.vue';
-  import type { DeploymentDialogueConversation } from '@/gen/proto/orbit/v1/dialogue/dialogue';
+  import type { AssistantConversation } from '@/gen/proto/orbit/v1/assistant/assistant';
   import { formatRelativeTime } from '@/utils/time';
 
   withDefaults(
     defineProps<{
-      conversations: DeploymentDialogueConversation[];
+      conversations: AssistantConversation[];
       activeConversationId?: string;
       loading: boolean;
       showHeader?: boolean;
+      disabled?: boolean;
+      canDelete: boolean;
     }>(),
     { showHeader: true }
   );
@@ -92,7 +96,7 @@
   const emit = defineEmits<{
     new: [];
     select: [conversationId: string];
-    delete: [conversation: DeploymentDialogueConversation];
+    delete: [conversation: AssistantConversation];
   }>();
 
   const { t } = useI18n();
@@ -100,7 +104,7 @@
     { value: 'delete', label: t('common.delete'), destructive: true },
   ]);
 
-  function handleConversationAction(action: string, conversation: DeploymentDialogueConversation) {
+  function handleConversationAction(action: string, conversation: AssistantConversation) {
     if (action === 'delete') {
       emit('delete', conversation);
     }

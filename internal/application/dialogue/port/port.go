@@ -36,7 +36,7 @@ type CompletionResponse struct {
 
 type LLMClient interface {
 	IsConfigured() bool
-	Complete(context.Context, CompletionRequest) (CompletionResponse, error)
+	CompleteStream(context.Context, CompletionRequest, func(string)) (CompletionResponse, error)
 }
 
 type MCPClient interface {

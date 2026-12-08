@@ -1,6 +1,6 @@
 const conversationIdByteLength = 13;
 
-export function newDeploymentDialogueConversationId(): string {
+export function newAssistantConversationId(): string {
   if (typeof globalThis.crypto.randomUUID === 'function') {
     return globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 26).toUpperCase();
   }

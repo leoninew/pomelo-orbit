@@ -5,10 +5,12 @@
         v-if="!historyCollapsed"
         class="hidden min-h-0 w-64 shrink-0 border-r border-border lg:flex"
       >
-        <DeploymentDialogueHistory
+        <AssistantHistory
           :conversations="conversations"
           :active-conversation-id="activeConversationId"
           :loading="historyLoading"
+          :disabled="pending || deletingConversation"
+          :can-delete="canWrite"
           @new="startNewConversation"
           @select="selectConversation"
           @delete="requestDeleteConversation"
@@ -16,12 +18,16 @@
       </aside>
 
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+        <div
+          role="toolbar"
+          :aria-label="t('assistant.toolbar')"
+          class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2"
+        >
           <button
             type="button"
             class="app-icon-button shrink-0 lg:hidden"
-            :aria-label="t('deploymentDialogue.history')"
-            :title="t('deploymentDialogue.history')"
+            :aria-label="t('assistant.history')"
+            :title="t('assistant.history')"
             @click="mobileHistoryOpen = true"
           >
             <PanelLeft class="size-4" />
@@ -29,23 +35,39 @@
           <button
             type="button"
             class="app-icon-button hidden shrink-0 lg:inline-flex"
-            :aria-label="t('deploymentDialogue.toggleHistory')"
-            :title="t('deploymentDialogue.toggleHistory')"
+            :aria-label="t('assistant.toggleHistory')"
+            :title="t('assistant.toggleHistory')"
             @click="historyCollapsed = !historyCollapsed"
           >
             <PanelLeftClose v-if="!historyCollapsed" class="size-4" />
             <PanelLeft v-else class="size-4" />
           </button>
           <AppTruncatedText
-            :text="activeConversationTitle || t('deploymentDialogue.newConversation')"
+            :text="activeConversationTitle || t('assistant.newConversation')"
             class="min-w-0 flex-1 text-sm text-foreground"
           />
-          <ToolbarRoot
-            v-if="activeConversation"
-            class="ml-auto flex shrink-0 items-center"
-            :aria-label="t('deploymentDialogue.conversationActions')"
-          >
+          <div class="flex flex-wrap items-center gap-3">
+            <SelectControl
+              :model-value="scope"
+              :options="scopeOptions"
+              reset-value="all"
+              width-class="w-36"
+              :aria-label="t('assistant.scope')"
+              :disabled="pending || !canWrite"
+              @update:model-value="setScope"
+            />
+            <label class="flex items-center gap-2 text-sm text-foreground">
+              <input
+                v-model="readOnly"
+                type="checkbox"
+                role="switch"
+                class="app-checkbox"
+                :disabled="pending || !canWrite"
+              />
+              {{ t('assistant.readOnly') }}
+            </label>
             <button
+              v-if="activeConversation && canWrite"
               type="button"
               class="app-icon-button text-destructive hover:bg-destructive/10 hover:text-destructive"
               :aria-label="t('common.delete')"
@@ -55,7 +77,7 @@
             >
               <Trash2 class="size-4" />
             </button>
-          </ToolbarRoot>
+          </div>
         </div>
 
         <div ref="scrollContainer" class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
@@ -71,13 +93,13 @@
                 <MessageSquareText class="size-6" />
               </div>
               <h1 class="text-base font-normal text-foreground">
-                {{ t('deploymentDialogue.emptyTitle') }}
+                {{ t('assistant.emptyTitle') }}
               </h1>
-              <p class="text-sm text-muted-foreground">{{ t('deploymentDialogue.empty') }}</p>
+              <p class="text-sm text-muted-foreground">{{ t('assistant.empty') }}</p>
             </div>
 
             <article
-              v-for="(item, index) in messages"
+              v-for="(item, index) in visibleMessages"
               :key="`${item.role}-${index}`"
               class="flex min-w-0 flex-col gap-1"
               :class="item.role === 'user' ? 'items-end' : 'items-start'"
@@ -91,21 +113,32 @@
                 "
               >
                 <p v-if="item.role === 'user'" class="whitespace-pre-wrap">{{ item.content }}</p>
-                <MarkdownContent v-else :content="item.content" />
+                <MarkdownContent v-else-if="item.content" :content="item.content" />
                 <details
-                  v-for="(call, callIndex) in item.tool_calls || []"
+                  v-for="(call, callIndex) in item.tool_calls"
                   :key="callIndex"
                   class="dialogue-tool-call mt-3 border-t pt-2 text-sm"
                 >
-                  <summary class="cursor-pointer text-sm text-muted-foreground">
+                  <summary class="cursor-pointer break-all text-sm text-muted-foreground">
                     {{ call.name }}
+                    <span v-if="call.is_error" class="ml-2 text-destructive">
+                      {{ t('assistant.toolError') }}
+                    </span>
                   </summary>
+                  <p class="mt-2 text-sm text-muted-foreground">
+                    {{ t('assistant.toolArguments') }}
+                  </p>
+                  <pre
+                    class="app-code-content mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
+                    >{{ call.arguments_json }}</pre>
+                  <p class="mt-2 text-sm text-muted-foreground">{{ t('assistant.toolResult') }}</p>
                   <pre
                     class="app-code-content mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
                     >{{ call.result_json }}</pre>
                 </details>
               </div>
-              <DeploymentDialogueMessageFooter
+              <AssistantMessageFooter
+                v-if="item !== streamingMessage && item.content"
                 :content="item.content"
                 :created-at="item.created_at"
               />
@@ -116,8 +149,7 @@
                 class="dialogue-notice min-w-0 rounded-xl px-4 py-3 text-sm text-muted-foreground"
               >
                 <span class="processing-status" role="status">
-                  {{ t('deploymentDialogue.thinking') }}
-                  <span aria-hidden="true">{{ '.'.repeat(thinkingDotCount) }}</span>
+                  {{ t('assistant.thinking') }}
                 </span>
                 <ul
                   v-if="toolActivity.length > 0"
@@ -136,29 +168,43 @@
           </div>
         </div>
 
-        <form class="shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5" @submit.prevent="send">
+        <form
+          v-if="canWrite"
+          class="shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
+          @submit.prevent="send"
+        >
           <div class="dialogue-composer mx-auto w-full max-w-[78rem] rounded-xl p-3">
             <AppTextarea
               v-model="draft"
               class="dialogue-composer-input data-[disabled]:opacity-60"
-              :placeholder="t('deploymentDialogue.placeholder')"
-              :aria-label="t('deploymentDialogue.placeholder')"
+              :placeholder="t('assistant.placeholder')"
+              :aria-label="t('assistant.placeholder')"
               :aria-describedby="composerHintId"
-              :disabled="pending || historyLoading"
+              :disabled="pending || historyLoading || deletingConversation"
               rows="2"
               @keydown.enter.exact.prevent="send"
             />
             <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p :id="composerHintId" class="px-1 text-sm text-muted-foreground">
-                {{ t('deploymentDialogue.inputHint') }}
+                {{ t('assistant.inputHint') }}
               </p>
               <button
+                v-if="pending"
+                class="app-button ml-auto h-9 shrink-0 px-3"
+                type="button"
+                @click="stopGeneration"
+              >
+                <Square class="size-4" aria-hidden="true" />
+                {{ t('assistant.stop') }}
+              </button>
+              <button
+                v-else
                 class="app-button-primary ml-auto h-9 shrink-0 px-3"
                 type="submit"
-                :disabled="pending || historyLoading || !draft.trim()"
+                :disabled="historyLoading || deletingConversation || !draft.trim()"
               >
                 <Send class="size-4" aria-hidden="true" />
-                {{ t('deploymentDialogue.send') }}
+                {{ t('assistant.send') }}
               </button>
             </div>
           </div>
@@ -168,24 +214,27 @@
 
     <AppDrawer
       v-model:open="mobileHistoryOpen"
-      :title="t('deploymentDialogue.history')"
+      :title="t('assistant.history')"
       body-class="min-h-0 flex-1 overflow-hidden p-0"
     >
       <template #actions>
         <button
           type="button"
           class="app-icon-button"
-          :aria-label="t('deploymentDialogue.newConversation')"
-          :title="t('deploymentDialogue.newConversation')"
+          :aria-label="t('assistant.newConversation')"
+          :title="t('assistant.newConversation')"
+          :disabled="pending || deletingConversation"
           @click="startNewConversation"
         >
           <Plus class="size-4" />
         </button>
       </template>
-      <DeploymentDialogueHistory
+      <AssistantHistory
         :conversations="conversations"
         :active-conversation-id="activeConversationId"
         :loading="historyLoading"
+        :disabled="pending || deletingConversation"
+        :can-delete="canWrite"
         :show-header="false"
         @new="startNewConversation"
         @select="selectConversation"
@@ -195,11 +244,11 @@
 
     <AppDialog
       v-model:open="deleteDialogOpen"
-      :title="t('deploymentDialogue.deleteTitle')"
+      :title="t('assistant.deleteTitle')"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-foreground">
-        {{ t('deploymentDialogue.deleteDescription') }}
+        {{ t('assistant.deleteDescription') }}
       </p>
       <template #footer>
         <AppDialogActions
@@ -217,32 +266,45 @@
 <script setup lang="ts">
   import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { storeToRefs } from 'pinia';
-  import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue';
+  import { computed, nextTick, onUnmounted, ref, shallowRef, useId, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { MessageSquareText, PanelLeft, PanelLeftClose, Plus, Send, Trash2 } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
-  import { dialogueApi } from '@/api/dialogue/dialogue';
+  import { useRoute, useRouter } from 'vue-router';
+  import {
+    MessageSquareText,
+    PanelLeft,
+    PanelLeftClose,
+    Plus,
+    Send,
+    Square,
+    Trash2,
+  } from '@lucide/vue';
+  import { assistantApi } from '@/api/assistant/assistant';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppDrawer from '@/components/ui/AppDrawer.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import MarkdownContent from '@/components/ui/MarkdownContent.vue';
+  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
+  import { PERMISSIONS } from '@/constants/permissions';
   import type {
-    DeploymentDialogueConversation,
-    DeploymentDialogueStreamEvent,
-    DeploymentDialogueToolCall,
-  } from '@/gen/proto/orbit/v1/dialogue/dialogue';
-  import DeploymentDialogueHistory from '@/views/deployment/components/DeploymentDialogueHistory.vue';
-  import DeploymentDialogueMessageFooter from '@/views/deployment/components/DeploymentDialogueMessageFooter.vue';
-  import { newDeploymentDialogueConversationId } from '@/views/deployment/deploymentDialogueConversationId';
-  import {
-    type DeploymentDialogueConversationMessage,
-    useDeploymentDialogueStore,
-  } from '@/stores/deploymentDialogue';
+    AssistantConversation,
+    AssistantToolCall,
+  } from '@/gen/proto/orbit/v1/assistant/assistant';
+  import { type AssistantConversationMessage, useAssistantStore } from '@/stores/assistant';
+  import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { ApiError } from '@/utils/request';
   import { nowUTC } from '@/utils/time';
+  import { newAssistantConversationId } from './assistantConversationId';
+  import {
+    asAssistantScope,
+    parseAssistantQuery,
+    toolsetsForScope,
+    type AssistantScope,
+  } from './assistantScope';
+  import AssistantHistory from './components/AssistantHistory.vue';
+  import AssistantMessageFooter from './components/AssistantMessageFooter.vue';
 
   type ToolActivity = {
     name: string;
@@ -252,22 +314,37 @@
   const { t } = useI18n();
   const composerHintId = useId();
   const toast = useToast();
-  const dialogueStore = useDeploymentDialogueStore();
+  const route = useRoute();
+  const router = useRouter();
+  const assistantStore = useAssistantStore();
+  const authStore = useAuthStore();
   const projectStore = useProjectStore();
-  const { activeConversationId, conversations, messages } = storeToRefs(dialogueStore);
+  const { activeConversationId, conversations, messages } = storeToRefs(assistantStore);
+  const canWrite = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_WRITE));
   const draft = ref('');
-  const pending = ref(false);
-  const historyLoading = ref(false);
+  const scope = ref<AssistantScope>('all');
+  const readOnly = ref(false);
+  const scopeOptions = computed(() => [
+    { value: 'all', label: t('assistant.scopeAll') },
+    { value: 'ci', label: t('assistant.scopeCI') },
+    { value: 'cd', label: t('assistant.scopeCD') },
+  ]);
+  const turn = shallowRef<AbortController>();
+  const pending = computed(() => turn.value !== undefined);
+  const streamingMessage = ref<AssistantConversationMessage>();
+  const visibleMessages = computed(() =>
+    streamingMessage.value?.content ? [...messages.value, streamingMessage.value] : messages.value
+  );
+  const listLoading = ref(false);
+  const detailLoading = ref(false);
+  const historyLoading = computed(() => listLoading.value || detailLoading.value);
   const historyCollapsed = ref(false);
   const mobileHistoryOpen = ref(false);
   const deleteDialogOpen = ref(false);
   const deletingConversation = ref(false);
-  const conversationToDelete = ref<DeploymentDialogueConversation>();
-  const thinkingDotCount = ref(1);
+  const conversationToDelete = ref<AssistantConversation>();
   const scrollContainer = ref<HTMLElement>();
   const toolActivity = ref<ToolActivity[]>([]);
-  const completedToolCalls = ref<DeploymentDialogueToolCall[]>([]);
-  let thinkingDotsTimer: ReturnType<typeof setInterval> | undefined;
   let historyRequest = 0;
   let historySelectionRequest = 0;
   let historyReloadRequest = 0;
@@ -279,43 +356,86 @@
 
   watch(
     () => projectStore.activeProjectId,
-    (projectId) => {
+    (projectId, previousProjectId) => {
+      cancelActiveTurn();
+      if (previousProjectId) {
+        draft.value = '';
+      }
+      deleteDialogOpen.value = false;
+      conversationToDelete.value = undefined;
       void loadConversations(projectId);
     },
     { immediate: true }
   );
 
+  watch(
+    [() => route.query, pending, deletingConversation],
+    ([query, isPending, isDeleting]) => {
+      if (
+        route.name !== 'Assistant' ||
+        isPending ||
+        isDeleting ||
+        Object.keys(query).length === 0
+      ) {
+        return;
+      }
+      const options = parseAssistantQuery(query);
+      scope.value = options.scope ?? scope.value;
+      if (query.readonly !== undefined || options.prompt) {
+        readOnly.value = options.readOnly;
+      }
+      if (options.prompt) {
+        startNewConversation();
+        draft.value = options.prompt;
+      }
+      void router.replace({ path: '/assistant' });
+    },
+    { immediate: true }
+  );
+
+  function setScope(value: unknown) {
+    const selected = asAssistantScope(value);
+    if (selected) {
+      scope.value = selected;
+    }
+  }
+
   async function loadConversations(projectId = projectStore.activeProjectId) {
     const requestId = ++historyRequest;
-    ++historySelectionRequest;
-    dialogueStore.resetConversation();
+    const selectionAtStart = ++historySelectionRequest;
+    ++historyReloadRequest;
+    assistantStore.resetConversation();
     conversations.value = [];
+    detailLoading.value = false;
+    listLoading.value = Boolean(projectId);
     if (!projectId) {
-      historyLoading.value = false;
       return;
     }
-    historyLoading.value = true;
     try {
-      const response = await dialogueApi.listConversations(projectId);
+      const response = await assistantApi.listConversations(projectId);
       if (requestId !== historyRequest) {
         return;
       }
       conversations.value = response.items;
-      if (response.items[0]) {
-        await selectConversation(response.items[0].id, requestId);
+      if (
+        response.items[0] &&
+        historySelectionRequest === selectionAtStart &&
+        !draft.value.trim()
+      ) {
+        await selectConversation(response.items[0].id);
       }
     } catch (error: unknown) {
       if (requestId === historyRequest) {
-        toast.error(dialogueErrorMessage(error));
+        toast.error(assistantErrorMessage(error));
       }
     } finally {
       if (requestId === historyRequest) {
-        historyLoading.value = false;
+        listLoading.value = false;
       }
     }
   }
 
-  async function selectConversation(conversationId: string, loadRequestId?: number) {
+  async function selectConversation(conversationId: string) {
     if (pending.value || conversationId === activeConversationId.value) {
       mobileHistoryOpen.value = false;
       return;
@@ -325,28 +445,25 @@
     if (!projectId) {
       return;
     }
-    historyLoading.value = true;
+    detailLoading.value = true;
     try {
-      const detail = await dialogueApi.getConversation(projectId, conversationId);
-      if (
-        requestId !== historySelectionRequest ||
-        projectId !== projectStore.activeProjectId ||
-        (loadRequestId !== undefined && loadRequestId !== historyRequest)
-      ) {
+      const detail = await assistantApi.getConversation(projectId, conversationId);
+      if (requestId !== historySelectionRequest || projectId !== projectStore.activeProjectId) {
         return;
       }
       activeConversationId.value = detail.conversation?.id;
-      messages.value = detail.messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-        created_at: message.created_at,
-      }));
+      messages.value = detail.messages;
+      draft.value = '';
       mobileHistoryOpen.value = false;
       await scrollToLatest();
     } catch (error: unknown) {
-      toast.error(dialogueErrorMessage(error));
+      if (requestId === historySelectionRequest) {
+        toast.error(assistantErrorMessage(error));
+      }
     } finally {
-      historyLoading.value = false;
+      if (requestId === historySelectionRequest) {
+        detailLoading.value = false;
+      }
     }
   }
 
@@ -355,11 +472,16 @@
       return;
     }
     ++historySelectionRequest;
-    dialogueStore.resetConversation();
+    detailLoading.value = false;
+    assistantStore.resetConversation();
+    draft.value = '';
     mobileHistoryOpen.value = false;
   }
 
-  function requestDeleteConversation(conversation: DeploymentDialogueConversation) {
+  function requestDeleteConversation(conversation: AssistantConversation) {
+    if (!canWrite.value || pending.value || deletingConversation.value) {
+      return;
+    }
     conversationToDelete.value = conversation;
     deleteDialogOpen.value = true;
     mobileHistoryOpen.value = false;
@@ -368,26 +490,38 @@
   async function deleteConversation() {
     const conversation = conversationToDelete.value;
     const projectId = projectStore.activeProjectId;
-    if (!conversation || !projectId || deletingConversation.value) {
+    if (
+      !canWrite.value ||
+      !conversation ||
+      conversation.project_id !== projectId ||
+      deletingConversation.value ||
+      pending.value
+    ) {
       return;
     }
     deletingConversation.value = true;
-    ++historySelectionRequest;
+    const requestId = historyRequest;
+    ++historyReloadRequest;
     try {
-      await dialogueApi.deleteConversation(projectId, conversation.id);
+      await assistantApi.deleteConversation(projectId, conversation.id);
+      if (requestId !== historyRequest) {
+        return;
+      }
       conversations.value = conversations.value.filter((item) => item.id !== conversation.id);
       deleteDialogOpen.value = false;
       conversationToDelete.value = undefined;
       if (activeConversationId.value === conversation.id) {
         const nextConversation = conversations.value[0];
-        dialogueStore.resetConversation();
+        assistantStore.resetConversation();
         if (nextConversation) {
           await selectConversation(nextConversation.id);
         }
       }
-      toast.success(t('deploymentDialogue.deleteSuccess'));
+      toast.success(t('assistant.deleteSuccess'));
     } catch (error: unknown) {
-      toast.error(dialogueErrorMessage(error));
+      if (requestId === historyRequest) {
+        toast.error(assistantErrorMessage(error));
+      }
     } finally {
       deletingConversation.value = false;
     }
@@ -396,166 +530,176 @@
   async function send() {
     const content = draft.value.trim();
     const projectId = projectStore.activeProjectId;
-    if (!content || pending.value) {
+    if (
+      !canWrite.value ||
+      !content ||
+      pending.value ||
+      historyLoading.value ||
+      deletingConversation.value
+    ) {
       return;
     }
     if (!projectId) {
-      toast.error(t('deploymentDialogue.selectProjectRequired'));
+      toast.error(t('assistant.selectProjectRequired'));
       return;
     }
 
-    const conversationId = activeConversationId.value || newConversationId();
-    const userMessage: DeploymentDialogueConversationMessage = {
-      role: 'user',
-      content,
-      created_at: nowUTC(),
-    };
-    messages.value.push(userMessage);
+    const conversationId = activeConversationId.value ?? newAssistantConversationId();
+    const userMessage = { role: 'user', content, created_at: nowUTC(), tool_calls: [] };
+    const userIndex = messages.value.push(userMessage) - 1;
     draft.value = '';
-    pending.value = true;
-    startThinkingDots();
+    const controller = new AbortController();
+    const isCurrent = () => turn.value === controller && projectId === projectStore.activeProjectId;
+    turn.value = controller;
+    const responseMessage = ref<AssistantConversationMessage>({
+      role: 'assistant',
+      content: '',
+      tool_calls: [],
+    });
+    streamingMessage.value = responseMessage.value;
     toolActivity.value = [];
-    completedToolCalls.value = [];
-    await scrollToLatest();
+    void scrollToLatest();
+    let replaceStreamingContent = false;
     try {
-      let isComplete = false;
-      await dialogueApi.completeTurnStream(
+      await assistantApi.completeTurnStream(
         projectId,
         {
           conversation_id: conversationId,
           messages: messages.value
-            .filter((message) => !message.is_error)
-            .map(({ role, content: messageContent }) => ({ role, content: messageContent })),
+            .filter((message) => !message.interrupted && message.content.trim())
+            .map(({ role, content: messageContent }) => ({
+              role,
+              content: messageContent,
+              tool_calls: [],
+            })),
+          toolsets: toolsetsForScope(scope.value),
+          read_only: readOnly.value,
         },
         (event) => {
-          if (event.type === 'tool_call_started') {
+          if (!isCurrent() || controller.signal.aborted) {
+            return;
+          }
+          if (event.type === 'content_delta') {
+            if (replaceStreamingContent) {
+              responseMessage.value.content = event.delta;
+              replaceStreamingContent = false;
+            } else {
+              responseMessage.value.content += event.delta;
+            }
+          } else if (event.type === 'tool_call_started') {
+            replaceStreamingContent = true;
             addToolActivity(event.tool_call);
-          } else if (event.type === 'tool_call_completed') {
+          } else if (event.type === 'tool_call_completed' && event.tool_call) {
             completeToolActivity(event.tool_call);
+            responseMessage.value.tool_calls.push(event.tool_call);
           } else if (event.type === 'complete') {
-            messages.value.push({
-              role: 'assistant',
-              content: event.message,
-              created_at: nowUTC(),
-              tool_calls: completedToolCalls.value,
-            });
-            isComplete = true;
-          } else if (event.type === 'error') {
-            throw new ApiError(event.message, undefined, event.code, event.request_id);
+            responseMessage.value.content = event.message;
           }
           void scrollToLatest();
-        }
+        },
+        controller.signal
       );
-      if (!isComplete) {
-        throw contractMismatchError();
+      if (isCurrent()) {
+        activeConversationId.value = conversationId;
+        messages.value.push({ ...responseMessage.value, created_at: nowUTC() });
+        void refreshConversationList(projectId);
       }
-      activeConversationId.value = conversationId;
-      await refreshConversationList(projectId);
     } catch (error: unknown) {
-      userMessage.is_error = true;
-      const message = dialogueErrorMessage(error);
-      messages.value.push({
-        role: 'assistant',
-        content: t('deploymentDialogue.interrupted', { message }),
-        created_at: nowUTC(),
-        tool_calls: completedToolCalls.value,
-        is_error: true,
-      });
-      toast.error(message);
+      if (isCurrent()) {
+        messages.value[userIndex] = { ...userMessage, interrupted: true };
+        if (responseMessage.value.content || responseMessage.value.tool_calls.length) {
+          messages.value.push({
+            ...responseMessage.value,
+            interrupted: true,
+            created_at: nowUTC(),
+          });
+        }
+        if (error instanceof ApiError && error.code === 'request_aborted') {
+          toast.info(t('assistant.stopped'));
+        } else {
+          toast.error(assistantErrorMessage(error));
+        }
+      }
     } finally {
-      pending.value = false;
-      stopThinkingDots();
-      await scrollToLatest();
+      if (isCurrent()) {
+        turn.value = undefined;
+        streamingMessage.value = undefined;
+        toolActivity.value = [];
+        void scrollToLatest();
+      }
     }
   }
 
   async function refreshConversationList(projectId: string) {
     const requestId = ++historyReloadRequest;
     try {
-      const response = await dialogueApi.listConversations(projectId);
+      const response = await assistantApi.listConversations(projectId);
       if (requestId === historyReloadRequest && projectId === projectStore.activeProjectId) {
         conversations.value = response.items;
       }
     } catch (error: unknown) {
-      toast.error(dialogueErrorMessage(error));
+      if (requestId === historyReloadRequest && projectId === projectStore.activeProjectId) {
+        toast.error(assistantErrorMessage(error));
+      }
     }
   }
 
-  function newConversationId() {
-    return newDeploymentDialogueConversationId();
+  function stopGeneration() {
+    turn.value?.abort();
   }
 
-  function startThinkingDots() {
-    stopThinkingDots();
-    thinkingDotCount.value = 1;
-    thinkingDotsTimer = setInterval(() => {
-      thinkingDotCount.value = (thinkingDotCount.value % 6) + 1;
-    }, 1000);
+  function cancelActiveTurn() {
+    stopGeneration();
+    turn.value = undefined;
+    streamingMessage.value = undefined;
+    toolActivity.value = [];
   }
 
-  function stopThinkingDots() {
-    if (thinkingDotsTimer !== undefined) {
-      clearInterval(thinkingDotsTimer);
-      thinkingDotsTimer = undefined;
-    }
-  }
-
-  function messageClass(message: DeploymentDialogueConversationMessage) {
-    return message.is_error
-      ? 'dialogue-message-error w-full text-destructive'
+  function messageClass(message: AssistantConversationMessage) {
+    return message.interrupted
+      ? 'dialogue-message-interrupted w-full text-foreground'
       : 'dialogue-message-assistant w-full text-foreground';
   }
 
-  function addToolActivity(toolCall: DeploymentDialogueStreamEvent['tool_call']) {
+  function addToolActivity(toolCall: AssistantToolCall | undefined) {
     if (toolCall) {
       toolActivity.value.push({ name: toolCall.name, status: 'running' });
     }
   }
 
-  function completeToolActivity(toolCall: DeploymentDialogueStreamEvent['tool_call']) {
-    if (!toolCall) {
-      return;
-    }
+  function completeToolActivity(toolCall: AssistantToolCall) {
     const activity = [...toolActivity.value]
       .reverse()
       .find((item) => item.name === toolCall.name && item.status === 'running');
     if (activity) {
       activity.status = toolCall.is_error ? 'failed' : 'completed';
     }
-    completedToolCalls.value.push(toolCall);
   }
 
   function toolActivityText(activity: ToolActivity) {
     if (activity.status === 'failed') {
-      return t('deploymentDialogue.toolFailed', { name: activity.name });
+      return t('assistant.toolFailed', { name: activity.name });
     }
     if (activity.status === 'completed') {
-      return t('deploymentDialogue.toolCompleted', { name: activity.name });
+      return t('assistant.toolCompleted', { name: activity.name });
     }
-    return t('deploymentDialogue.toolRunning', { name: activity.name });
+    return t('assistant.toolRunning', { name: activity.name });
   }
 
-  function dialogueErrorMessage(error: unknown) {
+  function assistantErrorMessage(error: unknown) {
     if (error instanceof ApiError) {
-      if (error.code === 'deployment_dialogue_not_configured') {
-        return t('deploymentDialogue.notConfigured');
+      if (error.code === 'assistant_not_configured') {
+        return t('assistant.notConfigured');
       }
       if (error.code === 'request_timeout') {
-        return t('deploymentDialogue.requestTimeout');
+        return t('assistant.requestTimeout');
+      }
+      if (error.code === 'validation_failed') {
+        return t('assistant.invalidRequest');
       }
       return error.message;
     }
-    return error instanceof Error ? error.message : t('deploymentDialogue.sendFailed');
-  }
-
-  function contractMismatchError() {
-    return new ApiError(
-      '服务响应格式异常',
-      undefined,
-      'contract_mismatch',
-      undefined,
-      'contract_mismatch'
-    );
+    return error instanceof Error ? error.message : t('assistant.sendFailed');
   }
 
   async function scrollToLatest() {
@@ -565,7 +709,12 @@
     }
   }
 
-  onUnmounted(stopThinkingDots);
+  onUnmounted(() => {
+    cancelActiveTurn();
+    ++historyRequest;
+    ++historySelectionRequest;
+    ++historyReloadRequest;
+  });
 </script>
 
 <style scoped>
@@ -580,9 +729,8 @@
     background: var(--dialogue-accent-surface);
   }
 
-  .dialogue-message-error {
-    border-color: color-mix(in srgb, hsl(var(--destructive)) 20%, hsl(var(--background)));
-    background: color-mix(in srgb, hsl(var(--destructive)) 5%, hsl(var(--background)));
+  .dialogue-message-interrupted {
+    border-style: dashed;
   }
 
   .dialogue-notice {

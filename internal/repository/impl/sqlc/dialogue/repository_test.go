@@ -1,7 +1,6 @@
 package dialoguerepo
 
 import (
-	"context"
 	"database/sql"
 	"testing"
 	"time"
@@ -12,13 +11,19 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.T) {
+func openSQLiteDialogueDB(t *testing.T) *sql.DB {
+	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	database.SetMaxOpenConns(1)
+	return database
+}
+
+func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.T) {
+	database := openSQLiteDialogueDB(t)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +31,7 @@ func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.
 		t.Fatal(err)
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	repository := NewRepository(database)
 	createdAt := time.Date(2026, 8, 15, 10, 0, 0, 0, time.UTC)
 	conversations := []model.DeploymentDialogueConversation{
@@ -39,8 +44,9 @@ func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.
 			t.Fatalf("create conversation %s: %v", conversation.Id, err)
 		}
 	}
+	const toolCallsJSON = `[{"name":"orbit_list_pipelines","arguments":{},"result":{"pipelines":[]}}]`
 	for _, message := range []model.DeploymentDialogueMessage{
-		{Id: "message-2", ConversationId: "conversation-2", Role: "assistant", Content: "回答", CreatedAt: createdAt},
+		{Id: "message-2", ConversationId: "conversation-2", Role: "assistant", Content: "回答", ToolCallsJSON: toolCallsJSON, CreatedAt: createdAt},
 		{Id: "message-1", ConversationId: "conversation-2", Role: "user", Content: "问题", CreatedAt: createdAt},
 	} {
 		if err := repository.CreateDeploymentDialogueMessage(ctx, "project-1", message); err != nil {
@@ -62,6 +68,9 @@ func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.
 	if len(messages) != 2 || messages[0].Id != "message-1" || messages[1].Id != "message-2" {
 		t.Fatalf("messages = %#v", messages)
 	}
+	if messages[0].ToolCallsJSON != "" || messages[1].ToolCallsJSON != toolCallsJSON {
+		t.Fatalf("tool calls round trip: user = %q, assistant = %q", messages[0].ToolCallsJSON, messages[1].ToolCallsJSON)
+	}
 
 	if err := repository.DeleteDeploymentDialogueConversation(ctx, "project-1", "conversation-2"); err != nil {
 		t.Fatalf("delete conversation: %v", err)
@@ -72,5 +81,47 @@ func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.
 	}
 	if count != 0 {
 		t.Fatalf("conversation messages = %d, want 0", count)
+	}
+}
+
+func TestSQLiteDialogueMessageToolCallsMigrationRoundTrip(t *testing.T) {
+	database := openSQLiteDialogueDB(t)
+	const driver = config.DatabaseDriverSQLite
+	if err := db.MigrateTo(database, driver, 62); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project one', 'project-one')`); err != nil {
+		t.Fatal(err)
+	}
+	repository := NewRepository(database)
+	createdAt := time.Date(2026, 8, 15, 10, 0, 0, 0, time.UTC)
+	conversation := model.DeploymentDialogueConversation{
+		Id: "conversation-1", ProjectId: "project-1", CreatedByUserId: "user-1", Title: "历史对话", CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
+	if err := repository.CreateDeploymentDialogueConversation(ctx, conversation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at)
+		VALUES ('historical-message', 'conversation-1', 'assistant', '历史回答', ?)`, createdAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateTo(database, driver, 63); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := repository.ListDeploymentDialogueMessages(ctx, conversation.ProjectId, conversation.Id)
+	if err != nil || len(messages) != 1 || messages[0].Content != "历史回答" || messages[0].ToolCallsJSON != "" {
+		t.Fatalf("upgraded historical message: messages=%#v err=%v", messages, err)
+	}
+	if err := db.MigrateTo(database, driver, 62); err != nil {
+		t.Fatal(err)
+	}
+	var content string
+	var columns int
+	err = database.QueryRowContext(ctx, `SELECT content,
+		(SELECT count(*) FROM pragma_table_info('deployment_dialogue_message') WHERE name = 'tool_calls_json')
+		FROM deployment_dialogue_message WHERE id = 'historical-message'`).Scan(&content, &columns)
+	if err != nil || content != "历史回答" || columns != 0 {
+		t.Fatalf("downgraded historical message: content=%q tool_calls_json columns=%d err=%v", content, columns, err)
 	}
 }

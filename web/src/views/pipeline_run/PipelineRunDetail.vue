@@ -39,6 +39,14 @@
           <Loader2 class="h-4 w-4" :class="isPolling ? 'animate-spin' : ''" />
           {{ isPolling ? t('pipelineRun.autoRefreshing') : t('pipelineRun.refreshPaused') }}
         </button>
+        <button
+          v-if="canReadAssistant && run && run.id === runId"
+          type="button"
+          class="app-button h-9 px-3"
+          @click="investigateRun(run)"
+        >
+          {{ t('assistant.investigateWithAI') }}
+        </button>
         <button class="app-button h-9 px-4" @click="router.push('/pipeline-run')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
@@ -409,6 +417,7 @@
   import { provideLogStreamCache, useLogStream } from '@/composables/useLogStream';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
+  import { PERMISSIONS } from '@/constants/permissions';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import type {
     PipelineRunResp,
@@ -419,6 +428,7 @@
     PipelineSnapshotResp,
     SnapshotStageResp,
   } from '@/gen/proto/orbit/v1/pipeline/snapshot';
+  import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
@@ -432,6 +442,8 @@
   const runId = computed(() => route.params.id as string);
   const { t } = useI18n();
   const toast = useToast();
+  const authStore = useAuthStore();
+  const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
   const projectStore = useProjectStore();
 
   const { loading, execute } = useStatusAsync();
@@ -608,6 +620,21 @@
   function handleArtifactSearch() {
     appliedArtifactSearch.value = artifactSearchText.value;
     void fetchArtifacts();
+  }
+
+  function investigateRun(currentRun: PipelineRunResp) {
+    void router.push({
+      path: '/assistant',
+      query: {
+        scope: 'ci',
+        readonly: '1',
+        prompt: t('assistant.investigatePipelineRunPrompt', {
+          runId: currentRun.id,
+          pipelineName: currentRun.pipeline_name,
+          status: currentRun.status,
+        }),
+      },
+    });
   }
 
   async function handleRetry() {

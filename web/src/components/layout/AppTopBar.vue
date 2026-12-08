@@ -144,9 +144,10 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import {
     getProjectSwitchListPath,
-    primaryNavigation,
+    resolvePrimaryNavigation,
     type PrimaryNavigationKey,
   } from '@/navigation';
+  import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { isProjectInitializationPath } from '@/router/projectReadiness';
   import { useTheme } from '@/composables/useTheme';
@@ -172,6 +173,7 @@
   }>();
 
   const router = useRouter();
+  const authStore = useAuthStore();
   const projectStore = useProjectStore();
   const { theme, cycleTheme } = useTheme();
   const { t, locale } = useI18n({ useScope: 'global' });
@@ -182,10 +184,10 @@
   );
 
   const localizedPrimaryNavigation = computed(() =>
-    primaryNavigation.map((item) => ({
-      ...item,
-      label: t(item.labelKey),
-    }))
+    resolvePrimaryNavigation({
+      hasPermission: (permission) => authStore.hasPermission(permission),
+      t: (key) => t(key),
+    })
   );
 
   const nextLocale = computed<Locale>(() => (locale.value === 'zh-CN' ? 'en-US' : 'zh-CN'));

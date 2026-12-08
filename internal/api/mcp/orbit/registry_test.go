@@ -16,6 +16,22 @@ func TestSessionRegistersOnlySelectedTools(t *testing.T) {
 			read:  []string{"orbit_list_projects", "orbit_select_project", "orbit_get_current_project", "orbit_get_project_environment"},
 			write: []string{"orbit_update_project_environment", "orbit_probe_project_environment"},
 		},
+		ToolsetCIConfig: {
+			read: []string{
+				"orbit_list_repositories", "orbit_get_repository", "orbit_list_credentials", "orbit_get_credential", "orbit_list_artifact_registries", "orbit_get_artifact_registry",
+				"orbit_list_pipeline_stages", "orbit_get_pipeline_stage", "orbit_list_pipelines", "orbit_get_pipeline", "orbit_get_pipeline_snapshot",
+				"orbit_preview_pipeline_template_update", "orbit_preview_pipeline_stage_template_update",
+			},
+			write: []string{
+				"orbit_create_repository", "orbit_update_repository", "orbit_delete_repository", "orbit_create_artifact_registry", "orbit_update_artifact_registry", "orbit_delete_artifact_registry",
+				"orbit_create_pipeline_stage", "orbit_update_pipeline_stage", "orbit_delete_pipeline_stage", "orbit_create_pipeline", "orbit_update_pipeline", "orbit_delete_pipeline",
+				"orbit_instantiate_pipeline", "orbit_import_pipeline_stage", "orbit_update_pipeline_stage_node", "orbit_delete_pipeline_stage_node", "orbit_apply_pipeline_template_update", "orbit_apply_pipeline_stage_template_update",
+			},
+		},
+		ToolsetCIRun: {
+			read:  []string{"orbit_list_pipeline_runs", "orbit_get_pipeline_run", "orbit_list_pipeline_run_artifacts", "orbit_list_artifacts", "orbit_get_artifact", "orbit_wait_pipeline_run", "orbit_pipeline_stage_log"},
+			write: []string{"orbit_delete_pipeline_run", "orbit_trigger_pipeline", "orbit_retry_pipeline_run", "orbit_cancel_pipeline_run"},
+		},
 		ToolsetCDConfig: {
 			read: []string{
 				"orbit_list_applications", "orbit_get_application", "orbit_list_versions", "orbit_get_version", "orbit_preview_version",
@@ -52,7 +68,10 @@ func TestSessionRegistersOnlySelectedTools(t *testing.T) {
 		{"explicit empty", SessionOptions{Toolsets: []Toolset{}}},
 		{"read only", SessionOptions{ReadOnly: true}},
 		{"core", SessionOptions{Toolsets: []Toolset{ToolsetCore}}},
-		{"reserved CI", SessionOptions{Toolsets: []Toolset{ToolsetCIConfig, ToolsetCIRun}}},
+		{"CI config", SessionOptions{Toolsets: []Toolset{ToolsetCIConfig}}},
+		{"read only CI config", SessionOptions{Toolsets: []Toolset{ToolsetCIConfig}, ReadOnly: true}},
+		{"CI run", SessionOptions{Toolsets: []Toolset{ToolsetCIRun}}},
+		{"read only CI run", SessionOptions{Toolsets: []Toolset{ToolsetCIRun}, ReadOnly: true}},
 		{"CD config", SessionOptions{Toolsets: []Toolset{ToolsetCDConfig}}},
 		{"CD deploy", SessionOptions{Toolsets: []Toolset{ToolsetCDDeploy}}},
 		{"CD ingress", SessionOptions{Toolsets: []Toolset{ToolsetCDIngress}}},

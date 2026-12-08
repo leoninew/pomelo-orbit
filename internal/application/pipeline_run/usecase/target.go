@@ -28,7 +28,7 @@ func applyRunTargetSnapshot(run *model.PipelineRun, target environmentport.Targe
 func verifyRunTargetSnapshot(run model.PipelineRun, environment model.Environment) error {
 	if run.EnvironmentId == nil || *run.EnvironmentId == "" ||
 		run.EnvironmentTargetType == nil || run.EnvironmentTargetRevision == nil || *run.EnvironmentTargetRevision < 1 {
-		return errors.New("pipeline run has no environment target snapshot; retry run")
+		return apperror.New(apperror.KindConflict, "pipeline run has no environment target snapshot; retry run")
 	}
 	if *run.EnvironmentId != environment.Id || *run.EnvironmentTargetType != environment.TargetType ||
 		*run.EnvironmentTargetRevision != environment.TargetRevision ||
@@ -36,7 +36,7 @@ func verifyRunTargetSnapshot(run model.PipelineRun, environment model.Environmen
 		(environment.IsSSH() && (run.SSHCredentialId == nil || run.SSHCredentialRevision == nil ||
 			*run.SSHCredentialId != environment.SSH.CredentialId || *run.SSHCredentialRevision != environment.SSH.CredentialRevision)) ||
 		(!environment.IsLocal() && !environment.IsSSH()) {
-		return errors.New("project environment changed after pipeline run was queued; retry run")
+		return apperror.New(apperror.KindConflict, "project environment changed after pipeline run was queued; retry run")
 	}
 	return nil
 }
@@ -54,7 +54,7 @@ func runEnvironment(ctx context.Context, environments repository.EnvironmentStor
 	}
 	environment, err := environments.EnvironmentByProject(ctx, projectId)
 	if errors.Is(err, repository.ErrNotFound) {
-		return model.Environment{}, errors.New("project environment no longer exists; pipeline run files cannot be located")
+		return model.Environment{}, apperror.New(apperror.KindConflict, "project environment no longer exists; pipeline run files cannot be located")
 	}
 	if err != nil {
 		return model.Environment{}, fmt.Errorf("load pipeline run environment: %w", err)
@@ -63,7 +63,7 @@ func runEnvironment(ctx context.Context, environments repository.EnvironmentStor
 		run.SSHCredentialId == nil && run.SSHCredentialRevision == nil {
 		if !environment.IsLocal() || environment.CreatedAt.After(run.CreatedAt) ||
 			environment.UpdatedAt.IsZero() || !environment.UpdatedAt.Add(time.Second).Before(run.CreatedAt) {
-			return model.Environment{}, errors.New("historical pipeline run target cannot be verified; files cannot be located safely")
+			return model.Environment{}, apperror.New(apperror.KindConflict, "historical pipeline run target cannot be verified; files cannot be located safely")
 		}
 		return environment, nil
 	}
@@ -146,10 +146,10 @@ func (s Service) runtimeForRun(ctx context.Context, projectId string, run model.
 			return runFiles{}, errors.New("SSH pipeline runtime is not configured")
 		}
 		workspace, _, logs, err := s.remoteRuntime.RuntimeForTarget(ctx, target)
-		return runFiles{workspace: workspace, reader: logs}, err
+		return runFiles{environment: environment, workspace: workspace, reader: logs}, err
 	}
 	workspace, err := workspaceForEnvironment(ctx, s.workspace, environment)
-	return runFiles{workspace: workspace, reader: s.logStore}, err
+	return runFiles{environment: environment, workspace: workspace, reader: s.logStore}, err
 }
 
 func (s Service) workspaceForRun(ctx context.Context, projectId string, run model.PipelineRun) (pipelinerunport.Workspace, error) {
@@ -159,6 +159,7 @@ func (s Service) workspaceForRun(ctx context.Context, projectId string, run mode
 
 // runFiles is the read/cleanup resource view; it cannot execute a stage.
 type runFiles struct {
-	workspace pipelinerunport.Workspace
-	reader    pipelinerunport.LogReader
+	environment model.Environment
+	workspace   pipelinerunport.Workspace
+	reader      pipelinerunport.LogReader
 }

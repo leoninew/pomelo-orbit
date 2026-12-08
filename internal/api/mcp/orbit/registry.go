@@ -50,6 +50,16 @@ func (c *core) registerTools(server *mcp.Server, options SessionOptions) {
 		c.registerCoreTools(reg)
 		c.registerEnvironmentTools(reg)
 	}
+	if enabled(ToolsetCIConfig) {
+		c.registerRepositoryTools(reg)
+		c.registerCredentialTools(reg)
+		c.registerArtifactRegistryTools(reg)
+		c.registerPipelineStageTools(reg)
+		c.registerPipelineTools(reg)
+	}
+	if enabled(ToolsetCIRun) {
+		c.registerPipelineRunTools(reg)
+	}
 	if enabled(ToolsetCDConfig) {
 		c.registerApplicationTools(reg)
 		c.registerVersionComponentTools(reg)

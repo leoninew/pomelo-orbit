@@ -110,6 +110,11 @@ func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies
 	return orbitmcp.Dependencies{
 		TransactionRunner:  services.TransactionRunner,
 		Project:            services.ProjectService,
+		Repository:         services.RepositoryService,
+		Credential:         services.CredentialService,
+		ArtifactRegistry:   services.ArtifactRegistryService,
+		Pipeline:           services.PipelineService,
+		PipelineRun:        services.PipelineRunService,
 		Application:        services.ApplicationService,
 		Service:            services.ServiceService,
 		ServiceCopy:        services.ServiceCopyService,

@@ -34,6 +34,19 @@ type PipelineRunDetail struct {
 	VersionBinding    *model.PipelineRunVersionBinding
 }
 
+type StageLog struct {
+	Logs       string
+	Offset     int64
+	Truncated  bool
+	IsComplete bool
+	Status     string
+}
+
+type PipelineRunWaitResult struct {
+	Run      PipelineRunDetail
+	TimedOut bool
+}
+
 type ArtifactListInput struct {
 	ProjectId    string
 	RepositoryId string

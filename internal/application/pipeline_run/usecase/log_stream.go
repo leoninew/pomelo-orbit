@@ -9,28 +9,13 @@ import (
 )
 
 func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runId, stageId, cursor string) (logstream.Subscription, error) {
-	run, err := s.loadPipelineRunForUser(ctx, userId, projectId, runId)
+	log, err := s.openStageLog(ctx, userId, projectId, runId, stageId)
 	if err != nil {
 		return logstream.Subscription{}, err
 	}
-	stage, err := s.store.PipelineStageRun(ctx, projectId, stageId)
-	if err != nil || stage.PipelineRunId != run.Id {
-		return logstream.Subscription{}, apperror.New(apperror.KindNotFound, "Pipeline stage not found")
-	}
-	environment, err := runEnvironment(ctx, s.environments, projectId, run)
-	if err != nil {
-		return logstream.Subscription{}, apperror.Wrap(apperror.KindConflict, "Pipeline log target changed", err)
-	}
-	runtime, err := s.runtimeForRun(ctx, projectId, run)
-	if err != nil {
-		return logstream.Subscription{}, err
-	}
-	source := logstream.SourceId(fmt.Sprintf("ci:%s:%s:%s:%s:%d:%s", projectId, run.Id, stage.Id, environment.Id, environment.TargetRevision, environment.WorkspaceRoot))
-	reader, err := runtime.reader.OpenReader(ctx, runtime.workspace.StageLogPath(run.Id, stage.Id))
-	if err != nil {
-		return logstream.Subscription{}, apperror.Wrap(apperror.KindUnavailable, "Failed to open pipeline logs", err)
-	}
-	return logstream.File(source, cursor, stage.Status, reader, func(ctx context.Context) (string, error) {
+	environment := log.environment
+	source := logstream.SourceId(fmt.Sprintf("ci:%s:%s:%s:%s:%d:%s", projectId, log.stage.PipelineRunId, log.stage.Id, environment.Id, environment.TargetRevision, environment.WorkspaceRoot))
+	return logstream.File(source, cursor, log.stage.Status, log.reader, func(ctx context.Context) (string, error) {
 		currentRun, err := s.loadPipelineRunForUser(ctx, userId, projectId, runId)
 		if err != nil {
 			return "", err
@@ -48,10 +33,7 @@ func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runI
 				return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
 			}
 		}
-		currentStage, err := s.store.PipelineStageRun(ctx, projectId, stageId)
-		if err != nil || currentStage.PipelineRunId != run.Id {
-			return "", apperror.New(apperror.KindNotFound, "Pipeline stage not found")
-		}
-		return currentStage.Status, nil
+		currentStage, err := s.stageForLog(ctx, projectId, currentRun.Id, stageId)
+		return currentStage.Status, err
 	})
 }

@@ -287,6 +287,63 @@ func TestCompleteTurnRejectsDuplicateDeploymentForService(t *testing.T) {
 	}
 }
 
+func TestCompleteTurnRequiresPipelineAndDeploymentWaitsBeforeFinalReply(t *testing.T) {
+	mcp := &fakeMCPClient{results: map[string]json.RawMessage{
+		"orbit_retry_pipeline_run": json.RawMessage(`{"resource_ids":{"source_run_id":"source-1","run_id":"run-2","pipeline_id":"pipeline-1"}}`),
+		"orbit_wait_pipeline_run":  json.RawMessage(`{"run_id":"run-2","status":"running","timed_out":true}`),
+		"orbit_deploy":             json.RawMessage(`{"resource_ids":{"service_id":"service-1","deployment_id":"deployment-1"}}`),
+		"orbit_wait_deployment":    json.RawMessage(`{"deployment_id":"deployment-1","status":"succeeded","timed_out":false}`),
+	}}
+	call := func(id, name, arguments string) port.ToolCall {
+		return port.ToolCall{Id: id, Name: name, Arguments: json.RawMessage(arguments)}
+	}
+	const finalReply = "运行 run-2 等待超时，目前仍在运行。部署 deployment-1 已成功。"
+	llm := &fakeLLM{configured: true, responses: []port.CompletionResponse{
+		{ToolCalls: []port.ToolCall{
+			call("retry", "orbit_retry_pipeline_run", `{"run_id":"source-1"}`),
+			call("update", "orbit_update_service_basic", `{"service_id":"service-1"}`),
+		}},
+		{ToolCalls: []port.ToolCall{
+			call("early-deploy", "orbit_deploy", `{"service_id":"service-1"}`),
+			call("preview", "orbit_preview_service", `{"service_id":"service-1"}`),
+			call("deploy", "orbit_deploy", `{"service_id":"service-1"}`),
+		}},
+		{Content: "已提交构建和部署。"},
+		{ToolCalls: []port.ToolCall{call("ci-wait", "orbit_wait_pipeline_run", `{"run_id":"run-2","timeout_seconds":1}`)}},
+		{Content: "构建仍在运行。"},
+		{ToolCalls: []port.ToolCall{call("cd-wait", "orbit_wait_deployment", `{"deployment_id":"deployment-1"}`)}},
+		{Content: finalReply},
+	}}
+	store := newFakeDialogueStore()
+	service := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 7, llm, &fakeMCPFactory{client: mcp})
+	result, err := service.CompleteTurn(context.Background(), "user-1", "project-1", dialoguedto.TurnInput{
+		Messages: []dialoguedto.Message{{Role: "user", Content: "重试前端构建，并独立部署已发布的数据库版本。"}},
+	})
+	if err != nil || result.Message != finalReply || result.Conversation.Id == "" {
+		t.Fatalf("CompleteTurn() = %#v, %v", result, err)
+	}
+	if len(result.ToolCalls) != 7 || !result.ToolCalls[2].IsError || !strings.Contains(result.ToolCalls[2].ResultJSON, "orbit_preview_service") {
+		t.Fatalf("expected the early deployment to require a preview, got %#v", result.ToolCalls)
+	}
+	persisted := store.messages[result.Conversation.Id]
+	if len(persisted) != 2 || persisted[1].Content != finalReply {
+		t.Fatalf("persisted messages = %#v", persisted)
+	}
+	if len(llm.requests) != 7 {
+		t.Fatalf("LLM request count = %d, want 7", len(llm.requests))
+	}
+	bothWaits := llm.requests[3].Messages[len(llm.requests[3].Messages)-1]
+	for _, expected := range []string{"orbit_wait_pipeline_run", "run-2", "current status", "orbit_wait_deployment", "deployment-1"} {
+		if !strings.Contains(bothWaits.Content, expected) {
+			t.Fatalf("wait reminder %q is missing %q", bothWaits.Content, expected)
+		}
+	}
+	deploymentWait := llm.requests[5].Messages[len(llm.requests[5].Messages)-1]
+	if !strings.Contains(deploymentWait.Content, "orbit_wait_deployment") || strings.Contains(deploymentWait.Content, "orbit_wait_pipeline_run") {
+		t.Fatalf("reminder after CI wait timed out = %q", deploymentWait.Content)
+	}
+}
+
 func TestCompleteTurnStopsAfterConfiguredToolCallRounds(t *testing.T) {
 	mcp := &fakeMCPClient{tools: []port.ToolDefinition{{Name: "orbit_list_applications"}}}
 	service := New(
@@ -345,8 +402,9 @@ func (f *fakeMCPFactory) Connect(_ context.Context, actorUserId string, _ string
 }
 
 type fakeMCPClient struct {
-	tools []port.ToolDefinition
-	calls []fakeMCPCall
+	tools   []port.ToolDefinition
+	calls   []fakeMCPCall
+	results map[string]json.RawMessage
 }
 
 type fakeMCPCall struct {
@@ -359,6 +417,9 @@ func (f *fakeMCPClient) ListTools(context.Context) ([]port.ToolDefinition, error
 
 func (f *fakeMCPClient) CallTool(_ context.Context, name string, _ json.RawMessage) (json.RawMessage, bool, error) {
 	f.calls = append(f.calls, fakeMCPCall{name: name})
+	if result, ok := f.results[name]; ok {
+		return result, false, nil
+	}
 	return json.RawMessage(`{"applications":[]}`), false, nil
 }
 

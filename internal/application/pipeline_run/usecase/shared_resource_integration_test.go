@@ -19,11 +19,13 @@ import (
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
 	pipelinesvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline/usecase"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
 	repositorysvc "github.com/leoninew/pomelo-orbit/internal/application/repository/usecase"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	databasepkg "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
@@ -108,6 +110,12 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	runService := func(environment model.Environment, dispatcher pipelinerunport.PipelineRunDispatcher) Service {
+		return New(nil, projects, repositories, pipelines, runs, applications,
+			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
+			tx.NewTransactionRunner(database), dispatcher, directTriggerWorkspace{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil,
+		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: &remoteRunnerStub{}, logs: &remoteLogStub{}})
+	}
 	runIds := make(map[string]string)
 	for _, projectId := range []string{projectA, projectB} {
 		instance, err := pipelineService.InstantiatePipeline(ctx, userId, projectId, template.Id, pipelinedto.PipelineInstantiateInput{
@@ -125,10 +133,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 			nil, nil, directTriggerWorkspace{}, secretKey, slog.New(slog.NewTextHandler(io.Discard, nil)),
 			30*time.Second, time.Second, nil, nil, nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: runner, logs: &remoteLogStub{}})
-		service := New(nil, projects, repositories, pipelines, runs, applications,
-			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
-			nil, nil, directTriggerWorkspace{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil,
-		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: runner, logs: &remoteLogStub{}})
+		service := runService(environment, nil)
 		created, err := service.TriggerPipeline(ctx, userId, projectId, instance.Pipeline.Id, "main")
 		if err != nil {
 			t.Fatalf("trigger in %s: %v", projectId, err)
@@ -155,4 +160,74 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	if _, err := runs.PipelineRun(ctx, projectB, runIds[projectA]); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("Project B loaded Project A run: %v", err)
 	}
+	t.Run("failed retry enqueue leaves repository available", func(t *testing.T) {
+		environment := readySSHTarget()
+		environment.Id, environment.ProjectId = "env-"+projectA, projectA
+		queueErr := errors.New("queue write failed")
+		service := runService(environment, rejectingRunDispatcher{err: queueErr})
+		if _, err := service.RetryPipelineRun(t.Context(), userId, projectA, runIds[projectA]); !errors.Is(err, queueErr) {
+			t.Fatalf("retry error = %v, want %v", err, queueErr)
+		}
+		active, err := runs.RepositoryHasActivePipelineRun(t.Context(), projectA, repo.Repository.Id)
+		if err != nil || active {
+			t.Fatalf("repository has active run after enqueue failure = %t, err = %v", active, err)
+		}
+	})
+	t.Run("cancel commits or rolls back run and stage together", func(t *testing.T) {
+		ctx := t.Context()
+		environment := readySSHTarget()
+		environment.Id, environment.ProjectId = "env-"+projectA, projectA
+		service := runService(environment, nil)
+		created, err := service.RetryPipelineRun(ctx, userId, projectA, runIds[projectA])
+		if err != nil {
+			t.Fatal(err)
+		}
+		runId := created.Run.Id
+		stages, err := runs.ListPipelineStageRuns(ctx, projectA, runId)
+		if err != nil || len(stages) != 1 {
+			t.Fatalf("created %d stages, err = %v", len(stages), err)
+		}
+		stageId := stages[0].Id
+		if started, err := runs.BeginPipelineRun(ctx, projectA, runId); err != nil || !started {
+			t.Fatalf("start run = %t, err = %v", started, err)
+		}
+		if started, err := runs.BeginPipelineStageRun(ctx, projectA, stageId); err != nil || !started {
+			t.Fatalf("start stage = %t, err = %v", started, err)
+		}
+		assertStored := func(wantStatus string, wantFinished bool) {
+			t.Helper()
+			run, err := runs.PipelineRun(ctx, projectA, runId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stage, err := runs.PipelineStageRun(ctx, projectA, stageId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if run.Status != wantStatus || stage.Status != wantStatus || (run.FinishedAt != nil) != wantFinished || (stage.FinishedAt != nil) != wantFinished {
+				t.Fatalf("want both %s (finished=%t), got run %s at %v and stage %s at %v", wantStatus, wantFinished, run.Status, run.FinishedAt, stage.Status, stage.FinishedAt)
+			}
+		}
+		if _, err := database.ExecContext(ctx, `CREATE TEMP TRIGGER reject_stage_cancel BEFORE UPDATE OF status ON pipeline_stage_run
+			WHEN NEW.status = 'canceled' BEGIN SELECT RAISE(ABORT, 'stage cancellation rejected'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.CancelPipelineRun(ctx, userId, projectA, runId); err == nil || !strings.Contains(err.Error(), "stage cancellation rejected") {
+			t.Fatalf("expected stage cancellation failure, got %v", err)
+		}
+		assertStored(status.WorkStatusRunning, false)
+		if _, err := database.ExecContext(ctx, `DROP TRIGGER reject_stage_cancel`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.CancelPipelineRun(ctx, userId, projectA, runId); err != nil {
+			t.Fatal(err)
+		}
+		assertStored(status.WorkStatusCanceled, true)
+	})
+}
+
+type rejectingRunDispatcher struct{ err error }
+
+func (dispatcher rejectingRunDispatcher) DispatchPipelineRun(context.Context, pipelinerundto.PipelineRunDispatchInput) error {
+	return dispatcher.err
 }

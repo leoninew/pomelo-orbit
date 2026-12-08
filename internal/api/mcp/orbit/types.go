@@ -7,6 +7,9 @@ import (
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
+	artifactregistrydto "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/dto"
+	artifactregistrysvc "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/usecase"
+	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -14,7 +17,13 @@ import (
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewaysvc "github.com/leoninew/pomelo-orbit/internal/application/gateway/usecase"
+	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
+	pipelinesvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline/usecase"
+	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	pipelinerunsvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/usecase"
 	projectsvc "github.com/leoninew/pomelo-orbit/internal/application/project/usecase"
+	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
+	repositorysvc "github.com/leoninew/pomelo-orbit/internal/application/repository/usecase"
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
 	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
 	routesvc "github.com/leoninew/pomelo-orbit/internal/application/route/usecase"
@@ -34,6 +43,11 @@ type Dependencies struct {
 	SelectedProjectId  string
 	ScopeFixed         bool
 	Project            ProjectService
+	Repository         RepositoryService
+	Credential         CredentialService
+	ArtifactRegistry   ArtifactRegistryService
+	Pipeline           PipelineService
+	PipelineRun        PipelineRunService
 	Application        ApplicationService
 	Service            ServiceService
 	ServiceCopy        ServiceCopyService
@@ -57,6 +71,63 @@ type ActorAuthenticator func(context.Context) (string, error)
 type ProjectService interface {
 	LoadForUser(context.Context, string, string) (model.Project, error)
 	ListByMember(context.Context, string) ([]model.Project, error)
+}
+
+type RepositoryService interface {
+	ListRepositories(context.Context, string, string, int, int, string) (repository.Page[model.Repository], error)
+	RepositoryForUser(context.Context, string, string, string) (repositorydto.RepositoryDetail, error)
+	CreateRepository(context.Context, string, repositorydto.RepositoryCreateInput) (repositorydto.RepositoryDetail, error)
+	UpdateRepository(context.Context, string, string, string, repositorydto.RepositoryUpdateInput) (repositorydto.RepositoryDetail, error)
+	DeleteRepository(context.Context, string, string, string) error
+}
+
+type CredentialService interface {
+	ListCredentials(context.Context, string, string, int, int, string, string) (repository.Page[model.Credential], error)
+	CredentialForUser(context.Context, string, string, string) (model.Credential, error)
+}
+
+type ArtifactRegistryService interface {
+	List(context.Context, string, string, int, int, string) (repository.Page[model.ArtifactRegistry], error)
+	Get(context.Context, string, string, string) (model.ArtifactRegistry, error)
+	Create(context.Context, string, string, artifactregistrydto.CreateInput) (model.ArtifactRegistry, error)
+	Update(context.Context, string, string, string, artifactregistrydto.UpdateInput) (model.ArtifactRegistry, error)
+	Delete(context.Context, string, string, string) error
+}
+
+type PipelineService interface {
+	ListPipelineStageTemplates(context.Context, string, string, int, int, string) (repository.Page[pipelinedto.PipelineStageTemplateDetail], error)
+	PipelineStageTemplateForUser(context.Context, string, string, string) (pipelinedto.PipelineStageTemplateDetail, error)
+	CreatePipelineStageTemplate(context.Context, string, pipelinedto.PipelineStageTemplateCreateInput) (pipelinedto.PipelineStageTemplateDetail, error)
+	UpdatePipelineStageTemplate(context.Context, string, string, string, pipelinedto.PipelineStageTemplateUpdateInput) (pipelinedto.PipelineStageTemplateDetail, error)
+	DeletePipelineStageTemplate(context.Context, string, string, string) error
+	ListPipelines(context.Context, string, string, string, int, int, string) (repository.Page[pipelinedto.PipelineDetail], error)
+	PipelineForUser(context.Context, string, string, string) (pipelinedto.PipelineDetail, error)
+	CreatePipeline(context.Context, string, pipelinedto.PipelineCreateInput) (pipelinedto.PipelineDetail, error)
+	UpdatePipeline(context.Context, string, string, string, pipelinedto.PipelineUpdateInput) (pipelinedto.PipelineDetail, error)
+	DeletePipeline(context.Context, string, string, string) error
+	InstantiatePipeline(context.Context, string, string, string, pipelinedto.PipelineInstantiateInput) (pipelinedto.PipelineDetail, error)
+	ImportPipelineStage(context.Context, string, string, string, pipelinedto.PipelineStageImportInput) (pipelinedto.PipelineDetail, error)
+	UpdatePipelineStageNode(context.Context, string, string, string, string, pipelinedto.PipelineStageNodeUpdateInput) (pipelinedto.PipelineDetail, error)
+	DeletePipelineStageNode(context.Context, string, string, string, string) (pipelinedto.PipelineDetail, error)
+	PipelineTemplateUpdatePreviewForUser(context.Context, string, string, string) (pipelinedto.PipelineTemplateUpdatePreview, error)
+	ApplyPipelineTemplateUpdate(context.Context, string, string, string, pipelinedto.PipelineTemplateApplyUpdateInput) (pipelinedto.PipelineDetail, error)
+	PipelineStageTemplateUpdatePreview(context.Context, string, string, string, string) (pipelinedto.PipelineStageTemplateUpdatePreview, error)
+	ApplyPipelineStageTemplateUpdate(context.Context, string, string, string, string, pipelinedto.PipelineStageTemplateApplyUpdateInput) (pipelinedto.PipelineDetail, error)
+	PipelineSnapshotForUser(context.Context, string, string, string) (pipelinedto.PipelineSnapshotDetail, error)
+}
+
+type PipelineRunService interface {
+	ListPipelineRuns(context.Context, string, pipelinerundto.PipelineRunListInput) (repository.Page[pipelinerundto.PipelineRunDetail], error)
+	PipelineRunForUser(context.Context, string, string, string) (pipelinerundto.PipelineRunDetail, error)
+	ListPipelineRunArtifacts(context.Context, string, string, string) ([]model.Artifact, error)
+	ListArtifacts(context.Context, string, pipelinerundto.ArtifactListInput) (repository.Page[model.Artifact], error)
+	ArtifactForUser(context.Context, string, string, string) (model.Artifact, error)
+	DeletePipelineRun(context.Context, string, string, string) error
+	TriggerPipeline(context.Context, string, string, string, string) (pipelinerundto.PipelineRunDetail, error)
+	RetryPipelineRun(context.Context, string, string, string) (pipelinerundto.PipelineRunDetail, error)
+	CancelPipelineRun(context.Context, string, string, string) (pipelinerundto.PipelineRunDetail, error)
+	WaitPipelineRun(context.Context, string, string, string, *time.Duration) (pipelinerundto.PipelineRunWaitResult, error)
+	StageLog(context.Context, string, string, string, string, int64, int) (pipelinerundto.StageLog, error)
 }
 
 type ApplicationService interface {
@@ -161,13 +232,18 @@ type RouteService interface {
 }
 
 var (
-	_ ProjectService     = projectsvc.Service{}
-	_ ApplicationService = applicationsvc.Service{}
-	_ ServiceService     = servicesvc.Service{}
-	_ DeploymentService  = deploymentsvc.Service{}
-	_ EnvironmentService = environmentsvc.Service{}
-	_ GatewayService     = gatewaysvc.Service{}
-	_ RouteService       = routesvc.Service{}
+	_ ProjectService          = projectsvc.Service{}
+	_ RepositoryService       = repositorysvc.Service{}
+	_ CredentialService       = credentialsvc.Service{}
+	_ ArtifactRegistryService = artifactregistrysvc.Service{}
+	_ PipelineService         = pipelinesvc.Service{}
+	_ PipelineRunService      = pipelinerunsvc.Service{}
+	_ ApplicationService      = applicationsvc.Service{}
+	_ ServiceService          = servicesvc.Service{}
+	_ DeploymentService       = deploymentsvc.Service{}
+	_ EnvironmentService      = environmentsvc.Service{}
+	_ GatewayService          = gatewaysvc.Service{}
+	_ RouteService            = routesvc.Service{}
 )
 
 type DNSService interface {

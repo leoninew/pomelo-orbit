@@ -248,87 +248,93 @@ func (s Service) RetryPipelineRun(ctx context.Context, userId string, projectId 
 }
 
 func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeline model.Pipeline, overrides pipelinevariable.RuntimeVariableOverrides, retryOf *string) (pipelinerundto.PipelineRunDetail, error) {
-	if err := s.store.LockApplicationPipeline(ctx, projectId, pipeline.Id); err != nil {
+	var run model.PipelineRun
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.store.LockApplicationPipeline(txCtx, projectId, pipeline.Id); err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to lock application pipeline", err)
+		}
+		current, err := s.store.Pipeline(txCtx, projectId, pipeline.Id)
 		if errors.Is(err, repository.ErrNotFound) {
-			return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
+			return apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
 		}
-		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to lock application pipeline", err)
-	}
-	current, err := s.store.Pipeline(ctx, projectId, pipeline.Id)
-	if errors.Is(err, repository.ErrNotFound) {
-		return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
-	}
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline", err)
-	}
-	pipeline = current
-	if pipeline.RepositoryId == nil {
-		return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "application pipeline identity is incomplete")
-	}
-	repo, err := s.repositoryForPipeline(ctx, pipeline)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	if err := s.ensureRepositoryHasNoRunningPipelineRun(ctx, projectId, repo.Id); err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	stages, err := s.store.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stages", err)
-	}
-	if _, _, err := pipelinevariable.ResolveRuntimeVariablesFromPipelineStages(repo, pipeline, stages, overrides); err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	if target.Environment.IsSSH() {
-		if repo.RepositoryType == model.RepositoryTypeLocalDirectory {
-			return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "Local directory repositories cannot run on SSH environments; use an HTTPS Git repository")
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline", err)
 		}
-		remoteURL, err := url.Parse(repo.RepositoryUrl)
-		if repo.RepositoryType != model.RepositoryTypeRemoteGit || err != nil || remoteURL.Scheme != "https" || remoteURL.Hostname() == "" {
-			return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "SSH pipeline runs require an HTTPS Git repository URL")
+		pipeline = current
+		if pipeline.RepositoryId == nil {
+			return apperror.New(apperror.KindValidation, "application pipeline identity is incomplete")
 		}
-		if (target.Environment.SSH.Platform != model.EnvironmentPlatformWindows && target.Environment.SSH.Platform != model.EnvironmentPlatformLinux) || s.remoteRuntime == nil {
-			return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "SSH pipeline execution is not installed for this environment")
+		repo, err := s.repositoryForPipeline(txCtx, pipeline)
+		if err != nil {
+			return err
 		}
-	}
-	if target.Environment.IsLocal() {
-		if err := s.ensureWorkspaceReady(ctx, target.Environment); err != nil {
-			return pipelinerundto.PipelineRunDetail{}, err
+		if err := s.ensureRepositoryHasNoRunningPipelineRun(txCtx, projectId, repo.Id); err != nil {
+			return err
 		}
-	}
-	snapshot, err := pipelinesvc.GetOrCreatePipelineSnapshot(ctx, s.store, projectId, pipeline, repo)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	variables, ref, err := buildPipelineRunVariables(repo, pipeline, snapshot, overrides)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	binding, err := s.resolvePipelineRunVersionBinding(ctx, projectId, snapshot)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	run := model.PipelineRun{Id: idutil.NewId(), ProjectId: pipeline.ProjectId, RepositoryId: repo.Id, RepositoryName: repo.Name, SnapshotId: snapshot.Id, PipelineId: pipeline.Id, PipelineName: pipeline.Name, PipelineVersion: pipeline.Version, Trigger: "manual", RepositoryRef: ref, VariablesSnapshot: variables, Status: status.WorkStatusWaitingToRun, RetryOf: retryOf}
-	applyRunTargetSnapshot(&run, target)
-	run.ArchiveTargets, err = freezeArchiveTargets(ctx, s.registries, run.Id, stages)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	stageRuns, err := pipelineStageRuns(run.Id, snapshot.StagesSnapshot)
-	if err != nil {
-		return pipelinerundto.PipelineRunDetail{}, err
-	}
-	if err := s.store.CreatePipelineRun(ctx, run, binding, stageRuns); err != nil {
-		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to create pipeline run", err)
-	}
-	if s.dispatcher != nil {
-		if err := s.dispatcher.DispatchPipelineRun(ctx, pipelinerundto.PipelineRunDispatchInput{PipelineRunId: run.Id, ProjectId: projectId}); err != nil {
-			return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to enqueue pipeline run", err)
+		stages, err := s.store.ApplicationPipelineStages(txCtx, projectId, pipeline.Id)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stages", err)
 		}
+		if _, _, err := pipelinevariable.ResolveRuntimeVariablesFromPipelineStages(repo, pipeline, stages, overrides); err != nil {
+			return err
+		}
+		target, err := resolveProjectTarget(txCtx, s.targetResolver, projectId)
+		if err != nil {
+			return err
+		}
+		if target.Environment.IsSSH() {
+			if repo.RepositoryType == model.RepositoryTypeLocalDirectory {
+				return apperror.New(apperror.KindValidation, "Local directory repositories cannot run on SSH environments; use an HTTPS Git repository")
+			}
+			remoteURL, err := url.Parse(repo.RepositoryUrl)
+			if repo.RepositoryType != model.RepositoryTypeRemoteGit || err != nil || remoteURL.Scheme != "https" || remoteURL.Hostname() == "" {
+				return apperror.New(apperror.KindValidation, "SSH pipeline runs require an HTTPS Git repository URL")
+			}
+			if (target.Environment.SSH.Platform != model.EnvironmentPlatformWindows && target.Environment.SSH.Platform != model.EnvironmentPlatformLinux) || s.remoteRuntime == nil {
+				return apperror.New(apperror.KindValidation, "SSH pipeline execution is not installed for this environment")
+			}
+		}
+		if target.Environment.IsLocal() {
+			if err := s.ensureWorkspaceReady(txCtx, target.Environment); err != nil {
+				return err
+			}
+		}
+		snapshot, err := pipelinesvc.GetOrCreatePipelineSnapshot(txCtx, s.store, projectId, pipeline, repo)
+		if err != nil {
+			return err
+		}
+		variables, ref, err := buildPipelineRunVariables(repo, pipeline, snapshot, overrides)
+		if err != nil {
+			return err
+		}
+		binding, err := s.resolvePipelineRunVersionBinding(txCtx, projectId, snapshot)
+		if err != nil {
+			return err
+		}
+		run = model.PipelineRun{Id: idutil.NewId(), ProjectId: pipeline.ProjectId, RepositoryId: repo.Id, RepositoryName: repo.Name, SnapshotId: snapshot.Id, PipelineId: pipeline.Id, PipelineName: pipeline.Name, PipelineVersion: pipeline.Version, Trigger: "manual", RepositoryRef: ref, VariablesSnapshot: variables, Status: status.WorkStatusWaitingToRun, RetryOf: retryOf}
+		applyRunTargetSnapshot(&run, target)
+		run.ArchiveTargets, err = freezeArchiveTargets(txCtx, s.registries, run.Id, stages)
+		if err != nil {
+			return err
+		}
+		stageRuns, err := pipelineStageRuns(run.Id, snapshot.StagesSnapshot)
+		if err != nil {
+			return err
+		}
+		if err := s.store.CreatePipelineRun(txCtx, run, binding, stageRuns); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to create pipeline run", err)
+		}
+		if s.dispatcher != nil {
+			if err := s.dispatcher.DispatchPipelineRun(txCtx, pipelinerundto.PipelineRunDispatchInput{PipelineRunId: run.Id, ProjectId: projectId}); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to enqueue pipeline run", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return pipelinerundto.PipelineRunDetail{}, err
 	}
 	return s.pipelineRunDetail(ctx, projectId, run, false)
 }
@@ -387,17 +393,10 @@ func (s Service) DeletePipelineRun(ctx context.Context, userId string, projectId
 			return apperror.Wrap(apperror.KindInternal, "Failed to delete remote pipeline run files", err)
 		}
 	}
-	deleteRecord := func(txCtx context.Context) error {
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
 		return s.store.DeletePipelineRun(txCtx, projectId, run.Id)
-	}
-	var deleteErr error
-	if s.transactionRunner != nil {
-		deleteErr = s.transactionRunner.RunInTransaction(ctx, deleteRecord)
-	} else {
-		deleteErr = deleteRecord(ctx)
-	}
-	if deleteErr != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline run", deleteErr)
+	}); err != nil {
+		return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline run", err)
 	}
 	if run.EnvironmentTargetType == nil || *run.EnvironmentTargetType != model.EnvironmentTargetTypeSSH {
 		if err := workspace.RemoveRunFiles(run.Id); err != nil {
@@ -438,8 +437,12 @@ func (s Service) CancelPipelineRun(ctx context.Context, userId string, projectId
 	if run.Status != status.WorkStatusWaitingToRun && run.Status != status.WorkStatusRunning {
 		return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "Cannot cancel run with status "+run.Status)
 	}
-	canceled, err := s.store.CancelPipelineRun(ctx, projectId, run.Id)
-	if err != nil {
+	var canceled bool
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		var err error
+		canceled, err = s.store.CancelPipelineRun(txCtx, projectId, run.Id)
+		return err
+	}); err != nil {
 		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to cancel pipeline run", err)
 	}
 	if !canceled {
@@ -450,6 +453,13 @@ func (s Service) CancelPipelineRun(ctx context.Context, userId string, projectId
 		return pipelinerundto.PipelineRunDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline run", err)
 	}
 	return s.pipelineRunDetail(ctx, projectId, updated, true)
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transactionRunner != nil {
+		return s.transactionRunner.RunInTransaction(ctx, fn)
+	}
+	return fn(ctx)
 }
 
 func (s Service) loadPipelineRunForUser(ctx context.Context, userId string, projectId string, runId string) (model.PipelineRun, error) {

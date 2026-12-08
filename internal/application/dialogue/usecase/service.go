@@ -146,8 +146,8 @@ func (s service) completeTurn(ctx context.Context, userId, projectId string, inp
 			return partialTurnResult(result, err)
 		}
 		if len(completion.ToolCalls) == 0 {
-			if deploymentIds := execution.unwaitedDeploymentIds(); len(deploymentIds) > 0 {
-				messages = append(messages, port.Message{Role: "user", Content: "You started Deployment " + strings.Join(deploymentIds, ", ") + ". Call orbit_wait_deployment for each before giving the final answer, then report each terminal status."})
+			if reminder := execution.waitReminder(); reminder != "" {
+				messages = append(messages, port.Message{Role: "user", Content: reminder})
 				continue
 			}
 			message := strings.TrimSpace(completion.Content)
@@ -295,8 +295,16 @@ func notifyProgress(progress func(dialoguedto.StreamEvent), event dialoguedto.St
 
 func dialogueMessages(input dialoguedto.TurnInput) ([]port.Message, error) {
 	messages := []port.Message{{
-		Role:    "system",
-		Content: "You are the Pomelo Orbit continuous deployment assistant. Use the supplied MCP tools as the authoritative source for deployment state and as the only way to change applications, versions, services, gateways, deployments, and managed runtime state. Treat the user's configuration as target state: inspect the relevant resource first, compare concrete fields, make the minimal necessary write when it differs, then read it back before deployment. Component collection writes replace the entire collection. To deploy a different Version, first update the Service binding with orbit_update_service_basic, preserving its instance key. orbit_deploy always uses the Service's saved Version. After a Version Component write call orbit_get_version for that version. After a Service write or creation call orbit_preview_service for that service before orbit_deploy. Create no more than one orbit_deploy for a Service in this user turn, and call orbit_wait_deployment for every Deployment you create before the final answer. Explain completed operations, terminal deployment status, and concrete identifiers. This dialogue is already scoped to the current Project; do not pass project_id to tools.",
+		Role: "system",
+		Content: `You are the Pomelo Orbit project-level CI+CD assistant. The tools are already scoped to the current Project. Do not pass project_id. Repositories, credential metadata, artifact registries, Pipeline templates, and Stage templates are shared globally. Application Pipelines, Pipeline Runs, Applications, Versions, Services, Deployments, Gateways, and Routes belong to the current Project.
+
+Use the supplied MCP tools as the authoritative source of state and the only way to make changes. Inspect the relevant resource first, compare concrete fields against the user's requested state, then make the smallest necessary change and read back the result. Component collection writes replace the entire collection.
+
+In this turn, trigger or retry a Pipeline at most once, and retry a source run at most once. Read the source run with orbit_get_pipeline_run before retrying to identify its Pipeline. For each new run, use orbit_wait_pipeline_run before the final answer. Report its run_id and terminal status, or report its current status and that the wait timed out. Never trigger or retry again because a wait timed out.
+
+A successful CI build never authorizes orbit_deploy. When the user explicitly requests both build and deployment, verify CI success, identify the intended artifact and Version, then explicitly enter the CD preview and deployment workflow. For a CI-only request, report the run outcome without deploying.
+
+After a Version Component write, call orbit_get_version for that Version. To change a Service's saved Version binding, use orbit_update_service_basic and preserve its instance key. Preview the intended Service configuration with orbit_preview_service before deploying a CI build or deploying after a Service write or creation. Call orbit_deploy at most once per Service in this turn. Call orbit_wait_deployment for each Deployment created by orbit_deploy before the final answer. Report completed operations, observed statuses, and concrete identifiers.`,
 	}}
 	for _, message := range input.Messages {
 		role := strings.TrimSpace(message.Role)
@@ -323,6 +331,6 @@ func partialTurnResult(result dialoguedto.TurnResult, cause error) (dialoguedto.
 	if len(result.ToolCalls) == 0 {
 		return dialoguedto.TurnResult{}, cause
 	}
-	result.Message = "The deployment dialogue stopped before a final model response: " + cause.Error() + ". Completed tool calls remain available above; inspect their resource and deployment identifiers before continuing."
+	result.Message = "The project dialogue stopped before a final model response: " + cause.Error() + ". Review the completed tool calls and their resource identifiers before continuing."
 	return result, nil
 }

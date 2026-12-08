@@ -14,7 +14,7 @@ import (
 
 const implementationVersion = "0.2.0"
 
-const orbitInstructions = `For stateful services, declare Service-owned Component environment values with exact ${KEY} placeholders in the Version and set their concrete values through orbit_update_service_env. Generate credentials securely once, keep them stable, and do not expose them. Bootstrap credentials apply only to empty data volumes: redeploying does not rotate an initialized database credential; obtain explicit authorization for in-place rotation or volume reset.`
+const orbitInstructions = `For stateful services, declare Service-owned Component environment values with exact ${KEY} placeholders in the Version and set their concrete values through orbit_update_service_env. Generate credentials securely once, keep them stable, and do not expose them. Bootstrap credentials apply only to empty data volumes: redeploying does not rotate an initialized database credential; obtain explicit authorization for in-place rotation or volume reset. A succeeded CI pipeline run does not implicitly authorize CD deployment: inspect produced artifacts and enter CD preview/deploy only when deployment is explicitly requested.`
 
 // NewServer creates the shared Orbit MCP Core. In-process callers supply a
 // fixed actor; stdio validates its configured credential before every tool call.

@@ -31,7 +31,7 @@ Accepted
      - 流水线与快照：`orbit_list_pipelines`、`orbit_get_pipeline`、`orbit_create_pipeline`、`orbit_update_pipeline`、`orbit_delete_pipeline`、`orbit_instantiate_pipeline`、`orbit_import_pipeline_stage`、`orbit_update_pipeline_stage_node`、`orbit_delete_pipeline_stage_node`、`orbit_preview_pipeline_template_update`、`orbit_apply_pipeline_template_update`、`orbit_preview_pipeline_stage_template_update`、`orbit_apply_pipeline_stage_template_update`、`orbit_get_pipeline_snapshot`。
   3. **`ci_run` Toolset**：
      - 成员级查询：`orbit_list_pipeline_runs`、`orbit_get_pipeline_run`、`orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact`。
-     - 环境就绪级执行与观测：`orbit_trigger_pipeline`、`orbit_retry_pipeline_run`、`orbit_cancel_pipeline_run`、`orbit_wait_pipeline_run`、`orbit_pipeline_stage_log`（均不包 DB 写事务）；`orbit_delete_pipeline_run`（纯 DB 删除走 `addWriteTool`）。
+     - 环境就绪级执行与观测：`orbit_trigger_pipeline`、`orbit_retry_pipeline_run`、`orbit_cancel_pipeline_run`、`orbit_wait_pipeline_run`、`orbit_pipeline_stage_log`。`orbit_delete_pipeline_run` 属于成员级外部写，涉及本地或 SSH 文件清理，用例内部以短事务删除记录。上述工具均在 MCP 外层事务之外执行（频道消息 `#50`）。
   4. **Dialogue CI+CD Prompt 与护栏升级**：
      - 升级 System Prompt 覆盖 CI+CD，明确全局共享 CI 资源与项目资源区分、先查后改、CI→CD 显式交接边界；收敛与 MCP Instructions 重复内容。
      - 扩展 `execution.go`：保留既有 CD 护栏；新增 CI 护栏（单轮单流水线最多 1 次 `orbit_trigger_pipeline`/`orbit_retry_pipeline_run`，未等待则提示 `orbit_wait_pipeline_run`）。
@@ -41,15 +41,14 @@ Accepted
 
 ## Handoff and reception / 交接与接收
 
-- 分配与授权：待 Plan (`rev-2`) 审查通过并由用户授权实施后登记（需等 T01 验收）。
-- 工作区、基线和前置版本：`d:/sourcecodes/mywork/pomelo-orbit`。
+- 分配与授权：频道 Task `#12`（T02.2c），指派消息 `#48`，过滤与删除契约确认消息 `#50`。
+- 工作区、基线和前置版本：`d:/sourcecodes/mywork/pomelo-orbit`，`develop@9f01b9ab` 加上 T02.1（`#9`）、T02.2a（`#25`）、T02.2b（`#26`）的工作树交付。
 - 回报位置与渠道：写入本文档「进展与交付」并在频道 `0SF9EFPP001B2` 定向回报主责 `架构（0SF9EJJER0009）`。
-- 接收记录：待接收。
+- 接收记录：开发已接收 T02.2c，负责 MCP `ci_run` 合流、契约测试与手册同步。
 
 ## Progress and submission / 进展与交付
 
-- 进展与阻塞：待前置 T01 完成。
-- 交付：待交付。
-- 版本和证据：待补充。
-- 检查和验收：待补充。
-- 风险与未完成项：无。
+- T02.2c 交付：`internal/api/mcp/orbit/ci_run_tools.go` 实现 11 个工具，`registry.go`、`types.go` 和 `internal/bootstrap/http.go` 完成注册与依赖注入，`ci_mapper.go` 映射阶段、制品与版本来源。`docs/handbook/reference/mcp.md` 已记录两组 CI 工具的作用域、真实过滤字段和结果检查流程。
+- 验证覆盖：`ci_run_tools_test.go` 验证项目成员、无网关执行、缺环境错误、外层事务边界与 Dialogue 返回字段。`registry_test.go` 和 `schema_test.go` 核对全部 11 个工具的注册、只读裁剪与必填字段。
+- T02.3 核验与事务修复：独立核验在真实 SQLite 中发现无外层 MCP 事务下 `TriggerPipeline`/`RetryPipelineRun`/`CancelPipelineRun` 的锁与多步写入缺少共享短事务边界；已在 `internal/application/pipeline_run/usecase/service.go` 统一通过 `runInTransaction` 复用或开启短事务，覆盖锁+活动运行检查+落库+入队原子回滚及取消原子性，并补充真实 SQLite 故障注入测试（`shared_resource_integration_test.go`）与内存 MCP + Dialogue 联调测试（`ci_mcp_integration_test.go`）。
+- T02.3.5 深度审查与 T02.4 收口：独立深度审查通过（0 项 P0/P1）；补充 `StageLog` 空 `reader` 显式防御、5 个 CI 服务接口编译期断言与 `orbitInstructions` CI→CD 边界提示；全量 `task check`、`go test -count=1 ./cmd/... ./internal/...` 与 `git diff --check` 全部通过，待用户授权本地提交（闭环 2）。

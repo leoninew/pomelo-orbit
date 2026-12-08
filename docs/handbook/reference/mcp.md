@@ -1,6 +1,6 @@
 # MCP
 
-本地 stdio MCP 让代理操作项目、应用、服务、部署和网络资源。客户端启动 `pomelo-orbit mcp`，进程直接使用实例配置、数据和执行资源。
+本地 stdio MCP 让代理操作项目、CI 流水线与制品、应用、服务、部署和网络资源。客户端启动 `pomelo-orbit mcp`，进程直接使用实例配置、数据和执行资源。
 
 ## 配置客户端
 
@@ -35,8 +35,8 @@
 
 | 调用前提 | 可用操作 |
 | --- | --- |
-| 项目成员 | 项目、应用、版本、组件及服务的查询和配置、Compose 预览。复制服务时校验目标项目的环境和修订号。未选择项目时，项目内工具返回 `project_not_selected` |
-| 项目已配置环境 | 服务状态核对及确认、部署、日志与运行时诊断 |
+| 项目成员 | CI 配置、运行与制品查询、删除终态运行。删除会按运行目标快照清理文件。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
+| 项目已配置环境 | CI 触发、重试、取消、等待与阶段日志，有环境即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
 | 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
 
 后两级缺少所需配置时返回 `project_not_ready`。Web 对话固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
@@ -51,7 +51,8 @@ stdio 与 Web 对话使用同一套工具契约。会话以 `Toolsets` 选择注
 | `cd_config` | 应用与版本、组件声明、服务配置与状态核对 |
 | `cd_deploy` | 部署、停止、重启、取消、等待、日志、`orbit_runtime_*` 诊断与 `orbit_verify_deployment` |
 | `cd_ingress` | 网关、路由、证书、Traefik、DNS |
-| `ci_config`、`ci_run` | 预留的 CI 工具集 |
+| `ci_config` | 共享仓库、凭据元数据、制品库、阶段模板与流水线模板，以及项目流水线实例化、节点编辑、模板更新预览与应用、快照读取 |
+| `ci_run` | 运行与制品查询、触发、重试、取消、删除、终态等待与阶段日志。只读会话保留五个查询工具、等待和日志工具 |
 
 写入成功时，读取 `operation`、`resource_ids` 以及操作返回的业务对象。数据库多步写入在提交后返回结果。
 
@@ -66,6 +67,20 @@ stdio 与 Web 对话使用同一套工具契约。会话以 `Toolsets` 选择注
 | 部署记录 | `orbit_list_deployments` 支持分页以及应用、状态、搜索与日期过滤，`orbit_cancel_deployment` 接收活动操作的 `deployment_id` |
 | 路由、证书与发布 | `orbit_delete_route` 删除已禁用路由。`orbit_upload_route_cert` 接收 `cert_pem`、`cert_key`，`orbit_enable_route_letsencrypt` 接收 `challenge`（`http` 或 `dns`），`orbit_enable_route_mkcert` 生成本地证书，`orbit_disable_route_https` 清除 HTTPS 配置。这些工具使用 `route_id`，变更通过预览和确认路由同步发布 |
 | Traefik | `orbit_list_traefik_routes` 查询运行中的路由器，`orbit_get_traefik_route_config` 读取网关面板域名和 HTTPS 配置 |
+
+## CI 配置与运行结果
+
+共享 CI 资源的变更会影响使用它们的项目。`orbit_list_credentials` 和 `orbit_get_credential` 仅返回凭据元数据。用 `orbit_instantiate_pipeline` 从共享模板创建项目流水线。同步模板时，先调用 `orbit_preview_pipeline_template_update` 或 `orbit_preview_pipeline_stage_template_update`，再把预览返回的版本号传给对应的 `apply` 工具。`orbit_get_pipeline_snapshot` 按 `snapshot_id` 回读运行使用的配置。
+
+| 工具 | 参数与检查 |
+| --- | --- |
+| `orbit_list_pipeline_runs` | 可选 `pipeline_id`、`repository_id`、`date_from`、`date_to`（RFC 3339），以及 `page`、`per_page`。从 `runs` 读取结果 |
+| `orbit_get_pipeline_run` | 传 `run_id`，读取 `run.pipeline_id`、`run.status` 和 `run.stages`。阶段日志使用 `stages[].id` |
+| `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web 对话每轮对同一流水线最多发起一次触发或重试 |
+| `orbit_wait_pipeline_run` | 每次触发或重试后，把新 `run_id` 传给等待工具。可选 `timeout_seconds` 默认 300，范围 1–1800。核对 `run_id`、`timed_out` 和 `status`。`ran_to_completion` 表示成功，`faulted` 或 `canceled` 是其他终态，超时则报告当前状态并保留原 ID 继续查询 |
+| `orbit_pipeline_stage_log` | 传 `run_id`、`stage_run_id` 和可选字节 `offset`、`max_bytes`（默认 65536，上限 262144）。用返回的 `offset` 续读。`truncated` 表示有剩余字节，`is_complete` 表示阶段终态。阶段终结且剩余日志读完后停止 |
+| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | 按 `run_id` 列出当次制品，或按项目分页检索（可选 `repository_id`、`pipeline_id`、`search`、`page`、`per_page`）。用 `artifact_id` 回读制品，核对镜像引用和生成版本后再决定部署 |
+| `orbit_cancel_pipeline_run`、`orbit_delete_pipeline_run` | 两者均传 `run_id`。取消用于等待中或运行中的记录，删除会移除终态记录及关联的本地或 SSH 运行文件 |
 
 ## 部署结果
 

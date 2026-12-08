@@ -169,6 +169,9 @@ func startSessionServerWithHostKey(t *testing.T, hostSigner ssh.Signer) (environ
 									_ = sshConn.Wait()
 									return
 								}
+								if strings.Contains(command.Command, "docker-config-") && strings.Contains(command.Command, "login") {
+									_, _ = io.Copy(io.Discard, channel)
+								}
 								_, _ = io.WriteString(channel, "ok")
 								_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
 								return

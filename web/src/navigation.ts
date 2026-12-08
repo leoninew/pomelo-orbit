@@ -337,6 +337,13 @@ export function getSecondaryNavigationTitle(
 
 export const primaryNavigation = [
   {
+    key: 'assistant',
+    label: 'AI 助手',
+    labelKey: 'nav.assistant',
+    path: '/assistant',
+    permission: PERMISSIONS.DIALOGUE_READ,
+  },
+  {
     key: 'pipeline',
     label: '持续集成',
     labelKey: 'nav.continuousIntegration',
@@ -347,13 +354,6 @@ export const primaryNavigation = [
     label: '持续部署',
     labelKey: 'nav.continuousDeployment',
     path: firstNavigationPath(secondaryNavigation.deployment),
-  },
-  {
-    key: 'assistant',
-    label: 'AI 助手',
-    labelKey: 'nav.assistant',
-    path: '/assistant',
-    permission: PERMISSIONS.DIALOGUE_READ,
   },
   {
     key: 'settings',

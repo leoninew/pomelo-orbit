@@ -11,11 +11,11 @@ import {
 } from './navigation';
 
 describe('domain navigation declarations', () => {
-  it('gives the assistant an independent primary entry', () => {
+  it('places the assistant first in primary navigation', () => {
     expect(primaryNavigation).toEqual([
+      expect.objectContaining({ key: 'assistant', path: '/assistant', labelKey: 'nav.assistant' }),
       expect.objectContaining({ key: 'pipeline', path: '/repository' }),
       expect.objectContaining({ key: 'deployment', path: '/applications' }),
-      expect.objectContaining({ key: 'assistant', path: '/assistant', labelKey: 'nav.assistant' }),
       expect.objectContaining({
         key: 'settings',
         labelKey: 'nav.systemManagement',
@@ -35,7 +35,7 @@ describe('domain navigation declarations', () => {
         t,
         hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
       }).map((item) => item.key)
-    ).toEqual(['pipeline', 'deployment', 'assistant', 'settings']);
+    ).toEqual(['assistant', 'pipeline', 'deployment', 'settings']);
     expect(resolveSecondaryNavigation('assistant', { t, hasPermission: () => false })).toEqual([]);
     expect(
       resolveSecondaryNavigation('assistant', {

@@ -3,32 +3,14 @@ package localrunner
 import (
 	"errors"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-func terminalChildCommand(pidPath string) string {
-	systemDirectory, _ := windows.GetSystemDirectory()
-	shell := filepath.Join(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")
-	return "& '" + shell + "' -NoLogo -NoProfile -Command '$PID | Set-Content -LiteralPath ''" + strings.ReplaceAll(pidPath, "'", "''''") + "''; Start-Sleep -Seconds 60'"
-}
-
-func terminalTestProcessAlive(pid int) bool {
-	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
-	if err != nil {
-		return false
-	}
-	defer func() { _ = windows.CloseHandle(handle) }()
-	status, _ := windows.WaitForSingleObject(handle, 0)
-	return status == uint32(windows.WAIT_TIMEOUT)
-}
-
 func TestLocalTerminalReleasesWindowsHandles(t *testing.T) {
-	session, _ := startTestLocalTerminal(t, t.TempDir())
+	session := startTestLocalTerminal(t, t.TempDir())
 	terminal := session.(*localTerminal)
 	process := terminal.process.(*windowsTerminalProcess)
 	// Query the owned resource types: process-wide counts include runtime

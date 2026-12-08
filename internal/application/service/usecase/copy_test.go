@@ -17,10 +17,13 @@ type copyApplicationFake struct {
 	result applicationdto.ApplicationCopyResult
 }
 
-type copyEnvironmentFake struct{ view environmentdto.View }
+type copyEnvironmentFake struct {
+	view environmentdto.View
+	err  error
+}
 
 func (f copyEnvironmentFake) EnvironmentForUser(context.Context, string, string) (environmentdto.View, error) {
-	return f.view, nil
+	return f.view, f.err
 }
 
 func (f copyApplicationFake) CopyApplication(context.Context, string, string, string, string, bool) (applicationdto.ApplicationCopyResult, error) {
@@ -150,6 +153,37 @@ func TestCopyServiceValidatesTargetDirectoryBeforeCopyingApplication(t *testing.
 			})
 			if !apperror.IsKind(err, test.kind) || store.created.Id != "" {
 				t.Fatalf("expected directory rejection %v before writes, got %v", test.kind, err)
+			}
+		})
+	}
+}
+
+type copyNonMemberProject struct{ serviceCreateProjectFake }
+
+func (copyNonMemberProject) IsProjectMember(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func TestCopyServiceRejectsUnauthorizedCopies(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		project     repository.ProjectReader
+		store       serviceStore
+		environment copyEnvironmentReader
+	}{
+		{name: "source membership", project: copyNonMemberProject{}},
+		{
+			name:        "target membership",
+			project:     serviceCreateProjectFake{},
+			store:       &copyServiceStore{source: model.Service{Id: "source-service"}},
+			environment: copyEnvironmentFake{err: apperror.New(apperror.KindForbidden, "Permission denied")},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			copier := NewCopyService(New(test.project, nil, test.store, nil), nil, test.environment)
+			_, err := copier.Copy(t.Context(), "user", "source", "source-service", servicedto.ServiceCopyInput{TargetProjectId: "target"})
+			if !apperror.IsKind(err, apperror.KindForbidden) {
+				t.Fatalf("expected forbidden before copying application, got %v", err)
 			}
 		})
 	}

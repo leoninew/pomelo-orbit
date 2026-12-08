@@ -151,20 +151,31 @@ func TestCopyApplicationUsesSelectedVersionScopeAndRemapsLineage(t *testing.T) {
 	}
 }
 
-func TestCopyApplicationRejectsTargetNameConflictBeforeWrites(t *testing.T) {
-	store := &copyApplicationStore{
-		application: model.Application{Id: "application-source", Name: "Postgres", Code: "postgres", Kind: "standard"},
-		versions: []applicationdto.VersionDefinition{{
-			Version: model.Version{Id: "version-latest", Label: "release-1", Status: "published"},
-		}},
-		nameExists: true,
-	}
-	service := New(copyProjectReader{members: true}, store)
-	_, err := service.CopyApplication(context.Background(), "user-1", "source", "target", "application-source", false)
-	if !apperror.IsKind(err, apperror.KindConflict) {
-		t.Fatalf("copy error = %v, want conflict", err)
-	}
-	if store.createdApp.Id != "" || len(store.created) != 0 {
-		t.Fatalf("copy wrote resources before conflict: app=%+v versions=%d", store.createdApp, len(store.created))
+func TestCopyApplicationRejectsTargetConflictBeforeWrites(t *testing.T) {
+	for _, test := range []struct {
+		name                   string
+		nameExists, codeExists bool
+	}{
+		{name: "name", nameExists: true},
+		{name: "code", codeExists: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &copyApplicationStore{
+				application: model.Application{Id: "application-source", Name: "Postgres", Code: "postgres", Kind: "standard"},
+				versions: []applicationdto.VersionDefinition{{
+					Version: model.Version{Id: "version-latest", Label: "release-1", Status: "published"},
+				}},
+				nameExists: test.nameExists,
+				codeExists: test.codeExists,
+			}
+			service := New(copyProjectReader{members: true}, store)
+			_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", false)
+			if !apperror.IsKind(err, apperror.KindConflict) {
+				t.Fatalf("copy error = %v, want conflict", err)
+			}
+			if store.createdApp.Id != "" || len(store.created) != 0 {
+				t.Fatalf("copy wrote resources before conflict: app=%+v versions=%d", store.createdApp, len(store.created))
+			}
+		})
 	}
 }

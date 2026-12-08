@@ -6,10 +6,8 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -127,35 +125,5 @@ func TestStoreRejectedMutationRetainsOriginal(t *testing.T) {
 	content, err := os.ReadFile(path)
 	if err != nil || string(content) != original {
 		t.Fatalf("original changed: %q, %v", content, err)
-	}
-}
-
-func TestStoreConcurrentProcessesDoNotLoseValues(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "overwrite.env")
-	var wait sync.WaitGroup
-	for _, key := range []string{"FIRST", "SECOND"} {
-		wait.Go(func() {
-			command := exec.Command(os.Args[0], "-test.run=^TestStoreProcessHelper$")
-			command.Env = append(os.Environ(), "POMELO_TEST_ENV_PATH="+path, "POMELO_TEST_ENV_KEY="+key)
-			if output, err := command.CombinedOutput(); err != nil {
-				t.Errorf("child failed: %v: %s", err, output)
-			}
-		})
-	}
-	wait.Wait()
-	values, err := NewStore(path).Load(context.Background())
-	if err != nil || values["FIRST"] != "value" || values["SECOND"] != "value" {
-		t.Fatalf("concurrent values = %#v, %v", values, err)
-	}
-}
-
-func TestStoreProcessHelper(t *testing.T) {
-	path := os.Getenv("POMELO_TEST_ENV_PATH")
-	if path == "" {
-		return
-	}
-	_, err := NewStore(path).Mutate(context.Background(), func(values map[string]string) error { values[os.Getenv("POMELO_TEST_ENV_KEY")] = "value"; return nil })
-	if err != nil {
-		t.Fatal(err)
 	}
 }

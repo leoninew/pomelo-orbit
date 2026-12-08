@@ -92,141 +92,106 @@ func newDatabaseCopy(database *sql.DB, services repository.ServiceStore) (CopySe
 }
 
 func TestCopyServicePersistsIndependentConfiguration(t *testing.T) {
-	for _, all := range []bool{false, true} {
-		t.Run(map[bool]string{false: "latest", true: "all"}[all], func(t *testing.T) {
-			database := copyDatabase(t)
-			services := servicerepo.NewRepository(database)
-			copier, service := newDatabaseCopy(database, services)
-			ctx := context.Background()
-			source, err := service.ServiceDefinitionForUser(ctx, "user", "source", "source-service")
-			if err != nil {
-				t.Fatal(err)
-			}
-			var copied model.Service
-			err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
-				var err error
-				copied, err = copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
-					TargetProjectId: "target", CopyAllVersions: all, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
-				})
-				return err
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			target, err := service.ServiceDefinitionForUser(ctx, "user", "target", copied.Id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			applications := applicationrepo.NewRepository(database)
-			versions, err := applications.ListVersions(ctx, "target", copied.ApplicationId)
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantCount, wantLabel := 1, "v2"
-			if all {
-				wantCount, wantLabel = 2, "v1"
-			}
-			version, err := applications.Version(ctx, "target", copied.VersionId)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(versions) != wantCount || versions[0].Label != "v2" || version.Label != wantLabel {
-				t.Fatal("wrong copied version scope, ordering or service binding")
-			}
-			if all {
-				if versions[0].CreatedFromVersionId == nil || *versions[0].CreatedFromVersionId != versions[1].Id {
-					t.Fatal("version lineage was not remapped")
-				}
-			} else if versions[0].CreatedFromVersionId != nil {
-				t.Fatal("latest copy retained excluded parent")
-			}
-			declarations, err := applications.VersionComponentsByVersion(ctx, "target", copied.VersionId)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(target.Components) != 1 || target.Components[0].SourceVersionComponentId != declarations[0].Id || declarations[0].Env[0].Value != "${PORT}" || declarations[0].Mounts[0].Content != "port=5432" {
-				t.Fatal("component configuration or ownership changed")
-			}
-			if !reflect.DeepEqual(source.Env, target.Env) || !reflect.DeepEqual(source.Components[0].Env, target.Components[0].Env) || target.Components[0].Entrypoint == nil || target.Components[0].User == nil || *target.Components[0].User != "" {
-				t.Fatal("environment or explicit overlays changed")
-			}
-			if target.Service.Status != "stopped" || target.Service.DirectoryTargetRevision != 2 || target.Service.DeploymentDirectory != "/custom/postgres" || target.Service.RuntimeDirectory != "" {
-				t.Fatal("target service runtime state is incorrect")
-			}
-			after, err := service.ServiceDefinitionForUser(ctx, "user", "source", "source-service")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(source, after) {
-				t.Fatal("source configuration changed")
-			}
+	database := copyDatabase(t)
+	services := servicerepo.NewRepository(database)
+	copier, service := newDatabaseCopy(database, services)
+	ctx := context.Background()
+	source, err := service.ServiceDefinitionForUser(ctx, "user", "source", "source-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var copied model.Service
+	err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
+		var err error
+		copied, err = copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
+			TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
 		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.ServiceDefinitionForUser(ctx, "user", "target", copied.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applications := applicationrepo.NewRepository(database)
+	versions, err := applications.ListVersions(ctx, "target", copied.ApplicationId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := applications.Version(ctx, "target", copied.VersionId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 2 || versions[0].Label != "v2" || version.Label != "v1" {
+		t.Fatal("wrong copied version scope, ordering or service binding")
+	}
+	if versions[0].CreatedFromVersionId == nil || *versions[0].CreatedFromVersionId != versions[1].Id {
+		t.Fatal("version lineage was not remapped")
+	}
+	declarations, err := applications.VersionComponentsByVersion(ctx, "target", copied.VersionId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(target.Components) != 1 || target.Components[0].SourceVersionComponentId != declarations[0].Id || declarations[0].Env[0].Value != "${PORT}" || declarations[0].Mounts[0].Content != "port=5432" {
+		t.Fatal("component configuration or ownership changed")
+	}
+	if !reflect.DeepEqual(source.Env, target.Env) || !reflect.DeepEqual(source.Components[0].Env, target.Components[0].Env) || target.Components[0].Entrypoint == nil || target.Components[0].User == nil || *target.Components[0].User != "" {
+		t.Fatal("environment or explicit overlays changed")
+	}
+	if target.Service.Status != "stopped" || target.Service.DirectoryTargetRevision != 2 || target.Service.DeploymentDirectory != "/custom/postgres" || target.Service.RuntimeDirectory != "" {
+		t.Fatal("target service runtime state is incorrect")
+	}
+	after, err := service.ServiceDefinitionForUser(ctx, "user", "source", "source-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(source, after) {
+		t.Fatal("source configuration changed")
 	}
 }
 
 type copyFailingEnvStore struct{ repository.ServiceStore }
 
+var errCopyEnvironmentWrite = errors.New("injected environment write failure")
+
 func (copyFailingEnvStore) ReplaceServiceEnv(context.Context, string, string, []model.ServiceEnv) error {
-	return errors.New("injected environment write failure")
+	return errCopyEnvironmentWrite
 }
 
-func TestCopyServiceRollsBackAllResourcesAndRejectsUnauthorizedCopies(t *testing.T) {
-	for _, test := range []struct {
-		name, statement string
-		kind            apperror.Kind
-		failEnv         bool
-	}{
-		{name: "environment write failure", kind: apperror.KindInternal, failEnv: true},
-		{name: "source membership", statement: `DELETE FROM project_member WHERE project_id = 'source'`, kind: apperror.KindForbidden},
-		{name: "target membership", statement: `DELETE FROM project_member WHERE project_id = 'target'`, kind: apperror.KindForbidden},
-		{name: "service code conflict", statement: `UPDATE service SET code = 'postgres-default' WHERE id = 'existing-service'`, kind: apperror.KindConflict},
-		{name: "application name conflict", statement: `UPDATE application SET name = 'Postgres' WHERE id = 'existing-app'`, kind: apperror.KindConflict},
-		{name: "application code conflict", statement: `UPDATE application SET code = 'postgres' WHERE id = 'existing-app'`, kind: apperror.KindConflict},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			database := copyDatabase(t)
-			if test.statement != "" {
-				if _, err := database.Exec(test.statement); err != nil {
-					t.Fatal(err)
-				}
-			}
-			var services repository.ServiceStore = servicerepo.NewRepository(database)
-			if test.failEnv {
-				services = copyFailingEnvStore{ServiceStore: services}
-			}
-			copier, service := newDatabaseCopy(database, services)
-			ctx := context.Background()
-			before, err := service.ServiceDefinitionForUser(ctx, "user", "target", "existing-service")
-			if test.kind != apperror.KindForbidden && err != nil {
-				t.Fatal(err)
-			}
-			err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
-				_, err := copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
-					TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
-				})
-				return err
-			})
-			if !apperror.IsKind(err, test.kind) {
-				t.Fatalf("expected %v, got %v", test.kind, err)
-			}
-			for table, want := range map[string]int{"application": 2, "version": 3, "version_component": 2, "service": 2, "service_component": 1, "service_env": 1} {
-				var count int
-				if err := database.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil {
-					t.Fatal(err)
-				}
-				if count != want {
-					t.Fatalf("%s count = %d, want %d", table, count, want)
-				}
-			}
-			if test.kind != apperror.KindForbidden {
-				after, err := service.ServiceDefinitionForUser(ctx, "user", "target", "existing-service")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !reflect.DeepEqual(before, after) {
-					t.Fatal("existing target service changed")
-				}
-			}
+func TestCopyServiceRollsBackAfterEnvironmentWriteFailure(t *testing.T) {
+	database := copyDatabase(t)
+	services := copyFailingEnvStore{ServiceStore: servicerepo.NewRepository(database)}
+	copier, service := newDatabaseCopy(database, services)
+	ctx := t.Context()
+	before, err := service.ServiceDefinitionForUser(ctx, "user", "target", "existing-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
+		_, err := copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
+			TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
 		})
+		return err
+	})
+	if !apperror.IsKind(err, apperror.KindInternal) || !errors.Is(err, errCopyEnvironmentWrite) {
+		t.Fatalf("expected environment write failure, got %v", err)
+	}
+	for table, want := range map[string]int{"application": 2, "version": 3, "version_component": 2, "service": 2, "service_component": 1, "service_env": 1} {
+		var count int
+		if err := database.QueryRow("SELECT count(*) FROM " + table).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != want {
+			t.Fatalf("%s count = %d, want %d", table, count, want)
+		}
+	}
+	after, err := service.ServiceDefinitionForUser(ctx, "user", "target", "existing-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("existing target service changed")
 	}
 }

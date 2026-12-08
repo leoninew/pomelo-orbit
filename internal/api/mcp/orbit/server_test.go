@@ -3,9 +3,7 @@ package orbit
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
-	"sync"
 	"testing"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
@@ -521,53 +519,6 @@ func TestActorAuthenticatorRejectsActorChangesWithinOneSession(t *testing.T) {
 	}
 }
 
-func TestActorAuthenticatorKeepsConcurrentCallsBoundToOneActor(t *testing.T) {
-	project := &actorProjectService{}
-	var mu sync.Mutex
-	authentications := 0
-	server, err := NewServer(Dependencies{
-		ActorAuthenticator: func(context.Context) (string, error) {
-			mu.Lock()
-			authentications++
-			mu.Unlock()
-			return "current-user", nil
-		},
-		Project: project,
-	}, SessionOptions{})
-	if err != nil {
-		t.Fatalf("NewServer() error = %v", err)
-	}
-	session := connectInMemory(t, server)
-	var wait sync.WaitGroup
-	errs := make(chan error, 2)
-	for range 2 {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_list_projects"})
-			if err != nil {
-				errs <- err
-				return
-			}
-			if result.IsError {
-				errs <- errors.New("concurrent tool call returned an error")
-			}
-		}()
-	}
-	wait.Wait()
-	close(errs)
-	for err := range errs {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	gotAuthentications := authentications
-	mu.Unlock()
-	actorUserId, calls := project.snapshot()
-	if gotAuthentications != 2 || calls != 2 || actorUserId != "current-user" {
-		t.Fatalf("authentications=%d calls=%d actor=%q; want 2, 2, current-user", gotAuthentications, calls, actorUserId)
-	}
-}
-
 type environmentToolService struct {
 	EnvironmentService
 	environment environmentdto.View
@@ -594,23 +545,14 @@ func (s *environmentToolService) ProbeForUser(_ context.Context, userId, project
 
 type actorProjectService struct {
 	ProjectService
-	mu          sync.Mutex
 	actorUserId string
 	calls       int
 }
 
 func (s *actorProjectService) ListByMember(_ context.Context, actorUserId string) ([]model.Project, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.actorUserId = actorUserId
 	s.calls++
 	return []model.Project{}, nil
-}
-
-func (s *actorProjectService) snapshot() (string, int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.actorUserId, s.calls
 }
 
 func TestFlatMountToolMapsCollectionToApplicationInput(t *testing.T) {

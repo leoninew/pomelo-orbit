@@ -76,9 +76,7 @@ jobs:
         run: go vet ./cmd/... ./internal/... ./sql
 
       - name: Run tests
-        run: |
-          (cd web && corepack pnpm test)
-          go test ./cmd/... ./internal/... ./sql
+        run: task test
 
       - name: Set up Python
         uses: actions/setup-python@v5

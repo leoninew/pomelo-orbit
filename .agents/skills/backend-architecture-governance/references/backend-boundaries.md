@@ -58,7 +58,7 @@
 | [deployment/container_log_stream_test.go](../../../../internal/application/deployment/usecase/container_log_stream_test.go) | 等待容器、重建后续读、权限撤销及目标变化后关闭 | 命令服务正常构造 + 容器 ID/日志请求替身；等待编排使用虚拟时间，不断言 CLI。Docker 参数及输出解码在适配器测试验证。 |
 | [deployment/runtime_tools_test.go](../../../../internal/application/deployment/usecase/runtime_tools_test.go) | 容器/网络归属、组件身份、探测准入及重启计数增长 | 正常构造 + 结构化观察替身；稳定性窗口用虚拟时间。JSON 数组/记录流、命令参数和诊断数据契约在 Docker 适配器验证。 |
 | [service/status_check_test.go](../../../../internal/repository/impl/sqlc/service/status_check_test.go) | 状态确认不能覆盖已变化基线或活动部署 | 真实 SQLite 条件 SQL，一次迁移、每个案例独立事务回滚；不重复测试外部观察。 |
-| [deployment/execution_control_test.go](../../../../internal/application/deployment/usecase/execution_control_test.go) | 取消不等待无响应端口、新操作不等待旧运行退出、超时后忽略晚到结果 | 真实执行编排 + 事实/阻塞端口替身，`testing/synctest` 提供虚拟时间，不消耗真实 DB 清理预算。 |
+| [deployment/execution_control_test.go](../../../../internal/application/deployment/usecase/execution_control_test.go) | 取消不等待无响应端口、超时后忽略晚到结果 | 真实执行编排 + 事实/阻塞端口替身，`testing/synctest` 提供虚拟时间，不消耗真实 DB 清理预算。 |
 | [service/repository_test.go](../../../../internal/repository/impl/sqlc/service/repository_test.go) | 删除保留 Deployment 历史、查询与隔离 | 临时 SQLite + 真实查询，属于本地持久化集成验证。 |
 | [deployment/operation_takeover_test.go](../../../../internal/application/deployment/usecase/operation_takeover_test.go) | 新操作接管、旧结果不覆盖当前记录及失败准入回滚 | 正常构造命令服务 + 真实 DB/queue，直接验证 Repository 生命周期条件写入；取消、超时和晚退出的编排独立测试。 |
 | [worker/worker_test.go](../../../../internal/queue/worker/worker_test.go) | 领取事实传递、成功/失败分派及结果保存错误传播 | 真实 Worker/Router + 任务存储记录替身，不依赖 SQL。领取与重试预算的 SQL 证据留在 Task Repository。 |
@@ -67,9 +67,9 @@
 
 ## 默认检查与外部联调
 
-当前 `Taskfile.yml` 的 Go 测试范围为 `./cmd/... ./internal/... ./sql`。其中包含本地 SQLite、文件、内存协议及真实本地终端进程验证，所以默认测试通过不等于“全部都是单测”。测试环境目录和数据库应由 `t.TempDir()`、内存库或现有 helper 管理，不操作用户工作数据。
+本地与 CI 默认使用 `task test` 运行前端和 Go 核心单测。Go 范围为 `./internal/application/... ./internal/model/... ./internal/common/... ./internal/queue/...`，使用 `unit` 标签排除已分类的集成验证。核心单测依赖不得携带迁移、具体 SQLC Repository 或 Gin。
 
-日常核心入口为 `task test:go:unit -- -count=1`，范围为 application/model/common/queue，`!unit` 文件保留在完整入口中。`task test:go:all -- -count=1` 与普通 `go test` 执行完整验证。该分类用于快速反馈，不替代完整检查；核心入口的测试依赖不得携带迁移、具体 SQLC Repository 或 Gin。
+`go test -count=1 ./cmd/... ./internal/... ./sql` 执行完整验证，包含本地 SQLite、文件、内存协议及真实本地终端进程。测试环境目录和数据库由 `t.TempDir()`、内存库或现有 helper 管理。
 
 外部验证已有显式启用条件：
 

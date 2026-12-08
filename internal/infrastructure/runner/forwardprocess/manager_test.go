@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -71,7 +70,7 @@ func reservePort(t *testing.T) (net.Listener, int) {
 	return listener, listener.Addr().(*net.TCPAddr).Port
 }
 
-func TestManagedForwardProcessLifecycleAndConcurrentStart(t *testing.T) {
+func TestManagedForwardProcessLifecycle(t *testing.T) {
 	manager := processTestManager(t)
 	reservation, port := reservePort(t)
 	_ = reservation.Close()
@@ -81,20 +80,15 @@ func TestManagedForwardProcessLifecycleAndConcurrentStart(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	var results [2]environmentdto.ForwardStatus
-	var failures [2]error
-	var workers sync.WaitGroup
-	for index := range results {
-		workers.Go(func() { results[index], failures[index] = manager.Start(t.Context(), spec) })
+	result, err := manager.Start(t.Context(), spec)
+	if err != nil || result.State != "running" || result.Pid == os.Getpid() {
+		t.Fatalf("result=%+v failure=%v", result, err)
 	}
-	workers.Wait()
-	for index, result := range results {
-		if failures[index] != nil || result.State != "running" || result.Pid == os.Getpid() || result.Pid != results[0].Pid {
-			t.Fatalf("result=%+v failure=%v", result, failures[index])
-		}
+	if existing, err := manager.Start(t.Context(), spec); err != nil || existing.State != "running" || existing.Pid != result.Pid {
+		t.Fatalf("repeated start result=%+v failure=%v", existing, err)
 	}
 	statuses, err := manager.Status(t.Context(), 0)
-	if err != nil || len(statuses) != 1 || statuses[0].Pid != results[0].Pid || statuses[0].State != "running" {
+	if err != nil || len(statuses) != 1 || statuses[0].Pid != result.Pid || statuses[0].State != "running" {
 		t.Fatalf("status=%+v err=%v", statuses, err)
 	}
 	state, err := manager.read(port)

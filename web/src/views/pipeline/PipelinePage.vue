@@ -641,7 +641,7 @@
     selectedTemplate.value = detail;
     Object.assign(instantiateForm, {
       name: `${detail.name} ${nowUnixTimestamp()}`,
-      description: detail.description,
+      description: '',
       applicationId: '',
       repositoryId: '',
       versionForkStrategy: 'latest',

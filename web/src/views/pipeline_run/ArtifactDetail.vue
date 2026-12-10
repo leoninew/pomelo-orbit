@@ -150,7 +150,7 @@
         <dl class="app-detail-info-grid">
           <div v-if="artifact.image_ref !== undefined" class="flex gap-2 sm:col-span-2">
             <dt>镜像引用</dt>
-            <dd class="app-code-content min-w-0 break-all text-foreground">
+            <dd class="min-w-0 break-all font-sans text-foreground">
               <code>{{ artifact.image_ref }}</code>
             </dd>
           </div>

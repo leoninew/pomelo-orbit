@@ -229,7 +229,7 @@
                   <span v-else class="text-muted-foreground">未配置</span>
                 </td>
                 <td>
-                  <code v-if="output.artifact.image_name" class="app-code-content break-all">
+                  <code v-if="output.artifact.image_name" class="break-all font-sans">
                     {{ output.artifact.image_name }}
                   </code>
                   <span v-else class="text-muted-foreground">—</span>
@@ -237,7 +237,7 @@
                 <td>
                   <code
                     v-if="output.artifact.registry_host && output.artifact.image_name"
-                    class="app-code-content break-all"
+                    class="break-all font-sans"
                   >
                     {{
                       archiveImageRef(
@@ -454,8 +454,8 @@
         </div>
         <dl class="space-y-1.5">
           <dt class="app-field-label">推送地址预览</dt>
-          <dd v-if="archivePreview" class="app-code-content break-all">
-            <code>{{ archivePreview }}</code>
+          <dd v-if="archivePreview" class="break-all font-sans">
+            {{ archivePreview }}
           </dd>
           <dd v-else class="text-muted-foreground">—</dd>
         </dl>

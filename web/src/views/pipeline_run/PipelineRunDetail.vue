@@ -213,7 +213,7 @@
                           {{ target.artifact_name }} →
                           {{ target.registry_name || target.registry_id }}
                         </div>
-                        <code class="app-code-content block break-all">
+                        <code class="block break-all font-sans">
                           {{
                             archiveImageRef(
                               target.host,
@@ -329,7 +329,10 @@
                   <AppTruncatedText
                     v-if="artifactOutput(artifact)"
                     :text="artifactOutput(artifact)"
-                    class="app-code-content max-w-xs"
+                    :class="[
+                      'max-w-xs',
+                      { 'app-code-content': artifact.collector !== 'docker_image' },
+                    ]"
                   />
                   <span v-else class="text-muted-foreground">—</span>
                 </td>

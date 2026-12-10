@@ -3,6 +3,7 @@ package applicationsvc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
@@ -26,6 +27,7 @@ func forkVersion(ctx context.Context, store versionForkStore, projectId string, 
 		return model.Version{}, fmt.Errorf("list source version components: %w", err)
 	}
 	fromId := source.Id
+	now := time.Now().UTC()
 	version := model.Version{
 		Id:                   idutil.NewId(),
 		ApplicationId:        source.ApplicationId,
@@ -33,10 +35,14 @@ func forkVersion(ctx context.Context, store versionForkStore, projectId string, 
 		Status:               status.VersionStatusUnpublished,
 		CreatedFromVersionId: &fromId,
 		Note:                 source.Note,
+		CreatedAt:            now,
+		UpdatedAt:            now,
 	}
 	for index := range components {
 		components[index].Id = idutil.NewId()
 		components[index].VersionId = version.Id
+		components[index].CreatedAt = now
+		components[index].UpdatedAt = now
 	}
 	if mutate != nil {
 		if err := mutate(components); err != nil {

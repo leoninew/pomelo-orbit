@@ -70,7 +70,7 @@
                 <AppTruncatedText
                   v-if="artifactOutput(a)"
                   :text="artifactOutput(a)"
-                  class="app-code-content"
+                  :class="{ 'app-code-content': a.collector !== 'docker_image' }"
                 />
                 <span v-else class="text-muted-foreground">—</span>
               </td>

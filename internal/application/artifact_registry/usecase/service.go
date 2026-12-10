@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	artifactregistrydto "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -43,7 +44,8 @@ func (s Service) Create(ctx context.Context, userId, projectId string, input art
 	if err := s.ensureProjectMembership(ctx, userId, projectId); err != nil {
 		return model.ArtifactRegistry{}, err
 	}
-	item := model.ArtifactRegistry{Id: idutil.NewId()}
+	now := time.Now().UTC()
+	item := model.ArtifactRegistry{Id: idutil.NewId(), CreatedAt: now, UpdatedAt: now}
 	fields := artifactregistrydto.UpdateInput{Name: &input.Name, Host: &input.Host, Namespace: &input.Namespace, CredentialId: &input.CredentialId}
 	if err := s.applyInput(ctx, &item, fields); err != nil {
 		return model.ArtifactRegistry{}, err
@@ -62,6 +64,7 @@ func (s Service) Update(ctx context.Context, userId, projectId, id string, input
 	if err := s.applyInput(ctx, &item, input); err != nil {
 		return model.ArtifactRegistry{}, err
 	}
+	item.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateArtifactRegistry(ctx, item); err != nil {
 		return model.ArtifactRegistry{}, writeError("Failed to update artifact registry", err)
 	}

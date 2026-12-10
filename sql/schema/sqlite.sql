@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS artifact_registry (
     host TEXT NOT NULL,
     namespace TEXT NOT NULL,
     credential_id TEXT NOT NULL REFERENCES repository_credential(id),
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
     CONSTRAINT uq_artifact_registry_name UNIQUE (name)
 );
 

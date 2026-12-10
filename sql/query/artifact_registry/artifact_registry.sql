@@ -1,6 +1,6 @@
 -- name: ArtifactRegistryById :one
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
-       credential.name AS credential_name
+       credential.name AS credential_name, registry.created_at, registry.updated_at
 FROM artifact_registry AS registry
 JOIN repository_credential AS credential ON credential.id = registry.credential_id
 WHERE registry.id = sqlc.arg(id);
@@ -24,7 +24,7 @@ WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
 
 -- name: ListArtifactRegistries :many
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
-       credential.name AS credential_name
+       credential.name AS credential_name, registry.created_at, registry.updated_at
 FROM artifact_registry AS registry
 JOIN repository_credential AS credential ON credential.id = registry.credential_id
 WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
@@ -42,12 +42,12 @@ WHERE id = sqlc.arg(id)
   AND type = 'registry';
 
 -- name: CreateArtifactRegistry :exec
-INSERT INTO artifact_registry (id, name, host, namespace, credential_id)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(host), sqlc.arg(namespace), sqlc.arg(credential_id));
+INSERT INTO artifact_registry (id, name, host, namespace, credential_id, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(host), sqlc.arg(namespace), sqlc.arg(credential_id), sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: UpdateArtifactRegistry :execrows
 UPDATE artifact_registry
-SET name = sqlc.arg(name), host = sqlc.arg(host), namespace = sqlc.arg(namespace), credential_id = sqlc.arg(credential_id)
+SET name = sqlc.arg(name), host = sqlc.arg(host), namespace = sqlc.arg(namespace), credential_id = sqlc.arg(credential_id), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
 
 -- name: DeleteArtifactRegistry :execrows

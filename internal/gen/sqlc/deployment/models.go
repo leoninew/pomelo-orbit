@@ -43,11 +43,13 @@ type Artifact struct {
 }
 
 type ArtifactRegistry struct {
-	Id           string `db:"id"`
-	Name         string `db:"name"`
-	Host         string `db:"host"`
-	Namespace    string `db:"namespace"`
-	CredentialId string `db:"credential_id"`
+	Id           string    `db:"id"`
+	Name         string    `db:"name"`
+	Host         string    `db:"host"`
+	Namespace    string    `db:"namespace"`
+	CredentialId string    `db:"credential_id"`
+	CreatedAt    time.Time `db:"created_at"`
+	UpdatedAt    time.Time `db:"updated_at"`
 }
 
 type BackgroundTask struct {

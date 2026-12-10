@@ -82,6 +82,7 @@ func (r Repository) ArtifactRegistryCredentialExists(ctx context.Context, id str
 func (r Repository) CreateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error {
 	err := r.q(ctx).CreateArtifactRegistry(ctx, artifactregistrysqlc.CreateArtifactRegistryParams{
 		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
+		CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 	})
 	return translateWriteError(err)
 }
@@ -89,6 +90,7 @@ func (r Repository) CreateArtifactRegistry(ctx context.Context, item model.Artif
 func (r Repository) UpdateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error {
 	affected, err := r.q(ctx).UpdateArtifactRegistry(ctx, artifactregistrysqlc.UpdateArtifactRegistryParams{
 		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
+		UpdatedAt: item.UpdatedAt,
 	})
 	if err != nil {
 		return translateWriteError(err)

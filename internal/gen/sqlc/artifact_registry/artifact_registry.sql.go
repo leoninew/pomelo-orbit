@@ -8,6 +8,7 @@ package artifactregistry
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 const artifactRegistriesByPipeline = `-- name: ArtifactRegistriesByPipeline :many
@@ -57,19 +58,21 @@ func (q *Queries) ArtifactRegistriesByPipeline(ctx context.Context, pipelineID s
 
 const artifactRegistryById = `-- name: ArtifactRegistryById :one
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
-       credential.name AS credential_name
+       credential.name AS credential_name, registry.created_at, registry.updated_at
 FROM artifact_registry AS registry
 JOIN repository_credential AS credential ON credential.id = registry.credential_id
 WHERE registry.id = ?
 `
 
 type ArtifactRegistryByIdRow struct {
-	Id             string `db:"id"`
-	Name           string `db:"name"`
-	Host           string `db:"host"`
-	Namespace      string `db:"namespace"`
-	CredentialId   string `db:"credential_id"`
-	CredentialName string `db:"credential_name"`
+	Id             string    `db:"id"`
+	Name           string    `db:"name"`
+	Host           string    `db:"host"`
+	Namespace      string    `db:"namespace"`
+	CredentialId   string    `db:"credential_id"`
+	CredentialName string    `db:"credential_name"`
+	CreatedAt      time.Time `db:"created_at"`
+	UpdatedAt      time.Time `db:"updated_at"`
 }
 
 func (q *Queries) ArtifactRegistryById(ctx context.Context, id string) (ArtifactRegistryByIdRow, error) {
@@ -82,6 +85,8 @@ func (q *Queries) ArtifactRegistryById(ctx context.Context, id string) (Artifact
 		&i.Namespace,
 		&i.CredentialId,
 		&i.CredentialName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -127,16 +132,18 @@ func (q *Queries) CountArtifactRegistries(ctx context.Context, arg CountArtifact
 }
 
 const createArtifactRegistry = `-- name: CreateArtifactRegistry :exec
-INSERT INTO artifact_registry (id, name, host, namespace, credential_id)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO artifact_registry (id, name, host, namespace, credential_id, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateArtifactRegistryParams struct {
-	Id           string `db:"id"`
-	Name         string `db:"name"`
-	Host         string `db:"host"`
-	Namespace    string `db:"namespace"`
-	CredentialId string `db:"credential_id"`
+	Id           string    `db:"id"`
+	Name         string    `db:"name"`
+	Host         string    `db:"host"`
+	Namespace    string    `db:"namespace"`
+	CredentialId string    `db:"credential_id"`
+	CreatedAt    time.Time `db:"created_at"`
+	UpdatedAt    time.Time `db:"updated_at"`
 }
 
 func (q *Queries) CreateArtifactRegistry(ctx context.Context, arg CreateArtifactRegistryParams) error {
@@ -146,6 +153,8 @@ func (q *Queries) CreateArtifactRegistry(ctx context.Context, arg CreateArtifact
 		arg.Host,
 		arg.Namespace,
 		arg.CredentialId,
+		arg.CreatedAt,
+		arg.UpdatedAt,
 	)
 	return err
 }
@@ -165,7 +174,7 @@ func (q *Queries) DeleteArtifactRegistry(ctx context.Context, id string) (int64,
 
 const listArtifactRegistries = `-- name: ListArtifactRegistries :many
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
-       credential.name AS credential_name
+       credential.name AS credential_name, registry.created_at, registry.updated_at
 FROM artifact_registry AS registry
 JOIN repository_credential AS credential ON credential.id = registry.credential_id
 WHERE (CAST(? AS CHAR) IS NULL
@@ -183,12 +192,14 @@ type ListArtifactRegistriesParams struct {
 }
 
 type ListArtifactRegistriesRow struct {
-	Id             string `db:"id"`
-	Name           string `db:"name"`
-	Host           string `db:"host"`
-	Namespace      string `db:"namespace"`
-	CredentialId   string `db:"credential_id"`
-	CredentialName string `db:"credential_name"`
+	Id             string    `db:"id"`
+	Name           string    `db:"name"`
+	Host           string    `db:"host"`
+	Namespace      string    `db:"namespace"`
+	CredentialId   string    `db:"credential_id"`
+	CredentialName string    `db:"credential_name"`
+	CreatedAt      time.Time `db:"created_at"`
+	UpdatedAt      time.Time `db:"updated_at"`
 }
 
 func (q *Queries) ListArtifactRegistries(ctx context.Context, arg ListArtifactRegistriesParams) ([]ListArtifactRegistriesRow, error) {
@@ -214,6 +225,8 @@ func (q *Queries) ListArtifactRegistries(ctx context.Context, arg ListArtifactRe
 			&i.Namespace,
 			&i.CredentialId,
 			&i.CredentialName,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -230,16 +243,17 @@ func (q *Queries) ListArtifactRegistries(ctx context.Context, arg ListArtifactRe
 
 const updateArtifactRegistry = `-- name: UpdateArtifactRegistry :execrows
 UPDATE artifact_registry
-SET name = ?, host = ?, namespace = ?, credential_id = ?
+SET name = ?, host = ?, namespace = ?, credential_id = ?, updated_at = ?
 WHERE id = ?
 `
 
 type UpdateArtifactRegistryParams struct {
-	Name         string `db:"name"`
-	Host         string `db:"host"`
-	Namespace    string `db:"namespace"`
-	CredentialId string `db:"credential_id"`
-	Id           string `db:"id"`
+	Name         string    `db:"name"`
+	Host         string    `db:"host"`
+	Namespace    string    `db:"namespace"`
+	CredentialId string    `db:"credential_id"`
+	UpdatedAt    time.Time `db:"updated_at"`
+	Id           string    `db:"id"`
 }
 
 func (q *Queries) UpdateArtifactRegistry(ctx context.Context, arg UpdateArtifactRegistryParams) (int64, error) {
@@ -248,6 +262,7 @@ func (q *Queries) UpdateArtifactRegistry(ctx context.Context, arg UpdateArtifact
 		arg.Host,
 		arg.Namespace,
 		arg.CredentialId,
+		arg.UpdatedAt,
 		arg.Id,
 	)
 	if err != nil {

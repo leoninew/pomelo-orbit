@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 type ArtifactRegistry struct {
 	Id             string
 	Name           string
@@ -7,4 +9,6 @@ type ArtifactRegistry struct {
 	Namespace      string
 	CredentialId   string
 	CredentialName string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }

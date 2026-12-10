@@ -1125,6 +1125,7 @@ def add_common_args(subparser):
     subparser.add_argument('--key-env', help='Process env var containing shared Fernet key for both sides')
     subparser.add_argument('--left-key-env', help='Process env var containing left instance Fernet key')
     subparser.add_argument('--right-key-env', help='Process env var containing right instance Fernet key')
+    subparser.add_argument('--json', action='store_true', help='Output raw JSON summary instead of human-readable text')
 
 
 def add_selector_args(subparser, required=False):
@@ -1175,13 +1176,12 @@ def options_parser():
     add_selector_args(verify_parser, required=False)
     verify_parser.add_argument('--output', type=Path, default=Path('data/orbit-db-merge/all.verify.json'), help='Output JSON verify report path')
 
-    run_parser = subparsers.add_parser('run', help='End-to-end scripted merge: check -> [backup] -> [migrate] -> plan -> apply -> verify')
+    run_parser = subparsers.add_parser('run', help='Preview merge (default dry-run) or execute with --no-dry-run: check -> [backup] -> [migrate] -> plan -> apply -> verify')
     add_common_args(run_parser)
     add_selector_args(run_parser, required=False)
     run_parser.add_argument('--work-dir', type=Path, default=Path('data/orbit-db-merge'), help='Directory for plan, execution journal, verify report and optional backups')
-    run_parser.add_argument('--dry-run', action='store_true', help='Run check and plan only without database writes')
-    run_parser.add_argument('--backup', action='store_true', help='Back up both databases with dbtalk postgres dump before database writes')
-    run_parser.add_argument('--auto-migrate', action='store_true', help='Migrate lagging database(s) to repo latest migration via cmd/migrate')
+    run_parser.add_argument('--no-dry-run', action='store_true', help='Execute migration alignment, merge apply, and verification (default is dry-run)')
+    run_parser.add_argument('--backup', action='store_true', help='Back up both databases with dbtalk postgres dump before database writes (requires --no-dry-run)')
     return parser
 
 
@@ -1350,14 +1350,14 @@ def run_preflight(args, key_sources):
             'code': 'migration_mismatch',
             'side': 'both',
             'message': f'schema_migrations mismatch: left={left_ver}, right={right_ver}, repo_latest={repo_latest}',
-            'action': 'Re-run with `run --auto-migrate` (backs up first then upgrades lagging DB via cmd/migrate) or migrate manually.',
+            'action': 'Re-run with `run --no-dry-run` (add `--backup` to back up first) to upgrade lagging DB via cmd/migrate, or migrate manually.',
         })
     elif needs_migration:
         blockers.append({
             'code': 'migration_behind_repo',
             'side': ','.join(needs_migration),
             'message': f'Database(s) behind repo migration {repo_latest}: left={left_ver}, right={right_ver}',
-            'action': 'Re-run with `run --auto-migrate` (backs up first then upgrades via cmd/migrate) or migrate manually.',
+            'action': 'Re-run with `run --no-dry-run` (add `--backup` to back up first) to upgrade via cmd/migrate, or migrate manually.',
         })
 
     if cred_rows_by_side:
@@ -1627,13 +1627,14 @@ def execute_command(args):
 
 
 def run_pipeline(args, key_sources):
-    require(not (args.dry_run and args.backup), 'Use either --dry-run or --backup, not both')
+    dry_run = not args.no_dry_run
+    require(args.no_dry_run or not args.backup, '--backup requires --no-dry-run')
     selector = selector_from_args(args)
     slug = selector_slug(selector)
     work_dir = Path(args.work_dir)
     plan_path = work_dir / f'{slug}.plan.json'
     verify_path = work_dir / f'{slug}.verify.json'
-    total_steps = 2 if args.dry_run else (6 if args.backup else 5)
+    total_steps = 2 if dry_run else (6 if args.backup else 5)
     step = 0
 
     def advance(label):
@@ -1643,7 +1644,7 @@ def run_pipeline(args, key_sources):
 
     pipeline_result = {
         'command': 'run',
-        'mode': 'dry_run' if args.dry_run else 'apply',
+        'mode': 'dry_run' if dry_run else 'apply',
         'work_dir': str(work_dir),
     }
 
@@ -1653,7 +1654,7 @@ def run_pipeline(args, key_sources):
     migratable_codes = {'migration_mismatch', 'migration_behind_repo'}
     blocking = [
         b for b in preflight['blockers']
-        if not (args.auto_migrate and not args.dry_run and b['code'] in migratable_codes and preflight['needs_migration'])
+        if not (not dry_run and b['code'] in migratable_codes and preflight['needs_migration'])
     ]
     if blocking:
         pipeline_result['status'] = 'blocked'
@@ -1661,8 +1662,8 @@ def run_pipeline(args, key_sources):
         return 1, pipeline_result
 
     backed_up = False
-    if not args.dry_run:
-        will_migrate = bool(args.auto_migrate and preflight['needs_migration'])
+    if not dry_run:
+        will_migrate = bool(preflight['needs_migration'])
         if args.backup and will_migrate:
             advance('Backup both databases')
             backup_args = argparse.Namespace(**vars(args), output_dir=work_dir / 'backups', tag=None)
@@ -1688,7 +1689,7 @@ def run_pipeline(args, key_sources):
     if plan_code != 0:
         pipeline_result['status'] = 'blocked'
         return plan_code, pipeline_result
-    if args.dry_run:
+    if dry_run:
         pipeline_result['status'] = 'ready'
         return 0, pipeline_result
 
@@ -1742,17 +1743,191 @@ def row_differences(left, right, keys):
     return changes
 
 
+def _format_ops(ops):
+    if not ops:
+        return '无变更'
+    return ', '.join(f'{op}={count}' for op, count in sorted(ops.items()))
+
+
+def _format_blockers(blockers):
+    lines = ['  阻塞项:']
+    for item in blockers:
+        lines.append(f'    - [{item.get("code", "unknown")}] ({item.get("side", "unknown")}): {item.get("message", "")}')
+        if item.get('action'):
+            lines.append(f'      建议: {item["action"]}')
+    return lines
+
+
+def _format_check_lines(summary, include_blockers=True):
+    latest = summary.get('repo_latest_migration')
+    latest_text = str(latest) if latest is not None else '未知'
+    lines = [f'[check] 状态: {summary.get("status")} | 仓库最新迁移: {latest_text}']
+    for side in SIDES:
+        info = summary.get('sides', {}).get(side)
+        if not info:
+            continue
+        parts = []
+        target = info.get('target')
+        if target:
+            port = f':{target["port"]}' if target.get('port') else ''
+            db_name = f'/{target["database"]}' if target.get('database') else ''
+            parts.append(f'{target.get("host", "")}{port}{db_name}')
+        migration = info.get('migration')
+        if migration:
+            state = 'dirty' if migration.get('dirty') else 'clean'
+            parts.append(f'迁移 v{migration.get("version")} ({state})')
+        creds = info.get('credentials')
+        if creds:
+            parts.append(f'凭据 {creds.get("decrypted", 0)}/{creds.get("encrypted", 0)} 解密成功 (失败 {creds.get("failed", 0)})')
+        counts = info.get('counts')
+        if counts:
+            parts.append(f'project={counts.get("project", 0)}, pipeline_run={counts.get("pipeline_run", 0)}, artifact={counts.get("artifact", 0)}')
+        suffix = f' | {" | ".join(parts)}' if parts else ''
+        lines.append(f'  {side} ({info.get("dsn_env", "")}): {info.get("status", "unknown")}{suffix}')
+    if include_blockers and summary.get('blockers'):
+        lines.extend(_format_blockers(summary['blockers']))
+    return lines
+
+
+def _format_backup_lines(summary):
+    lines = [f'[backup] 状态: {summary.get("status")}']
+    for side in SIDES:
+        item = summary.get('backups', {}).get(side)
+        if item:
+            lines.append(f'  {side}: {item.get("path")} ({item.get("bytes", 0)} bytes)')
+    return lines
+
+
+def _format_migrate_lines(summary):
+    status = summary.get('status')
+    if status == 'skipped':
+        return [f'[migrate] 状态: skipped (原因: {summary.get("reason", "")})']
+    lines = [f'[migrate] 状态: {status}']
+    for side, info in summary.get('sides', {}).items():
+        lines.append(f'  {side}: {info.get("before", "")} -> {info.get("after", "")}')
+    return lines
+
+
+def _format_plan_lines(summary):
+    removed = summary.get('removed_ids_count', {})
+    lines = [
+        f'[plan] 状态: {summary.get("status")} | 项目数: {summary.get("projects", 0)} | '
+        f'表总数: {summary.get("total_tables", 0)} | 有变更表: {summary.get("changed_table_count", 0)} | '
+        f'ID 重映射: {summary.get("id_mapping_count", 0)} | '
+        f'清理孤立 ID: left={removed.get("left", 0)}, right={removed.get("right", 0)}',
+        f'  方案文件: {summary.get("plan_path")}',
+    ]
+    changed = summary.get('changed_tables', {})
+    if changed:
+        lines.append('  变更表详情:')
+        for table, sides in changed.items():
+            left = sides.get('left', {})
+            right = sides.get('right', {})
+            lines.append(
+                f'    - {table}: '
+                f'left {left.get("before", 0)}->{left.get("after", 0)} ({_format_ops(left.get("ops"))}); '
+                f'right {right.get("before", 0)}->{right.get("after", 0)} ({_format_ops(right.get("ops"))})'
+            )
+    else:
+        lines.append('  变更表详情: 无变更')
+    preserved = summary.get('preserved_tables_changes', {})
+    if preserved:
+        preserved_text = ', '.join(
+            f'{table} (left={counts.get("left", 0)}, right={counts.get("right", 0)})'
+            for table, counts in preserved.items()
+        )
+        lines.append(f'  按库保留表变更: {preserved_text}')
+    return lines
+
+
+def _format_apply_lines(summary):
+    sides = summary.get('sides', {})
+    diffs = summary.get('verification_differences_count', {})
+    side_text = ', '.join(
+        f'{side}={sides.get(side, "unknown")} (差异 {diffs.get(side, 0)})'
+        for side in SIDES if side in sides
+    )
+    return [
+        f'[apply] 状态: {summary.get("status")}',
+        f'  方案文件: {summary.get("plan_path")}',
+        f'  执行记录: {summary.get("execution_path")}',
+        f'  核验结果: {side_text}',
+    ]
+
+
+def _format_verify_lines(summary):
+    identical_text = '是' if summary.get('business_identical') else '否'
+    unexpected = summary.get('unexpected_different_tables', [])
+    preserved = summary.get('preserved_different_tables', [])
+    creds = summary.get('credentials_decrypted', {})
+    creds_text = ', '.join(
+        f'{side} {creds[side].get("decrypted", 0)}/{creds[side].get("encrypted", 0)} (失败 {creds[side].get("failed", 0)})'
+        for side in SIDES if side in creds
+    )
+    return [
+        f'[verify] 状态: {summary.get("status")} | 业务表一致: {identical_text} '
+        f'({summary.get("business_tables_identical", 0)}/{summary.get("total_tables", 0)})',
+        f'  核验报告: {summary.get("verify_path")}',
+        f'  非预期差异表: {", ".join(unexpected) if unexpected else "无"}',
+        f'  按库保留差异表: {", ".join(preserved) if preserved else "无"}',
+        f'  凭据解密: {creds_text}',
+    ]
+
+
+def _format_run_lines(summary):
+    lines = [f'[run] 模式: {summary.get("mode")} | 状态: {summary.get("status")} | 工作目录: {summary.get("work_dir")}']
+    if 'check' in summary:
+        lines.extend(_format_check_lines(summary['check'], include_blockers=False))
+    if summary.get('blockers'):
+        lines.extend(_format_blockers(summary['blockers']))
+    for key, formatter in (
+        ('backup', _format_backup_lines),
+        ('migrate', _format_migrate_lines),
+        ('plan', _format_plan_lines),
+        ('apply', _format_apply_lines),
+        ('verify', _format_verify_lines),
+    ):
+        if key in summary:
+            lines.extend(formatter(summary[key]))
+    return lines
+
+
+_TEXT_FORMATTERS = {
+    'check': _format_check_lines,
+    'backup': _format_backup_lines,
+    'plan': _format_plan_lines,
+    'apply': _format_apply_lines,
+    'verify': _format_verify_lines,
+    'run': _format_run_lines,
+}
+
+
+def format_summary_text(summary):
+    formatter = _TEXT_FORMATTERS.get(summary.get('command'))
+    if formatter is None:
+        return json.dumps(summary, ensure_ascii=False, indent=2)
+    return '\n'.join(formatter(summary))
+
+
+def format_error_output(command, message, as_json):
+    if as_json:
+        return json.dumps({'command': command, 'status': 'blocked', 'message': message}, ensure_ascii=False, indent=2)
+    return f'[{command}] 状态: blocked\n  原因: {message}'
+
+
 def main(argv=None):
     args = options_parser().parse_args(argv)
+    as_json = getattr(args, 'json', False)
     try:
         result, summary = execute_command(args)
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        output = json.dumps(summary, ensure_ascii=False, indent=2) if as_json else format_summary_text(summary)
+        print(output)
         return result
     except MergeError as error:
-        print(json.dumps({'command': args.command, 'status': 'blocked', 'message': str(error)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        print(format_error_output(args.command, str(error), as_json), file=sys.stderr)
         return 1
     except (OSError, ValueError, KeyError, TypeError):
-        print(json.dumps({'command': args.command, 'status': 'blocked', 'message': 'Invalid input, report or database response; details suppressed to protect secrets'}, ensure_ascii=False, indent=2), file=sys.stderr)
+        print(format_error_output(args.command, 'Invalid input, report or database response; details suppressed to protect secrets', as_json), file=sys.stderr)
         return 1
 
 

@@ -1,4 +1,6 @@
+from contextlib import redirect_stderr, redirect_stdout
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -636,13 +638,13 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 self.assertIn('migration_mismatch', [b['code'] for b in summary['blockers']])
                 PipelineDB.same_id = False
 
-                # 2. run --auto-migrate without --backup skips backup by default
+                # 2. run --no-dry-run migrates lagging DBs and skips backup by default
                 run_no_backup_args = merge.options_parser().parse_args([
                     'run', '--cwd', str(cwd),
                     '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
                     '--key-env-file', str(key_file),
                     '--work-dir', str(work_dir),
-                    '--auto-migrate',
+                    '--no-dry-run',
                 ])
                 code, result = merge.execute_command(run_no_backup_args)
                 self.assertEqual(code, 0)
@@ -653,7 +655,7 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 self.assertNotIn(('commit', 'left'), events)
                 self.assertEqual(len(states['right']['project']), 2)
 
-                # 3. run --backup backs up before writes when explicitly requested
+                # 3. run --no-dry-run --backup backs up before writes when explicitly requested
                 events.clear()
                 states['right']['project'] = [row for row in states['right']['project'] if row['id'] != 'proj-2']
                 versions['left'] = 63
@@ -662,7 +664,7 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                     '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
                     '--key-env-file', str(key_file),
                     '--work-dir', str(work_dir),
-                    '--backup', '--auto-migrate',
+                    '--backup', '--no-dry-run',
                 ])
                 code, backup_result = merge.execute_command(run_with_backup_args)
                 self.assertEqual(code, 0)
@@ -670,17 +672,17 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 self.assertLess(events.index(('backup', 'left')), events.index(('migrate', 'left')))
                 self.assertLess(events.index(('migrate', 'left')), events.index(('commit', 'right')))
 
-                # 4. run --dry-run does check + plan with zero backups and zero commits, and rejects --backup
+                # 4. run without --no-dry-run defaults to dry-run (check + plan with zero backups and zero commits), and rejects --backup
                 events.clear()
                 dry_args = merge.options_parser().parse_args([
                     'run', '--cwd', str(cwd),
                     '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
                     '--key-env-file', str(key_file),
                     '--work-dir', str(work_dir),
-                    '--dry-run',
                 ])
                 code, dry_result = merge.execute_command(dry_args)
                 self.assertEqual(code, 0)
+                self.assertEqual(dry_result['mode'], 'dry_run')
                 self.assertEqual(dry_result['status'], 'ready')
                 self.assertEqual(dry_result['plan']['changed_table_count'], 0)
                 self.assertEqual(events, [])
@@ -689,10 +691,112 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                     'run', '--cwd', str(cwd),
                     '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
                     '--key-env-file', str(key_file),
-                    '--dry-run', '--backup',
+                    '--backup',
                 ])
-                with self.assertRaisesRegex(merge.MergeError, 'Use either --dry-run or --backup'):
+                with self.assertRaisesRegex(merge.MergeError, '--backup requires --no-dry-run'):
                     merge.execute_command(dry_backup_args)
+
+                for removed_flag in ('--dry-run', '--auto-migrate'):
+                    with self.assertRaises(SystemExit):
+                        merge.options_parser().parse_args([
+                            'run', '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R', removed_flag,
+                        ])
+
+    def test_main_outputs_readable_text_by_default_and_json_with_flag(self):
+        sample_check = {
+            'command': 'check',
+            'status': 'ready',
+            'repo_latest_migration': 64,
+            'needs_migration': [],
+            'sides': {
+                'left': {
+                    'dsn_env': 'DBTALK_DSN_L',
+                    'status': 'ok',
+                    'target': {'host': '127.0.0.1', 'port': 15432, 'database': 'pomelo_orbit'},
+                    'migration': {'version': 64, 'dirty': False, 'count': 1},
+                    'counts': {'project': 10, 'pipeline_run': 154, 'artifact': 240},
+                    'credentials': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0},
+                },
+                'right': {
+                    'dsn_env': 'DBTALK_DSN_R',
+                    'status': 'ok',
+                    'target': {'host': '10.126.126.2', 'port': 5432, 'database': 'pomelo_orbit'},
+                    'migration': {'version': 64, 'dirty': False, 'count': 1},
+                    'counts': {'project': 10, 'pipeline_run': 154, 'artifact': 240},
+                    'credentials': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0},
+                },
+            },
+            'blockers': [],
+        }
+        base_argv = ['check', '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R']
+
+        with patch.object(merge, 'execute_command', return_value=(0, sample_check)):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = merge.main(base_argv)
+            self.assertEqual(code, 0)
+            text = out.getvalue()
+            self.assertIn('[check] 状态: ready', text)
+            self.assertIn('127.0.0.1:15432/pomelo_orbit', text)
+            with self.assertRaises(json.JSONDecodeError):
+                json.loads(text)
+
+            out_json = io.StringIO()
+            with redirect_stdout(out_json):
+                code = merge.main(base_argv + ['--json'])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out_json.getvalue()), sample_check)
+
+        with patch.object(merge, 'execute_command', side_effect=merge.MergeError('--backup requires --no-dry-run')):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = merge.main(['run', '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R', '--backup'])
+            self.assertEqual(code, 1)
+            self.assertIn('[run] 状态: blocked', err.getvalue())
+            self.assertIn('--backup requires --no-dry-run', err.getvalue())
+
+            err_json = io.StringIO()
+            with redirect_stderr(err_json):
+                code = merge.main(['run', '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R', '--backup', '--json'])
+            self.assertEqual(code, 1)
+            self.assertEqual(json.loads(err_json.getvalue()), {
+                'command': 'run',
+                'status': 'blocked',
+                'message': '--backup requires --no-dry-run',
+            })
+
+        sample_run = {
+            'command': 'run',
+            'mode': 'apply',
+            'work_dir': 'data/orbit-db-merge',
+            'status': 'ok',
+            'check': sample_check,
+            'backup': {'command': 'backup', 'status': 'ok', 'backups': {'left': {'path': 'l.dump', 'bytes': 12}, 'right': {'path': 'r.dump', 'bytes': 14}}},
+            'migrate': {'status': 'skipped', 'reason': 'already_aligned'},
+            'plan': {
+                'command': 'plan', 'status': 'ready', 'plan_path': 'all.plan.json', 'projects': 10, 'total_tables': 43,
+                'changed_table_count': 1,
+                'changed_tables': {'service': {'left': {'before': 75, 'after': 75, 'ops': {'update': 1}}, 'right': {'before': 75, 'after': 75, 'ops': {}}}},
+                'preserved_tables_changes': {'environment': {'left': 0, 'right': 0}, 'environment_credential': {'left': 0, 'right': 0}},
+                'id_mapping_count': 0,
+                'removed_ids_count': {'left': 0, 'right': 0},
+            },
+            'apply': {
+                'command': 'apply', 'status': 'ok', 'plan_path': 'all.plan.json', 'execution_path': 'all.plan.execution.json',
+                'sides': {'left': 'verified', 'right': 'verified'},
+                'verification_differences_count': {'left': 0, 'right': 0},
+            },
+            'verify': {
+                'command': 'verify', 'status': 'ok', 'verify_path': 'all.verify.json', 'total_tables': 43,
+                'business_tables_identical': 41, 'business_identical': True, 'all_identical': False,
+                'unexpected_different_tables': [], 'preserved_different_tables': ['environment', 'environment_credential'],
+                'different_tables': ['environment', 'environment_credential'],
+                'credentials_decrypted': {'left': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0}, 'right': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0}},
+            },
+        }
+        rendered = merge.format_summary_text(sample_run)
+        for token in ('[run] 模式: apply', '[backup] 状态: ok', '[migrate] 状态: skipped', '[plan] 状态: ready', '[apply] 状态: ok', '[verify] 状态: ok'):
+            self.assertIn(token, rendered)
 
 
 if __name__ == '__main__':

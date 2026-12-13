@@ -218,7 +218,7 @@ type RouteService interface {
 	ListTraefikRoutes(context.Context, string, string) ([]routeport.TraefikRouter, error)
 	TraefikRouteConfig(context.Context, string, string) (routedto.TraefikConfigView, error)
 	CheckRouteStatus(context.Context, string, string) (routedto.RouteStatusCheckResult, error)
-	ListRoutes(context.Context, string, string, int, int, string) (repository.Page[model.RouteView], error)
+	ListRoutes(context.Context, string, string, int, int, string, string) (repository.Page[model.RouteView], error)
 	CreateRoute(context.Context, string, string, routedto.RouteCreateInput) (model.RouteView, error)
 	RouteForUser(context.Context, string, string, string) (model.RouteView, error)
 	UpdateRoute(context.Context, string, string, string, routedto.RouteUpdateInput) (model.RouteView, error)

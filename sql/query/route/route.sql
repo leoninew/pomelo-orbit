@@ -2,6 +2,10 @@
 SELECT COUNT(*)
 FROM route
 WHERE project_id = sqlc.arg(project_id)
+  AND (
+    sqlc.arg(enabled_filter) < 0
+    OR enabled = sqlc.arg(enabled_filter)
+  )
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR name LIKE sqlc.narg(search_pattern)
     OR domain LIKE sqlc.narg(search_pattern)
@@ -12,6 +16,10 @@ SELECT route.*, service.code AS service_code
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.project_id = sqlc.arg(project_id)
+  AND (
+    sqlc.arg(enabled_filter) < 0
+    OR route.enabled = sqlc.arg(enabled_filter)
+  )
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR route.name LIKE sqlc.narg(search_pattern)
     OR route.domain LIKE sqlc.narg(search_pattern)

@@ -20,6 +20,7 @@ export const routeApi = {
       page?: number;
       per_page?: number;
       search?: string;
+      status?: string;
     }
   ): Promise<RoutePaginatedResp> {
     return request.get('/api/route', { params: { project_id: projectId, ...params } });

@@ -31,14 +31,19 @@ func (r Repository) q(ctx context.Context) *routesqlc.Queries {
 	})
 }
 
-func (r Repository) ListRoutes(ctx context.Context, projectId string, page int, perPage int, search string) (repository.Page[model.RouteView], error) {
+func (r Repository) ListRoutes(ctx context.Context, projectId string, page int, perPage int, search string, enabled *bool) (repository.Page[model.RouteView], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
 	raw, pattern := dbmodel.SearchPattern(search)
 	searchPattern := sql.NullString{String: pattern, Valid: raw != ""}
+	enabledFilter := int64(-1)
+	if enabled != nil {
+		enabledFilter = dbmodel.BoolInt(*enabled)
+	}
 	projectId = strings.TrimSpace(projectId)
 	q := r.q(ctx)
 	total, err := q.CountRoutes(ctx, routesqlc.CountRoutesParams{
 		ProjectId:     sql.NullString{String: projectId, Valid: true},
+		EnabledFilter: enabledFilter,
 		SearchPattern: searchPattern,
 	})
 	if err != nil {
@@ -46,6 +51,7 @@ func (r Repository) ListRoutes(ctx context.Context, projectId string, page int, 
 	}
 	rows, err := q.ListRoutes(ctx, routesqlc.ListRoutesParams{
 		ProjectId:     sql.NullString{String: projectId, Valid: true},
+		EnabledFilter: enabledFilter,
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage), Offset: int32((page - 1) * perPage),
 	})

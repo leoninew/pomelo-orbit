@@ -37,6 +37,7 @@ describe('Route API contract and timeouts', () => {
       publication_hash: 'publication',
       force_overwrite: true,
     });
+    await routeApi.list('project-1', { page: 1, per_page: 10, status: 'enabled', search: 'api' });
     await routeApi.get('project-1', 'route-1');
     await routeApi.checkStatus('project-1');
 
@@ -63,10 +64,13 @@ describe('Route API contract and timeouts', () => {
       },
       { params: { project_id: 'project-1' }, timeout: 0 }
     );
-    expect(request.get).toHaveBeenNthCalledWith(1, '/api/route/route-1', {
+    expect(request.get).toHaveBeenNthCalledWith(1, '/api/route', {
+      params: { project_id: 'project-1', page: 1, per_page: 10, status: 'enabled', search: 'api' },
+    });
+    expect(request.get).toHaveBeenNthCalledWith(2, '/api/route/route-1', {
       params: { project_id: 'project-1' },
     });
-    expect(request.get).toHaveBeenNthCalledWith(2, '/api/route/status-check', {
+    expect(request.get).toHaveBeenNthCalledWith(3, '/api/route/status-check', {
       params: { project_id: 'project-1' },
       timeout: REMOTE_OPERATION_TIMEOUT,
     });

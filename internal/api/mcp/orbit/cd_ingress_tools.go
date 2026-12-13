@@ -151,10 +151,11 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		}
 		return map[string]any{"checked_at": formatTime(result.CheckedAt), "items": items}, nil
 	})
-	addReadTool(reg, "orbit_list_routes", "List custom HTTP and TCP Routes in the selected Project. Read a selected Route with orbit_get_route before changing it.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_list_routes", "List custom HTTP and TCP Routes in the selected Project. Filter optionally by status (enabled or disabled) or search. Read a selected Route with orbit_get_route before changing it.", func(ctx context.Context, input struct {
 		Page    int    `json:"page,omitempty"`
 		PerPage int    `json:"per_page,omitempty"`
 		Search  string `json:"search,omitempty"`
+		Status  string `json:"status,omitempty"`
 	}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyGateway(ctx)
 		if err != nil {
@@ -167,7 +168,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if perPage == 0 {
 			perPage = 100
 		}
-		routes, err := c.deps.Route.ListRoutes(ctx, c.deps.ActorUserId, projectId, page, perPage, input.Search)
+		routes, err := c.deps.Route.ListRoutes(ctx, c.deps.ActorUserId, projectId, page, perPage, input.Search, input.Status)
 		if err != nil {
 			return nil, err
 		}

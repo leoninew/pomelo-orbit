@@ -1,13 +1,25 @@
 <template>
   <div class="space-y-6">
     <ToolbarRoot class="app-toolbar-simple" :aria-label="t('project.toolbar')">
-      <SearchControl
-        v-model="searchText"
-        class="shrink-0"
-        :placeholder="t('project.searchPlaceholder')"
-        :loading="status === 'loading'"
-        @search="handleSearch"
-      />
+      <div class="app-toolbar-row shrink-0">
+        <label for="project-status-filter" class="sr-only">{{ t('project.filterStatus') }}</label>
+        <SelectControl
+          id="project-status-filter"
+          :model-value="statusFilter"
+          :options="statusSelectOptions"
+          :disabled="status === 'loading'"
+          :placeholder="t('project.filterStatus')"
+          width-class="w-40 shrink-0"
+          @update:model-value="handleStatusChange"
+        />
+        <SearchControl
+          v-model="searchText"
+          class="shrink-0"
+          :placeholder="t('project.searchPlaceholder')"
+          :loading="status === 'loading'"
+          @search="handleSearch"
+        />
+      </div>
       <div class="flex items-center gap-3">
         <button class="app-button px-4" @click="openHandoverDialog">
           <Upload class="size-4" />
@@ -436,7 +448,7 @@
 <script setup lang="ts">
   import AppInput from '@/components/ui/AppInput.vue';
   import { CircleMinus, FileUp, Plus, Upload, X } from '@lucide/vue';
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import { SwitchRoot, SwitchThumb, ToolbarRoot } from 'reka-ui';
@@ -452,9 +464,17 @@
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
+  import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import { useProjectStore } from '@/stores/project';
+  import { useStorageStore } from '@/stores/storage';
+  import {
+    PROJECT_STATUS_FILTER_KEY,
+    filterProjects,
+    parseProjectStatusFilter,
+    type ProjectStatusFilter,
+  } from './projectFilter';
 
   const projectCodePattern = /^[a-z][a-z0-9+.-]{0,31}$/;
 
@@ -463,9 +483,17 @@
   const { t } = useI18n();
   const toast = useToast();
   const projectStore = useProjectStore();
+  const storageStore = useStorageStore();
   const { status, error, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
+  const statusFilter = ref<ProjectStatusFilter>(
+    parseProjectStatusFilter(storageStore.getItem<string>(PROJECT_STATUS_FILTER_KEY))
+  );
+  const statusSelectOptions = computed(() => [
+    { value: 'active', label: t('project.active') },
+    { value: 'deprecated', label: t('project.deprecated') },
+  ]);
   const searchText = ref('');
   const appliedSearch = ref('');
   const isDialogOpen = ref(false);
@@ -501,19 +529,17 @@
   const handoverErrors = reactive({ file: '', name: '', code: '', targetProject: '' });
   const handoverSubmitError = ref('');
 
-  const filteredProjects = computed(() => {
-    const keyword = appliedSearch.value.trim().toLowerCase();
-    if (!keyword) {
-      return projectStore.projects;
-    }
-    return projectStore.projects.filter(
-      (project) =>
-        project.name.toLowerCase().includes(keyword) || project.code.toLowerCase().includes(keyword)
-    );
-  });
+  const filteredProjects = computed(() =>
+    filterProjects(projectStore.projects, statusFilter.value, appliedSearch.value)
+  );
   const totalPages = computed(() =>
     Math.max(1, Math.ceil(filteredProjects.value.length / pagination.pageSize))
   );
+  watch(totalPages, (pages) => {
+    if (pagination.current > pages) {
+      pagination.current = pages;
+    }
+  });
   const pagedProjects = computed(() => {
     const start = (pagination.current - 1) * pagination.pageSize;
     return filteredProjects.value.slice(start, start + pagination.pageSize);
@@ -649,6 +675,12 @@
     appliedSearch.value = searchText.value;
     pagination.current = 1;
     void fetchProjects();
+  }
+
+  function handleStatusChange(value: SelectOptionValue) {
+    statusFilter.value = parseProjectStatusFilter(String(value));
+    storageStore.setItem(PROJECT_STATUS_FILTER_KEY, statusFilter.value);
+    pagination.current = 1;
   }
 
   function goPage(page: number) {

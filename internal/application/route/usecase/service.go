@@ -166,14 +166,26 @@ func validRouteCode(name string) bool {
 var routeTargetUrlPattern = regexp.MustCompile(`^https?://[a-zA-Z0-9.-]+(?::\d+)?$`)
 
 // ListRoutes returns routes visible to the user.
-func (s Service) ListRoutes(ctx context.Context, userId string, projectId string, page int, perPage int, search string) (repository.Page[model.RouteView], error) {
+func (s Service) ListRoutes(ctx context.Context, userId string, projectId string, page int, perPage int, search string, status string) (repository.Page[model.RouteView], error) {
 	if projectId == "" {
 		return repository.Page[model.RouteView]{}, apperror.New(apperror.KindValidation, "project_id is required")
+	}
+	var enabledFilter *bool
+	switch strings.TrimSpace(status) {
+	case "":
+	case "enabled":
+		enabled := true
+		enabledFilter = &enabled
+	case "disabled":
+		enabled := false
+		enabledFilter = &enabled
+	default:
+		return repository.Page[model.RouteView]{}, apperror.New(apperror.KindValidation, "status must be enabled or disabled")
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[model.RouteView]{}, err
 	}
-	items, err := s.route.ListRoutes(ctx, projectId, page, perPage, search)
+	items, err := s.route.ListRoutes(ctx, projectId, page, perPage, search, enabledFilter)
 	if err != nil {
 		return repository.Page[model.RouteView]{}, apperror.Wrap(apperror.KindInternal, "Failed to list routes", err)
 	}

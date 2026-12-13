@@ -15,6 +15,10 @@ const countRoutes = `-- name: CountRoutes :one
 SELECT COUNT(*)
 FROM route
 WHERE project_id = ?
+  AND (
+    ? < 0
+    OR enabled = ?
+  )
   AND (CAST(? AS CHAR) IS NULL
     OR name LIKE ?
     OR domain LIKE ?
@@ -23,12 +27,15 @@ WHERE project_id = ?
 
 type CountRoutesParams struct {
 	ProjectId     sql.NullString `db:"project_id"`
+	EnabledFilter int64          `db:"enabled_filter"`
 	SearchPattern sql.NullString `db:"search_pattern"`
 }
 
 func (q *Queries) CountRoutes(ctx context.Context, arg CountRoutesParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countRoutes,
 		arg.ProjectId,
+		arg.EnabledFilter,
+		arg.EnabledFilter,
 		arg.SearchPattern,
 		arg.SearchPattern,
 		arg.SearchPattern,
@@ -276,6 +283,10 @@ SELECT route.id, route.name, route.protocol, route.domain, route.path_prefix, ro
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.project_id = ?
+  AND (
+    ? < 0
+    OR route.enabled = ?
+  )
   AND (CAST(? AS CHAR) IS NULL
     OR route.name LIKE ?
     OR route.domain LIKE ?
@@ -286,6 +297,7 @@ LIMIT ? OFFSET ?
 
 type ListRoutesParams struct {
 	ProjectId     sql.NullString `db:"project_id"`
+	EnabledFilter int64          `db:"enabled_filter"`
 	SearchPattern sql.NullString `db:"search_pattern"`
 	Limit         int32          `db:"limit"`
 	Offset        int32          `db:"offset"`
@@ -320,6 +332,8 @@ type ListRoutesRow struct {
 func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListRoutesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listRoutes,
 		arg.ProjectId,
+		arg.EnabledFilter,
+		arg.EnabledFilter,
 		arg.SearchPattern,
 		arg.SearchPattern,
 		arg.SearchPattern,

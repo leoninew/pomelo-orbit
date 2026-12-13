@@ -17,7 +17,7 @@ func (h Handler) ListRoutes(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Request.URL.Query().Get("page"), 1)
 	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 10)
-	items, err := h.service.ListRoutes(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), page, perPage, c.Request.URL.Query().Get("search"))
+	items, err := h.service.ListRoutes(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), page, perPage, c.Request.URL.Query().Get("search"), c.Request.URL.Query().Get("status"))
 	if err != nil {
 		transport.WriteError(c, err)
 		return

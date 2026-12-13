@@ -23,13 +23,25 @@
   </div>
   <div v-else class="space-y-6">
     <ToolbarRoot class="app-toolbar-simple" :aria-label="t('route.toolbar')">
-      <SearchControl
-        v-model="routeSearchText"
-        :placeholder="t('route.searchPlaceholder')"
-        :loading="routeStatus === 'loading'"
-        class="shrink-0"
-        @search="handleRouteSearch"
-      />
+      <div class="app-toolbar-row shrink-0">
+        <label for="route-status-filter" class="sr-only">{{ t('route.filterStatus') }}</label>
+        <SelectControl
+          id="route-status-filter"
+          :model-value="statusFilter"
+          :options="statusSelectOptions"
+          :disabled="routeStatus === 'loading'"
+          :placeholder="t('route.filterStatus')"
+          width-class="w-40 shrink-0"
+          @update:model-value="handleStatusChange"
+        />
+        <SearchControl
+          v-model="routeSearchText"
+          :placeholder="t('route.searchPlaceholder')"
+          :loading="routeStatus === 'loading'"
+          class="shrink-0"
+          @search="handleRouteSearch"
+        />
+      </div>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -237,17 +249,25 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
+  import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
+  import { useStorageStore } from '@/stores/storage';
   import RouteStatusCheckDialog from '@/views/route/components/RouteStatusCheckDialog.vue';
   import type { RouteStatusSyncTarget } from '@/views/route/components/routeStatusCheck';
+  import {
+    parseRouteStatusFilter,
+    routeStatusFilterKey,
+    type RouteStatusFilter,
+  } from './routeFilter';
 
   const toast = useToast();
   const { t } = useI18n();
   const currentRoute = useRoute();
   const projectStore = useProjectStore();
+  const storageStore = useStorageStore();
   const projectReady = ref(false);
   const projectReadinessChecked = ref(false);
   const projectReadinessError = ref('');
@@ -255,6 +275,11 @@
   const { loading: routeOperating, execute: executeRouteOperation } = useStatusAsync();
 
   const routes = ref<RouteResp[]>([]);
+  const statusFilter = ref<RouteStatusFilter>('enabled');
+  const statusSelectOptions = computed(() => [
+    { value: 'enabled', label: t('route.status.enabled') },
+    { value: 'disabled', label: t('route.status.disabled') },
+  ]);
   const routeSearchText = ref('');
   const isFormDialogOpen = ref(false);
   const editingRoute = ref<RouteResp>();
@@ -277,11 +302,27 @@
           page: pagination.current,
           per_page: pagination.pageSize,
           search: routeSearchText.value.trim() || undefined,
+          status: statusFilter.value || undefined,
         });
-        if (projectStore.activeProjectId === projectId) {
-          routes.value = res.items;
-          pagination.total = res.total;
+        if (projectStore.activeProjectId !== projectId) {
+          return;
         }
+        if (res.items.length === 0 && pagination.current > 1 && res.total > 0) {
+          pagination.current = Math.max(1, Math.ceil(res.total / pagination.pageSize));
+          const clamped = await routeApi.list(projectId, {
+            page: pagination.current,
+            per_page: pagination.pageSize,
+            search: routeSearchText.value.trim() || undefined,
+            status: statusFilter.value || undefined,
+          });
+          if (projectStore.activeProjectId === projectId) {
+            routes.value = clamped.items;
+            pagination.total = clamped.total;
+          }
+          return;
+        }
+        routes.value = res.items;
+        pagination.total = res.total;
       });
     } catch {
       toast.error(t('route.toast.loadFailed'));
@@ -291,6 +332,15 @@
   function handleRouteSearch() {
     pagination.current = 1;
     void fetchRoutes();
+  }
+
+  function handleStatusChange(value: SelectOptionValue) {
+    statusFilter.value = parseRouteStatusFilter(String(value));
+    const projectId = projectStore.activeProjectId;
+    if (projectId) {
+      storageStore.setItem(routeStatusFilterKey(projectId), statusFilter.value);
+    }
+    handleRouteSearch();
   }
 
   function goPage(page: number) {
@@ -360,6 +410,9 @@
   }
 
   async function loadProjectData(projectId: string | null) {
+    statusFilter.value = projectId
+      ? parseRouteStatusFilter(storageStore.getItem<string>(routeStatusFilterKey(projectId)))
+      : 'enabled';
     projectReady.value = false;
     projectReadinessChecked.value = false;
     projectReadinessError.value = '';

@@ -153,6 +153,7 @@ type routeToolService struct {
 	listProjectId    string
 	listPage         int
 	listPerPage      int
+	listStatus       string
 	getRouteId       string
 	previewUserId    string
 	previewProjectId string
@@ -162,8 +163,8 @@ type routeToolService struct {
 	confirmInput     routedto.RouteSyncConfirmInput
 }
 
-func (s *routeToolService) ListRoutes(_ context.Context, _ string, projectId string, page, perPage int, _ string) (repository.Page[model.RouteView], error) {
-	s.listProjectId, s.listPage, s.listPerPage = projectId, page, perPage
+func (s *routeToolService) ListRoutes(_ context.Context, _ string, projectId string, page, perPage int, _ string, status string) (repository.Page[model.RouteView], error) {
+	s.listProjectId, s.listPage, s.listPerPage, s.listStatus = projectId, page, perPage, status
 	return repository.Page[model.RouteView]{Items: []model.RouteView{s.route("route-1", false)}, Total: 1, Page: page, PerPage: perPage}, nil
 }
 

@@ -327,12 +327,19 @@ func TestRouteServiceCreatesAndSyncsManagedHTTPRouteWithoutServiceEnvironment(t 
 	if detail.ServiceCode == nil || *detail.ServiceCode != target.Code {
 		t.Fatalf("managed HTTP route detail = %+v", detail)
 	}
-	listed, err := service.ListRoutes(ctx, routeTestUserId, routeTestProjectId, 1, 10, route.Name)
+	listed, err := service.ListRoutes(ctx, routeTestUserId, routeTestProjectId, 1, 10, route.Name, "enabled")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(listed.Items) != 1 || listed.Items[0].ServiceCode == nil || *listed.Items[0].ServiceCode != target.Code {
 		t.Fatalf("managed HTTP route list = %+v", listed)
+	}
+	disabledList, err := service.ListRoutes(ctx, routeTestUserId, routeTestProjectId, 1, 10, route.Name, "disabled")
+	if err != nil || disabledList.Total != 0 {
+		t.Fatalf("disabled route list = %+v err=%v", disabledList, err)
+	}
+	if _, err := service.ListRoutes(ctx, routeTestUserId, routeTestProjectId, 1, 10, "", "invalid"); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("invalid status filter err = %v, want validation error", err)
 	}
 	if len(publisher.published) != 0 {
 		t.Fatalf("expected no HTTP snapshot before explicit sync, got %+v", publisher.published)

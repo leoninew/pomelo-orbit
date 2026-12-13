@@ -36,16 +36,16 @@ func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 
 	repository := NewRepository(database)
 	for _, route := range []model.Route{
-		{Id: "route-1", ProjectId: stringPtr(projectId), Name: "match alpha", Protocol: "http", Domain: "alpha.example.test", PathPrefix: "/", TargetUrl: "http://alpha.example.test", CertType: "manual", AcmeChallenge: "http"},
-		{Id: "route-2", ProjectId: stringPtr(projectId), Name: "match beta", Protocol: "http", Domain: "beta.example.test", PathPrefix: "/", TargetUrl: "http://beta.example.test", CertType: "manual", AcmeChallenge: "http"},
-		{Id: "route-3", ProjectId: stringPtr(projectId), Name: "other", Protocol: "http", Domain: "other.example.test", PathPrefix: "/", TargetUrl: "http://other.example.test", CertType: "manual", AcmeChallenge: "http"},
+		{Id: "route-1", ProjectId: stringPtr(projectId), Name: "match alpha", Protocol: "http", Domain: "alpha.example.test", PathPrefix: "/", TargetUrl: "http://alpha.example.test", Enabled: true, CertType: "manual", AcmeChallenge: "http"},
+		{Id: "route-2", ProjectId: stringPtr(projectId), Name: "match beta", Protocol: "http", Domain: "beta.example.test", PathPrefix: "/", TargetUrl: "http://beta.example.test", Enabled: false, CertType: "manual", AcmeChallenge: "http"},
+		{Id: "route-3", ProjectId: stringPtr(projectId), Name: "other", Protocol: "http", Domain: "other.example.test", PathPrefix: "/", TargetUrl: "http://other.example.test", Enabled: true, CertType: "manual", AcmeChallenge: "http"},
 	} {
 		if err := repository.CreateRoute(ctx, route); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	all, err := repository.ListRoutes(ctx, projectId, 1, 2, "")
+	all, err := repository.ListRoutes(ctx, projectId, 1, 2, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,32 @@ func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 		t.Fatalf("unfiltered routes = %+v, want first page of three routes", all)
 	}
 
-	matched, err := repository.ListRoutes(ctx, projectId, 1, 10, "match")
+	enabledTrue, enabledFalse := true, false
+	enabledOnly, err := repository.ListRoutes(ctx, projectId, 1, 10, "", &enabledTrue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enabledOnly.Total != 2 || len(enabledOnly.Items) != 2 || enabledOnly.Items[0].Id != "route-3" || enabledOnly.Items[1].Id != "route-1" {
+		t.Fatalf("enabled routes = %+v, want route-3 and route-1", enabledOnly)
+	}
+
+	disabledOnly, err := repository.ListRoutes(ctx, projectId, 1, 10, "", &enabledFalse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disabledOnly.Total != 1 || len(disabledOnly.Items) != 1 || disabledOnly.Items[0].Id != "route-2" {
+		t.Fatalf("disabled routes = %+v, want route-2", disabledOnly)
+	}
+
+	enabledMatch, err := repository.ListRoutes(ctx, projectId, 1, 10, "match", &enabledTrue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enabledMatch.Total != 1 || len(enabledMatch.Items) != 1 || enabledMatch.Items[0].Id != "route-1" {
+		t.Fatalf("enabled matching routes = %+v, want route-1", enabledMatch)
+	}
+
+	matched, err := repository.ListRoutes(ctx, projectId, 1, 10, "match", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +86,7 @@ func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 		t.Fatalf("matched routes = %+v, want two matching routes", matched)
 	}
 
-	secondPage, err := repository.ListRoutes(ctx, projectId, 2, 1, "match")
+	secondPage, err := repository.ListRoutes(ctx, projectId, 2, 1, "match", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +136,7 @@ func TestRouteViewsKeepCustomAndDeletedTargets(t *testing.T) {
 	}
 	checkViews := func(deleted bool) {
 		t.Helper()
-		page, err := store.ListRoutes(ctx, "project-1", 1, 10, "")
+		page, err := store.ListRoutes(ctx, "project-1", 1, 10, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

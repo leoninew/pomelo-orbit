@@ -8,6 +8,9 @@ import { useProjectStore } from './project';
 vi.mock('@/api/project/project', () => ({
   projectApi: {
     list: vi.fn(),
+    deprecate: vi.fn(),
+    restore: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -16,6 +19,9 @@ describe('project store', () => {
     setActivePinia(createPinia());
     localStorage.clear();
     vi.mocked(projectApi.list).mockReset();
+    vi.mocked(projectApi.deprecate).mockReset();
+    vi.mocked(projectApi.restore).mockReset();
+    vi.mocked(projectApi.delete).mockReset();
   });
 
   it('only exposes active projects for selection and replaces a deprecated selection', async () => {
@@ -111,5 +117,91 @@ describe('project store', () => {
 
     expect(store.activeProjectName).toBeNull();
     expect(localStorage.getItem(ACTIVE_PROJECT_SUMMARY_KEY)).toBeNull();
+  });
+
+  it('removes a deprecated project from selectable projects and switches away from it', async () => {
+    const defaultProject = {
+      id: 'default-project',
+      name: 'Default Project',
+      code: 'default',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    const targetProject = {
+      ...defaultProject,
+      id: 'target-project',
+      name: 'Target Project',
+      code: 'target',
+    };
+    vi.mocked(projectApi.deprecate).mockResolvedValueOnce();
+    vi.mocked(projectApi.list).mockResolvedValueOnce({
+      items: [defaultProject, { ...targetProject, is_active: false }],
+    });
+    const store = useProjectStore();
+    store.setActiveProject(targetProject.id);
+
+    await store.deprecateProject(targetProject.id);
+
+    expect(projectApi.deprecate).toHaveBeenCalledWith(targetProject.id, {});
+    expect(store.activeProjects.map((project) => project.id)).toEqual([defaultProject.id]);
+    expect(store.activeProjectId).toBe(defaultProject.id);
+    expect(store.activeProjectName).toBe(defaultProject.name);
+  });
+
+  it('restores a deprecated project into selectable projects', async () => {
+    const defaultProject = {
+      id: 'default-project',
+      name: 'Default Project',
+      code: 'default',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    const targetProject = {
+      ...defaultProject,
+      id: 'target-project',
+      name: 'Target Project',
+      code: 'target',
+      is_active: false,
+    };
+    vi.mocked(projectApi.restore).mockResolvedValueOnce();
+    vi.mocked(projectApi.list).mockResolvedValueOnce({
+      items: [defaultProject, { ...targetProject, is_active: true }],
+    });
+    const store = useProjectStore();
+    store.setActiveProject(defaultProject.id);
+
+    await store.restoreProject(targetProject.id);
+
+    expect(projectApi.restore).toHaveBeenCalledWith(targetProject.id, {});
+    expect(store.activeProjects.map((project) => project.id)).toEqual([
+      defaultProject.id,
+      targetProject.id,
+    ]);
+    expect(store.activeProjectId).toBe(defaultProject.id);
+  });
+
+  it('deletes a deprecated project and refreshes the project list', async () => {
+    const defaultProject = {
+      id: 'default-project',
+      name: 'Default Project',
+      code: 'default',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    vi.mocked(projectApi.delete).mockResolvedValueOnce();
+    vi.mocked(projectApi.list).mockResolvedValueOnce({
+      items: [defaultProject],
+    });
+    const store = useProjectStore();
+    store.setActiveProject(defaultProject.id);
+
+    await store.deleteProject('deprecated-project');
+
+    expect(projectApi.delete).toHaveBeenCalledWith('deprecated-project');
+    expect(store.projects.map((project) => project.id)).toEqual([defaultProject.id]);
+    expect(store.activeProjectId).toBe(defaultProject.id);
   });
 });

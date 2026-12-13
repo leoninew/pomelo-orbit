@@ -101,6 +101,16 @@ export const useProjectStore = defineStore('project', () => {
     await fetchProjects();
   }
 
+  async function restoreProject(id: string) {
+    await projectApi.restore(id, {});
+    await fetchProjects();
+  }
+
+  async function deleteProject(id: string) {
+    await projectApi.delete(id);
+    await fetchProjects();
+  }
+
   return {
     projects,
     activeProjectId,
@@ -114,5 +124,7 @@ export const useProjectStore = defineStore('project', () => {
     createProject,
     updateProject,
     deprecateProject,
+    restoreProject,
+    deleteProject,
   };
 });

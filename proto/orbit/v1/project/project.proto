@@ -42,3 +42,5 @@ message ProjectMemberReq {
 }
 
 message ProjectDeprecateReq {}
+
+message ProjectRestoreReq {}

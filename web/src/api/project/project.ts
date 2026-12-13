@@ -5,6 +5,7 @@ import type {
   ProjectMemberListResp,
   ProjectMemberReq,
   ProjectResp,
+  ProjectRestoreReq,
   ProjectSaveReq,
 } from '@/gen/proto/orbit/v1/project/project';
 import request from '@/utils/request';
@@ -30,6 +31,14 @@ export const projectApi = {
 
   deprecate(id: string, data: ProjectDeprecateReq): Promise<void> {
     return request.post(`/api/project/${id}/deprecate`, data);
+  },
+
+  restore(id: string, data: ProjectRestoreReq): Promise<void> {
+    return request.post(`/api/project/${id}/restore`, data);
+  },
+
+  delete(id: string): Promise<void> {
+    return request.delete(`/api/project/${id}`);
   },
 
   exportHandover(id: string): Promise<Blob> {

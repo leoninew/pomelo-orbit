@@ -11,12 +11,6 @@ type ApplicationReader interface {
 	Application(ctx context.Context, projectId string, id string) (model.Application, error)
 }
 
-// ApplicationProjectCounter provides Project lifecycle facts owned by the
-// Application domain.
-type ApplicationProjectCounter interface {
-	CountApplicationsByProject(ctx context.Context, projectId string) (int, error)
-}
-
 // ApplicationStore persists applications, versions, and component specifications.
 type ApplicationStore interface {
 	ApplicationReader

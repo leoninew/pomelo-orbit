@@ -224,19 +224,6 @@ func (q *Queries) CountApplications(ctx context.Context, arg CountApplicationsPa
 	return count, err
 }
 
-const countApplicationsByProject = `-- name: CountApplicationsByProject :one
-SELECT COUNT(*)
-FROM application
-WHERE project_id = ?
-`
-
-func (q *Queries) CountApplicationsByProject(ctx context.Context, projectID sql.NullString) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countApplicationsByProject, projectID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createApplication = `-- name: CreateApplication :exec
 INSERT INTO application (id, project_id, name, code, kind, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)

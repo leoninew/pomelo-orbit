@@ -15,7 +15,6 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
-	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 	userrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/user"
@@ -74,6 +73,15 @@ func TestProjectServiceCreateUpdateMembersAndDeprecate(t *testing.T) {
 	if len(members) != 1 {
 		t.Fatalf("unexpected members after remove: %+v", members)
 	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO application (id, name, code, kind, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "app-1", "App One", "app-one", "standard", updated.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO version (id, application_id, label, status, created_at, updated_at) VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))`, "ver-1", "app-1", "1.0.0", "released"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO service (id, project_id, application_id, code, version_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "svc-1", updated.Id, "app-1", "svc-one", "ver-1", "running"); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.Deprecate(ctx, updated, projectTestUserId); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +91,56 @@ func TestProjectServiceCreateUpdateMembersAndDeprecate(t *testing.T) {
 	}
 	if deprecated.IsActive {
 		t.Fatalf("expected deprecated project, got %+v", deprecated)
+	}
+	if err := service.Restore(ctx, deprecated); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := service.LoadForUser(ctx, updated.Id, projectTestUserId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !restored.IsActive {
+		t.Fatalf("expected restored project, got %+v", restored)
+	}
+	if err := service.Delete(ctx, restored); err == nil || !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected active project deletion validation error, got %v", err)
+	}
+	if err := service.Deprecate(ctx, restored, projectTestUserId); err != nil {
+		t.Fatal(err)
+	}
+	deprecated, err = service.LoadForUser(ctx, updated.Id, projectTestUserId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Delete(ctx, deprecated); err == nil || !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected project deletion with application/service to fail, got %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM service WHERE project_id = ?`, updated.Id); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Delete(ctx, deprecated); err == nil || !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected project deletion with application to fail, got %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM version WHERE application_id = ?`, "app-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM application WHERE project_id = ?`, updated.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment (id, project_id, code, target_type, target_revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "env-1", updated.Id, "second-env", "ssh", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment_credential (id, environment_id, public_key, encrypted_private_key, revision, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`, "env-cred-1", "env-1", "ssh-ed25519 AAAA", "encrypted", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO route (id, project_id, name, protocol, domain, path_prefix, target_url, enabled, cert_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "route-1", updated.Id, "route", "http", "example.test", "/", "http://localhost:8080", 1, "none"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Delete(ctx, deprecated); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.LoadForUser(ctx, updated.Id, projectTestUserId); err == nil || !apperror.IsKind(err, apperror.KindNotFound) {
+		t.Fatalf("expected deleted project not found, got %v", err)
 	}
 }
 
@@ -113,6 +171,9 @@ func newProjectIntegrationService(t *testing.T) (Service, *sql.DB) {
 		t.Fatal(err)
 	}
 	database.SetMaxOpenConns(1)
+	if _, err := database.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +181,6 @@ func newProjectIntegrationService(t *testing.T) (Service, *sql.DB) {
 	return New(
 		projectStore,
 		userrepo.NewRepository(database),
-		applicationrepo.NewRepository(database),
 	), database
 }
 

@@ -119,6 +119,39 @@ func (h Handler) DeprecateProject(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h Handler) RestoreProject(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	project, ok := h.loadProjectForUser(c, current.Id)
+	if !ok {
+		return
+	}
+	var req projectv1.ProjectRestoreReq
+	if err := transport.DecodeJSON(c, &req); err != nil {
+		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+	if err := h.service.Restore(c.Request.Context(), project); err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h Handler) DeleteProject(c *gin.Context) {
+	project, ok := h.loadProjectForCurrentUser(c)
+	if !ok {
+		return
+	}
+	if err := h.service.Delete(c.Request.Context(), project); err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func (h Handler) ListProjectMembers(c *gin.Context) {
 	project, ok := h.loadProjectForCurrentUser(c)
 	if !ok {

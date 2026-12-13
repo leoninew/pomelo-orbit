@@ -44,11 +44,6 @@ WHERE project_id = sqlc.arg(project_id)
 ORDER BY id DESC
 LIMIT ? OFFSET ?;
 
--- name: CountApplicationsByProject :one
-SELECT COUNT(*)
-FROM application
-WHERE project_id = sqlc.arg(project_id);
-
 -- name: CreateApplication :exec
 INSERT INTO application (id, project_id, name, code, kind, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?);

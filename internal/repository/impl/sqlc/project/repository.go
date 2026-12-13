@@ -156,6 +156,66 @@ func (r Repository) DeprecateProject(ctx context.Context, projectId string) erro
 	return nil
 }
 
+func (r Repository) RestoreProject(ctx context.Context, projectId string) error {
+	err := r.q(ctx).RestoreProject(ctx, projectsqlc.RestoreProjectParams{
+		UpdatedAt: time.Now().UTC(),
+		Id:        projectId,
+	})
+	if err != nil {
+		return fmt.Errorf("restore project %s: %w", projectId, err)
+	}
+	return nil
+}
+
+func (r Repository) HasApplicationsOrServices(ctx context.Context, projectId string) (bool, error) {
+	q := r.q(ctx)
+	appCount, err := q.CountProjectApplications(ctx, sql.NullString{String: projectId, Valid: projectId != ""})
+	if err != nil {
+		return false, fmt.Errorf("count project applications %s: %w", projectId, err)
+	}
+	if appCount > 0 {
+		return true, nil
+	}
+	serviceCount, err := q.CountProjectServices(ctx, projectId)
+	if err != nil {
+		return false, fmt.Errorf("count project services %s: %w", projectId, err)
+	}
+	return serviceCount > 0, nil
+}
+
+func (r Repository) DeleteProject(ctx context.Context, projectId string) error {
+	scopedProjectId := sql.NullString{String: projectId, Valid: projectId != ""}
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		steps := []struct {
+			name string
+			run  func() error
+		}{
+			{"pipeline stage runs", func() error { return q.DeleteProjectPipelineStageRuns(txCtx, scopedProjectId) }},
+			{"pipeline run version bindings", func() error { return q.DeleteProjectPipelineRunVersionBindings(txCtx, scopedProjectId) }},
+			{"pipeline runs", func() error { return q.DeleteProjectPipelineRuns(txCtx, scopedProjectId) }},
+			{"pipeline snapshots", func() error { return q.DeleteProjectPipelineSnapshots(txCtx, scopedProjectId) }},
+			{"pipelines", func() error { return q.DeleteProjectPipelines(txCtx, scopedProjectId) }},
+			{"artifact source references", func() error { return q.ClearProjectArtifactSourceReferences(txCtx, scopedProjectId) }},
+			{"artifacts", func() error { return q.DeleteProjectArtifacts(txCtx, scopedProjectId) }},
+			{"deployment rollback references", func() error { return q.ClearProjectDeploymentRollbackReferences(txCtx, scopedProjectId) }},
+			{"deployments", func() error { return q.DeleteProjectDeployments(txCtx, scopedProjectId) }},
+			{"routes", func() error { return q.DeleteProjectRoutes(txCtx, scopedProjectId) }},
+			{"repositories", func() error { return q.DeleteProjectRepositories(txCtx, scopedProjectId) }},
+			{"repository credentials", func() error { return q.DeleteProjectRepositoryCredentials(txCtx, scopedProjectId) }},
+			{"environment credentials", func() error { return q.DeleteProjectEnvironmentCredentials(txCtx, projectId) }},
+			{"environments", func() error { return q.DeleteProjectEnvironments(txCtx, projectId) }},
+			{"project", func() error { return q.DeleteProject(txCtx, projectId) }},
+		}
+		for _, step := range steps {
+			if err := step.run(); err != nil {
+				return fmt.Errorf("delete project %s (%s): %w", projectId, step.name, sqlcommon.TranslateError(err))
+			}
+		}
+		return nil
+	})
+}
+
 func (r Repository) ProjectMembers(ctx context.Context, projectId string) ([]model.User, error) {
 	rows, err := r.q(ctx).ProjectMembers(ctx, projectId)
 	if err != nil {

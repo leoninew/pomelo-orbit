@@ -69,14 +69,6 @@ func (r Repository) ListApplications(ctx context.Context, projectId string, page
 	return repository.Page[model.Application]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
 
-func (r Repository) CountApplicationsByProject(ctx context.Context, projectId string) (int, error) {
-	count, err := r.q(ctx).CountApplicationsByProject(ctx, projectScopeId(projectId))
-	if err != nil {
-		return 0, fmt.Errorf("count Project applications %s: %w", projectId, err)
-	}
-	return int(count), nil
-}
-
 func (r Repository) Application(ctx context.Context, projectId string, id string) (model.Application, error) {
 	row, err := r.q(ctx).ApplicationById(ctx, applicationsqlc.ApplicationByIdParams{Id: id, ProjectId: projectScopeId(projectId)})
 	if err != nil {

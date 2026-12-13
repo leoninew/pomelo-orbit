@@ -6,11 +6,29 @@ package project
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
 	AddProjectMember(ctx context.Context, arg AddProjectMemberParams) error
+	ClearProjectArtifactSourceReferences(ctx context.Context, projectID sql.NullString) error
+	ClearProjectDeploymentRollbackReferences(ctx context.Context, projectID sql.NullString) error
+	CountProjectApplications(ctx context.Context, projectID sql.NullString) (int64, error)
+	CountProjectServices(ctx context.Context, projectID string) (int64, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) error
+	DeleteProject(ctx context.Context, id string) error
+	DeleteProjectArtifacts(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectDeployments(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectEnvironmentCredentials(ctx context.Context, projectID string) error
+	DeleteProjectEnvironments(ctx context.Context, projectID string) error
+	DeleteProjectPipelineRunVersionBindings(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectPipelineRuns(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectPipelineSnapshots(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectPipelineStageRuns(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectPipelines(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectRepositories(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectRepositoryCredentials(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectRoutes(ctx context.Context, projectID sql.NullString) error
 	DeprecateProject(ctx context.Context, arg DeprecateProjectParams) error
 	IsProjectMember(ctx context.Context, arg IsProjectMemberParams) (int64, error)
 	ListActiveProjectsByMember(ctx context.Context, userID string) ([]ListActiveProjectsByMemberRow, error)
@@ -20,6 +38,7 @@ type Querier interface {
 	ProjectMembers(ctx context.Context, projectID string) ([]ProjectMembersRow, error)
 	RemoveProjectMember(ctx context.Context, arg RemoveProjectMemberParams) error
 	RemoveUserFromAllProjects(ctx context.Context, userID string) error
+	RestoreProject(ctx context.Context, arg RestoreProjectParams) error
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
 }
 

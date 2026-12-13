@@ -16,7 +16,6 @@ import (
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
-	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 	rolerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/role"
 	userrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/user"
@@ -123,7 +122,6 @@ func newUserIntegrationService(t *testing.T) (Service, *sql.DB) {
 	projectService := projectsvc.New(
 		projectrepo.NewRepository(database),
 		userStore,
-		applicationrepo.NewRepository(database),
 	)
 	return New(userStore, rolerepo.NewRepository(database), projectService), database
 }

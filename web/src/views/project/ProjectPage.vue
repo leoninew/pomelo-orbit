@@ -83,6 +83,18 @@
                   >
                     {{ t('project.deprecate') }}
                   </button>
+                  <template v-else>
+                    <button class="app-link" :disabled="operating" @click="handleRestore(project)">
+                      {{ t('project.restore') }}
+                    </button>
+                    <button
+                      class="app-link-danger"
+                      :disabled="operating"
+                      @click="openDeleteDialog(project)"
+                    >
+                      {{ t('common.delete') }}
+                    </button>
+                  </template>
                 </div>
               </td>
             </tr>
@@ -401,6 +413,23 @@
         />
       </template>
     </AppDialog>
+
+    <AppDialog v-model:open="isDeleteDialogOpen" :title="t('project.deleteProject')">
+      <p class="text-sm text-foreground">
+        {{ t('project.deleteConfirm', { name: deletingProject?.name ?? '' }) }}
+      </p>
+      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
+        {{ deleteSubmitError }}
+      </p>
+      <template #footer>
+        <AppDialogActions
+          :busy="operating"
+          variant="destructive"
+          @cancel="isDeleteDialogOpen = false"
+          @confirm="handleDelete"
+        />
+      </template>
+    </AppDialog>
   </div>
 </template>
 
@@ -441,9 +470,11 @@
   const appliedSearch = ref('');
   const isDialogOpen = ref(false);
   const isDeprecateDialogOpen = ref(false);
+  const isDeleteDialogOpen = ref(false);
   const isHandoverDialogOpen = ref(false);
   const editingProject = ref<ProjectResp | null>(null);
   const deprecatingProject = ref<ProjectResp | null>(null);
+  const deletingProject = ref<ProjectResp | null>(null);
   const pagination = reactive({ current: 1, pageSize: 10 });
   const form = reactive({
     name: '',
@@ -455,6 +486,7 @@
   });
   const submitError = ref('');
   const deprecateSubmitError = ref('');
+  const deleteSubmitError = ref('');
   const handoverMode = ref<'new' | 'replace'>('new');
   const handoverFile = ref<File>();
   const handoverFileInput = ref<HTMLInputElement>();
@@ -605,6 +637,14 @@
     isDeprecateDialogOpen.value = true;
   }
 
+  async function openDeleteDialog(project: ProjectResp) {
+    deletingProject.value = project;
+    deleteSubmitError.value = '';
+    (document.activeElement as HTMLElement)?.blur();
+    await nextTick();
+    isDeleteDialogOpen.value = true;
+  }
+
   function handleSearch() {
     appliedSearch.value = searchText.value;
     pagination.current = 1;
@@ -671,6 +711,34 @@
       });
     } catch (error: unknown) {
       deprecateSubmitError.value = error instanceof Error ? error.message : t('project.saveFailed');
+    }
+  }
+
+  async function handleRestore(project: ProjectResp) {
+    try {
+      await executeOp(async () => {
+        await projectStore.restoreProject(project.id);
+        toast.success(t('project.restoredToast'));
+      });
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : t('project.restoreFailed'));
+    }
+  }
+
+  async function handleDelete() {
+    if (!deletingProject.value) {
+      return;
+    }
+    deleteSubmitError.value = '';
+    const projectId = deletingProject.value.id;
+    try {
+      await executeOp(async () => {
+        await projectStore.deleteProject(projectId);
+        toast.success(t('project.deletedToast'));
+        isDeleteDialogOpen.value = false;
+      });
+    } catch (error: unknown) {
+      deleteSubmitError.value = error instanceof Error ? error.message : t('project.deleteFailed');
     }
   }
 

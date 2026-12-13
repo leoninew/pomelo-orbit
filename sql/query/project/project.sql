@@ -41,6 +41,95 @@ UPDATE project
 SET is_active = FALSE, updated_at = ?
 WHERE id = ?;
 
+-- name: RestoreProject :exec
+UPDATE project
+SET is_active = TRUE, updated_at = ?
+WHERE id = ?;
+
+-- name: CountProjectApplications :one
+SELECT COUNT(*)
+FROM application
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: CountProjectServices :one
+SELECT COUNT(*)
+FROM service
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectPipelineStageRuns :exec
+DELETE FROM pipeline_stage_run
+WHERE EXISTS (
+  SELECT 1 FROM pipeline_run
+  WHERE pipeline_run.id = pipeline_stage_run.pipeline_run_id
+    AND pipeline_run.project_id = sqlc.arg(project_id)
+);
+
+-- name: DeleteProjectPipelineRunVersionBindings :exec
+DELETE FROM pipeline_run_version_binding
+WHERE EXISTS (
+  SELECT 1 FROM pipeline_run
+  WHERE pipeline_run.id = pipeline_run_version_binding.pipeline_run_id
+    AND pipeline_run.project_id = sqlc.arg(project_id)
+);
+
+-- name: DeleteProjectPipelineRuns :exec
+DELETE FROM pipeline_run
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectPipelineSnapshots :exec
+DELETE FROM pipeline_snapshot
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectPipelines :exec
+DELETE FROM pipeline
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: ClearProjectArtifactSourceReferences :exec
+UPDATE artifact
+SET source_artifact_id = NULL
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectArtifacts :exec
+DELETE FROM artifact
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: ClearProjectDeploymentRollbackReferences :exec
+UPDATE deployment
+SET rollback_from_deployment_id = NULL
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectDeployments :exec
+DELETE FROM deployment
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectRoutes :exec
+DELETE FROM route
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectRepositories :exec
+DELETE FROM repository
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectRepositoryCredentials :exec
+DELETE FROM repository_credential
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectEnvironmentCredentials :exec
+DELETE FROM environment_credential
+WHERE EXISTS (
+  SELECT 1 FROM environment
+  WHERE environment.id = environment_credential.environment_id
+    AND environment.project_id = sqlc.arg(project_id)
+);
+
+-- name: DeleteProjectEnvironments :exec
+DELETE FROM environment
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProject :exec
+DELETE FROM project
+WHERE id = sqlc.arg(id);
+
 -- name: ProjectMembers :many
 SELECT u.id, u.username, u.password_hash, u.status, u.oauth_provider, u.oauth_provider_id,
        u.email, u.auth_source, u.created_at, u.updated_at, u.last_login_at

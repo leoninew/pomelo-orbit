@@ -49,3 +49,6 @@ export interface ProjectMemberReq {
 
 export interface ProjectDeprecateReq {
 }
+
+export interface ProjectRestoreReq {
+}

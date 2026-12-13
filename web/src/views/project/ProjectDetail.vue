@@ -19,6 +19,25 @@
           <Upload class="size-4" />
           {{ t('project.importHandover') }}
         </button>
+        <button
+          v-if="project && project.is_active"
+          class="app-button-danger h-9 px-3"
+          :disabled="operating"
+          @click="openDeprecateModal"
+        >
+          <CircleMinus class="size-4" />
+          {{ t('project.deprecate') }}
+        </button>
+        <template v-else-if="project">
+          <button class="app-button h-9 px-3" :disabled="operating" @click="handleRestore">
+            <RotateCcw class="size-4" />
+            {{ t('project.restore') }}
+          </button>
+          <button class="app-button-danger h-9 px-3" :disabled="operating" @click="openDeleteModal">
+            <Trash2 class="size-4" />
+            {{ t('common.delete') }}
+          </button>
+        </template>
         <button class="app-button h-9 px-4" @click="router.push('/projects')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
@@ -210,12 +229,57 @@
         <AppDialogActions :busy="operating" @cancel="closeMemberModal" @confirm="handleAddMember" />
       </template>
     </AppDialog>
+
+    <AppDialog v-model:open="isDeprecateModalOpen" :title="t('project.deprecateProject')">
+      <p class="text-sm text-foreground">
+        {{ t('project.deprecateConfirmPrefix') }}
+        <span>{{ project?.name }}</span>
+        {{ t('project.deprecateConfirmSuffix') }}
+      </p>
+      <p v-if="deprecateSubmitError" class="app-field-error mt-3" role="alert">
+        {{ deprecateSubmitError }}
+      </p>
+      <template #footer>
+        <AppDialogActions
+          :busy="operating"
+          variant="destructive"
+          @cancel="isDeprecateModalOpen = false"
+          @confirm="handleDeprecate"
+        />
+      </template>
+    </AppDialog>
+
+    <AppDialog v-model:open="isDeleteModalOpen" :title="t('project.deleteProject')">
+      <p class="text-sm text-foreground">
+        {{ t('project.deleteConfirm', { name: project?.name ?? '' }) }}
+      </p>
+      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
+        {{ deleteSubmitError }}
+      </p>
+      <template #footer>
+        <AppDialogActions
+          :busy="operating"
+          variant="destructive"
+          @cancel="isDeleteModalOpen = false"
+          @confirm="handleDelete"
+        />
+      </template>
+    </AppDialog>
   </div>
 </template>
 
 <script setup lang="ts">
   import AppInput from '@/components/ui/AppInput.vue';
-  import { ArrowLeft, CircleMinus, Download, Server, Upload, UserPlus } from '@lucide/vue';
+  import {
+    ArrowLeft,
+    CircleMinus,
+    Download,
+    RotateCcw,
+    Server,
+    Trash2,
+    Upload,
+    UserPlus,
+  } from '@lucide/vue';
   import { onMounted, reactive, ref, computed } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
@@ -249,6 +313,8 @@
   const project = ref<ProjectResp>();
   const isEditModalOpen = ref(false);
   const isMemberModalOpen = ref(false);
+  const isDeprecateModalOpen = ref(false);
+  const isDeleteModalOpen = ref(false);
   const members = ref<ProjectMemberResp[]>([]);
   const memberSearchText = ref('');
   const appliedMemberSearch = ref('');
@@ -259,6 +325,8 @@
   const memberErrors = reactive({ userId: '' });
   const editSubmitError = ref('');
   const memberSubmitError = ref('');
+  const deprecateSubmitError = ref('');
+  const deleteSubmitError = ref('');
   const { loading: loadingMembers, execute: executeMembers } = useStatusAsync();
 
   const availableUsers = computed(() => {
@@ -340,6 +408,56 @@
 
   function openHandoverImport() {
     void router.push({ name: 'Projects', query: { handover: 'import' } });
+  }
+
+  function openDeprecateModal() {
+    deprecateSubmitError.value = '';
+    isDeprecateModalOpen.value = true;
+  }
+
+  function openDeleteModal() {
+    deleteSubmitError.value = '';
+    isDeleteModalOpen.value = true;
+  }
+
+  async function handleDeprecate() {
+    deprecateSubmitError.value = '';
+    try {
+      await executeOp(async () => {
+        await projectStore.deprecateProject(props.id);
+        toast.success(t('project.deprecatedToast'));
+        isDeprecateModalOpen.value = false;
+        await fetchProject();
+      });
+    } catch (error: unknown) {
+      deprecateSubmitError.value = error instanceof Error ? error.message : t('project.saveFailed');
+    }
+  }
+
+  async function handleRestore() {
+    try {
+      await executeOp(async () => {
+        await projectStore.restoreProject(props.id);
+        toast.success(t('project.restoredToast'));
+        await fetchProject();
+      });
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : t('project.restoreFailed'));
+    }
+  }
+
+  async function handleDelete() {
+    deleteSubmitError.value = '';
+    try {
+      await executeOp(async () => {
+        await projectStore.deleteProject(props.id);
+        toast.success(t('project.deletedToast'));
+        isDeleteModalOpen.value = false;
+        await router.push('/projects');
+      });
+    } catch (error: unknown) {
+      deleteSubmitError.value = error instanceof Error ? error.message : t('project.deleteFailed');
+    }
   }
 
   async function exportHandover() {

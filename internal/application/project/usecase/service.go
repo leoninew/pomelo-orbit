@@ -18,17 +18,15 @@ import (
 var projectCodePattern = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
 
 type Service struct {
-	repo         repository.ProjectStore
-	users        repository.UserStore
-	applications repository.ApplicationProjectCounter
+	repo  repository.ProjectStore
+	users repository.UserStore
 }
 
 func New(
 	repo repository.ProjectStore,
 	users repository.UserStore,
-	applications repository.ApplicationProjectCounter,
 ) Service {
-	return Service{repo: repo, users: users, applications: applications}
+	return Service{repo: repo, users: users}
 }
 
 func (s Service) ListByMember(ctx context.Context, userId string) ([]model.Project, error) {
@@ -104,6 +102,9 @@ func (s Service) Update(ctx context.Context, project model.Project, input projec
 }
 
 func (s Service) Deprecate(ctx context.Context, project model.Project, userId string) error {
+	if !project.IsActive {
+		return nil
+	}
 	activeProjects, err := s.repo.ListActiveProjectsByMember(ctx, userId)
 	if err != nil {
 		return fmt.Errorf("list active projects for %s: %w", userId, err)
@@ -111,14 +112,28 @@ func (s Service) Deprecate(ctx context.Context, project model.Project, userId st
 	if len(activeProjects) <= 1 {
 		return apperror.New(apperror.KindValidation, "Cannot deprecate the last active project")
 	}
-	appCount, err := s.applications.CountApplicationsByProject(ctx, project.Id)
-	if err != nil {
-		return fmt.Errorf("count project applications %s: %w", project.Id, err)
-	}
-	if appCount > 0 {
-		return apperror.New(apperror.KindValidation, fmt.Sprintf("Cannot deprecate project with %d applications", appCount))
-	}
 	return s.repo.DeprecateProject(ctx, project.Id)
+}
+
+func (s Service) Restore(ctx context.Context, project model.Project) error {
+	if project.IsActive {
+		return nil
+	}
+	return s.repo.RestoreProject(ctx, project.Id)
+}
+
+func (s Service) Delete(ctx context.Context, project model.Project) error {
+	if project.IsActive {
+		return apperror.New(apperror.KindValidation, "Cannot delete an active project")
+	}
+	hasResources, err := s.repo.HasApplicationsOrServices(ctx, project.Id)
+	if err != nil {
+		return fmt.Errorf("check project applications and services %s: %w", project.Id, err)
+	}
+	if hasResources {
+		return apperror.New(apperror.KindValidation, "Cannot delete project with existing applications or services")
+	}
+	return s.repo.DeleteProject(ctx, project.Id)
 }
 
 func (s Service) Members(ctx context.Context, projectId string) ([]model.User, error) {

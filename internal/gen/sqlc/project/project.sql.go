@@ -27,6 +27,54 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 	return err
 }
 
+const clearProjectArtifactSourceReferences = `-- name: ClearProjectArtifactSourceReferences :exec
+UPDATE artifact
+SET source_artifact_id = NULL
+WHERE project_id = ?
+`
+
+func (q *Queries) ClearProjectArtifactSourceReferences(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, clearProjectArtifactSourceReferences, projectID)
+	return err
+}
+
+const clearProjectDeploymentRollbackReferences = `-- name: ClearProjectDeploymentRollbackReferences :exec
+UPDATE deployment
+SET rollback_from_deployment_id = NULL
+WHERE project_id = ?
+`
+
+func (q *Queries) ClearProjectDeploymentRollbackReferences(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, clearProjectDeploymentRollbackReferences, projectID)
+	return err
+}
+
+const countProjectApplications = `-- name: CountProjectApplications :one
+SELECT COUNT(*)
+FROM application
+WHERE project_id = ?
+`
+
+func (q *Queries) CountProjectApplications(ctx context.Context, projectID sql.NullString) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProjectApplications, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countProjectServices = `-- name: CountProjectServices :one
+SELECT COUNT(*)
+FROM service
+WHERE project_id = ?
+`
+
+func (q *Queries) CountProjectServices(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProjectServices, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createProject = `-- name: CreateProject :exec
 INSERT INTO project (id, name, code, is_active, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)
@@ -50,6 +98,148 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) er
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const deleteProject = `-- name: DeleteProject :exec
+DELETE FROM project
+WHERE id = ?
+`
+
+func (q *Queries) DeleteProject(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteProject, id)
+	return err
+}
+
+const deleteProjectArtifacts = `-- name: DeleteProjectArtifacts :exec
+DELETE FROM artifact
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectArtifacts(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectArtifacts, projectID)
+	return err
+}
+
+const deleteProjectDeployments = `-- name: DeleteProjectDeployments :exec
+DELETE FROM deployment
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectDeployments(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectDeployments, projectID)
+	return err
+}
+
+const deleteProjectEnvironmentCredentials = `-- name: DeleteProjectEnvironmentCredentials :exec
+DELETE FROM environment_credential
+WHERE EXISTS (
+  SELECT 1 FROM environment
+  WHERE environment.id = environment_credential.environment_id
+    AND environment.project_id = ?
+)
+`
+
+func (q *Queries) DeleteProjectEnvironmentCredentials(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectEnvironmentCredentials, projectID)
+	return err
+}
+
+const deleteProjectEnvironments = `-- name: DeleteProjectEnvironments :exec
+DELETE FROM environment
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectEnvironments(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectEnvironments, projectID)
+	return err
+}
+
+const deleteProjectPipelineRunVersionBindings = `-- name: DeleteProjectPipelineRunVersionBindings :exec
+DELETE FROM pipeline_run_version_binding
+WHERE EXISTS (
+  SELECT 1 FROM pipeline_run
+  WHERE pipeline_run.id = pipeline_run_version_binding.pipeline_run_id
+    AND pipeline_run.project_id = ?
+)
+`
+
+func (q *Queries) DeleteProjectPipelineRunVersionBindings(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPipelineRunVersionBindings, projectID)
+	return err
+}
+
+const deleteProjectPipelineRuns = `-- name: DeleteProjectPipelineRuns :exec
+DELETE FROM pipeline_run
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectPipelineRuns(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPipelineRuns, projectID)
+	return err
+}
+
+const deleteProjectPipelineSnapshots = `-- name: DeleteProjectPipelineSnapshots :exec
+DELETE FROM pipeline_snapshot
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectPipelineSnapshots(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPipelineSnapshots, projectID)
+	return err
+}
+
+const deleteProjectPipelineStageRuns = `-- name: DeleteProjectPipelineStageRuns :exec
+DELETE FROM pipeline_stage_run
+WHERE EXISTS (
+  SELECT 1 FROM pipeline_run
+  WHERE pipeline_run.id = pipeline_stage_run.pipeline_run_id
+    AND pipeline_run.project_id = ?
+)
+`
+
+func (q *Queries) DeleteProjectPipelineStageRuns(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPipelineStageRuns, projectID)
+	return err
+}
+
+const deleteProjectPipelines = `-- name: DeleteProjectPipelines :exec
+DELETE FROM pipeline
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectPipelines(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPipelines, projectID)
+	return err
+}
+
+const deleteProjectRepositories = `-- name: DeleteProjectRepositories :exec
+DELETE FROM repository
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectRepositories(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectRepositories, projectID)
+	return err
+}
+
+const deleteProjectRepositoryCredentials = `-- name: DeleteProjectRepositoryCredentials :exec
+DELETE FROM repository_credential
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectRepositoryCredentials(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectRepositoryCredentials, projectID)
+	return err
+}
+
+const deleteProjectRoutes = `-- name: DeleteProjectRoutes :exec
+DELETE FROM route
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectRoutes(ctx context.Context, projectID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectRoutes, projectID)
 	return err
 }
 
@@ -319,6 +509,22 @@ WHERE user_id = ?
 
 func (q *Queries) RemoveUserFromAllProjects(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, removeUserFromAllProjects, userID)
+	return err
+}
+
+const restoreProject = `-- name: RestoreProject :exec
+UPDATE project
+SET is_active = TRUE, updated_at = ?
+WHERE id = ?
+`
+
+type RestoreProjectParams struct {
+	UpdatedAt time.Time `db:"updated_at"`
+	Id        string    `db:"id"`
+}
+
+func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) error {
+	_, err := q.db.ExecContext(ctx, restoreProject, arg.UpdatedAt, arg.Id)
 	return err
 }
 

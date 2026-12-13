@@ -44,7 +44,8 @@ func TestMkcertDoesNotSaveFailedOrStaleCertificate(t *testing.T) {
 				}
 				return "certificate", "private-key", nil
 			})
-			_, err = service.EnableRouteMkcert(ctx, routeTestUserId, routeTestProjectId, route.Id)
+			mode := httpsModeMkcert
+			_, err = service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &mode})
 			if changed && !apperror.IsKind(err, apperror.KindConflict) {
 				t.Fatalf("expected stale certificate conflict, got %v", err)
 			}

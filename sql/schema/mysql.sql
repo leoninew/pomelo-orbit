@@ -688,7 +688,9 @@ CREATE TABLE IF NOT EXISTS route (
     acme_challenge VARCHAR(16) NOT NULL DEFAULT 'http' CHECK (acme_challenge IN ('http', 'dns')),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    project_id TEXT REFERENCES project(id)
+    project_id TEXT REFERENCES project(id),
+    synced_config_hash VARCHAR(64) NOT NULL DEFAULT '',
+    synced_at DATETIME NULL
 );
 
 CREATE TABLE IF NOT EXISTS deployment_dialogue_conversation (

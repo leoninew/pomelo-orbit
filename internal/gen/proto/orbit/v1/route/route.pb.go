@@ -21,6 +21,98 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type RouteCertificateSummaryResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subject       string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	DnsNames      []string               `protobuf:"bytes,2,rep,name=dns_names,json=dnsNames,proto3" json:"dns_names,omitempty"`
+	Issuer        string                 `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	NotBefore     string                 `protobuf:"bytes,4,opt,name=not_before,json=notBefore,proto3" json:"not_before,omitempty"`
+	NotAfter      string                 `protobuf:"bytes,5,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
+	Expired       bool                   `protobuf:"varint,6,opt,name=expired,proto3" json:"expired,omitempty"`
+	MatchesDomain bool                   `protobuf:"varint,7,opt,name=matches_domain,json=matchesDomain,proto3" json:"matches_domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RouteCertificateSummaryResp) Reset() {
+	*x = RouteCertificateSummaryResp{}
+	mi := &file_orbit_v1_route_route_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouteCertificateSummaryResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouteCertificateSummaryResp) ProtoMessage() {}
+
+func (x *RouteCertificateSummaryResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_route_route_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouteCertificateSummaryResp.ProtoReflect.Descriptor instead.
+func (*RouteCertificateSummaryResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *RouteCertificateSummaryResp) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *RouteCertificateSummaryResp) GetDnsNames() []string {
+	if x != nil {
+		return x.DnsNames
+	}
+	return nil
+}
+
+func (x *RouteCertificateSummaryResp) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *RouteCertificateSummaryResp) GetNotBefore() string {
+	if x != nil {
+		return x.NotBefore
+	}
+	return ""
+}
+
+func (x *RouteCertificateSummaryResp) GetNotAfter() string {
+	if x != nil {
+		return x.NotAfter
+	}
+	return ""
+}
+
+func (x *RouteCertificateSummaryResp) GetExpired() bool {
+	if x != nil {
+		return x.Expired
+	}
+	return false
+}
+
+func (x *RouteCertificateSummaryResp) GetMatchesDomain() bool {
+	if x != nil {
+		return x.MatchesDomain
+	}
+	return false
+}
+
 type RouteResp struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Id                    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -45,14 +137,17 @@ type RouteResp struct {
 	Dns01Available        bool                   `protobuf:"varint,20,opt,name=dns01_available,json=dns01Available,proto3" json:"dns01_available,omitempty"`
 	AcmeChallengeHint     string                 `protobuf:"bytes,21,opt,name=acme_challenge_hint,json=acmeChallengeHint,proto3" json:"acme_challenge_hint,omitempty"`
 	// Current service code; absent for custom targets or a deleted target service.
-	ServiceCode   *string `protobuf:"bytes,22,opt,name=service_code,json=serviceCode,proto3,oneof" json:"service_code,omitempty"`
+	ServiceCode   *string                      `protobuf:"bytes,22,opt,name=service_code,json=serviceCode,proto3,oneof" json:"service_code,omitempty"`
+	SyncStatus    string                       `protobuf:"bytes,23,opt,name=sync_status,json=syncStatus,proto3" json:"sync_status,omitempty"`
+	SyncedAt      *string                      `protobuf:"bytes,24,opt,name=synced_at,json=syncedAt,proto3,oneof" json:"synced_at,omitempty"`
+	CertSummary   *RouteCertificateSummaryResp `protobuf:"bytes,25,opt,name=cert_summary,json=certSummary,proto3,oneof" json:"cert_summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RouteResp) Reset() {
 	*x = RouteResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[0]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -64,7 +159,7 @@ func (x *RouteResp) String() string {
 func (*RouteResp) ProtoMessage() {}
 
 func (x *RouteResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[0]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -77,7 +172,7 @@ func (x *RouteResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteResp.ProtoReflect.Descriptor instead.
 func (*RouteResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{0}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *RouteResp) GetId() string {
@@ -234,6 +329,27 @@ func (x *RouteResp) GetServiceCode() string {
 	return ""
 }
 
+func (x *RouteResp) GetSyncStatus() string {
+	if x != nil {
+		return x.SyncStatus
+	}
+	return ""
+}
+
+func (x *RouteResp) GetSyncedAt() string {
+	if x != nil && x.SyncedAt != nil {
+		return *x.SyncedAt
+	}
+	return ""
+}
+
+func (x *RouteResp) GetCertSummary() *RouteCertificateSummaryResp {
+	if x != nil {
+		return x.CertSummary
+	}
+	return nil
+}
+
 type RouteCreateReq struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Name                  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -247,13 +363,15 @@ type RouteCreateReq struct {
 	ComponentName         *string                `protobuf:"bytes,9,opt,name=component_name,json=componentName,proto3,oneof" json:"component_name,omitempty"`
 	EndpointProtocol      *string                `protobuf:"bytes,10,opt,name=endpoint_protocol,json=endpointProtocol,proto3,oneof" json:"endpoint_protocol,omitempty"`
 	EndpointContainerPort *int32                 `protobuf:"varint,11,opt,name=endpoint_container_port,json=endpointContainerPort,proto3,oneof" json:"endpoint_container_port,omitempty"`
+	HttpsMode             *string                `protobuf:"bytes,12,opt,name=https_mode,json=httpsMode,proto3,oneof" json:"https_mode,omitempty"`
+	PemContent            *string                `protobuf:"bytes,13,opt,name=pem_content,json=pemContent,proto3,oneof" json:"pem_content,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RouteCreateReq) Reset() {
 	*x = RouteCreateReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[1]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -265,7 +383,7 @@ func (x *RouteCreateReq) String() string {
 func (*RouteCreateReq) ProtoMessage() {}
 
 func (x *RouteCreateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[1]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -278,7 +396,7 @@ func (x *RouteCreateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteCreateReq.ProtoReflect.Descriptor instead.
 func (*RouteCreateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{1}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RouteCreateReq) GetName() string {
@@ -358,6 +476,20 @@ func (x *RouteCreateReq) GetEndpointContainerPort() int32 {
 	return 0
 }
 
+func (x *RouteCreateReq) GetHttpsMode() string {
+	if x != nil && x.HttpsMode != nil {
+		return *x.HttpsMode
+	}
+	return ""
+}
+
+func (x *RouteCreateReq) GetPemContent() string {
+	if x != nil && x.PemContent != nil {
+		return *x.PemContent
+	}
+	return ""
+}
+
 type RouteUpdateReq struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Name                  *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
@@ -371,13 +503,16 @@ type RouteUpdateReq struct {
 	ComponentName         *string                `protobuf:"bytes,9,opt,name=component_name,json=componentName,proto3,oneof" json:"component_name,omitempty"`
 	EndpointProtocol      *string                `protobuf:"bytes,10,opt,name=endpoint_protocol,json=endpointProtocol,proto3,oneof" json:"endpoint_protocol,omitempty"`
 	EndpointContainerPort *int32                 `protobuf:"varint,11,opt,name=endpoint_container_port,json=endpointContainerPort,proto3,oneof" json:"endpoint_container_port,omitempty"`
+	HttpsMode             *string                `protobuf:"bytes,12,opt,name=https_mode,json=httpsMode,proto3,oneof" json:"https_mode,omitempty"`
+	PemContent            *string                `protobuf:"bytes,13,opt,name=pem_content,json=pemContent,proto3,oneof" json:"pem_content,omitempty"`
+	RegenerateCert        *bool                  `protobuf:"varint,14,opt,name=regenerate_cert,json=regenerateCert,proto3,oneof" json:"regenerate_cert,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *RouteUpdateReq) Reset() {
 	*x = RouteUpdateReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[2]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -389,7 +524,7 @@ func (x *RouteUpdateReq) String() string {
 func (*RouteUpdateReq) ProtoMessage() {}
 
 func (x *RouteUpdateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[2]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -402,7 +537,7 @@ func (x *RouteUpdateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteUpdateReq.ProtoReflect.Descriptor instead.
 func (*RouteUpdateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{2}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RouteUpdateReq) GetName() string {
@@ -482,6 +617,27 @@ func (x *RouteUpdateReq) GetEndpointContainerPort() int32 {
 	return 0
 }
 
+func (x *RouteUpdateReq) GetHttpsMode() string {
+	if x != nil && x.HttpsMode != nil {
+		return *x.HttpsMode
+	}
+	return ""
+}
+
+func (x *RouteUpdateReq) GetPemContent() string {
+	if x != nil && x.PemContent != nil {
+		return *x.PemContent
+	}
+	return ""
+}
+
+func (x *RouteUpdateReq) GetRegenerateCert() bool {
+	if x != nil && x.RegenerateCert != nil {
+		return *x.RegenerateCert
+	}
+	return false
+}
+
 type RouteEnableReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -490,7 +646,7 @@ type RouteEnableReq struct {
 
 func (x *RouteEnableReq) Reset() {
 	*x = RouteEnableReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[3]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -502,7 +658,7 @@ func (x *RouteEnableReq) String() string {
 func (*RouteEnableReq) ProtoMessage() {}
 
 func (x *RouteEnableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[3]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -515,7 +671,7 @@ func (x *RouteEnableReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteEnableReq.ProtoReflect.Descriptor instead.
 func (*RouteEnableReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{3}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{4}
 }
 
 type RouteDisableReq struct {
@@ -526,7 +682,7 @@ type RouteDisableReq struct {
 
 func (x *RouteDisableReq) Reset() {
 	*x = RouteDisableReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[4]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +694,7 @@ func (x *RouteDisableReq) String() string {
 func (*RouteDisableReq) ProtoMessage() {}
 
 func (x *RouteDisableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[4]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,68 +707,15 @@ func (x *RouteDisableReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteDisableReq.ProtoReflect.Descriptor instead.
 func (*RouteDisableReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{4}
-}
-
-type RouteSyncChange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RouteId       string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
-	Enabled       *bool                  `protobuf:"varint,2,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouteSyncChange) Reset() {
-	*x = RouteSyncChange{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouteSyncChange) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouteSyncChange) ProtoMessage() {}
-
-func (x *RouteSyncChange) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouteSyncChange.ProtoReflect.Descriptor instead.
-func (*RouteSyncChange) Descriptor() ([]byte, []int) {
 	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *RouteSyncChange) GetRouteId() string {
-	if x != nil {
-		return x.RouteId
-	}
-	return ""
-}
-
-func (x *RouteSyncChange) GetEnabled() bool {
-	if x != nil && x.Enabled != nil {
-		return *x.Enabled
-	}
-	return false
-}
-
 type RouteSyncPreviewReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Changes       []*RouteSyncChange     `protobuf:"bytes,1,rep,name=changes,proto3" json:"changes,omitempty"`
-	Scope         string                 `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
-	RouteIds      []string               `protobuf:"bytes,3,rep,name=route_ids,json=routeIds,proto3" json:"route_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RouteId         string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
+	OrphanRouteName string                 `protobuf:"bytes,2,opt,name=orphan_route_name,json=orphanRouteName,proto3" json:"orphan_route_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RouteSyncPreviewReq) Reset() {
@@ -645,39 +748,33 @@ func (*RouteSyncPreviewReq) Descriptor() ([]byte, []int) {
 	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *RouteSyncPreviewReq) GetChanges() []*RouteSyncChange {
+func (x *RouteSyncPreviewReq) GetRouteId() string {
 	if x != nil {
-		return x.Changes
-	}
-	return nil
-}
-
-func (x *RouteSyncPreviewReq) GetScope() string {
-	if x != nil {
-		return x.Scope
+		return x.RouteId
 	}
 	return ""
 }
 
-func (x *RouteSyncPreviewReq) GetRouteIds() []string {
+func (x *RouteSyncPreviewReq) GetOrphanRouteName() string {
 	if x != nil {
-		return x.RouteIds
+		return x.OrphanRouteName
 	}
-	return nil
+	return ""
 }
 
 type RouteSyncPlanItemResp struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RouteId         string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
-	RouteName       string                 `protobuf:"bytes,2,opt,name=route_name,json=routeName,proto3" json:"route_name,omitempty"`
-	Action          string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
-	Rule            *RouteSyncRuleResp     `protobuf:"bytes,4,opt,name=rule,proto3" json:"rule,omitempty"`
-	CertType        string                 `protobuf:"bytes,5,opt,name=cert_type,json=certType,proto3" json:"cert_type,omitempty"`
-	AcmeChallenge   string                 `protobuf:"bytes,6,opt,name=acme_challenge,json=acmeChallenge,proto3" json:"acme_challenge,omitempty"`
-	BusinessHash    string                 `protobuf:"bytes,7,opt,name=business_hash,json=businessHash,proto3" json:"business_hash,omitempty"`
-	PublicationHash string                 `protobuf:"bytes,8,opt,name=publication_hash,json=publicationHash,proto3" json:"publication_hash,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	RouteId             string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
+	RouteName           string                 `protobuf:"bytes,2,opt,name=route_name,json=routeName,proto3" json:"route_name,omitempty"`
+	Action              string                 `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	Rule                *RouteSyncRuleResp     `protobuf:"bytes,4,opt,name=rule,proto3" json:"rule,omitempty"`
+	CertType            string                 `protobuf:"bytes,5,opt,name=cert_type,json=certType,proto3" json:"cert_type,omitempty"`
+	AcmeChallenge       string                 `protobuf:"bytes,6,opt,name=acme_challenge,json=acmeChallenge,proto3" json:"acme_challenge,omitempty"`
+	BusinessHash        string                 `protobuf:"bytes,7,opt,name=business_hash,json=businessHash,proto3" json:"business_hash,omitempty"`
+	PublicationHash     string                 `protobuf:"bytes,8,opt,name=publication_hash,json=publicationHash,proto3" json:"publication_hash,omitempty"`
+	ExternalFileChanged bool                   `protobuf:"varint,9,opt,name=external_file_changed,json=externalFileChanged,proto3" json:"external_file_changed,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *RouteSyncPlanItemResp) Reset() {
@@ -766,6 +863,13 @@ func (x *RouteSyncPlanItemResp) GetPublicationHash() string {
 	return ""
 }
 
+func (x *RouteSyncPlanItemResp) GetExternalFileChanged() bool {
+	if x != nil {
+		return x.ExternalFileChanged
+	}
+	return false
+}
+
 type RouteSyncRuleResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Match         string                 `protobuf:"bytes,1,opt,name=match,proto3" json:"match,omitempty"`
@@ -827,13 +931,10 @@ func (x *RouteSyncRuleResp) GetProtocol() string {
 }
 
 type RouteSyncPreviewResp struct {
-	state           protoimpl.MessageState   `protogen:"open.v1"`
-	BusinessHash    string                   `protobuf:"bytes,1,opt,name=business_hash,json=businessHash,proto3" json:"business_hash,omitempty"`
-	Items           []*RouteSyncPlanItemResp `protobuf:"bytes,4,rep,name=items,proto3" json:"items,omitempty"`
-	RouteIds        []string                 `protobuf:"bytes,5,rep,name=route_ids,json=routeIds,proto3" json:"route_ids,omitempty"`
-	PublicationHash string                   `protobuf:"bytes,6,opt,name=publication_hash,json=publicationHash,proto3" json:"publication_hash,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Item          *RouteSyncPlanItemResp `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RouteSyncPreviewResp) Reset() {
@@ -866,40 +967,19 @@ func (*RouteSyncPreviewResp) Descriptor() ([]byte, []int) {
 	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *RouteSyncPreviewResp) GetBusinessHash() string {
+func (x *RouteSyncPreviewResp) GetItem() *RouteSyncPlanItemResp {
 	if x != nil {
-		return x.BusinessHash
-	}
-	return ""
-}
-
-func (x *RouteSyncPreviewResp) GetItems() []*RouteSyncPlanItemResp {
-	if x != nil {
-		return x.Items
+		return x.Item
 	}
 	return nil
-}
-
-func (x *RouteSyncPreviewResp) GetRouteIds() []string {
-	if x != nil {
-		return x.RouteIds
-	}
-	return nil
-}
-
-func (x *RouteSyncPreviewResp) GetPublicationHash() string {
-	if x != nil {
-		return x.PublicationHash
-	}
-	return ""
 }
 
 type RouteSyncConfirmReq struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	Changes         []*RouteSyncChange     `protobuf:"bytes,1,rep,name=changes,proto3" json:"changes,omitempty"`
+	RouteId         string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
 	BusinessHash    string                 `protobuf:"bytes,2,opt,name=business_hash,json=businessHash,proto3" json:"business_hash,omitempty"`
-	RouteIds        []string               `protobuf:"bytes,4,rep,name=route_ids,json=routeIds,proto3" json:"route_ids,omitempty"`
-	PublicationHash string                 `protobuf:"bytes,5,opt,name=publication_hash,json=publicationHash,proto3" json:"publication_hash,omitempty"`
+	PublicationHash string                 `protobuf:"bytes,3,opt,name=publication_hash,json=publicationHash,proto3" json:"publication_hash,omitempty"`
+	ForceOverwrite  bool                   `protobuf:"varint,4,opt,name=force_overwrite,json=forceOverwrite,proto3" json:"force_overwrite,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -934,11 +1014,11 @@ func (*RouteSyncConfirmReq) Descriptor() ([]byte, []int) {
 	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *RouteSyncConfirmReq) GetChanges() []*RouteSyncChange {
+func (x *RouteSyncConfirmReq) GetRouteId() string {
 	if x != nil {
-		return x.Changes
+		return x.RouteId
 	}
-	return nil
+	return ""
 }
 
 func (x *RouteSyncConfirmReq) GetBusinessHash() string {
@@ -948,13 +1028,6 @@ func (x *RouteSyncConfirmReq) GetBusinessHash() string {
 	return ""
 }
 
-func (x *RouteSyncConfirmReq) GetRouteIds() []string {
-	if x != nil {
-		return x.RouteIds
-	}
-	return nil
-}
-
 func (x *RouteSyncConfirmReq) GetPublicationHash() string {
 	if x != nil {
 		return x.PublicationHash
@@ -962,84 +1035,11 @@ func (x *RouteSyncConfirmReq) GetPublicationHash() string {
 	return ""
 }
 
-type RouteLetsEncryptEnableReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Challenge     string                 `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouteLetsEncryptEnableReq) Reset() {
-	*x = RouteLetsEncryptEnableReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouteLetsEncryptEnableReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouteLetsEncryptEnableReq) ProtoMessage() {}
-
-func (x *RouteLetsEncryptEnableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[11]
+func (x *RouteSyncConfirmReq) GetForceOverwrite() bool {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.ForceOverwrite
 	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouteLetsEncryptEnableReq.ProtoReflect.Descriptor instead.
-func (*RouteLetsEncryptEnableReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *RouteLetsEncryptEnableReq) GetChallenge() string {
-	if x != nil {
-		return x.Challenge
-	}
-	return ""
-}
-
-type RouteMkcertEnableReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RouteMkcertEnableReq) Reset() {
-	*x = RouteMkcertEnableReq{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RouteMkcertEnableReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RouteMkcertEnableReq) ProtoMessage() {}
-
-func (x *RouteMkcertEnableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RouteMkcertEnableReq.ProtoReflect.Descriptor instead.
-func (*RouteMkcertEnableReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{12}
+	return false
 }
 
 type RouteEnableResp struct {
@@ -1051,7 +1051,7 @@ type RouteEnableResp struct {
 
 func (x *RouteEnableResp) Reset() {
 	*x = RouteEnableResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[13]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1063,7 +1063,7 @@ func (x *RouteEnableResp) String() string {
 func (*RouteEnableResp) ProtoMessage() {}
 
 func (x *RouteEnableResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[13]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1076,7 +1076,7 @@ func (x *RouteEnableResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteEnableResp.ProtoReflect.Descriptor instead.
 func (*RouteEnableResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{13}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RouteEnableResp) GetMessage() string {
@@ -1095,7 +1095,7 @@ type RouteDisableResp struct {
 
 func (x *RouteDisableResp) Reset() {
 	*x = RouteDisableResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[14]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1107,7 +1107,7 @@ func (x *RouteDisableResp) String() string {
 func (*RouteDisableResp) ProtoMessage() {}
 
 func (x *RouteDisableResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[14]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1120,7 +1120,7 @@ func (x *RouteDisableResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteDisableResp.ProtoReflect.Descriptor instead.
 func (*RouteDisableResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{14}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RouteDisableResp) GetMessage() string {
@@ -1134,7 +1134,7 @@ type RouteSyncConfirmResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	Results       []*RouteSyncResultResp `protobuf:"bytes,3,rep,name=results,proto3" json:"results,omitempty"`
+	Result        *RouteSyncResultResp   `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
 	RequestId     string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1142,7 +1142,7 @@ type RouteSyncConfirmResp struct {
 
 func (x *RouteSyncConfirmResp) Reset() {
 	*x = RouteSyncConfirmResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[15]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1154,7 @@ func (x *RouteSyncConfirmResp) String() string {
 func (*RouteSyncConfirmResp) ProtoMessage() {}
 
 func (x *RouteSyncConfirmResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[15]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1167,7 @@ func (x *RouteSyncConfirmResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteSyncConfirmResp.ProtoReflect.Descriptor instead.
 func (*RouteSyncConfirmResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{15}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RouteSyncConfirmResp) GetMessage() string {
@@ -1184,9 +1184,9 @@ func (x *RouteSyncConfirmResp) GetCode() string {
 	return ""
 }
 
-func (x *RouteSyncConfirmResp) GetResults() []*RouteSyncResultResp {
+func (x *RouteSyncConfirmResp) GetResult() *RouteSyncResultResp {
 	if x != nil {
-		return x.Results
+		return x.Result
 	}
 	return nil
 }
@@ -1205,7 +1205,6 @@ type RouteSyncResultResp struct {
 	OperationId             string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	Code                    string                 `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
 	Error                   string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
-	BusinessSave            string                 `protobuf:"bytes,6,opt,name=business_save,json=businessSave,proto3" json:"business_save,omitempty"`
 	FileCommit              string                 `protobuf:"bytes,7,opt,name=file_commit,json=fileCommit,proto3" json:"file_commit,omitempty"`
 	ConfigurationMatch      string                 `protobuf:"bytes,8,opt,name=configuration_match,json=configurationMatch,proto3" json:"configuration_match,omitempty"`
 	CertificateVerification string                 `protobuf:"bytes,9,opt,name=certificate_verification,json=certificateVerification,proto3" json:"certificate_verification,omitempty"`
@@ -1217,7 +1216,7 @@ type RouteSyncResultResp struct {
 
 func (x *RouteSyncResultResp) Reset() {
 	*x = RouteSyncResultResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[16]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1229,7 +1228,7 @@ func (x *RouteSyncResultResp) String() string {
 func (*RouteSyncResultResp) ProtoMessage() {}
 
 func (x *RouteSyncResultResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[16]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1242,7 +1241,7 @@ func (x *RouteSyncResultResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteSyncResultResp.ProtoReflect.Descriptor instead.
 func (*RouteSyncResultResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{16}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RouteSyncResultResp) GetRouteId() string {
@@ -1276,13 +1275,6 @@ func (x *RouteSyncResultResp) GetCode() string {
 func (x *RouteSyncResultResp) GetError() string {
 	if x != nil {
 		return x.Error
-	}
-	return ""
-}
-
-func (x *RouteSyncResultResp) GetBusinessSave() string {
-	if x != nil {
-		return x.BusinessSave
 	}
 	return ""
 }
@@ -1335,7 +1327,7 @@ type RoutePaginatedResp struct {
 
 func (x *RoutePaginatedResp) Reset() {
 	*x = RoutePaginatedResp{}
-	mi := &file_orbit_v1_route_route_proto_msgTypes[17]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1347,7 +1339,7 @@ func (x *RoutePaginatedResp) String() string {
 func (*RoutePaginatedResp) ProtoMessage() {}
 
 func (x *RoutePaginatedResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_route_route_proto_msgTypes[17]
+	mi := &file_orbit_v1_route_route_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1360,7 +1352,7 @@ func (x *RoutePaginatedResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoutePaginatedResp.ProtoReflect.Descriptor instead.
 func (*RoutePaginatedResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{17}
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RoutePaginatedResp) GetItems() []*RouteResp {
@@ -1398,11 +1390,180 @@ func (x *RoutePaginatedResp) GetPages() int32 {
 	return 0
 }
 
+type RouteStatusCheckItemResp struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RouteId         string                 `protobuf:"bytes,1,opt,name=route_id,json=routeId,proto3" json:"route_id,omitempty"`
+	RouteName       string                 `protobuf:"bytes,2,opt,name=route_name,json=routeName,proto3" json:"route_name,omitempty"`
+	Protocol        string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	RecordedEnabled bool                   `protobuf:"varint,4,opt,name=recorded_enabled,json=recordedEnabled,proto3" json:"recorded_enabled,omitempty"`
+	SyncStatus      string                 `protobuf:"bytes,5,opt,name=sync_status,json=syncStatus,proto3" json:"sync_status,omitempty"`
+	RuntimeStatus   string                 `protobuf:"bytes,6,opt,name=runtime_status,json=runtimeStatus,proto3" json:"runtime_status,omitempty"`
+	ExpectedRule    string                 `protobuf:"bytes,7,opt,name=expected_rule,json=expectedRule,proto3" json:"expected_rule,omitempty"`
+	ObservedRule    string                 `protobuf:"bytes,8,opt,name=observed_rule,json=observedRule,proto3" json:"observed_rule,omitempty"`
+	Differences     []string               `protobuf:"bytes,9,rep,name=differences,proto3" json:"differences,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RouteStatusCheckItemResp) Reset() {
+	*x = RouteStatusCheckItemResp{}
+	mi := &file_orbit_v1_route_route_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouteStatusCheckItemResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouteStatusCheckItemResp) ProtoMessage() {}
+
+func (x *RouteStatusCheckItemResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_route_route_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouteStatusCheckItemResp.ProtoReflect.Descriptor instead.
+func (*RouteStatusCheckItemResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RouteStatusCheckItemResp) GetRouteId() string {
+	if x != nil {
+		return x.RouteId
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetRouteName() string {
+	if x != nil {
+		return x.RouteName
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetRecordedEnabled() bool {
+	if x != nil {
+		return x.RecordedEnabled
+	}
+	return false
+}
+
+func (x *RouteStatusCheckItemResp) GetSyncStatus() string {
+	if x != nil {
+		return x.SyncStatus
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetRuntimeStatus() string {
+	if x != nil {
+		return x.RuntimeStatus
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetExpectedRule() string {
+	if x != nil {
+		return x.ExpectedRule
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetObservedRule() string {
+	if x != nil {
+		return x.ObservedRule
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckItemResp) GetDifferences() []string {
+	if x != nil {
+		return x.Differences
+	}
+	return nil
+}
+
+type RouteStatusCheckResp struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	CheckedAt     string                      `protobuf:"bytes,1,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	Items         []*RouteStatusCheckItemResp `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RouteStatusCheckResp) Reset() {
+	*x = RouteStatusCheckResp{}
+	mi := &file_orbit_v1_route_route_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RouteStatusCheckResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RouteStatusCheckResp) ProtoMessage() {}
+
+func (x *RouteStatusCheckResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_route_route_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RouteStatusCheckResp.ProtoReflect.Descriptor instead.
+func (*RouteStatusCheckResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *RouteStatusCheckResp) GetCheckedAt() string {
+	if x != nil {
+		return x.CheckedAt
+	}
+	return ""
+}
+
+func (x *RouteStatusCheckResp) GetItems() []*RouteStatusCheckItemResp {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 var File_orbit_v1_route_route_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\n" +
-	"\x1aorbit/v1/route/route.proto\x12\x0eorbit.v1.route\"\xa0\a\n" +
+	"\x1aorbit/v1/route/route.proto\x12\x0eorbit.v1.route\"\xe9\x01\n" +
+	"\x1bRouteCertificateSummaryResp\x12\x18\n" +
+	"\asubject\x18\x01 \x01(\tR\asubject\x12\x1b\n" +
+	"\tdns_names\x18\x02 \x03(\tR\bdnsNames\x12\x16\n" +
+	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x1d\n" +
+	"\n" +
+	"not_before\x18\x04 \x01(\tR\tnotBefore\x12\x1b\n" +
+	"\tnot_after\x18\x05 \x01(\tR\bnotAfter\x12\x18\n" +
+	"\aexpired\x18\x06 \x01(\bR\aexpired\x12%\n" +
+	"\x0ematches_domain\x18\a \x01(\bR\rmatchesDomain\"\xd7\b\n" +
 	"\tRouteResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1432,13 +1593,20 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\x10http01_available\x18\x13 \x01(\bR\x0fhttp01Available\x12'\n" +
 	"\x0fdns01_available\x18\x14 \x01(\bR\x0edns01Available\x12.\n" +
 	"\x13acme_challenge_hint\x18\x15 \x01(\tR\x11acmeChallengeHint\x12&\n" +
-	"\fservice_code\x18\x16 \x01(\tH\x05R\vserviceCode\x88\x01\x01B\x0e\n" +
+	"\fservice_code\x18\x16 \x01(\tH\x05R\vserviceCode\x88\x01\x01\x12\x1f\n" +
+	"\vsync_status\x18\x17 \x01(\tR\n" +
+	"syncStatus\x12 \n" +
+	"\tsynced_at\x18\x18 \x01(\tH\x06R\bsyncedAt\x88\x01\x01\x12S\n" +
+	"\fcert_summary\x18\x19 \x01(\v2+.orbit.v1.route.RouteCertificateSummaryRespH\aR\vcertSummary\x88\x01\x01B\x0e\n" +
 	"\f_listen_portB\r\n" +
 	"\v_service_idB\x11\n" +
 	"\x0f_component_nameB\x14\n" +
 	"\x12_endpoint_protocolB\x1a\n" +
 	"\x18_endpoint_container_portB\x0f\n" +
-	"\r_service_code\"\xfb\x03\n" +
+	"\r_service_codeB\f\n" +
+	"\n" +
+	"_synced_atB\x0f\n" +
+	"\r_cert_summary\"\xe4\x04\n" +
 	"\x0eRouteCreateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x12\x1f\n" +
@@ -1455,12 +1623,18 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\x0ecomponent_name\x18\t \x01(\tH\x02R\rcomponentName\x88\x01\x01\x120\n" +
 	"\x11endpoint_protocol\x18\n" +
 	" \x01(\tH\x03R\x10endpointProtocol\x88\x01\x01\x12;\n" +
-	"\x17endpoint_container_port\x18\v \x01(\x05H\x04R\x15endpointContainerPort\x88\x01\x01B\x0e\n" +
+	"\x17endpoint_container_port\x18\v \x01(\x05H\x04R\x15endpointContainerPort\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"https_mode\x18\f \x01(\tH\x05R\thttpsMode\x88\x01\x01\x12$\n" +
+	"\vpem_content\x18\r \x01(\tH\x06R\n" +
+	"pemContent\x88\x01\x01B\x0e\n" +
 	"\f_listen_portB\r\n" +
 	"\v_service_idB\x11\n" +
 	"\x0f_component_nameB\x14\n" +
 	"\x12_endpoint_protocolB\x1a\n" +
-	"\x18_endpoint_container_port\"\xe5\x04\n" +
+	"\x18_endpoint_container_portB\r\n" +
+	"\v_https_modeB\x0e\n" +
+	"\f_pem_content\"\x90\x06\n" +
 	"\x0eRouteUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1b\n" +
 	"\x06domain\x18\x02 \x01(\tH\x01R\x06domain\x88\x01\x01\x12$\n" +
@@ -1478,7 +1652,12 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\x11endpoint_protocol\x18\n" +
 	" \x01(\tH\tR\x10endpointProtocol\x88\x01\x01\x12;\n" +
 	"\x17endpoint_container_port\x18\v \x01(\x05H\n" +
-	"R\x15endpointContainerPort\x88\x01\x01B\a\n" +
+	"R\x15endpointContainerPort\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"https_mode\x18\f \x01(\tH\vR\thttpsMode\x88\x01\x01\x12$\n" +
+	"\vpem_content\x18\r \x01(\tH\fR\n" +
+	"pemContent\x88\x01\x01\x12,\n" +
+	"\x0fregenerate_cert\x18\x0e \x01(\bH\rR\x0eregenerateCert\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_domainB\x0e\n" +
 	"\f_path_prefixB\r\n" +
@@ -1490,18 +1669,15 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\v_service_idB\x11\n" +
 	"\x0f_component_nameB\x14\n" +
 	"\x12_endpoint_protocolB\x1a\n" +
-	"\x18_endpoint_container_port\"\x10\n" +
+	"\x18_endpoint_container_portB\r\n" +
+	"\v_https_modeB\x0e\n" +
+	"\f_pem_contentB\x12\n" +
+	"\x10_regenerate_cert\"\x10\n" +
 	"\x0eRouteEnableReq\"\x11\n" +
-	"\x0fRouteDisableReq\"W\n" +
-	"\x0fRouteSyncChange\x12\x19\n" +
-	"\broute_id\x18\x01 \x01(\tR\arouteId\x12\x1d\n" +
-	"\aenabled\x18\x02 \x01(\bH\x00R\aenabled\x88\x01\x01B\n" +
-	"\n" +
-	"\b_enabled\"\x83\x01\n" +
-	"\x13RouteSyncPreviewReq\x129\n" +
-	"\achanges\x18\x01 \x03(\v2\x1f.orbit.v1.route.RouteSyncChangeR\achanges\x12\x14\n" +
-	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x1b\n" +
-	"\troute_ids\x18\x03 \x03(\tR\brouteIds\"\xb4\x02\n" +
+	"\x0fRouteDisableReq\"\\\n" +
+	"\x13RouteSyncPreviewReq\x12\x19\n" +
+	"\broute_id\x18\x01 \x01(\tR\arouteId\x12*\n" +
+	"\x11orphan_route_name\x18\x02 \x01(\tR\x0forphanRouteName\"\xe8\x02\n" +
 	"\x15RouteSyncPlanItemResp\x12\x19\n" +
 	"\broute_id\x18\x01 \x01(\tR\arouteId\x12\x1d\n" +
 	"\n" +
@@ -1511,55 +1687,65 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\tcert_type\x18\x05 \x01(\tR\bcertType\x12%\n" +
 	"\x0eacme_challenge\x18\x06 \x01(\tR\racmeChallenge\x12#\n" +
 	"\rbusiness_hash\x18\a \x01(\tR\fbusinessHash\x12)\n" +
-	"\x10publication_hash\x18\b \x01(\tR\x0fpublicationHash\"]\n" +
+	"\x10publication_hash\x18\b \x01(\tR\x0fpublicationHash\x122\n" +
+	"\x15external_file_changed\x18\t \x01(\bR\x13externalFileChanged\"]\n" +
 	"\x11RouteSyncRuleResp\x12\x14\n" +
 	"\x05match\x18\x01 \x01(\tR\x05match\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x1a\n" +
-	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\xcc\x01\n" +
-	"\x14RouteSyncPreviewResp\x12#\n" +
-	"\rbusiness_hash\x18\x01 \x01(\tR\fbusinessHash\x12;\n" +
-	"\x05items\x18\x04 \x03(\v2%.orbit.v1.route.RouteSyncPlanItemRespR\x05items\x12\x1b\n" +
-	"\troute_ids\x18\x05 \x03(\tR\brouteIds\x12)\n" +
-	"\x10publication_hash\x18\x06 \x01(\tR\x0fpublicationHashJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xc3\x01\n" +
-	"\x13RouteSyncConfirmReq\x129\n" +
-	"\achanges\x18\x01 \x03(\v2\x1f.orbit.v1.route.RouteSyncChangeR\achanges\x12#\n" +
-	"\rbusiness_hash\x18\x02 \x01(\tR\fbusinessHash\x12\x1b\n" +
-	"\troute_ids\x18\x04 \x03(\tR\brouteIds\x12)\n" +
-	"\x10publication_hash\x18\x05 \x01(\tR\x0fpublicationHashJ\x04\b\x03\x10\x04\"9\n" +
-	"\x19RouteLetsEncryptEnableReq\x12\x1c\n" +
-	"\tchallenge\x18\x01 \x01(\tR\tchallenge\"\x16\n" +
-	"\x14RouteMkcertEnableReq\"+\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"Q\n" +
+	"\x14RouteSyncPreviewResp\x129\n" +
+	"\x04item\x18\x01 \x01(\v2%.orbit.v1.route.RouteSyncPlanItemRespR\x04item\"\xa9\x01\n" +
+	"\x13RouteSyncConfirmReq\x12\x19\n" +
+	"\broute_id\x18\x01 \x01(\tR\arouteId\x12#\n" +
+	"\rbusiness_hash\x18\x02 \x01(\tR\fbusinessHash\x12)\n" +
+	"\x10publication_hash\x18\x03 \x01(\tR\x0fpublicationHash\x12'\n" +
+	"\x0fforce_overwrite\x18\x04 \x01(\bR\x0eforceOverwrite\"+\n" +
 	"\x0fRouteEnableResp\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\",\n" +
 	"\x10RouteDisableResp\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage\"\xa2\x01\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"\xa0\x01\n" +
 	"\x14RouteSyncConfirmResp\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\x12=\n" +
-	"\aresults\x18\x03 \x03(\v2#.orbit.v1.route.RouteSyncResultRespR\aresults\x12\x1d\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12;\n" +
+	"\x06result\x18\x03 \x01(\v2#.orbit.v1.route.RouteSyncResultRespR\x06result\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x04 \x01(\tR\trequestId\"\x84\x03\n" +
+	"request_id\x18\x04 \x01(\tR\trequestId\"\xe5\x02\n" +
 	"\x13RouteSyncResultResp\x12\x19\n" +
 	"\broute_id\x18\x01 \x01(\tR\arouteId\x12\x1d\n" +
 	"\n" +
 	"route_name\x18\x02 \x01(\tR\trouteName\x12!\n" +
 	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x12\n" +
 	"\x04code\x18\x04 \x01(\tR\x04code\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\x12#\n" +
-	"\rbusiness_save\x18\x06 \x01(\tR\fbusinessSave\x12\x1f\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1f\n" +
 	"\vfile_commit\x18\a \x01(\tR\n" +
 	"fileCommit\x12/\n" +
 	"\x13configuration_match\x18\b \x01(\tR\x12configurationMatch\x129\n" +
 	"\x18certificate_verification\x18\t \x01(\tR\x17certificateVerification\x12\x1a\n" +
 	"\brecovery\x18\n" +
 	" \x01(\tR\brecovery\x12\x18\n" +
-	"\acleanup\x18\v \x01(\tR\acleanup\"\xa0\x01\n" +
+	"\acleanup\x18\v \x01(\tR\acleanupJ\x04\b\x06\x10\a\"\xa0\x01\n" +
 	"\x12RoutePaginatedResp\x12/\n" +
 	"\x05items\x18\x01 \x03(\v2\x19.orbit.v1.route.RouteRespR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x19\n" +
 	"\bper_page\x18\x04 \x01(\x05R\aperPage\x12\x14\n" +
-	"\x05pages\x18\x05 \x01(\x05R\x05pagesB\xbe\x01\n" +
+	"\x05pages\x18\x05 \x01(\x05R\x05pages\"\xcf\x02\n" +
+	"\x18RouteStatusCheckItemResp\x12\x19\n" +
+	"\broute_id\x18\x01 \x01(\tR\arouteId\x12\x1d\n" +
+	"\n" +
+	"route_name\x18\x02 \x01(\tR\trouteName\x12\x1a\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12)\n" +
+	"\x10recorded_enabled\x18\x04 \x01(\bR\x0frecordedEnabled\x12\x1f\n" +
+	"\vsync_status\x18\x05 \x01(\tR\n" +
+	"syncStatus\x12%\n" +
+	"\x0eruntime_status\x18\x06 \x01(\tR\rruntimeStatus\x12#\n" +
+	"\rexpected_rule\x18\a \x01(\tR\fexpectedRule\x12#\n" +
+	"\robserved_rule\x18\b \x01(\tR\fobservedRule\x12 \n" +
+	"\vdifferences\x18\t \x03(\tR\vdifferences\"u\n" +
+	"\x14RouteStatusCheckResp\x12\x1d\n" +
+	"\n" +
+	"checked_at\x18\x01 \x01(\tR\tcheckedAt\x12>\n" +
+	"\x05items\x18\x02 \x03(\v2(.orbit.v1.route.RouteStatusCheckItemRespR\x05itemsB\xbe\x01\n" +
 	"\x12com.orbit.v1.routeB\n" +
 	"RouteProtoP\x01ZBgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/route\xa2\x02\x03OVR\xaa\x02\x0eOrbit.V1.Route\xca\x02\x0eOrbit\\V1\\Route\xe2\x02\x1aOrbit\\V1\\Route\\GPBMetadata\xea\x02\x10Orbit::V1::Routeb\x06proto3"
 
@@ -1577,32 +1763,32 @@ func file_orbit_v1_route_route_proto_rawDescGZIP() []byte {
 
 var file_orbit_v1_route_route_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_orbit_v1_route_route_proto_goTypes = []any{
-	(*RouteResp)(nil),                 // 0: orbit.v1.route.RouteResp
-	(*RouteCreateReq)(nil),            // 1: orbit.v1.route.RouteCreateReq
-	(*RouteUpdateReq)(nil),            // 2: orbit.v1.route.RouteUpdateReq
-	(*RouteEnableReq)(nil),            // 3: orbit.v1.route.RouteEnableReq
-	(*RouteDisableReq)(nil),           // 4: orbit.v1.route.RouteDisableReq
-	(*RouteSyncChange)(nil),           // 5: orbit.v1.route.RouteSyncChange
-	(*RouteSyncPreviewReq)(nil),       // 6: orbit.v1.route.RouteSyncPreviewReq
-	(*RouteSyncPlanItemResp)(nil),     // 7: orbit.v1.route.RouteSyncPlanItemResp
-	(*RouteSyncRuleResp)(nil),         // 8: orbit.v1.route.RouteSyncRuleResp
-	(*RouteSyncPreviewResp)(nil),      // 9: orbit.v1.route.RouteSyncPreviewResp
-	(*RouteSyncConfirmReq)(nil),       // 10: orbit.v1.route.RouteSyncConfirmReq
-	(*RouteLetsEncryptEnableReq)(nil), // 11: orbit.v1.route.RouteLetsEncryptEnableReq
-	(*RouteMkcertEnableReq)(nil),      // 12: orbit.v1.route.RouteMkcertEnableReq
-	(*RouteEnableResp)(nil),           // 13: orbit.v1.route.RouteEnableResp
-	(*RouteDisableResp)(nil),          // 14: orbit.v1.route.RouteDisableResp
-	(*RouteSyncConfirmResp)(nil),      // 15: orbit.v1.route.RouteSyncConfirmResp
-	(*RouteSyncResultResp)(nil),       // 16: orbit.v1.route.RouteSyncResultResp
-	(*RoutePaginatedResp)(nil),        // 17: orbit.v1.route.RoutePaginatedResp
+	(*RouteCertificateSummaryResp)(nil), // 0: orbit.v1.route.RouteCertificateSummaryResp
+	(*RouteResp)(nil),                   // 1: orbit.v1.route.RouteResp
+	(*RouteCreateReq)(nil),              // 2: orbit.v1.route.RouteCreateReq
+	(*RouteUpdateReq)(nil),              // 3: orbit.v1.route.RouteUpdateReq
+	(*RouteEnableReq)(nil),              // 4: orbit.v1.route.RouteEnableReq
+	(*RouteDisableReq)(nil),             // 5: orbit.v1.route.RouteDisableReq
+	(*RouteSyncPreviewReq)(nil),         // 6: orbit.v1.route.RouteSyncPreviewReq
+	(*RouteSyncPlanItemResp)(nil),       // 7: orbit.v1.route.RouteSyncPlanItemResp
+	(*RouteSyncRuleResp)(nil),           // 8: orbit.v1.route.RouteSyncRuleResp
+	(*RouteSyncPreviewResp)(nil),        // 9: orbit.v1.route.RouteSyncPreviewResp
+	(*RouteSyncConfirmReq)(nil),         // 10: orbit.v1.route.RouteSyncConfirmReq
+	(*RouteEnableResp)(nil),             // 11: orbit.v1.route.RouteEnableResp
+	(*RouteDisableResp)(nil),            // 12: orbit.v1.route.RouteDisableResp
+	(*RouteSyncConfirmResp)(nil),        // 13: orbit.v1.route.RouteSyncConfirmResp
+	(*RouteSyncResultResp)(nil),         // 14: orbit.v1.route.RouteSyncResultResp
+	(*RoutePaginatedResp)(nil),          // 15: orbit.v1.route.RoutePaginatedResp
+	(*RouteStatusCheckItemResp)(nil),    // 16: orbit.v1.route.RouteStatusCheckItemResp
+	(*RouteStatusCheckResp)(nil),        // 17: orbit.v1.route.RouteStatusCheckResp
 }
 var file_orbit_v1_route_route_proto_depIdxs = []int32{
-	5,  // 0: orbit.v1.route.RouteSyncPreviewReq.changes:type_name -> orbit.v1.route.RouteSyncChange
+	0,  // 0: orbit.v1.route.RouteResp.cert_summary:type_name -> orbit.v1.route.RouteCertificateSummaryResp
 	8,  // 1: orbit.v1.route.RouteSyncPlanItemResp.rule:type_name -> orbit.v1.route.RouteSyncRuleResp
-	7,  // 2: orbit.v1.route.RouteSyncPreviewResp.items:type_name -> orbit.v1.route.RouteSyncPlanItemResp
-	5,  // 3: orbit.v1.route.RouteSyncConfirmReq.changes:type_name -> orbit.v1.route.RouteSyncChange
-	16, // 4: orbit.v1.route.RouteSyncConfirmResp.results:type_name -> orbit.v1.route.RouteSyncResultResp
-	0,  // 5: orbit.v1.route.RoutePaginatedResp.items:type_name -> orbit.v1.route.RouteResp
+	7,  // 2: orbit.v1.route.RouteSyncPreviewResp.item:type_name -> orbit.v1.route.RouteSyncPlanItemResp
+	14, // 3: orbit.v1.route.RouteSyncConfirmResp.result:type_name -> orbit.v1.route.RouteSyncResultResp
+	1,  // 4: orbit.v1.route.RoutePaginatedResp.items:type_name -> orbit.v1.route.RouteResp
+	16, // 5: orbit.v1.route.RouteStatusCheckResp.items:type_name -> orbit.v1.route.RouteStatusCheckItemResp
 	6,  // [6:6] is the sub-list for method output_type
 	6,  // [6:6] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
@@ -1615,10 +1801,9 @@ func file_orbit_v1_route_route_proto_init() {
 	if File_orbit_v1_route_route_proto != nil {
 		return
 	}
-	file_orbit_v1_route_route_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orbit_v1_route_route_proto_msgTypes[1].OneofWrappers = []any{}
 	file_orbit_v1_route_route_proto_msgTypes[2].OneofWrappers = []any{}
-	file_orbit_v1_route_route_proto_msgTypes[5].OneofWrappers = []any{}
+	file_orbit_v1_route_route_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

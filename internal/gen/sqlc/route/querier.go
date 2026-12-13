@@ -20,7 +20,8 @@ type Querier interface {
 	RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProjectIdAndDomainParams) (RouteByProjectIdAndDomainRow, error)
 	RouteViewById(ctx context.Context, arg RouteViewByIdParams) (RouteViewByIdRow, error)
 	UpdateRoute(ctx context.Context, arg UpdateRouteParams) error
-	UpdateRouteCertificate(ctx context.Context, arg UpdateRouteCertificateParams) (int64, error)
+	UpdateRouteIfUnchanged(ctx context.Context, arg UpdateRouteIfUnchangedParams) (int64, error)
+	UpdateRouteSyncBaseline(ctx context.Context, arg UpdateRouteSyncBaselineParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

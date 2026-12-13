@@ -52,11 +52,11 @@ func TestSessionRegistersOnlySelectedTools(t *testing.T) {
 		},
 		ToolsetCDIngress: {
 			read: []string{
-				"orbit_list_gateways", "orbit_get_gateway", "orbit_list_routes", "orbit_get_route", "orbit_preview_route_sync", "orbit_list_traefik_routes", "orbit_get_traefik_route_config", "orbit_list_dns_zones", "orbit_list_dns_records",
+				"orbit_list_gateways", "orbit_get_gateway", "orbit_list_routes", "orbit_get_route", "orbit_preview_route_sync", "orbit_check_route_status", "orbit_list_traefik_routes", "orbit_get_traefik_route_config", "orbit_list_dns_zones", "orbit_list_dns_records",
 			},
 			write: []string{
 				"orbit_provision_gateway", "orbit_update_gateway", "orbit_create_route", "orbit_update_route", "orbit_enable_route", "orbit_disable_route", "orbit_delete_route", "orbit_confirm_route_sync",
-				"orbit_upload_route_cert", "orbit_enable_route_letsencrypt", "orbit_enable_route_mkcert", "orbit_disable_route_https", "orbit_create_dns_record", "orbit_delete_dns_record", "orbit_update_dns_record",
+				"orbit_create_dns_record", "orbit_delete_dns_record", "orbit_update_dns_record",
 			},
 		},
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -154,5 +155,65 @@ func TestRouteViewsKeepCustomAndDeletedTargets(t *testing.T) {
 	checkViews(true)
 	if _, err := store.RouteView(ctx, "other-project", "route-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("foreign project route view error = %v, want not found", err)
+	}
+}
+
+func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
+	t.Parallel()
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+	if err := databaseinfra.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project', 'proj')`); err != nil {
+		t.Fatal(err)
+	}
+	store := NewRepository(database)
+	if err := store.CreateRoute(ctx, model.Route{
+		Id: "route-1", ProjectId: stringPtr("proj-1"), Name: "api", Protocol: "http",
+		Domain: "old.example.test", PathPrefix: "/", TargetUrl: "http://app:8080",
+		Enabled: true, CertType: "manual", AcmeChallenge: "http",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncedAt := time.Now().UTC().Truncate(time.Second)
+	ok, err := store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt, "hash-1", syncedAt)
+	if err != nil || !ok {
+		t.Fatalf("UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
+	}
+	afterBaseline, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterBaseline.SyncedConfigHash != "hash-1" || afterBaseline.SyncedAt == nil || !afterBaseline.UpdatedAt.Equal(loaded.UpdatedAt) {
+		t.Fatalf("afterBaseline = %+v", afterBaseline)
+	}
+
+	// Stale expectedUpdatedAt must not overwrite baseline.
+	ok, err = store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt.Add(-time.Minute), "hash-stale", syncedAt)
+	if err != nil || ok {
+		t.Fatalf("stale UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
+	}
+
+	// UpdateRouteIfUnchanged rejects domain mismatch and accepts matching domain + updated_at.
+	candidate := afterBaseline
+	candidate.Domain = "new.example.test"
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "wrong.example.test", afterBaseline.UpdatedAt)
+	if err != nil || ok {
+		t.Fatalf("mismatched domain UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
+	}
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.UpdatedAt)
+	if err != nil || !ok {
+		t.Fatalf("matching UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
 	}
 }

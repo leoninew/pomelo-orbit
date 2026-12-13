@@ -3,7 +3,6 @@ package routesvc
 import (
 	"context"
 	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,7 +21,7 @@ func TestRouteSyncBoundsGatewayLockWait(t *testing.T) {
 		blocked := &deadlineLockPublisher{RouteConfigPublisher: publisher}
 		service.routePublisher = blocked
 		started := time.Now()
-		_, err := service.ConfirmRouteSync(context.Background(), routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{BusinessHash: "business", PublicationHash: "publication"})
+		_, err := service.ConfirmRouteSync(context.Background(), routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{RouteId: "route-1", BusinessHash: "business", PublicationHash: "publication"})
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("expected timeout while waiting for Gateway lock, got %v", err)
 		}
@@ -32,20 +31,6 @@ func TestRouteSyncBoundsGatewayLockWait(t *testing.T) {
 	})
 }
 
-func TestBatchSyncContinuesAfterFailureInFrozenOrder(t *testing.T) {
-	s, publisher, _, facts := newRouteRuleService("a", "b", "c")
-	a, b, c := facts.routes["a"], facts.routes["b"], facts.routes["c"]
-	preview := selectedPreview(t, s, a.Id, b.Id, c.Id)
-	publisher.failures = map[string]error{b.Id: os.ErrPermission}
-	result := confirmPreview(t, s, preview)
-	if result.Code != "route_sync_incomplete" || len(result.Results) != 3 || result.Results[0].Code != "route_sync_completed" || result.Results[1].Code != routeSyncPermissionDeniedCode || result.Results[2].Code != "route_sync_completed" {
-		t.Fatalf("batch=%+v", result)
-	}
-	if !reflect.DeepEqual(publisher.attempts, []string{a.Id, b.Id, c.Id}) || len(publisher.published) != 2 {
-		t.Fatalf("attempts=%v published=%+v", publisher.attempts, publisher.published)
-	}
-}
-
 func TestRouteSyncPreservesSafeConfigurationFailureReason(t *testing.T) {
 	service, publisher, _, facts := newRouteRuleService("api")
 	route := facts.routes["api"]
@@ -53,35 +38,22 @@ func TestRouteSyncPreservesSafeConfigurationFailureReason(t *testing.T) {
 	message := "Traefik API queries failed or timed out before the Route configuration could be confirmed"
 	publisher.failures = map[string]error{route.Id: apperror.WrapWithCode(apperror.KindUnavailable, "route_sync_configuration_unavailable", message, errors.New("private diagnostic"))}
 	result := confirmPreview(t, service, preview)
-	if result.Code != "route_sync_incomplete" || len(result.Results) != 1 || result.Results[0].Code != "route_sync_configuration_unavailable" || result.Results[0].Error != message {
+	if result.Code != "route_sync_incomplete" || result.Result.Code != "route_sync_configuration_unavailable" || result.Result.Error != message {
 		t.Fatalf("configuration failure was replaced by a generic publication message: %+v", result)
 	}
 }
 
-func TestRouteSyncContinuesAfterItemTimeout(t *testing.T) {
-	service, publisher, _, facts := newRouteRuleService("a", "b")
-	a, b := facts.routes["a"], facts.routes["b"]
-	preview := selectedPreview(t, service, a.Id, b.Id)
+func TestRouteSyncMapsItemTimeoutReason(t *testing.T) {
+	service, publisher, _, facts := newRouteRuleService("a")
+	a := facts.routes["a"]
+	preview := selectedPreview(t, service, a.Id)
 	publisher.failures = map[string]error{a.Id: errors.Join(context.DeadlineExceeded, errors.New("private SFTP diagnostic"))}
 	result := confirmPreview(t, service, preview)
-	if result.Code != "route_sync_incomplete" || len(result.Results) != 2 || result.Results[0].Code != "route_sync_publish_timeout" || result.Results[0].Error != "The Route file publication step timed out." || result.Results[1].Code != "route_sync_completed" {
-		t.Fatalf("item timeout did not retain its safe cause and continue the batch: %+v", result)
+	if result.Code != "route_sync_incomplete" || result.Result.Code != "route_sync_publish_timeout" || result.Result.Error != "The Route file publication step timed out." {
+		t.Fatalf("item timeout did not retain its safe cause: %+v", result)
 	}
-	if !reflect.DeepEqual(publisher.attempts, []string{a.Id, b.Id}) {
-		t.Fatalf("item timeout skipped later Routes: %v", publisher.attempts)
-	}
-}
-
-func TestProjectPreviewSkipsPublicationDirectoriesWithoutRecords(t *testing.T) {
-	service, publisher, _, facts := newRouteRuleService("api")
-	route := facts.routes["api"]
-	publisher.listedIds = []string{"empty-publication-directory"}
-	preview, err := service.PreviewRouteSync(context.Background(), routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
-	if err != nil || !reflect.DeepEqual(preview.RouteIds, []string{route.Id}) || len(preview.Items) != 1 {
-		t.Fatalf("empty publication directory blocked the business scope: preview=%+v err=%v", preview, err)
-	}
-	if result := confirmPreview(t, service, preview); result.Code != "route_sync_completed" {
-		t.Fatalf("project confirmation=%+v", result)
+	if !reflect.DeepEqual(publisher.attempts, []string{a.Id}) {
+		t.Fatalf("attempts = %v", publisher.attempts)
 	}
 }
 
@@ -122,7 +94,8 @@ func TestRouteLetsEncryptRequiresDNSTokenBeforeSavingChallenge(t *testing.T) {
 	service, publisher, _, facts := newRouteRuleService("dns-route")
 	ctx := context.Background()
 	route := facts.routes["dns-route"]
-	if _, err := service.EnableRouteLetsEncrypt(ctx, routeTestUserId, routeTestProjectId, route.Id, acmeChallengeDNS); err == nil || !strings.Contains(err.Error(), "Gateway DNS API token") {
+	dnsMode := httpsModeLetsEncryptDNS
+	if _, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &dnsMode}); err == nil || !strings.Contains(err.Error(), "Gateway DNS API token") {
 		t.Fatalf("missing DNS token error = %v", err)
 	}
 	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
@@ -135,7 +108,7 @@ func TestRouteLetsEncryptRequiresDNSTokenBeforeSavingChallenge(t *testing.T) {
 	}
 	gateway.DNSApiToken = "cfat_test_token"
 	facts.gateway = gateway
-	enabled, err := service.EnableRouteLetsEncrypt(ctx, routeTestUserId, routeTestProjectId, route.Id, acmeChallengeDNS)
+	enabled, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &dnsMode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +118,8 @@ func TestRouteLetsEncryptRequiresDNSTokenBeforeSavingChallenge(t *testing.T) {
 	if len(publisher.published) != 0 {
 		t.Fatalf("expected no snapshot publication after certificate change, got %+v", publisher.published)
 	}
-	switched, err := service.EnableRouteLetsEncrypt(ctx, routeTestUserId, routeTestProjectId, route.Id, acmeChallengeHTTP)
+	httpMode := httpsModeLetsEncryptHTTP
+	switched, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &httpMode})
 	if err != nil || switched.AcmeChallenge != acmeChallengeHTTP {
 		t.Fatalf("switch Let's Encrypt challenge = %+v, err=%v", switched, err)
 	}
@@ -201,27 +175,23 @@ func TestSelectedSyncDoesNotCarryAnotherRoutesUnsyncedEdit(t *testing.T) {
 	}
 }
 
-func TestItemRevisionRejectsEditedRouteWithoutInvalidatingOtherItems(t *testing.T) {
-	s, publisher, _, facts := newRouteRuleService("a", "b", "c")
+func TestPreviewRevisionRejectsEditedRouteWithoutBlockingUnchangedRoute(t *testing.T) {
+	s, publisher, _, facts := newRouteRuleService("a", "b")
 	ctx := context.Background()
-	a, b, c := facts.routes["a"], facts.routes["b"], facts.routes["c"]
-	preview := selectedPreview(t, s, a.Id, b.Id, c.Id)
-	target := "http://unreviewed-b:8080"
-	b.TargetUrl = target
+	a, b := facts.routes["a"], facts.routes["b"]
+	previewA := selectedPreview(t, s, a.Id)
+	previewB := selectedPreview(t, s, b.Id)
+	b.TargetUrl = "http://unreviewed-b:8080"
 	facts.routes[b.Id] = b
-	for _, item := range preview.Items {
-		result, err := s.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-			RouteIds: []string{item.RouteId}, BusinessHash: item.BusinessHash, PublicationHash: item.PublicationHash,
-		})
-		if item.RouteId == b.Id {
-			if err == nil || apperror.Classify(err).Code != routeSyncPreviewExpiredCode {
-				t.Fatalf("edited Route result=%+v err=%v", result, err)
-			}
-		} else if err != nil || result.Code != "route_sync_completed" {
-			t.Fatalf("item=%+v result=%+v err=%v", item, result, err)
-		}
+
+	if _, err := s.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(previewB)); err == nil || apperror.Classify(err).Code != routeSyncPreviewExpiredCode {
+		t.Fatalf("edited Route confirm err=%v, want %s", err, routeSyncPreviewExpiredCode)
 	}
-	if !reflect.DeepEqual(publisher.attempts, []string{a.Id, c.Id}) {
+	resultA, err := s.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(previewA))
+	if err != nil || resultA.Code != "route_sync_completed" {
+		t.Fatalf("unchanged Route result=%+v err=%v", resultA, err)
+	}
+	if !reflect.DeepEqual(publisher.attempts, []string{a.Id}) {
 		t.Fatalf("attempts=%v", publisher.attempts)
 	}
 }

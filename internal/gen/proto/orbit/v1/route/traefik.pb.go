@@ -114,13 +114,16 @@ func (x *TraefikRouterResp) GetTls() bool {
 }
 
 type TraefikConfigResp struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	DashboardDomain string                 `protobuf:"bytes,1,opt,name=dashboard_domain,json=dashboardDomain,proto3" json:"dashboard_domain,omitempty"`
-	HttpsEnabled    bool                   `protobuf:"varint,2,opt,name=https_enabled,json=httpsEnabled,proto3" json:"https_enabled,omitempty"`
-	InternalDomain  string                 `protobuf:"bytes,3,opt,name=internal_domain,json=internalDomain,proto3" json:"internal_domain,omitempty"`
-	ExternalDomain  string                 `protobuf:"bytes,4,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	DashboardDomain   string                 `protobuf:"bytes,1,opt,name=dashboard_domain,json=dashboardDomain,proto3" json:"dashboard_domain,omitempty"`
+	HttpsEnabled      bool                   `protobuf:"varint,2,opt,name=https_enabled,json=httpsEnabled,proto3" json:"https_enabled,omitempty"`
+	InternalDomain    string                 `protobuf:"bytes,3,opt,name=internal_domain,json=internalDomain,proto3" json:"internal_domain,omitempty"`
+	ExternalDomain    string                 `protobuf:"bytes,4,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
+	Http01Available   bool                   `protobuf:"varint,5,opt,name=http01_available,json=http01Available,proto3" json:"http01_available,omitempty"`
+	Dns01Available    bool                   `protobuf:"varint,6,opt,name=dns01_available,json=dns01Available,proto3" json:"dns01_available,omitempty"`
+	AcmeChallengeHint string                 `protobuf:"bytes,7,opt,name=acme_challenge_hint,json=acmeChallengeHint,proto3" json:"acme_challenge_hint,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *TraefikConfigResp) Reset() {
@@ -177,6 +180,27 @@ func (x *TraefikConfigResp) GetInternalDomain() string {
 func (x *TraefikConfigResp) GetExternalDomain() string {
 	if x != nil {
 		return x.ExternalDomain
+	}
+	return ""
+}
+
+func (x *TraefikConfigResp) GetHttp01Available() bool {
+	if x != nil {
+		return x.Http01Available
+	}
+	return false
+}
+
+func (x *TraefikConfigResp) GetDns01Available() bool {
+	if x != nil {
+		return x.Dns01Available
+	}
+	return false
+}
+
+func (x *TraefikConfigResp) GetAcmeChallengeHint() string {
+	if x != nil {
+		return x.AcmeChallengeHint
 	}
 	return ""
 }
@@ -245,12 +269,15 @@ const file_orbit_v1_route_traefik_proto_rawDesc = "" +
 	"\x04rule\x18\x04 \x01(\tR\x04rule\x12\x18\n" +
 	"\aservice\x18\x05 \x01(\tR\aservice\x12 \n" +
 	"\ventrypoints\x18\x06 \x03(\tR\ventrypoints\x12\x10\n" +
-	"\x03tls\x18\a \x01(\bR\x03tls\"\xb5\x01\n" +
+	"\x03tls\x18\a \x01(\bR\x03tls\"\xb9\x02\n" +
 	"\x11TraefikConfigResp\x12)\n" +
 	"\x10dashboard_domain\x18\x01 \x01(\tR\x0fdashboardDomain\x12#\n" +
 	"\rhttps_enabled\x18\x02 \x01(\bR\fhttpsEnabled\x12'\n" +
 	"\x0finternal_domain\x18\x03 \x01(\tR\x0einternalDomain\x12'\n" +
-	"\x0fexternal_domain\x18\x04 \x01(\tR\x0eexternalDomain\"e\n" +
+	"\x0fexternal_domain\x18\x04 \x01(\tR\x0eexternalDomain\x12)\n" +
+	"\x10http01_available\x18\x05 \x01(\bR\x0fhttp01Available\x12'\n" +
+	"\x0fdns01_available\x18\x06 \x01(\bR\x0edns01Available\x12.\n" +
+	"\x13acme_challenge_hint\x18\a \x01(\tR\x11acmeChallengeHint\"e\n" +
 	"\x14TraefikRouteListResp\x127\n" +
 	"\x05items\x18\x01 \x03(\v2!.orbit.v1.route.TraefikRouterRespR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05totalB\xc0\x01\n" +

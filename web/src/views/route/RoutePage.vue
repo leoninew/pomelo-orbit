@@ -32,19 +32,16 @@
       />
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button
-          class="h-10 px-3"
-          :class="hasPendingChanges ? 'app-button-warning' : 'app-button'"
-          :disabled="routeOperating || isSyncDialogOpen"
-          @click="openSyncModal"
+          type="button"
+          class="app-button h-10 px-3"
+          :disabled="routeOperating || isSyncDialogOpen || !projectStore.activeProjectId"
+          @click="isStatusCheckDialogOpen = true"
         >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': routeOperating }" />
-          {{
-            hasPendingChanges
-              ? t('route.syncPending', { count: pendingChangeCount })
-              : t('route.syncAll')
-          }}
+          <Activity class="size-4" />
+          {{ t('route.statusCheck.title') }}
         </button>
         <button
+          type="button"
           class="app-button-primary h-10 px-3"
           :disabled="routeOperating"
           @click="openCreateModal"
@@ -66,17 +63,18 @@
     <div v-else class="app-list-surface">
       <AppEmptyState v-if="routes.length === 0" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table table-fixed min-w-[1400px]">
+        <table class="app-data-table table-fixed min-w-[1440px]">
           <colgroup>
-            <col class="w-[10%]" />
-            <col class="w-[16%]" />
+            <col class="w-[9%]" />
+            <col class="w-[15%]" />
             <col class="w-[8%]" />
+            <col class="w-[13%]" />
             <col class="w-[14%]" />
-            <col class="w-[16%]" />
             <col class="w-[7%]" />
-            <col class="w-[7%]" />
-            <col class="w-[12%]" />
-            <col class="w-[10%]" />
+            <col class="w-[8%]" />
+            <col class="w-[6%]" />
+            <col class="w-[9%]" />
+            <col class="w-[11%]" />
           </colgroup>
           <thead>
             <tr>
@@ -86,6 +84,7 @@
               <th>{{ t('route.fields.targetService') }}</th>
               <th>{{ t('route.fields.targetAddress') }}</th>
               <th>{{ t('common.status') }}</th>
+              <th>{{ t('route.fields.syncStatus') }}</th>
               <th>{{ t('route.fields.protocol') }}</th>
               <th>{{ t('common.createdAt') }}</th>
               <th>{{ t('common.operation') }}</th>
@@ -95,39 +94,32 @@
             <tr v-for="route in routes" :key="route.id">
               <td class="max-w-0">
                 <AppTruncatedText :text="route.name" as-child>
-                  <router-link
-                    :to="{
-                      path: `/route/${route.id}`,
-                      query: {
-                        pending_sync: hasPendingRouteChanges ? '1' : undefined,
-                        pending_certificate: hasPendingCertificateChanges ? '1' : undefined,
-                      },
-                    }"
-                    class="app-link"
-                  >
+                  <router-link :to="`/route/${route.id}`" class="app-link">
                     {{ route.name }}
                   </router-link>
                 </AppTruncatedText>
               </td>
-              <td>
+              <td class="max-w-0">
                 <a
-                  v-if="routeEnabled(route) && route.protocol === 'http'"
+                  v-if="route.enabled && route.protocol === 'http'"
                   :href="`${route.https_enabled ? 'https' : 'http'}://${route.domain}`"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="app-link inline-flex items-center gap-1 whitespace-nowrap"
+                  class="app-link inline-flex max-w-full items-center gap-1"
                 >
-                  {{ route.domain }}
-                  <ExternalLink class="size-3" />
+                  <AppTruncatedText :text="route.domain" class="min-w-0" />
+                  <ExternalLink class="size-3 shrink-0" />
                 </a>
-                <span v-else class="text-foreground">{{ route.domain }}</span>
+                <AppTruncatedText v-else :text="route.domain" class="text-foreground" />
               </td>
-              <td class="whitespace-nowrap text-foreground">
-                {{
-                  route.protocol === 'tcp'
-                    ? `${route.domain}:${route.listen_port}`
-                    : route.path_prefix
-                }}
+              <td class="max-w-0 text-foreground">
+                <AppTruncatedText
+                  :text="
+                    route.protocol === 'tcp'
+                      ? `${route.domain}:${route.listen_port}`
+                      : route.path_prefix
+                  "
+                />
               </td>
               <td class="max-w-0 text-foreground">
                 <RouteTargetServiceLink :route="route" />
@@ -136,13 +128,14 @@
                 <AppTruncatedText :text="routeTargetAddress(route)" />
               </td>
               <td>
-                <AppBadge variant="status" :tone="routeEnabled(route) ? 'success' : 'default'">
-                  <CircleMinus
-                    v-if="!routeEnabled(route)"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  {{ routeEnabled(route) ? t('route.status.enabled') : t('route.status.disabled') }}
+                <AppBadge variant="status" :tone="route.enabled ? 'success' : 'default'">
+                  <CircleMinus v-if="!route.enabled" class="size-4 shrink-0" aria-hidden="true" />
+                  {{ route.enabled ? t('route.status.enabled') : t('route.status.disabled') }}
+                </AppBadge>
+              </td>
+              <td>
+                <AppBadge variant="status" :tone="routeSyncStatusTone(route.sync_status)">
+                  {{ t(routeSyncStatusKey(route.sync_status)) }}
                 </AppBadge>
               </td>
               <td>
@@ -155,22 +148,37 @@
               </td>
               <td class="app-table-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <button class="app-link" :disabled="routeOperating" @click="openEditModal(route)">
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="routeOperating || isSyncDialogOpen"
+                    @click="openSingleSyncModal(route.id)"
+                  >
+                    {{ t('route.actions.sync') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="routeOperating"
+                    @click="openEditModal(route)"
+                  >
                     {{ t('common.edit') }}
                   </button>
                   <button
-                    v-if="!routeEnabled(route)"
+                    v-if="!route.enabled"
+                    type="button"
                     class="app-link-success"
                     :disabled="routeOperating || isSyncDialogOpen"
-                    @click="setPendingEnabled(route, true)"
+                    @click="setRouteEnabled(route, true)"
                   >
                     {{ t('route.status.enabled') }}
                   </button>
                   <button
                     v-else
+                    type="button"
                     class="app-link-warning"
                     :disabled="routeOperating || isSyncDialogOpen"
-                    @click="setPendingEnabled(route, false)"
+                    @click="setRouteEnabled(route, false)"
                   >
                     {{ t('route.status.disabled') }}
                   </button>
@@ -192,568 +200,70 @@
     </div>
   </div>
 
+  <RouteFormDialog v-model:open="isFormDialogOpen" :route="editingRoute" @saved="handleFormSaved" />
+
   <RouteSyncDialog
     v-model:open="isSyncDialogOpen"
-    scope="project"
-    :changes="syncChanges"
-    @synced="handleSyncComplete"
-    @saved="handleSyncSaved"
+    :route-id="syncTarget.routeId"
+    :orphan-route-name="syncTarget.orphanRouteName"
     @finished="fetchRoutes"
   />
 
-  <AppDialog v-model:open="isCreateDialogOpen" title="创建路由">
-    <div class="space-y-4">
-      <div class="space-y-1.5">
-        <label class="app-field-label block">
-          {{ t('route.fields.name') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="form.name"
-          type="text"
-          maxlength="32"
-          :class="errors.name ? 'app-input-error' : ''"
-          :placeholder="t('route.hints.name')"
-          :aria-invalid="errors.name ? 'true' : undefined"
-          @input="handleCreateCodeInput(($event.target as HTMLInputElement).value)"
-        />
-        <p v-if="errors.name" class="app-field-error">{{ errors.name }}</p>
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5" :class="form.protocol === 'tcp' ? 'sm:col-span-2' : undefined">
-          <label class="app-field-label block">
-            {{ t('route.fields.domain') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            v-model="form.domain"
-            type="text"
-            :class="errors.domain ? 'app-input-error' : ''"
-            placeholder="example.com"
-            :aria-invalid="errors.domain ? 'true' : undefined"
-            @input="errors.domain = ''"
-          />
-          <p v-if="errors.domain" class="app-field-error">{{ errors.domain }}</p>
-        </div>
-        <div v-if="form.protocol === 'http'" class="space-y-1.5">
-          <label class="app-field-label block">{{ t('route.fields.pathPrefix') }}</label>
-          <AppInput
-            v-model="form.path_prefix"
-            type="text"
-            :placeholder="t('route.hints.pathPrefix')"
-          />
-        </div>
-      </div>
-      <template v-if="form.protocol === 'tcp'">
-        <RouteManagedTargetSelect
-          protocol="tcp"
-          :services="targetServices"
-          :service-id="form.service_id"
-          :component-name="form.component_name"
-          :endpoint-protocol="form.endpoint_protocol"
-          :endpoint-container-port="form.endpoint_container_port"
-          :listen-port="form.listen_port"
-          :service-error="errors.service_id"
-          :component-error="errors.component_name"
-          :endpoint-error="errors.endpoint_protocol || errors.endpoint_container_port"
-          :listen-port-error="errors.listen_port"
-          @update:service-id="form.service_id = $event"
-          @update:component-name="form.component_name = $event"
-          @update:endpoint-protocol="
-            form.endpoint_protocol = $event;
-            errors.endpoint_protocol = '';
-          "
-          @update:endpoint-container-port="
-            form.endpoint_container_port = $event;
-            errors.endpoint_container_port = '';
-          "
-          @update:listen-port="
-            form.listen_port = $event;
-            errors.listen_port = '';
-          "
-        />
-      </template>
-      <template v-if="form.protocol === 'http'">
-        <RouteManagedTargetSelect
-          v-if="!form.custom_target"
-          protocol="http"
-          :services="targetServices"
-          :service-id="form.service_id"
-          :component-name="form.component_name"
-          :endpoint-protocol="form.endpoint_protocol"
-          :endpoint-container-port="form.endpoint_container_port"
-          :service-error="errors.service_id"
-          :component-error="errors.component_name"
-          :endpoint-error="errors.endpoint_protocol || errors.endpoint_container_port"
-          @update:service-id="form.service_id = $event"
-          @update:component-name="form.component_name = $event"
-          @update:endpoint-protocol="
-            form.endpoint_protocol = $event;
-            errors.endpoint_protocol = '';
-          "
-          @update:endpoint-container-port="
-            form.endpoint_container_port = $event;
-            errors.endpoint_container_port = '';
-          "
-        />
-        <label class="flex cursor-pointer items-center gap-3">
-          <SwitchRoot
-            :model-value="form.custom_target"
-            class="app-switch-root"
-            @update:model-value="setCustomTarget(form, $event)"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
-          <span class="text-sm text-foreground">{{ t('route.advancedCustomTarget') }}</span>
-        </label>
-      </template>
-      <div v-if="form.protocol === 'http' && form.custom_target" class="space-y-1.5">
-        <label class="app-field-label block">
-          {{ t('route.fields.targetUrl') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="form.target_url"
-          type="text"
-          :class="errors.target_url ? 'app-input-error' : ''"
-          :placeholder="t('route.hints.targetUrl')"
-          :aria-invalid="errors.target_url ? 'true' : undefined"
-          @input="errors.target_url = ''"
-        />
-        <p v-if="errors.target_url" class="app-field-error">
-          {{ errors.target_url }}
-        </p>
-      </div>
-      <div class="space-y-1.5">
-        <label class="app-field-label block">{{ t('route.fields.protocol') }}</label>
-        <SelectControl
-          :model-value="form.protocol"
-          :options="protocolOptions"
-          @update:model-value="updateProtocol(form, $event)"
-        />
-      </div>
-    </div>
-    <p v-if="createSubmitError" class="app-field-error mt-3" role="alert">
-      {{ createSubmitError }}
-    </p>
-
-    <template #footer>
-      <AppDialogActions
-        :busy="routeOperating"
-        @cancel="isCreateDialogOpen = false"
-        @confirm="handleSave"
-      />
-    </template>
-  </AppDialog>
-
-  <AppDialog
-    :open="isEditDialogOpen"
-    :title="t('route.editRoute')"
-    @update:open="handleEditDialogOpenChange"
-  >
-    <form class="space-y-4" novalidate @submit.prevent="handleEditSave">
-      <div class="space-y-1.5">
-        <label for="edit-route-name" class="app-field-label block">
-          {{ t('route.fields.name') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="edit-route-name"
-          v-model="editForm.name"
-          type="text"
-          maxlength="32"
-          :class="editErrors.name ? 'app-input-error' : ''"
-          :placeholder="t('route.hints.name')"
-          :aria-invalid="editErrors.name ? 'true' : undefined"
-          :aria-describedby="editErrors.name ? 'edit-route-name-error' : undefined"
-          @input="handleEditCodeInput(($event.target as HTMLInputElement).value)"
-        />
-        <p v-if="editErrors.name" id="edit-route-name-error" class="app-field-error" role="alert">
-          {{ editErrors.name }}
-        </p>
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5" :class="editForm.protocol === 'tcp' ? 'sm:col-span-2' : undefined">
-          <label for="edit-route-domain" class="app-field-label block">
-            {{ t('route.fields.domain') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-route-domain"
-            v-model="editForm.domain"
-            type="text"
-            :class="editErrors.domain ? 'app-input-error' : ''"
-            placeholder="example.com"
-            :aria-invalid="editErrors.domain ? 'true' : undefined"
-            :aria-describedby="editErrors.domain ? 'edit-route-domain-error' : undefined"
-            @input="clearEditError('domain')"
-          />
-          <p
-            v-if="editErrors.domain"
-            id="edit-route-domain-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ editErrors.domain }}
-          </p>
-        </div>
-        <div v-if="editForm.protocol === 'http'" class="space-y-1.5">
-          <label for="edit-route-path-prefix" class="app-field-label block">
-            {{ t('route.fields.pathPrefix') }}
-          </label>
-          <AppInput
-            id="edit-route-path-prefix"
-            v-model="editForm.path_prefix"
-            type="text"
-            :placeholder="t('route.hints.pathPrefix')"
-          />
-        </div>
-      </div>
-      <template v-if="editForm.protocol === 'tcp'">
-        <RouteManagedTargetSelect
-          protocol="tcp"
-          :services="targetServices"
-          :service-id="editForm.service_id"
-          :component-name="editForm.component_name"
-          :endpoint-protocol="editForm.endpoint_protocol"
-          :endpoint-container-port="editForm.endpoint_container_port"
-          :listen-port="editForm.listen_port"
-          :service-error="editErrors.service_id"
-          :component-error="editErrors.component_name"
-          :endpoint-error="editErrors.endpoint_protocol || editErrors.endpoint_container_port"
-          :listen-port-error="editErrors.listen_port"
-          @update:service-id="editForm.service_id = $event"
-          @update:component-name="editForm.component_name = $event"
-          @update:endpoint-protocol="
-            editForm.endpoint_protocol = $event;
-            editErrors.endpoint_protocol = '';
-          "
-          @update:endpoint-container-port="
-            editForm.endpoint_container_port = $event;
-            editErrors.endpoint_container_port = '';
-          "
-          @update:listen-port="
-            editForm.listen_port = $event;
-            editErrors.listen_port = '';
-          "
-        />
-      </template>
-      <template v-if="editForm.protocol === 'http'">
-        <RouteManagedTargetSelect
-          v-if="!editForm.custom_target"
-          protocol="http"
-          :services="targetServices"
-          :service-id="editForm.service_id"
-          :component-name="editForm.component_name"
-          :endpoint-protocol="editForm.endpoint_protocol"
-          :endpoint-container-port="editForm.endpoint_container_port"
-          :service-error="editErrors.service_id"
-          :component-error="editErrors.component_name"
-          :endpoint-error="editErrors.endpoint_protocol || editErrors.endpoint_container_port"
-          @update:service-id="editForm.service_id = $event"
-          @update:component-name="editForm.component_name = $event"
-          @update:endpoint-protocol="
-            editForm.endpoint_protocol = $event;
-            editErrors.endpoint_protocol = '';
-          "
-          @update:endpoint-container-port="
-            editForm.endpoint_container_port = $event;
-            editErrors.endpoint_container_port = '';
-          "
-        />
-        <label class="flex cursor-pointer items-center gap-3">
-          <SwitchRoot
-            :model-value="editForm.custom_target"
-            class="app-switch-root"
-            @update:model-value="setCustomTarget(editForm, $event)"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
-          <span class="text-sm text-foreground">{{ t('route.advancedCustomTarget') }}</span>
-        </label>
-      </template>
-      <div v-if="editForm.protocol === 'http' && editForm.custom_target" class="space-y-1.5">
-        <label for="edit-route-target-url" class="app-field-label block">
-          {{ t('route.fields.targetUrl') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="edit-route-target-url"
-          v-model="editForm.target_url"
-          type="text"
-          :class="editErrors.target_url ? 'app-input-error' : ''"
-          :placeholder="t('route.hints.targetUrl')"
-          :aria-invalid="editErrors.target_url ? 'true' : undefined"
-          :aria-describedby="editErrors.target_url ? 'edit-route-target-url-error' : undefined"
-          @input="clearEditError('target_url')"
-        />
-        <p
-          v-if="editErrors.target_url"
-          id="edit-route-target-url-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ editErrors.target_url }}
-        </p>
-      </div>
-      <div class="space-y-1.5">
-        <label class="app-field-label block">{{ t('route.fields.protocol') }}</label>
-        <SelectControl
-          :model-value="editForm.protocol"
-          :options="protocolOptions"
-          @update:model-value="updateProtocol(editForm, $event)"
-        />
-      </div>
-    </form>
-    <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-      {{ editSubmitError }}
-    </p>
-
-    <template #footer>
-      <AppDialogActions :busy="routeOperating" @cancel="closeEditModal" @confirm="handleEditSave" />
-    </template>
-  </AppDialog>
+  <RouteStatusCheckDialog
+    v-if="projectStore.activeProjectId"
+    v-model:open="isStatusCheckDialogOpen"
+    :project-id="projectStore.activeProjectId"
+    @sync="handleStatusCheckSync"
+  />
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import { CircleMinus, ExternalLink, Plus, RefreshCw } from '@lucide/vue';
+  import { Activity, CircleMinus, ExternalLink, Plus } from '@lucide/vue';
   import { computed, onMounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { useRoute, useRouter } from 'vue-router';
-  import { SwitchRoot, SwitchThumb, ToolbarRoot } from 'reka-ui';
+  import { useRoute } from 'vue-router';
+  import { ToolbarRoot } from 'reka-ui';
   import { projectInitializationApi } from '@/api/project/initialization';
   import { routeApi } from '@/api/route/route';
-  import { traefikRouteApi } from '@/api/route/traefik';
+  import RouteFormDialog from '@/components/route/RouteFormDialog.vue';
+  import RouteSyncDialog from '@/components/route/RouteSyncDialog.vue';
+  import RouteTargetServiceLink from '@/components/route/RouteTargetServiceLink.vue';
+  import { routeSyncStatusKey, routeSyncStatusTone } from '@/components/route/routeForm';
+  import { routeTargetAddress } from '@/components/route/routeTarget';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
-  import RouteManagedTargetSelect from '@/components/route/RouteManagedTargetSelect.vue';
-  import RouteTargetServiceLink from '@/components/route/RouteTargetServiceLink.vue';
-  import { routeTargetAddress } from '@/components/route/routeTarget';
-  import RouteSyncDialog from '@/components/route/RouteSyncDialog.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
-  import { useRouteTargetServices } from '@/composables/useRouteTargetServices';
   import { useStatusAsync } from '@/composables/useStatusAsync';
-  import type { RouteResp, RouteSyncResultResp } from '@/gen/proto/orbit/v1/route/route';
-  import { useProjectStore } from '@/stores/project';
   import { useToast } from '@/composables/useToast';
-  import { domainAfterCodeChange, isValidRouteCode, routeDomainSuffix } from './routeDomain';
+  import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
+  import { useProjectStore } from '@/stores/project';
+  import RouteStatusCheckDialog from '@/views/route/components/RouteStatusCheckDialog.vue';
+  import type { RouteStatusSyncTarget } from '@/views/route/components/routeStatusCheck';
 
   const toast = useToast();
   const { t } = useI18n();
   const currentRoute = useRoute();
-  const router = useRouter();
-  const targetUrlPattern = /^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/;
   const projectStore = useProjectStore();
   const projectReady = ref(false);
   const projectReadinessChecked = ref(false);
   const projectReadinessError = ref('');
   const { status: routeStatus, error: routeError, execute: executeRoutes } = useStatusAsync();
   const { loading: routeOperating, execute: executeRouteOperation } = useStatusAsync();
-  const { services: targetServices, load: loadTargetServices } = useRouteTargetServices();
-  const protocolOptions = [
-    { value: 'http', label: 'HTTP' },
-    { value: 'tcp', label: 'TCP' },
-  ];
 
   const routes = ref<RouteResp[]>([]);
   const routeSearchText = ref('');
-  const isCreateDialogOpen = ref(false);
-  const isEditDialogOpen = ref(false);
-  const isSyncDialogOpen = ref(false);
+  const isFormDialogOpen = ref(false);
   const editingRoute = ref<RouteResp>();
-  const domainSuffix = ref('');
-  const createPreviousCode = ref('');
-  const editPreviousCode = ref('');
-  const pendingEnabled = reactive<Record<string, boolean>>({});
-  const hasPendingRouteChanges = ref(currentRoute.query.pending_sync === '1');
-  const hasPendingCertificateChanges = ref(currentRoute.query.pending_certificate === '1');
-  if (hasPendingRouteChanges.value || hasPendingCertificateChanges.value) {
-    void router.replace({
-      query: { ...currentRoute.query, pending_sync: undefined, pending_certificate: undefined },
-    });
-  }
+  const isSyncDialogOpen = ref(false);
+  const isStatusCheckDialogOpen = ref(false);
+  const syncTarget = reactive<RouteStatusSyncTarget>({});
+
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
   const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
-  const pendingChangeCount = computed(
-    () =>
-      Object.keys(pendingEnabled).length +
-      (hasPendingRouteChanges.value || hasPendingCertificateChanges.value ? 1 : 0)
-  );
-  const hasPendingChanges = computed(() => pendingChangeCount.value > 0);
-  const syncChanges = computed(() =>
-    Object.entries(pendingEnabled).map(([routeId, enabled]) => ({
-      route_id: routeId,
-      enabled,
-    }))
-  );
-
-  const form = reactive({
-    name: '',
-    protocol: 'http',
-    domain: '',
-    path_prefix: '/',
-    target_url: 'http://',
-    custom_target: false,
-    listen_port: undefined as number | undefined,
-    service_id: '',
-    component_name: '',
-    endpoint_protocol: '',
-    endpoint_container_port: undefined as number | undefined,
-  });
-  const errors = reactive({
-    name: '',
-    domain: '',
-    target_url: '',
-    listen_port: '',
-    service_id: '',
-    component_name: '',
-    endpoint_protocol: '',
-    endpoint_container_port: '',
-  });
-  const editForm = reactive({
-    name: '',
-    protocol: 'http',
-    domain: '',
-    path_prefix: '/',
-    target_url: 'http://',
-    custom_target: false,
-    listen_port: undefined as number | undefined,
-    service_id: '',
-    component_name: '',
-    endpoint_protocol: '',
-    endpoint_container_port: undefined as number | undefined,
-  });
-  const editErrors = reactive({
-    name: '',
-    domain: '',
-    target_url: '',
-    listen_port: '',
-    service_id: '',
-    component_name: '',
-    endpoint_protocol: '',
-    endpoint_container_port: '',
-  });
-  const createSubmitError = ref('');
-  const editSubmitError = ref('');
-
-  type RouteForm = typeof form;
-  type RouteErrors = typeof errors;
-
-  function validateRouteForm(routeForm: RouteForm, routeErrors: RouteErrors) {
-    routeErrors.name = isValidRouteCode(routeForm.name) ? '' : t('route.validation.nameInvalid');
-    routeErrors.domain = routeForm.domain.trim() ? '' : t('route.validation.domainRequired');
-    routeErrors.target_url = '';
-    routeErrors.listen_port = '';
-    routeErrors.service_id = '';
-    routeErrors.component_name = '';
-    routeErrors.endpoint_protocol = '';
-    routeErrors.endpoint_container_port = '';
-
-    if (routeForm.protocol === 'http') {
-      if (routeForm.custom_target) {
-        routeErrors.target_url = targetUrlPattern.test(routeForm.target_url)
-          ? ''
-          : t('route.validation.targetUrlInvalid');
-      } else {
-        setManagedTargetErrors(routeForm, routeErrors);
-      }
-    } else {
-      routeErrors.listen_port = isValidListenPort(routeForm.listen_port)
-        ? ''
-        : t('route.validation.listenPortInvalid');
-      routeErrors.service_id = routeForm.service_id.trim()
-        ? ''
-        : t('route.validation.serviceIdRequired');
-      routeErrors.component_name = routeForm.component_name.trim()
-        ? ''
-        : t('route.validation.componentNameRequired');
-      routeErrors.endpoint_protocol = routeForm.endpoint_protocol.trim()
-        ? ''
-        : t('route.validation.endpointNameRequired');
-      routeErrors.endpoint_container_port = isValidListenPort(routeForm.endpoint_container_port)
-        ? ''
-        : t('route.validation.endpointNameRequired');
-    }
-    return !Object.values(routeErrors).some(Boolean);
-  }
-
-  function isValidListenPort(port: number | undefined): boolean {
-    return port !== undefined && Number.isInteger(port) && port >= 1 && port <= 65535;
-  }
-
-  function resetProtocolFields(routeForm: RouteForm) {
-    routeForm.service_id = '';
-    routeForm.component_name = '';
-    routeForm.endpoint_protocol = '';
-    routeForm.endpoint_container_port = undefined;
-    if (routeForm.protocol === 'http') {
-      routeForm.path_prefix ||= '/';
-      routeForm.listen_port = undefined;
-      return;
-    }
-    routeForm.path_prefix = '';
-    routeForm.target_url = '';
-    routeForm.custom_target = false;
-  }
-
-  function updateProtocol(routeForm: RouteForm, value: string | number) {
-    if (value !== 'http' && value !== 'tcp') {
-      return;
-    }
-    routeForm.protocol = value;
-    resetProtocolFields(routeForm);
-  }
-
-  function setManagedTargetErrors(routeForm: RouteForm, routeErrors: RouteErrors) {
-    const error = t('route.validation.managedTargetRequired');
-    routeErrors.service_id = routeForm.service_id.trim() ? '' : error;
-    routeErrors.component_name = routeForm.component_name.trim() ? '' : error;
-    routeErrors.endpoint_protocol = routeForm.endpoint_protocol.trim() ? '' : error;
-    routeErrors.endpoint_container_port = isValidListenPort(routeForm.endpoint_container_port)
-      ? ''
-      : error;
-  }
-
-  function setCustomTarget(routeForm: RouteForm, value: boolean) {
-    routeForm.custom_target = value;
-    if (value) {
-      routeForm.service_id = '';
-      routeForm.component_name = '';
-      routeForm.endpoint_protocol = '';
-      routeForm.endpoint_container_port = undefined;
-      routeForm.target_url ||= 'http://';
-    } else {
-      routeForm.target_url = '';
-    }
-  }
-
-  function routeEnabled(route: RouteResp): boolean {
-    return route.id in pendingEnabled ? pendingEnabled[route.id] : route.enabled;
-  }
-
-  function setPendingEnabled(route: RouteResp, enabled: boolean) {
-    if (enabled === route.enabled) {
-      delete pendingEnabled[route.id];
-      return;
-    }
-    pendingEnabled[route.id] = enabled;
-  }
-
-  function clearPendingChanges() {
-    for (const routeId of Object.keys(pendingEnabled)) {
-      delete pendingEnabled[routeId];
-    }
-    hasPendingRouteChanges.value = false;
-    hasPendingCertificateChanges.value = false;
-  }
 
   async function fetchRoutes() {
     const projectId = projectStore.activeProjectId;
@@ -780,284 +290,73 @@
 
   function handleRouteSearch() {
     pagination.current = 1;
-    fetchRoutes();
+    void fetchRoutes();
   }
 
   function goPage(page: number) {
     pagination.current = page;
-    fetchRoutes();
+    void fetchRoutes();
   }
 
   function handlePageSizeChange(pageSize: number) {
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchRoutes();
+    void fetchRoutes();
   }
 
-  async function openCreateModal() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error(t('route.toast.selectProjectRequired'));
-      return;
-    }
-    try {
-      const config = await traefikRouteApi.getConfig(projectId);
-      await loadTargetServices(projectId);
-      domainSuffix.value = routeDomainSuffix(config.external_domain, config.internal_domain);
-      createPreviousCode.value = '';
-      Object.assign(form, {
-        name: '',
-        protocol: 'http',
-        domain: '',
-        path_prefix: '/',
-        target_url: '',
-        custom_target: false,
-        listen_port: undefined,
-        service_id: '',
-        component_name: '',
-        endpoint_protocol: '',
-        endpoint_container_port: undefined,
-      });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('route.toast.loadFailed'));
-      return;
-    }
-    Object.assign(errors, {
-      name: '',
-      domain: '',
-      target_url: '',
-      listen_port: '',
-      service_id: '',
-      component_name: '',
-      endpoint_protocol: '',
-      endpoint_container_port: '',
-    });
-    createSubmitError.value = '';
-    isCreateDialogOpen.value = true;
+  function openCreateModal() {
+    editingRoute.value = undefined;
+    isFormDialogOpen.value = true;
   }
 
-  async function resetEditForm() {
-    if (!editingRoute.value) {
-      return;
-    }
-    Object.assign(editForm, {
-      name: editingRoute.value.name,
-      protocol: editingRoute.value.protocol,
-      domain: editingRoute.value.domain,
-      path_prefix: editingRoute.value.path_prefix,
-      target_url: editingRoute.value.target_url,
-      custom_target: editingRoute.value.protocol === 'http' && !editingRoute.value.service_id,
-      listen_port: editingRoute.value.listen_port,
-      service_id: editingRoute.value.service_id ?? '',
-      component_name: editingRoute.value.component_name ?? '',
-      endpoint_protocol: editingRoute.value.endpoint_protocol ?? '',
-      endpoint_container_port: editingRoute.value.endpoint_container_port,
-    });
-    editPreviousCode.value = editingRoute.value.name;
-    Object.assign(editErrors, {
-      name: '',
-      domain: '',
-      target_url: '',
-      listen_port: '',
-      service_id: '',
-      component_name: '',
-      endpoint_protocol: '',
-      endpoint_container_port: '',
-    });
-    editSubmitError.value = '';
-  }
-
-  function validate() {
-    return validateRouteForm(form, errors);
-  }
-
-  function handleCreateCodeInput(code: string) {
-    errors.name = '';
-    form.domain = domainAfterCodeChange(
-      createPreviousCode.value,
-      code,
-      form.domain,
-      domainSuffix.value
-    );
-    createPreviousCode.value = code;
-    errors.domain = '';
-  }
-
-  function handleEditCodeInput(code: string) {
-    clearEditError('name');
-    editForm.domain = domainAfterCodeChange(
-      editPreviousCode.value,
-      code,
-      editForm.domain,
-      domainSuffix.value
-    );
-    editPreviousCode.value = code;
-    clearEditError('domain');
-  }
-
-  function validateEditForm() {
-    return validateRouteForm(editForm, editErrors);
-  }
-
-  function clearEditError(field: keyof RouteErrors) {
-    editErrors[field] = '';
-  }
-
-  async function openEditModal(route: RouteResp) {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error(t('route.toast.selectProjectRequired'));
-      return;
-    }
-    try {
-      const config = await traefikRouteApi.getConfig(projectId);
-      await loadTargetServices(projectId);
-      domainSuffix.value = routeDomainSuffix(config.external_domain, config.internal_domain);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('route.toast.loadFailed'));
-      return;
-    }
+  function openEditModal(route: RouteResp) {
     editingRoute.value = route;
-    await resetEditForm();
-    isEditDialogOpen.value = true;
+    isFormDialogOpen.value = true;
   }
 
-  function handleEditDialogOpenChange(open: boolean) {
-    isEditDialogOpen.value = open;
-    if (!open) {
-      Object.assign(editErrors, {
-        name: '',
-        domain: '',
-        target_url: '',
-        listen_port: '',
-        service_id: '',
-        component_name: '',
-        endpoint_protocol: '',
-        endpoint_container_port: '',
-      });
-      editSubmitError.value = '';
-    }
-  }
-
-  function closeEditModal() {
-    handleEditDialogOpenChange(false);
-  }
-
-  async function handleSave() {
-    createSubmitError.value = '';
-    if (!validate()) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      createSubmitError.value = t('route.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeRouteOperation(async () => {
-        const created = await routeApi.create(projectId, {
-          name: form.name,
-          protocol: form.protocol,
-          domain: form.domain,
-          path_prefix: form.protocol === 'http' ? form.path_prefix : '',
-          target_url: form.protocol === 'http' && form.custom_target ? form.target_url : '',
-          listen_port: form.protocol === 'tcp' ? form.listen_port : undefined,
-          service_id: form.protocol === 'tcp' || !form.custom_target ? form.service_id.trim() : '',
-          component_name:
-            form.protocol === 'tcp' || !form.custom_target ? form.component_name.trim() : '',
-          endpoint_protocol:
-            form.protocol === 'tcp' || !form.custom_target ? form.endpoint_protocol.trim() : '',
-          endpoint_container_port:
-            form.protocol === 'tcp' || !form.custom_target
-              ? form.endpoint_container_port
-              : undefined,
-          enabled: false,
-        });
-        hasPendingRouteChanges.value ||= created.enabled;
-        toast.success(t('route.toast.addSuccess'));
-        isCreateDialogOpen.value = false;
-        await router.push({
-          path: `/route/${created.id}`,
-          query: {
-            pending_sync: hasPendingRouteChanges.value ? '1' : undefined,
-            pending_certificate: hasPendingCertificateChanges.value ? '1' : undefined,
-          },
-        });
-      });
-    } catch (error) {
-      createSubmitError.value = error instanceof Error ? error.message : t('route.toast.addFailed');
-    }
-  }
-
-  async function handleEditSave() {
-    const route = editingRoute.value;
-    const projectId = projectStore.activeProjectId;
-    editSubmitError.value = '';
-    if (!route || !projectId || !validateEditForm()) {
-      return;
-    }
-    try {
-      await executeRouteOperation(async () => {
-        const updated = await routeApi.update(projectId, route.id, {
-          name: editForm.name,
-          protocol: editForm.protocol,
-          domain: editForm.domain,
-          path_prefix: editForm.protocol === 'http' ? editForm.path_prefix : '',
-          target_url:
-            editForm.protocol === 'http' && editForm.custom_target ? editForm.target_url : '',
-          listen_port: editForm.protocol === 'tcp' ? editForm.listen_port : undefined,
-          service_id:
-            editForm.protocol === 'tcp' || !editForm.custom_target
-              ? editForm.service_id.trim()
-              : '',
-          component_name:
-            editForm.protocol === 'tcp' || !editForm.custom_target
-              ? editForm.component_name.trim()
-              : '',
-          endpoint_protocol:
-            editForm.protocol === 'tcp' || !editForm.custom_target
-              ? editForm.endpoint_protocol.trim()
-              : '',
-          endpoint_container_port:
-            editForm.protocol === 'tcp' || !editForm.custom_target
-              ? editForm.endpoint_container_port
-              : undefined,
-        });
-        routes.value = routes.value.map((item) => (item.id === updated.id ? updated : item));
-        editingRoute.value = updated;
-        hasPendingRouteChanges.value ||= updated.enabled;
-        toast.success(t('route.toast.updateSuccess'));
-        closeEditModal();
-        await fetchRoutes();
-      });
-    } catch (error) {
-      editSubmitError.value =
-        error instanceof Error ? error.message : t('route.toast.updateFailed');
-    }
-  }
-
-  function openSyncModal() {
+  function openSingleSyncModal(routeId: string) {
+    syncTarget.routeId = routeId;
+    syncTarget.orphanRouteName = undefined;
     isSyncDialogOpen.value = true;
   }
 
-  function handleSyncComplete() {
-    clearPendingChanges();
+  async function setRouteEnabled(route: RouteResp, enabled: boolean) {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      toast.error(t('route.toast.selectProjectRequired'));
+      return;
+    }
+    try {
+      await executeRouteOperation(async () => {
+        if (enabled) {
+          await routeApi.enable(projectId, route.id);
+          toast.success(t('route.toast.enableSuccess'));
+        } else {
+          await routeApi.disable(projectId, route.id);
+          toast.success(t('route.toast.disableSuccess'));
+        }
+        await fetchRoutes();
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t(enabled ? 'route.toast.enableFailed' : 'route.toast.disableFailed')
+      );
+    }
   }
 
-  function handleSyncSaved(results: RouteSyncResultResp[]) {
-    for (const item of results) {
-      if (item.business_save === 'saved' || item.code === 'route_sync_completed') {
-        if (item.route_id in pendingEnabled) {
-          routes.value = routes.value.map((route) =>
-            route.id === item.route_id
-              ? { ...route, enabled: pendingEnabled[item.route_id] }
-              : route
-          );
-        }
-        delete pendingEnabled[item.route_id];
-      }
+  async function handleFormSaved(savedRoute: RouteResp, action: 'save' | 'saveAndSync') {
+    await fetchRoutes();
+    if (action === 'saveAndSync') {
+      openSingleSyncModal(savedRoute.id);
     }
-    hasPendingRouteChanges.value = true;
+  }
+
+  function handleStatusCheckSync(target: RouteStatusSyncTarget) {
+    syncTarget.routeId = target.routeId;
+    syncTarget.orphanRouteName = target.orphanRouteName;
+    isSyncDialogOpen.value = true;
   }
 
   async function loadProjectData(projectId: string | null) {
@@ -1099,8 +398,9 @@
       if (!projectId || projectId === previousProjectId) {
         return;
       }
-      clearPendingChanges();
+      isFormDialogOpen.value = false;
       isSyncDialogOpen.value = false;
+      isStatusCheckDialogOpen.value = false;
       pagination.current = 1;
       void loadProjectData(projectId);
     }

@@ -16,7 +16,7 @@ import (
 const routeProtocolHTTP = "http"
 const routeProtocolTCP = "tcp"
 
-func (s Service) routeFromCreateInput(ctx context.Context, projectId string, input routedto.RouteCreateInput) (model.Route, error) {
+func (s Service) routeFromCreateInput(ctx context.Context, projectId string, input routedto.RouteCreateInput) (model.Route, bool, error) {
 	route := model.Route{
 		ProjectId:             &projectId,
 		Name:                  strings.TrimSpace(input.Name),
@@ -37,9 +37,16 @@ func (s Service) routeFromCreateInput(ctx context.Context, projectId string, inp
 		route.PathPrefix = "/"
 	}
 	if err := s.validateRoute(ctx, projectId, &route, "", true); err != nil {
-		return model.Route{}, err
+		return model.Route{}, false, err
 	}
-	return route, nil
+	generatedMkcert, err := s.configureRouteHTTPS(ctx, &route, false, "", "", optionalString(input.HTTPSMode), optionalString(input.PEMContent), nil)
+	if err != nil {
+		return model.Route{}, false, err
+	}
+	if err := s.validateRouteCertificateConfiguration(ctx, route); err != nil {
+		return model.Route{}, false, err
+	}
+	return route, generatedMkcert, nil
 }
 
 func (s Service) validateRoute(ctx context.Context, projectId string, route *model.Route, excludeId string, resolveManagedTarget bool) error {

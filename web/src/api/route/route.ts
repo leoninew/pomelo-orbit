@@ -1,14 +1,17 @@
 import type {
   RouteCreateReq,
+  RouteDisableResp,
+  RouteEnableResp,
   RoutePaginatedResp,
   RouteResp,
+  RouteStatusCheckResp,
   RouteSyncConfirmReq,
   RouteSyncConfirmResp,
   RouteSyncPreviewReq,
   RouteSyncPreviewResp,
   RouteUpdateReq,
 } from '@/gen/proto/orbit/v1/route/route';
-import request from '@/utils/request';
+import request, { remoteRequestConfig } from '@/utils/request';
 
 export const routeApi = {
   list(
@@ -38,26 +41,19 @@ export const routeApi = {
     return request.delete(`/api/route/${id}`, { params: { project_id: projectId } });
   },
 
-  uploadCert(projectId: string, id: string, file: File): Promise<RouteResp> {
-    const data = new FormData();
-    data.append('pem', file);
-    return request.post(`/api/route/${id}/cert`, data, { params: { project_id: projectId } });
+  enable(projectId: string, id: string): Promise<RouteEnableResp> {
+    return request.post(`/api/route/${id}/enable`, {}, { params: { project_id: projectId } });
   },
 
-  disableHTTPS(projectId: string, id: string): Promise<RouteResp> {
-    return request.delete(`/api/route/${id}/https`, { params: { project_id: projectId } });
+  disable(projectId: string, id: string): Promise<RouteDisableResp> {
+    return request.post(`/api/route/${id}/disable`, {}, { params: { project_id: projectId } });
   },
 
-  enableLetsEncrypt(projectId: string, id: string, challenge: 'http' | 'dns'): Promise<RouteResp> {
-    return request.post(
-      `/api/route/${id}/letsencrypt`,
-      { challenge },
-      { params: { project_id: projectId } }
+  checkStatus(projectId: string): Promise<RouteStatusCheckResp> {
+    return request.get(
+      '/api/route/status-check',
+      remoteRequestConfig({ params: { project_id: projectId } })
     );
-  },
-
-  enableMkcert(projectId: string, id: string): Promise<RouteResp> {
-    return request.post(`/api/route/${id}/mkcert`, {}, { params: { project_id: projectId } });
   },
 
   previewSync(projectId: string, data: RouteSyncPreviewReq): Promise<RouteSyncPreviewResp> {

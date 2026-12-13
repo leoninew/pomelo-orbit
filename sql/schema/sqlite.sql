@@ -751,7 +751,9 @@ CREATE TABLE IF NOT EXISTS route (
     acme_challenge TEXT NOT NULL DEFAULT 'http' CHECK (acme_challenge IN ('http', 'dns')),
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
-    project_id TEXT REFERENCES project(id)
+    project_id TEXT REFERENCES project(id),
+    synced_config_hash TEXT NOT NULL DEFAULT '',
+    synced_at DATETIME NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_route_domain ON route(domain);

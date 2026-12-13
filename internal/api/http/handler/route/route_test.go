@@ -3,11 +3,13 @@ package routehandler
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
 	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
+	routev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/route"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
@@ -34,15 +36,15 @@ func TestRouteResponseIncludesTargetServiceCode(t *testing.T) {
 }
 
 func TestRouteSyncPreviewResponseKeepsRulePartsSeparate(t *testing.T) {
-	response := routeSyncPreviewResponse(routedto.RouteSyncPreview{Items: []routedto.RouteSyncPlanItem{{
+	response := routeSyncPreviewResponse(routedto.RouteSyncPreview{Item: routedto.RouteSyncPlanItem{
 		Action: "publish", RouteId: "a", RouteName: "api",
 		BusinessHash: "item-business", PublicationHash: "item-publication",
 		Rule: &routedto.RouteSyncRule{Protocol: "https", Match: "Host(`api.example.test`)", Target: "http://api:8080"},
-	}}})
-	if len(response.Items) != 1 || response.Items[0].Rule == nil || response.Items[0].Action != "publish" || response.Items[0].RouteId != "a" ||
-		response.Items[0].Rule.Protocol != "https" || response.Items[0].Rule.Match != "Host(`api.example.test`)" || response.Items[0].Rule.Target != "http://api:8080" ||
-		response.Items[0].BusinessHash != "item-business" || response.Items[0].PublicationHash != "item-publication" {
-		t.Fatalf("preview response = %+v", response.Items)
+	}})
+	if response.Item == nil || response.Item.Rule == nil || response.Item.Action != "publish" || response.Item.RouteId != "a" ||
+		response.Item.Rule.Protocol != "https" || response.Item.Rule.Match != "Host(`api.example.test`)" || response.Item.Rule.Target != "http://api:8080" ||
+		response.Item.BusinessHash != "item-business" || response.Item.PublicationHash != "item-publication" {
+		t.Fatalf("preview response = %+v", response.Item)
 	}
 }
 
@@ -69,5 +71,70 @@ func TestTraefikRouteListResponseMapsPortView(t *testing.T) {
 	entrypoints[0] = "web"
 	if router.Entrypoints[0] != "websecure" {
 		t.Fatalf("expected generated proto response to be independent from application view, got %+v", router)
+	}
+}
+
+func TestRouteMappersCoverUnifiedFieldsAndStatusCheck(t *testing.T) {
+	httpsMode := "manual"
+	pemContent := "PEM"
+	regen := true
+	createInput := routeCreateInput(&routev1.RouteCreateReq{
+		Name: "api", Protocol: "http", Domain: "api.example.com", PathPrefix: "/", TargetUrl: "http://app:8080",
+		HttpsMode: &httpsMode, PemContent: &pemContent,
+	})
+	if createInput.HTTPSMode != httpsMode || createInput.PEMContent != pemContent {
+		t.Fatalf("routeCreateInput = %+v", createInput)
+	}
+	updateInput := routeUpdateInput(&routev1.RouteUpdateReq{
+		HttpsMode: &httpsMode, PemContent: &pemContent, RegenerateCert: &regen,
+	})
+	if updateInput.HTTPSMode == nil || *updateInput.HTTPSMode != httpsMode || updateInput.PEMContent == nil || *updateInput.PEMContent != pemContent || updateInput.RegenerateCert == nil || !*updateInput.RegenerateCert {
+		t.Fatalf("routeUpdateInput = %+v", updateInput)
+	}
+
+	syncedAt := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	resp := routeResponse(model.RouteView{
+		Route:      model.Route{Id: "r-1", SyncedAt: &syncedAt},
+		SyncStatus: model.RouteSyncStatusSynced,
+		CertSummary: &model.RouteCertificateSummary{
+			Subject: "CN=api.example.com", DNSNames: []string{"api.example.com"}, Issuer: "CN=CA",
+			NotBefore: syncedAt.Add(-time.Hour), NotAfter: syncedAt.Add(time.Hour), MatchesDomain: true,
+		},
+	})
+	if resp.SyncStatus != model.RouteSyncStatusSynced || resp.GetSyncedAt() == "" || resp.CertSummary == nil || !resp.CertSummary.MatchesDomain {
+		t.Fatalf("routeResponse = %+v", &resp)
+	}
+
+	cfg := traefikConfigResponse(routedto.TraefikConfigView{
+		DashboardDomain: "traefik.internal.test", HTTP01Available: true, DNS01Available: false, ACMEChallengeHint: "need token",
+	})
+	if !cfg.Http01Available || cfg.Dns01Available || cfg.AcmeChallengeHint != "need token" {
+		t.Fatalf("traefikConfigResponse = %+v", &cfg)
+	}
+
+	preview := routeSyncPreviewResponse(routedto.RouteSyncPreview{
+		Item: routedto.RouteSyncPlanItem{RouteId: "r-1", ExternalFileChanged: true},
+	})
+	if preview.Item == nil || !preview.Item.ExternalFileChanged {
+		t.Fatalf("preview response = %+v", preview.Item)
+	}
+	confirm := routeSyncConfirmResponse(routedto.RouteSyncConfirmResult{
+		Code:   "route_sync_incomplete",
+		Result: routedto.RouteSyncResult{RouteId: "r-1", RouteName: "api", Code: "route_sync_file_modified_externally"},
+	})
+	if confirm.Code != "route_sync_incomplete" || confirm.Result == nil || confirm.Result.RouteId != "r-1" {
+		t.Fatalf("confirm response = %+v", &confirm)
+	}
+
+	status := routeStatusCheckResponse(routedto.RouteStatusCheckResult{
+		CheckedAt: syncedAt,
+		Items: []routedto.RouteStatusCheckItem{{
+			RouteId: "r-1", RouteName: "api", Protocol: "https", RecordedEnabled: true,
+			SyncStatus: "synced", RuntimeStatus: "drifted", ExpectedRule: "[https] Host(`api.example.com`) -> http://app:8080",
+			ObservedRule: "[http] Host(`api.example.com`) -> http://app:8080", Differences: []string{"TLS disabled"},
+		}},
+	})
+	if status.CheckedAt == "" || len(status.Items) != 1 || status.Items[0].RuntimeStatus != "drifted" || len(status.Items[0].Differences) != 1 {
+		t.Fatalf("status check response = %+v", &status)
 	}
 }

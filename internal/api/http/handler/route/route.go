@@ -1,17 +1,12 @@
 package routehandler
 
 import (
-	"bytes"
-	"encoding/pem"
 	"net/http"
-	"strings"
-
-	"github.com/leoninew/pomelo-orbit/internal/api/http/requestid"
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 
 	"github.com/gin-gonic/gin"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/requestid"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
-	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	routev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/route"
 )
 
@@ -129,6 +124,20 @@ func (h Handler) DisableRoute(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusOK, &routev1.RouteDisableResp{Message: "Route disabled successfully"})
 }
 
+func (h Handler) CheckRouteStatus(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.CheckRouteStatus(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	resp := routeStatusCheckResponse(result)
+	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+}
+
 func (h Handler) PreviewRouteSync(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
@@ -139,12 +148,10 @@ func (h Handler) PreviewRouteSync(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	changes, err := routeSyncChanges(req.Changes)
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	preview, err := h.service.PreviewRouteSync(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), routedto.RouteSyncPreviewInput{Scope: req.Scope, RouteIds: req.RouteIds, Changes: changes})
+	preview, err := h.service.PreviewRouteSync(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), routedto.RouteSyncPreviewInput{
+		RouteId:         req.RouteId,
+		OrphanRouteName: req.OrphanRouteName,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -163,16 +170,11 @@ func (h Handler) ConfirmRouteSync(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	changes, err := routeSyncChanges(req.Changes)
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
 	result, err := h.service.ConfirmRouteSync(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), routedto.RouteSyncConfirmInput{
-		RouteIds:        req.RouteIds,
-		PublicationHash: req.PublicationHash,
-		Changes:         changes,
+		RouteId:         req.RouteId,
 		BusinessHash:    req.BusinessHash,
+		PublicationHash: req.PublicationHash,
+		ForceOverwrite:  req.ForceOverwrite,
 	})
 	if err != nil {
 		transport.WriteError(c, err)
@@ -181,89 +183,6 @@ func (h Handler) ConfirmRouteSync(c *gin.Context) {
 	response := routeSyncConfirmResponse(result)
 	response.RequestId = requestid.FromGinContext(c)
 	transport.WriteProtoJSON(c, http.StatusOK, &response)
-}
-
-func (h Handler) UploadRouteCert(c *gin.Context) {
-	current, ok := h.authenticator.CurrentUser(c)
-	if !ok {
-		return
-	}
-	file, _, err := c.Request.FormFile("pem")
-	if err != nil {
-		transport.WriteStatusError(c, http.StatusBadRequest, "pem is required")
-		return
-	}
-	defer func() { _ = file.Close() }()
-	var content bytes.Buffer
-	if _, err := content.ReadFrom(file); err != nil {
-		h.logger.Error("read certificate upload failed", "route_id", c.Param("route_id"), "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
-		return
-	}
-	certPEM, certKey, ok := splitPEM(content.Bytes())
-	if !ok {
-		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid PEM certificate")
-		return
-	}
-	route, err := h.service.UploadRouteCert(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("route_id"), certPEM, certKey)
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	resp := routeResponse(route)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
-}
-
-func (h Handler) DisableRouteHTTPS(c *gin.Context) {
-	current, ok := h.authenticator.CurrentUser(c)
-	if !ok {
-		return
-	}
-	route, err := h.service.DisableRouteHTTPS(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("route_id"))
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	resp := routeResponse(route)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
-}
-
-func (h Handler) EnableRouteLetsEncrypt(c *gin.Context) {
-	current, ok := h.authenticator.CurrentUser(c)
-	if !ok {
-		return
-	}
-	var req routev1.RouteLetsEncryptEnableReq
-	if err := transport.DecodeJSON(c, &req); err != nil {
-		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
-		return
-	}
-	route, err := h.service.EnableRouteLetsEncrypt(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("route_id"), req.Challenge)
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	resp := routeResponse(route)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
-}
-
-func (h Handler) EnableRouteMkcert(c *gin.Context) {
-	current, ok := h.authenticator.CurrentUser(c)
-	if !ok {
-		return
-	}
-	var req routev1.RouteMkcertEnableReq
-	if err := transport.DecodeJSON(c, &req); err != nil {
-		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
-		return
-	}
-	route, err := h.service.EnableRouteMkcert(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("route_id"))
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	resp := routeResponse(route)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
 }
 
 func (h Handler) GetTraefikRouteConfig(c *gin.Context) {
@@ -292,30 +211,4 @@ func (h Handler) ListTraefikRoutes(c *gin.Context) {
 	}
 	resp := traefikRouteListResponse(items)
 	transport.WriteProtoJSON(c, http.StatusOK, &resp)
-}
-
-func splitPEM(content []byte) (string, string, bool) {
-	var cert bytes.Buffer
-	var key bytes.Buffer
-	remaining := content
-	for {
-		block, rest := pem.Decode(remaining)
-		if block == nil {
-			break
-		}
-		encoded := pem.EncodeToMemory(block)
-		if block.Type == "CERTIFICATE" {
-			cert.Write(encoded)
-		} else if strings.Contains(block.Type, "PRIVATE KEY") {
-			key.Write(encoded)
-		}
-		if len(rest) == len(remaining) {
-			break
-		}
-		remaining = rest
-	}
-	if cert.Len() == 0 || key.Len() == 0 {
-		return "", "", false
-	}
-	return cert.String(), key.String(), true
 }

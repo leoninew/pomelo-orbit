@@ -140,7 +140,7 @@ func TestWindowsReloadFailureReportsRecoveryAndSupportsRetry(t *testing.T) {
 				runtime.reloadFailures[runtime.reloadAttempts+2] = failure
 			}
 			a.Domain = "updated.test"
-			result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, "a"))
+			result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, "a"), false)
 			classified, ok := apperror.As(err)
 			if !ok || classified.Code != "route_sync_reload_failed" || !errors.Is(err, failure) || result.ConfigurationMatch != "unverified" {
 				t.Fatalf("result=%+v err=%v", result, err)
@@ -188,7 +188,7 @@ func TestRoutePublicationUsesConfiguredTimeoutForMatchingAndRecovery(t *testing.
 	runtime.remainingTimeouts = nil
 	runtime.writeFailures = map[string]error{activeTestPath(route.Name): os.ErrPermission}
 	route.TargetUrl = "http://updated:8080"
-	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, manager, route.Id))
+	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, manager, route.Id), false)
 	if !errors.Is(err, os.ErrPermission) || result.Recovery != "restored" || result.FileCommit != "restored" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -259,7 +259,7 @@ func TestPublicationRecordTimeoutPreservesSFTPFailure(t *testing.T) {
 	runtime := &routeTimeoutRuntime{routeRuntimeFake: newRouteRuntimeFake(), recordReadFailure: failure}
 	runtime.files["/srv/orbit/traefik-default/.orbit/route-publication/existing/state.json"] = []byte("{}")
 	manager := NewRouteManager(routeTargetResolver{}, runtime, timeouts)
-	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), publicationTestRoute("new"), "")
+	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), publicationTestRoute("new"), "", false)
 	if !errors.Is(err, failure) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("publication inspection lost its timeout or transport cause: %v", err)
 	}
@@ -274,7 +274,7 @@ func TestFilePublicationBudgetDoesNotTruncateReload(t *testing.T) {
 	runtime := &routeTimeoutRuntime{routeRuntimeFake: newRouteRuntimeFake(), reloadDelay: 10 * time.Millisecond}
 	runtime.autoAPI, runtime.reloadRequired = true, true
 	manager := NewRouteManager(routeTargetResolver{targetType: model.EnvironmentTargetTypeSSH, platform: model.EnvironmentPlatformWindows}, runtime, timeouts)
-	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), publicationTestRoute("independent"), "")
+	result, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), publicationTestRoute("independent"), "", false)
 	if err != nil || result.FileCommit != "committed" || result.ConfigurationMatch != "matched" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -318,7 +318,7 @@ func TestRouteRecoveryUsesIndependentBudgetAfterPublicationTimeout(t *testing.T)
 	deadline := time.Now().Add(30 * time.Millisecond)
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
-	result, err := manager.PublishRoute(ctx, "project-1", testGateway(), publicationTestRoute("bounded"), "")
+	result, err := manager.PublishRoute(ctx, "project-1", testGateway(), publicationTestRoute("bounded"), "", false)
 	if !errors.Is(err, context.DeadlineExceeded) || result.Recovery != "failed" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -427,7 +427,7 @@ func TestCertificateRevisionIsReusedWithoutRewritingAndRejectsCorruption(t *test
 	keyPath := path.Join("/srv/orbit/traefik-default/gateway/certs", "route-secure", certificateRevision(route), "key.pem")
 	runtime.files[keyPath] = []byte("corrupt")
 	before := string(runtime.files[activeTestPath(route.Id)])
-	_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id))
+	_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id), false)
 	if err == nil || string(runtime.files[activeTestPath(route.Id)]) != before {
 		t.Fatalf("corruption err=%v", err)
 	}
@@ -444,7 +444,7 @@ func TestPublicationFailureRestoresOnlyPreviousRoute(t *testing.T) {
 	other := string(runtime.files[activeTestPath(b.Id)])
 	runtime.writeFailures = map[string]error{activeTestPath(a.Id): os.ErrPermission}
 	a.TargetUrl = "http://new-a:8080"
-	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, a.Id))
+	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, a.Id), false)
 	if err == nil || result.Recovery != "restored" || string(runtime.files[activeTestPath(a.Id)]) != previous || string(runtime.files[activeTestPath(b.Id)]) != other {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -491,7 +491,7 @@ func TestPendingRecoveryPreservesUnknownExternalFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime.files[activeTestPath("a")] = []byte("external change")
-	_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, "a"))
+	_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, "a"), false)
 	if err == nil || string(runtime.files[activeTestPath("a")]) != "external change" {
 		t.Fatalf("recovery err=%v", err)
 	}
@@ -603,7 +603,7 @@ func activeTestPath(id string) string {
 	return "/srv/orbit/traefik-default/gateway/dynamic/route-" + id + ".yaml"
 }
 func inspectTestPublications(m *RouteManager, ctx context.Context, projectId string, gateway model.GatewayConfig) ([]routeport.Publication, error) {
-	ids, err := m.ListPublicationRouteIds(ctx, projectId, gateway)
+	ids, err := m.listPublicationRouteIds(ctx, projectId, gateway)
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +633,7 @@ func testPublicationFingerprint(t *testing.T, m *RouteManager, id string) string
 }
 func publishTestRoute(t *testing.T, m *RouteManager, route model.Route) routeport.PublicationResult {
 	t.Helper()
-	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id))
+	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id), false)
 	if err != nil {
 		t.Fatalf("publish %s: %v (%+v)", route.Id, err, result)
 	}

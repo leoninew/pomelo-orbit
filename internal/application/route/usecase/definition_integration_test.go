@@ -45,7 +45,6 @@ func TestCreateRouteFromDefinitionPreservesConfigurationAndState(t *testing.T) {
 		nil,
 		nil,
 		nil,
-		nil,
 		testRouteSyncTimeouts(),
 	)
 	certPEM, certKey := "-----BEGIN CERTIFICATE-----\nsource\n-----END CERTIFICATE-----", "-----BEGIN PRIVATE KEY-----\nsource\n-----END PRIVATE KEY-----"

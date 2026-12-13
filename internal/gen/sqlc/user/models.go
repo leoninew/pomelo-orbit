@@ -414,6 +414,8 @@ type Route struct {
 	CreatedAt             time.Time      `db:"created_at"`
 	UpdatedAt             time.Time      `db:"updated_at"`
 	ProjectId             sql.NullString `db:"project_id"`
+	SyncedConfigHash      string         `db:"synced_config_hash"`
+	SyncedAt              sql.NullTime   `db:"synced_at"`
 }
 
 type Service struct {

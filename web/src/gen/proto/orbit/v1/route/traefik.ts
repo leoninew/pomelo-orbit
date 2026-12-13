@@ -23,6 +23,9 @@ export interface TraefikConfigResp {
   https_enabled: boolean;
   internal_domain: string;
   external_domain: string;
+  http01_available: boolean;
+  dns01_available: boolean;
+  acme_challenge_hint: string;
 }
 
 export interface TraefikRouteListResp {

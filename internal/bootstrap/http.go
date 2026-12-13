@@ -163,7 +163,6 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		routeManager,
 		traefik.MkcertGenerator{},
 		routeManager,
-		transactionRunner,
 		routeSyncTimeouts(cfg.Route),
 	)
 	gatewayCore := gatewaysvc.New(stores.project, stores.environment, stores.application, stores.gateway, stores.service, stores.deployment, transactionRunner).
@@ -271,9 +270,10 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 		MutatingUnitOfWork: transportmiddleware.Transaction(
 			database,
 			transport.WriteError,
+			"/api/route",
+			"/api/route/:route_id",
 			"/api/route/sync/preview",
 			"/api/route/sync/confirm",
-			"/api/route/:route_id/mkcert",
 			"/api/setting/config",
 			"/api/environment/probe",
 			"/api/environment/terminal/ticket",

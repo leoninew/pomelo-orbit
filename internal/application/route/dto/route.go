@@ -1,6 +1,10 @@
 package dto
 
-import "github.com/leoninew/pomelo-orbit/internal/model"
+import (
+	"time"
+
+	"github.com/leoninew/pomelo-orbit/internal/model"
+)
 
 type RouteCreateInput struct {
 	Name                  string
@@ -14,6 +18,8 @@ type RouteCreateInput struct {
 	EndpointProtocol      string
 	EndpointContainerPort *int
 	Enabled               bool
+	HTTPSMode             string
+	PEMContent            string
 }
 
 // RouteDefinitionInput is a complete Route configuration for internal
@@ -34,24 +40,21 @@ type RouteUpdateInput struct {
 	EndpointProtocol      *string
 	EndpointContainerPort *int
 	Enabled               *bool
-}
-
-type RouteSyncChange struct {
-	RouteId string
-	Enabled *bool
+	HTTPSMode             *string
+	PEMContent            *string
+	RegenerateCert        *bool
 }
 
 type RouteSyncConfirmInput struct {
-	RouteIds        []string
-	Changes         []RouteSyncChange
+	RouteId         string
 	BusinessHash    string
 	PublicationHash string
+	ForceOverwrite  bool
 }
 
 type RouteSyncPreviewInput struct {
-	Scope    string
-	RouteIds []string
-	Changes  []RouteSyncChange
+	RouteId         string
+	OrphanRouteName string
 }
 
 type RouteSyncResult struct {
@@ -60,7 +63,6 @@ type RouteSyncResult struct {
 	OperationId             string `json:"operation_id"`
 	Code                    string `json:"code"`
 	Error                   string `json:"error"`
-	BusinessSave            string `json:"business_save"`
 	FileCommit              string `json:"file_commit"`
 	ConfigurationMatch      string `json:"configuration_match"`
 	CertificateVerification string `json:"certificate_verification"`
@@ -69,19 +71,20 @@ type RouteSyncResult struct {
 }
 
 type RouteSyncConfirmResult struct {
-	Code    string            `json:"code"`
-	Results []RouteSyncResult `json:"results"`
+	Code   string          `json:"code"`
+	Result RouteSyncResult `json:"result"`
 }
 
 type RouteSyncPlanItem struct {
-	RouteId         string         `json:"route_id"`
-	RouteName       string         `json:"route_name"`
-	Action          string         `json:"action"`
-	Rule            *RouteSyncRule `json:"rule"`
-	CertType        string         `json:"cert_type"`
-	AcmeChallenge   string         `json:"acme_challenge"`
-	BusinessHash    string         `json:"business_hash"`
-	PublicationHash string         `json:"publication_hash"`
+	RouteId             string         `json:"route_id"`
+	RouteName           string         `json:"route_name"`
+	Action              string         `json:"action"`
+	Rule                *RouteSyncRule `json:"rule"`
+	CertType            string         `json:"cert_type"`
+	AcmeChallenge       string         `json:"acme_challenge"`
+	BusinessHash        string         `json:"business_hash"`
+	PublicationHash     string         `json:"publication_hash"`
+	ExternalFileChanged bool           `json:"external_file_changed"`
 }
 
 type RouteSyncRule struct {
@@ -91,16 +94,33 @@ type RouteSyncRule struct {
 }
 
 type RouteSyncPreview struct {
-	RouteIds        []string
-	PublicationHash string
-	BusinessHash    string
-	Items           []RouteSyncPlanItem
+	Item RouteSyncPlanItem
+}
+
+type RouteStatusCheckItem struct {
+	RouteId         string   `json:"route_id"`
+	RouteName       string   `json:"route_name"`
+	Protocol        string   `json:"protocol"`
+	RecordedEnabled bool     `json:"recorded_enabled"`
+	SyncStatus      string   `json:"sync_status"`
+	RuntimeStatus   string   `json:"runtime_status"`
+	ExpectedRule    string   `json:"expected_rule"`
+	ObservedRule    string   `json:"observed_rule"`
+	Differences     []string `json:"differences"`
+}
+
+type RouteStatusCheckResult struct {
+	CheckedAt time.Time              `json:"checked_at"`
+	Items     []RouteStatusCheckItem `json:"items"`
 }
 
 // TraefikConfigView is the application-layer dashboard route state (not an API DTO).
 type TraefikConfigView struct {
-	DashboardDomain string
-	HTTPSEnabled    bool
-	InternalDomain  string
-	ExternalDomain  string
+	DashboardDomain   string
+	HTTPSEnabled      bool
+	InternalDomain    string
+	ExternalDomain    string
+	HTTP01Available   bool
+	DNS01Available    bool
+	ACMEChallengeHint string
 }

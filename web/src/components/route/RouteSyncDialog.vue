@@ -5,9 +5,9 @@
     width-class="w-[min(960px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <AppLoadingState v-if="previewLoading && !syncRows.length" size="compact" />
-    <div v-else-if="preview || syncRows.length" class="max-h-96 overflow-auto" aria-live="polite">
-      <table v-if="syncRows.length" class="app-data-table min-w-[680px] table-fixed">
+    <AppLoadingState v-if="previewLoading && !syncRow" size="compact" />
+    <div v-else-if="preview || syncRow" class="max-h-96 overflow-auto" aria-live="polite">
+      <table v-if="syncRow" class="app-data-table min-w-[680px] table-fixed">
         <colgroup>
           <col class="w-28" />
           <col class="w-28" />
@@ -25,40 +25,58 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in syncRows" :key="item.route_id">
-            <td class="align-top break-words">{{ item.route_name || item.route_id }}</td>
-            <td class="align-top break-words">{{ t(`route.syncActions.${item.action}`) }}</td>
+          <tr>
+            <td class="align-top break-words">
+              <div>{{ syncRow.route_name || syncRow.route_id }}</div>
+              <AppTooltip
+                v-if="syncRow.external_file_changed"
+                :content="t('route.externalFileChangedHint')"
+              >
+                <AppBadge
+                  variant="default"
+                  tone="warning"
+                  class="mt-1 cursor-help gap-1"
+                  tabindex="0"
+                >
+                  {{ t('route.externalFileChanged') }}
+                  <Info class="size-3 shrink-0" aria-hidden="true" />
+                </AppBadge>
+              </AppTooltip>
+            </td>
+            <td class="align-top break-words">{{ t(`route.syncActions.${syncRow.action}`) }}</td>
             <td class="align-top break-words">
               <AppTooltip
                 :content="
-                  item.cert_type ? certificateLabel(item.cert_type, item.acme_challenge) : undefined
+                  syncRow.cert_type
+                    ? certificateLabel(syncRow.cert_type, syncRow.acme_challenge)
+                    : undefined
                 "
               >
                 <span
                   class="inline-flex items-center gap-1 whitespace-nowrap text-sm"
-                  :class="item.cert_type ? 'cursor-help' : undefined"
-                  :tabindex="item.cert_type ? 0 : undefined"
+                  :class="syncRow.cert_type ? 'cursor-help' : undefined"
+                  :tabindex="syncRow.cert_type ? 0 : undefined"
                 >
-                  {{ item.rule?.protocol.toUpperCase() }}
-                  <Info v-if="item.cert_type" class="size-3 shrink-0" aria-hidden="true" />
+                  {{ syncRow.rule?.protocol.toUpperCase() }}
+                  <Info v-if="syncRow.cert_type" class="size-3 shrink-0" aria-hidden="true" />
                 </span>
               </AppTooltip>
             </td>
             <td class="align-top break-words">
-              <p v-if="item.rule?.match">{{ item.rule.match }}</p>
-              <p v-if="item.rule?.target">-&gt; {{ item.rule.target }}</p>
+              <p v-if="syncRow.rule?.match">{{ syncRow.rule.match }}</p>
+              <p v-if="syncRow.rule?.target">-&gt; {{ syncRow.rule.target }}</p>
             </td>
             <td class="align-top break-words">
-              <AppTooltip :content="item.status === 'failed' ? item.reason : undefined">
+              <AppTooltip :content="syncRow.status === 'failed' ? syncRow.reason : undefined">
                 <AppBadge
                   variant="status"
-                  :tone="syncStatusTone(item.status)"
-                  :class="item.status === 'failed' ? 'cursor-help gap-1' : undefined"
-                  :tabindex="item.status === 'failed' ? 0 : undefined"
+                  :tone="syncStatusTone(syncRow.status)"
+                  :class="syncRow.status === 'failed' ? 'cursor-help gap-1' : undefined"
+                  :tabindex="syncRow.status === 'failed' ? 0 : undefined"
                 >
-                  {{ t(`route.syncStatuses.${item.status}`) }}
+                  {{ t(`route.syncStatuses.${syncRow.status}`) }}
                   <Info
-                    v-if="item.status === 'failed'"
+                    v-if="syncRow.status === 'failed'"
                     class="size-3 shrink-0"
                     aria-hidden="true"
                   />
@@ -70,17 +88,27 @@
       </table>
       <p v-else class="text-sm text-muted-foreground">{{ t('route.syncEmpty') }}</p>
     </div>
+    <label
+      v-if="preview && hasExternalFileChanged"
+      class="flex cursor-pointer items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50/60 px-3 py-2 text-sm text-foreground dark:bg-amber-500/10"
+    >
+      <input
+        v-model="forceOverwrite"
+        type="checkbox"
+        class="app-checkbox"
+        :disabled="syncOperating || previewLoading"
+      />
+      <span>{{ t('route.forceOverwriteExternalChanges') }}</span>
+    </label>
     <p v-if="previewError" class="app-field-error break-words" role="alert">
       {{ previewError }}
     </p>
     <template #footer>
       <AppDialogActions
-        v-if="syncOperating || !syncRows.length || needsFreshPreview || preview"
+        v-if="syncOperating || !syncRow || needsFreshPreview || preview"
         :busy="syncOperating"
-        :confirm-disabled="
-          previewLoading || (!canRetryPreview && (!preview || preview.route_ids.length === 0))
-        "
-        :confirm-label="canRetryPreview ? t('route.retryPreview') : t('route.syncAll')"
+        :confirm-disabled="previewLoading || (!canRetryPreview && !preview?.item)"
+        :confirm-label="canRetryPreview ? t('route.retryPreview') : t('route.actions.sync')"
         @cancel="close"
         @confirm="confirm"
       />
@@ -103,10 +131,8 @@
   import AppTooltip from '@/components/ui/AppTooltip.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import type {
-    RouteSyncChange,
-    RouteSyncPreviewResp,
     RouteSyncPlanItemResp,
-    RouteSyncResultResp,
+    RouteSyncPreviewResp,
   } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
   import { useToast } from '@/composables/useToast';
@@ -120,15 +146,13 @@
 
   const props = defineProps<{
     open: boolean;
-    scope: 'selected' | 'project';
-    routeIds?: string[];
-    changes: RouteSyncChange[];
+    routeId?: string;
+    orphanRouteName?: string;
   }>();
 
   const emit = defineEmits<{
     'update:open': [open: boolean];
     synced: [];
-    saved: [results: RouteSyncResultResp[]];
     finished: [];
   }>();
 
@@ -140,12 +164,15 @@
   const preview = ref<RouteSyncPreviewResp>();
   const previewError = ref('');
   const needsFreshPreview = ref(false);
-  const syncChanges = ref<RouteSyncChange[]>([]);
-  const syncRows = ref<SyncRow[]>([]);
-  const retryRouteIds = ref<string[]>();
+  const forceOverwrite = ref(false);
+  const syncRow = ref<SyncRow>();
   const canRetryPreview = computed(
     () => !preview.value && (needsFreshPreview.value || previewError.value !== '')
   );
+  const hasExternalFileChanged = computed(() =>
+    Boolean(preview.value?.item?.external_file_changed)
+  );
+
   watch(
     () => props.open,
     (open) => {
@@ -162,9 +189,8 @@
     preview.value = undefined;
     previewError.value = '';
     needsFreshPreview.value = false;
-    syncChanges.value = [];
-    syncRows.value = [];
-    retryRouteIds.value = undefined;
+    forceOverwrite.value = false;
+    syncRow.value = undefined;
   }
 
   function close() {
@@ -179,33 +205,25 @@
     }
   }
 
-  async function loadPreview(savedState = false) {
+  async function loadPreview() {
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       toast.error(t('route.toast.selectProjectRequired'));
       close();
       return;
     }
-    if (!savedState) {
-      syncChanges.value = props.changes.map((change) => ({ ...change }));
-    }
     preview.value = undefined;
     previewError.value = '';
+    forceOverwrite.value = false;
     try {
       await executePreview(async () => {
-        preview.value = await routeApi.previewSync(projectId, {
-          scope: retryRouteIds.value ? 'selected' : props.scope,
-          route_ids: retryRouteIds.value ?? props.routeIds ?? [],
-          changes: syncChanges.value,
-        });
-        for (const item of preview.value.items) {
-          const row = syncRows.value.find((existing) => existing.route_id === item.route_id);
-          if (row) {
-            Object.assign(row, item);
-          } else {
-            syncRows.value.push({ ...item, status: 'pending' });
-          }
-        }
+        const req = props.orphanRouteName
+          ? { route_id: '', orphan_route_name: props.orphanRouteName }
+          : { route_id: props.routeId ?? '', orphan_route_name: '' };
+        preview.value = await routeApi.previewSync(projectId, req);
+        syncRow.value = preview.value.item
+          ? { ...preview.value.item, status: 'pending' }
+          : undefined;
       });
       needsFreshPreview.value = false;
     } catch (error) {
@@ -222,76 +240,61 @@
       return;
     }
     if (canRetryPreview.value) {
-      await loadPreview(needsFreshPreview.value);
+      await loadPreview();
       return;
     }
     const projectId = projectStore.activeProjectId;
-    const currentPreview = preview.value;
-    if (!projectId || !currentPreview) {
+    const currentItem = preview.value?.item;
+    if (!projectId || !currentItem) {
       return;
     }
     previewError.value = '';
     preview.value = undefined;
-    const currentRows: SyncRow[] = [];
-    for (const item of currentPreview.items) {
-      let row = syncRows.value.find((existing) => existing.route_id === item.route_id);
-      if (row) {
-        row.status = 'pending';
-        row.reason = undefined;
-      } else {
-        row = { ...item, status: 'pending' };
-        syncRows.value.push(row);
-      }
-      currentRows.push(row);
-    }
+    syncRow.value = { ...currentItem, status: 'processing', reason: undefined };
+
     try {
       await executeSync(async () => {
-        for (const row of currentRows) {
-          row.status = 'processing';
-          try {
-            const response = await routeApi.confirmSync(projectId, {
-              route_ids: [row.route_id],
-              publication_hash: row.publication_hash,
-              changes: syncChanges.value.filter((change) => change.route_id === row.route_id),
-              business_hash: row.business_hash,
-            });
-            const result = response.results.find((entry) => entry.route_id === row.route_id);
-            if (!result) {
-              throw new Error(t('route.syncFailed'));
-            }
-            row.status = result.code === 'route_sync_completed' ? 'completed' : 'failed';
-            if (row.status === 'failed') {
-              row.reason = syncFailureReason(
-                result.code,
-                result.error,
-                result.cleanup,
-                result.recovery
-              );
-            }
-            if (result.business_save === 'saved' || row.status === 'completed') {
-              syncChanges.value = syncChanges.value.filter(
-                (change) => change.route_id !== row.route_id
-              );
-            }
-            emit('saved', [result]);
-          } catch (error) {
-            row.status = 'failed';
-            row.reason = syncFailureReason(
-              error instanceof ApiError ? (error.code ?? '') : '',
-              error instanceof Error ? error.message : t('route.syncFailed')
+        let succeeded = false;
+        let failureReason = '';
+        try {
+          const response = await routeApi.confirmSync(projectId, {
+            route_id: currentItem.route_id,
+            business_hash: currentItem.business_hash,
+            publication_hash: currentItem.publication_hash,
+            force_overwrite: forceOverwrite.value,
+          });
+          const result = response.result;
+          if (!result) {
+            throw new Error(t('route.syncFailed'));
+          }
+          if (result.code === 'route_sync_completed') {
+            syncRow.value = { ...currentItem, status: 'completed' };
+            succeeded = true;
+          } else {
+            failureReason = syncFailureReason(
+              result.code,
+              result.error,
+              result.cleanup,
+              result.recovery
             );
+            syncRow.value = { ...currentItem, status: 'failed', reason: failureReason };
           }
-          if (row.status === 'failed') {
-            toast.error(`${row.route_name || row.route_id}: ${row.reason}`);
-          }
+        } catch (error) {
+          failureReason = syncFailureReason(
+            error instanceof ApiError ? (error.code ?? '') : '',
+            error instanceof Error ? error.message : t('route.syncFailed')
+          );
+          syncRow.value = { ...currentItem, status: 'failed', reason: failureReason };
         }
-        retryRouteIds.value = syncRows.value
-          .filter((item) => item.status === 'failed')
-          .map((item) => item.route_id);
-        needsFreshPreview.value = retryRouteIds.value.length > 0;
-        if (!needsFreshPreview.value) {
+
+        if (succeeded) {
+          needsFreshPreview.value = false;
           toast.success(t('route.syncConfigurationComplete'));
           emit('synced');
+          emit('update:open', false);
+        } else {
+          needsFreshPreview.value = true;
+          toast.error(`${currentItem.route_name || currentItem.route_id}: ${failureReason}`);
         }
       });
     } finally {

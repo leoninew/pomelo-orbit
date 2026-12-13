@@ -15,7 +15,6 @@ import (
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
-	databasetx "github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
@@ -53,7 +52,7 @@ func TestRouteDisablePersistsWithoutPublishing(t *testing.T) {
 	}
 }
 
-func TestRouteServiceSyncAppliesPendingEnableChange(t *testing.T) {
+func TestRouteServiceSyncPublishesEnabledRouteAndUpdatesBaseline(t *testing.T) {
 	service, publisher, _, database := newRouteIntegrationService(t)
 	defer func() { _ = database.Close() }()
 	ctx := context.Background()
@@ -64,29 +63,27 @@ func TestRouteServiceSyncAppliesPendingEnableChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	enabled := true
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "selected", RouteIds: []string{route.Id}, Changes: []routedto.RouteSyncChange{{RouteId: route.Id, Enabled: &enabled}}})
+	if route.SyncStatus != model.RouteSyncStatusNotSynced || route.SyncedAt != nil {
+		t.Fatalf("created route sync status = %s/%v", route.SyncStatus, route.SyncedAt)
+	}
+	if _, err := service.EnableRoute(ctx, routeTestUserId, routeTestProjectId, route.Id); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(preview.Items) != 1 || preview.Items[0].Action != "publish" || preview.Items[0].Rule.Protocol != "http" || preview.Items[0].Rule.Match != "Host(`pending.example.test`)" || preview.Items[0].Rule.Target != "http://host.docker.internal:8091" {
-		t.Fatalf("publication list=%+v", preview.Items)
+	if preview.Item.Action != "publish" || preview.Item.Rule.Protocol != "http" || preview.Item.Rule.Match != "Host(`pending.example.test`)" || preview.Item.Rule.Target != "http://host.docker.internal:8091" {
+		t.Fatalf("publication item=%+v", preview.Item)
 	}
-	if stored, err := service.route.Route(ctx, routeTestProjectId, route.Id); err != nil || stored.Enabled {
-		t.Fatalf("preview changed business state: route=%+v err=%v", stored, err)
-	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		Changes:      []routedto.RouteSyncChange{{RouteId: route.Id, Enabled: &enabled}},
-		BusinessHash: preview.BusinessHash,
-		RouteIds:     preview.RouteIds, PublicationHash: preview.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview)); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
+	stored, err := service.RouteForUser(ctx, routeTestUserId, routeTestProjectId, route.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !stored.Enabled || len(publisher.published) != 1 || publisher.published[0].Id != route.Id {
+	if !stored.Enabled || stored.SyncStatus != model.RouteSyncStatusSynced || stored.SyncedAt == nil || len(publisher.published) != 1 || publisher.published[0].Id != route.Id {
 		t.Fatalf("sync result = route=%+v snapshots=%+v", stored, publisher.published)
 	}
 }
@@ -101,28 +98,29 @@ func TestEnabledRouteCertificateChangePublishesOnlyOnSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
+	initial, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: initial.BusinessHash, RouteIds: initial.RouteIds, PublicationHash: initial.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(initial)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.EnableRouteMkcert(ctx, routeTestUserId, routeTestProjectId, route.Id); err != nil {
+	mkcertMode := httpsModeMkcert
+	updated, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &mkcertMode})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if updated.SyncStatus != model.RouteSyncStatusPending {
+		t.Fatalf("expected pending after cert update, got %s", updated.SyncStatus)
 	}
 	if len(publisher.published) != 1 {
 		t.Fatalf("certificate save published route: %+v", publisher.published)
 	}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: preview.BusinessHash, RouteIds: preview.RouteIds, PublicationHash: preview.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview)); err != nil {
 		t.Fatal(err)
 	}
 	if len(publisher.published) != 2 || !publisher.published[1].HTTPSEnabled {
@@ -136,32 +134,25 @@ func TestRouteServiceSyncEnablesRouteWithSavedCertificate(t *testing.T) {
 	ctx := context.Background()
 	route, err := service.CreateRoute(ctx, routeTestUserId, routeTestProjectId, routedto.RouteCreateInput{
 		Name: "secure-route", Protocol: "http", Domain: "secure.example.test", PathPrefix: "/", TargetUrl: "http://host.docker.internal:8093", Enabled: false,
+		HTTPSMode: httpsModeMkcert,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	enabled := true
-	if _, err := service.EnableRouteMkcert(ctx, routeTestUserId, routeTestProjectId, route.Id); err != nil {
+	if _, err := service.EnableRoute(ctx, routeTestUserId, routeTestProjectId, route.Id); err != nil {
 		t.Fatal(err)
 	}
-	changes := []routedto.RouteSyncChange{{RouteId: route.Id, Enabled: &enabled}}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project", Changes: changes})
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(preview.Items) != 1 {
+	if preview.Item.RouteId != route.Id {
 		t.Fatalf("preview = %+v", preview)
 	}
-	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
-	if err != nil || stored.Enabled || !stored.HTTPSEnabled || len(publisher.published) != 0 {
-		t.Fatalf("preview changed state: route=%+v snapshots=%+v err=%v", stored, publisher.published, err)
-	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		Changes: changes, BusinessHash: preview.BusinessHash, RouteIds: preview.RouteIds, PublicationHash: preview.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview)); err != nil {
 		t.Fatal(err)
 	}
-	stored, err = service.route.Route(ctx, routeTestProjectId, route.Id)
+	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
 	if err != nil || !stored.Enabled || !stored.HTTPSEnabled || stored.CertType != certTypeMkcert || stored.CertPEM == nil || *stored.CertPEM != "CERT" {
 		t.Fatalf("stored route = %+v, err=%v", stored, err)
 	}
@@ -176,11 +167,9 @@ func TestRouteServiceSyncSavesDisabledCertificateWithoutPublishingRoute(t *testi
 	ctx := context.Background()
 	route, err := service.CreateRoute(ctx, routeTestUserId, routeTestProjectId, routedto.RouteCreateInput{
 		Name: "offline-route", Protocol: "http", Domain: "offline.example.test", PathPrefix: "/", TargetUrl: "http://host.docker.internal:8094", Enabled: false,
+		HTTPSMode: httpsModeLetsEncryptHTTP,
 	})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.EnableRouteLetsEncrypt(ctx, routeTestUserId, routeTestProjectId, route.Id, acmeChallengeHTTP); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
@@ -202,17 +191,17 @@ func TestRouteServiceRejectsSyncAfterCertificateChangeExpiresPreview(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cert, key := testCertificatePair(t)
-	if _, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, route.Id, cert, key); err != nil {
+	manualMode := httpsModeManual
+	pemContent := cert + "\n" + key
+	if _, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &manualMode, PEMContent: &pemContent}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: preview.BusinessHash, RouteIds: preview.RouteIds, PublicationHash: preview.PublicationHash,
-	})
+	_, err = service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview))
 	if err == nil || apperror.Classify(err).Code != routeSyncPreviewExpiredCode || len(publisher.published) != 0 {
 		t.Fatalf("expired preview result = %v, snapshots=%+v", err, publisher.published)
 	}
@@ -228,33 +217,34 @@ func TestRouteServiceReportsSavedStateWhenPublishFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	enabled := true
-	changes := []routedto.RouteSyncChange{{RouteId: route.Id, Enabled: &enabled}}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "selected", RouteIds: []string{route.Id}, Changes: changes})
+	if _, err := service.EnableRoute(ctx, routeTestUserId, routeTestProjectId, route.Id); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
 	publisher.err = os.ErrPermission
-	result, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		Changes: changes, BusinessHash: preview.BusinessHash, RouteIds: preview.RouteIds, PublicationHash: preview.PublicationHash,
-	})
-	if err != nil || result.Code != "route_sync_incomplete" || len(result.Results) != 1 || result.Results[0].Code != routeSyncPermissionDeniedCode || result.Results[0].BusinessSave != "saved" {
+	result, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview))
+	if err != nil || result.Code != "route_sync_incomplete" || result.Result.Code != routeSyncPermissionDeniedCode {
 		t.Fatalf("publication result = %+v, err=%v", result, err)
 	}
-	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
-	if err != nil || !stored.Enabled {
+	stored, err := service.RouteForUser(ctx, routeTestUserId, routeTestProjectId, route.Id)
+	if err != nil || !stored.Enabled || stored.SyncStatus != model.RouteSyncStatusNotSynced {
 		t.Fatalf("saved route = %+v, err=%v", stored, err)
 	}
 	publisher.err = nil
-	preview, err = service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "selected", RouteIds: []string{route.Id}})
+	preview, err = service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: preview.BusinessHash, RouteIds: preview.RouteIds, PublicationHash: preview.PublicationHash,
-	})
+	result, err = service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview))
 	if err != nil || result.Code != "route_sync_completed" || len(publisher.published) != 1 || publisher.published[0].Id != route.Id {
 		t.Fatalf("retry = %+v, err=%v", result, err)
+	}
+	stored, err = service.RouteForUser(ctx, routeTestUserId, routeTestProjectId, route.Id)
+	if err != nil || stored.SyncStatus != model.RouteSyncStatusSynced {
+		t.Fatalf("synced route = %+v, err=%v", stored, err)
 	}
 }
 func TestRouteRenamePersistsWithoutPublishing(t *testing.T) {
@@ -308,7 +298,6 @@ func newRouteIntegrationService(t *testing.T) (Service, *recordingRoutePublisher
 		publisher,
 		recordingCertificateGenerator{},
 		client,
-		databasetx.NewTransactionRunner(database),
 		testRouteSyncTimeouts(),
 	)
 	seedRouteTestGateway(t, database)
@@ -348,14 +337,11 @@ func TestRouteServiceCreatesAndSyncsManagedHTTPRouteWithoutServiceEnvironment(t 
 	if len(publisher.published) != 0 {
 		t.Fatalf("expected no HTTP snapshot before explicit sync, got %+v", publisher.published)
 	}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: preview.BusinessHash,
-		RouteIds:     preview.RouteIds, PublicationHash: preview.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview)); err != nil {
 		t.Fatal(err)
 	}
 	publishedRoute := publisher.published[len(publisher.published)-1]
@@ -418,14 +404,11 @@ func TestRouteServiceCreatesAndSyncsTCPRouteWithoutServiceEnvironment(t *testing
 	if len(publisher.published) != 0 {
 		t.Fatalf("expected no TCP snapshot before explicit sync, got %+v", publisher.published)
 	}
-	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "project"})
+	preview, err := service.PreviewRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: route.Id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, routedto.RouteSyncConfirmInput{
-		BusinessHash: preview.BusinessHash,
-		RouteIds:     preview.RouteIds, PublicationHash: preview.PublicationHash,
-	}); err != nil {
+	if _, err := service.ConfirmRouteSync(ctx, routeTestUserId, routeTestProjectId, confirmInput(preview)); err != nil {
 		t.Fatal(err)
 	}
 	publishedRoute := publisher.published[len(publisher.published)-1]
@@ -724,14 +707,17 @@ func TestRouteServicePersistsCertificatesAndDashboardConfiguration(t *testing.T)
 	}
 
 	cert, key := testCertificatePair(t)
-	certRoute, err := service.UploadRouteCert(ctx, routeTestUserId, routeTestProjectId, disabled.Id, cert, key)
+	manualMode := httpsModeManual
+	pemContent := cert + "\n" + key
+	certRoute, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, disabled.Id, routedto.RouteUpdateInput{HTTPSMode: &manualMode, PEMContent: &pemContent})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !certRoute.HTTPSEnabled || certRoute.CertType != "manual" {
 		t.Fatalf("unexpected manual cert route: %+v", certRoute)
 	}
-	certRoute, err = service.EnableRouteLetsEncrypt(ctx, routeTestUserId, routeTestProjectId, disabled.Id, acmeChallengeHTTP)
+	leHTTPMode := httpsModeLetsEncryptHTTP
+	certRoute, err = service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, disabled.Id, routedto.RouteUpdateInput{HTTPSMode: &leHTTPMode})
 	if err != nil {
 		t.Fatal(err)
 	}

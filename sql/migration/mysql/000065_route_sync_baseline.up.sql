@@ -1,0 +1,3 @@
+ALTER TABLE route
+    ADD COLUMN synced_config_hash VARCHAR(64) NOT NULL DEFAULT '',
+    ADD COLUMN synced_at DATETIME NULL;

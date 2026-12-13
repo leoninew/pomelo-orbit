@@ -3,6 +3,7 @@ package traefik
 import (
 	"context"
 	"errors"
+	"path"
 
 	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
 	"github.com/leoninew/pomelo-orbit/internal/common/operation"
@@ -27,12 +28,10 @@ func (m *RouteManager) FindPublicationOwners(ctx context.Context, projectId stri
 	if len(routeNames) == 0 {
 		return owners, nil
 	}
-	names := make(map[string]bool, len(routeNames))
 	for _, name := range routeNames {
 		if !validPublicationId(name) {
 			return nil, errors.New("invalid Route publication code")
 		}
-		names[name] = true
 	}
 	ctx, closeSession, err := m.ensureSession(ctx, projectId)
 	if err != nil {
@@ -45,7 +44,24 @@ func (m *RouteManager) FindPublicationOwners(ctx context.Context, projectId stri
 	if err != nil {
 		return nil, err
 	}
-	ids, err := m.ListPublicationRouteIds(ctx, projectId, gateway)
+	dynamicFiles, err := files.ListFiles(ctx, target, path.Join(base, "gateway", "dynamic"))
+	if err != nil {
+		return nil, err
+	}
+	existingFiles := make(map[string]bool, len(dynamicFiles))
+	for _, filename := range dynamicFiles {
+		existingFiles[filename] = true
+	}
+	names := make(map[string]bool, len(routeNames))
+	for _, name := range routeNames {
+		if existingFiles[model.GatewayRouteResourceName(name)+".yaml"] {
+			names[name] = true
+		}
+	}
+	if len(names) == 0 {
+		return owners, nil
+	}
+	ids, err := m.listPublicationRouteIds(ctx, projectId, gateway)
 	if err != nil {
 		return nil, err
 	}

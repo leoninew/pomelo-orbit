@@ -114,7 +114,7 @@ func TestFileProviderRestoresRoutesAfterTraefikRestart(t *testing.T) {
 		if item != nil {
 			fingerprint = publicationFingerprint(*item)
 		}
-		result, err := manager.PublishRoute(ctx, "project-1", gateway, route, fingerprint)
+		result, err := manager.PublishRoute(ctx, "project-1", gateway, route, fingerprint, false)
 		if err != nil || result.ConfigurationMatch != "matched" {
 			logs, _ := exec.CommandContext(ctx, "docker", "logs", container).CombinedOutput()
 			t.Logf("Test Traefik logs: %s", logs)

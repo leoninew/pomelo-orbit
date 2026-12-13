@@ -21,6 +21,8 @@ func routeCreateInput(req *routev1.RouteCreateReq) routedto.RouteCreateInput {
 		EndpointProtocol:      req.GetEndpointProtocol(),
 		EndpointContainerPort: optionalInt(req.EndpointContainerPort),
 		Enabled:               req.Enabled,
+		HTTPSMode:             req.GetHttpsMode(),
+		PEMContent:            req.GetPemContent(),
 	}
 }
 
@@ -37,6 +39,9 @@ func routeUpdateInput(req *routev1.RouteUpdateReq) routedto.RouteUpdateInput {
 		EndpointProtocol:      req.EndpointProtocol,
 		EndpointContainerPort: optionalInt(req.EndpointContainerPort),
 		Enabled:               req.Enabled,
+		HTTPSMode:             req.HttpsMode,
+		PEMContent:            req.PemContent,
+		RegenerateCert:        req.RegenerateCert,
 	}
 }
 
@@ -70,8 +75,26 @@ func routeResponse(route model.RouteView) routev1.RouteResp {
 		Http01Available:       route.HTTP01Available,
 		Dns01Available:        route.DNS01Available,
 		AcmeChallengeHint:     route.ACMEChallengeHint,
+		SyncStatus:            route.SyncStatus,
+		SyncedAt:              transport.FormatOptionalTime(route.SyncedAt),
+		CertSummary:           routeCertificateSummaryResponse(route.CertSummary),
 		CreatedAt:             transport.FormatTime(route.CreatedAt),
 		UpdatedAt:             transport.FormatTime(route.UpdatedAt),
+	}
+}
+
+func routeCertificateSummaryResponse(summary *model.RouteCertificateSummary) *routev1.RouteCertificateSummaryResp {
+	if summary == nil {
+		return nil
+	}
+	return &routev1.RouteCertificateSummaryResp{
+		Subject:       summary.Subject,
+		DnsNames:      append([]string(nil), summary.DNSNames...),
+		Issuer:        summary.Issuer,
+		NotBefore:     transport.FormatTime(summary.NotBefore),
+		NotAfter:      transport.FormatTime(summary.NotAfter),
+		Expired:       summary.Expired,
+		MatchesDomain: summary.MatchesDomain,
 	}
 }
 
@@ -92,7 +115,15 @@ func optionalInt32(value *int) *int32 {
 }
 
 func traefikConfigResponse(config routedto.TraefikConfigView) routev1.TraefikConfigResp {
-	return routev1.TraefikConfigResp{DashboardDomain: config.DashboardDomain, HttpsEnabled: config.HTTPSEnabled, InternalDomain: config.InternalDomain, ExternalDomain: config.ExternalDomain}
+	return routev1.TraefikConfigResp{
+		DashboardDomain:   config.DashboardDomain,
+		HttpsEnabled:      config.HTTPSEnabled,
+		InternalDomain:    config.InternalDomain,
+		ExternalDomain:    config.ExternalDomain,
+		Http01Available:   config.HTTP01Available,
+		Dns01Available:    config.DNS01Available,
+		AcmeChallengeHint: config.ACMEChallengeHint,
+	}
 }
 
 func traefikRouteListResponse(items []routeport.TraefikRouter) routev1.TraefikRouteListResp {
@@ -115,36 +146,42 @@ func traefikRouterResponse(router routeport.TraefikRouter) routev1.TraefikRouter
 	}
 }
 
-func routeSyncChanges(items []*routev1.RouteSyncChange) ([]routedto.RouteSyncChange, error) {
-	changes := make([]routedto.RouteSyncChange, 0, len(items))
-	for _, item := range items {
-		if item == nil {
-			continue
-		}
-		changes = append(changes, routedto.RouteSyncChange{RouteId: item.RouteId, Enabled: item.Enabled})
+func routeSyncPlanItemResponse(item routedto.RouteSyncPlanItem) *routev1.RouteSyncPlanItemResp {
+	return &routev1.RouteSyncPlanItemResp{
+		RouteId:             item.RouteId,
+		RouteName:           item.RouteName,
+		Action:              item.Action,
+		Rule:                routeSyncRuleResponse(item.Rule),
+		CertType:            item.CertType,
+		AcmeChallenge:       item.AcmeChallenge,
+		BusinessHash:        item.BusinessHash,
+		PublicationHash:     item.PublicationHash,
+		ExternalFileChanged: item.ExternalFileChanged,
 	}
-	return changes, nil
 }
 
 func routeSyncPreviewResponse(preview routedto.RouteSyncPreview) routev1.RouteSyncPreviewResp {
-	items := make([]*routev1.RouteSyncPlanItemResp, 0, len(preview.Items))
-	for _, item := range preview.Items {
-		items = append(items, &routev1.RouteSyncPlanItemResp{RouteId: item.RouteId, RouteName: item.RouteName, Action: item.Action, Rule: routeSyncRuleResponse(item.Rule), CertType: item.CertType, AcmeChallenge: item.AcmeChallenge, BusinessHash: item.BusinessHash, PublicationHash: item.PublicationHash})
-	}
 	return routev1.RouteSyncPreviewResp{
-		RouteIds:        preview.RouteIds,
-		PublicationHash: preview.PublicationHash,
-		BusinessHash:    preview.BusinessHash,
-		Items:           items,
+		Item: routeSyncPlanItemResponse(preview.Item),
 	}
 }
 
 func routeSyncConfirmResponse(result routedto.RouteSyncConfirmResult) routev1.RouteSyncConfirmResp {
-	items := make([]*routev1.RouteSyncResultResp, 0, len(result.Results))
-	for _, item := range result.Results {
-		items = append(items, &routev1.RouteSyncResultResp{RouteId: item.RouteId, RouteName: item.RouteName, OperationId: item.OperationId, Code: item.Code, Error: item.Error, BusinessSave: item.BusinessSave, FileCommit: item.FileCommit, ConfigurationMatch: item.ConfigurationMatch, CertificateVerification: item.CertificateVerification, Recovery: item.Recovery, Cleanup: item.Cleanup})
+	return routev1.RouteSyncConfirmResp{
+		Code: result.Code,
+		Result: &routev1.RouteSyncResultResp{
+			RouteId:                 result.Result.RouteId,
+			RouteName:               result.Result.RouteName,
+			OperationId:             result.Result.OperationId,
+			Code:                    result.Result.Code,
+			Error:                   result.Result.Error,
+			FileCommit:              result.Result.FileCommit,
+			ConfigurationMatch:      result.Result.ConfigurationMatch,
+			CertificateVerification: result.Result.CertificateVerification,
+			Recovery:                result.Result.Recovery,
+			Cleanup:                 result.Result.Cleanup,
+		},
 	}
-	return routev1.RouteSyncConfirmResp{Code: result.Code, Results: items}
 }
 
 func routeSyncRuleResponse(rule *routedto.RouteSyncRule) *routev1.RouteSyncRuleResp {
@@ -152,4 +189,25 @@ func routeSyncRuleResponse(rule *routedto.RouteSyncRule) *routev1.RouteSyncRuleR
 		return nil
 	}
 	return &routev1.RouteSyncRuleResp{Protocol: rule.Protocol, Match: rule.Match, Target: rule.Target}
+}
+
+func routeStatusCheckResponse(result routedto.RouteStatusCheckResult) routev1.RouteStatusCheckResp {
+	items := make([]*routev1.RouteStatusCheckItemResp, 0, len(result.Items))
+	for _, item := range result.Items {
+		items = append(items, &routev1.RouteStatusCheckItemResp{
+			RouteId:         item.RouteId,
+			RouteName:       item.RouteName,
+			Protocol:        item.Protocol,
+			RecordedEnabled: item.RecordedEnabled,
+			SyncStatus:      item.SyncStatus,
+			RuntimeStatus:   item.RuntimeStatus,
+			ExpectedRule:    item.ExpectedRule,
+			ObservedRule:    item.ObservedRule,
+			Differences:     append([]string(nil), item.Differences...),
+		})
+	}
+	return routev1.RouteStatusCheckResp{
+		CheckedAt: transport.FormatTime(result.CheckedAt),
+		Items:     items,
+	}
 }

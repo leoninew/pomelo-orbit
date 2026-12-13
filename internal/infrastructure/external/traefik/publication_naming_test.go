@@ -31,7 +31,7 @@ func TestSameNamePublicationCanFollowVerifiedWithdrawal(t *testing.T) {
 				runtime.files[activeTestPath(old.Name)] = []byte("external content")
 			}
 			old.Enabled = false
-			_, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), old, testPublicationFingerprint(t, manager, old.Id))
+			_, err := manager.PublishRoute(context.Background(), "project-1", testGateway(), old, testPublicationFingerprint(t, manager, old.Id), false)
 			if modified {
 				if err == nil || apperror.Classify(err).Code != "route_sync_file_changed" || string(runtime.files[activeTestPath(old.Name)]) != "external content" {
 					t.Fatalf("withdrawal did not preserve the external change: %v", err)
@@ -140,7 +140,7 @@ func TestRouteRenameFailureRestoresOriginalPathAndResources(t *testing.T) {
 				runtime.reloadFailures = map[int]error{runtime.reloadAttempts + 1: failure}
 			}
 			a.Name = "new-api"
-			result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, a.Id))
+			result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, testPublicationFingerprint(t, m, a.Id), false)
 			if err == nil || result.Recovery != "restored" || result.FileCommit != "restored" {
 				t.Fatalf("result=%+v err=%v", result, err)
 			}
@@ -242,7 +242,7 @@ func TestRouteCodeOwnershipRejectsPublishedAndUnknownDestinations(t *testing.T) 
 				runtime.files[activeTestPath(b.Name)] = []byte("unknown content")
 			}
 			before, count := string(runtime.files[activeTestPath("api")]), len(runtime.writes)
-			_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), b, "")
+			_, err := m.PublishRoute(context.Background(), "project-1", testGateway(), b, "", false)
 			if err == nil || len(runtime.writes) != count || string(runtime.files[activeTestPath("api")]) != before {
 				t.Fatalf("conflicting publication changed an owned file: %v", err)
 			}
@@ -267,7 +267,7 @@ func TestMissingRouteFileCanBeExplicitlyRepublishedOrWithdrawn(t *testing.T) {
 			other := string(runtime.files[activeTestPath("web")])
 			oldPreview := testPublicationFingerprint(t, m, a.Id)
 			delete(runtime.files, activeTestPath("api"))
-			if _, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, oldPreview); err == nil {
+			if _, err := m.PublishRoute(context.Background(), "project-1", testGateway(), a, oldPreview, false); err == nil {
 				t.Fatal("a file deleted after preview did not expire that preview")
 			}
 			switch action {
@@ -313,7 +313,7 @@ func TestMissingFilePublicationFailureRestoresAbsenceAndCanRetry(t *testing.T) {
 	runtime.files[backup] = []byte("stale backup")
 	route.Name = "new-api"
 	runtime.reloadFailures = map[int]error{runtime.reloadAttempts + 1: errors.New("reload denied")}
-	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id))
+	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id), false)
 	if err == nil || result.Recovery != "restored" || string(runtime.files[backup]) != "stale backup" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}

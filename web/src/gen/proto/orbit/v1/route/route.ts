@@ -8,6 +8,16 @@
 
 export const protobufPackage = "orbit.v1.route";
 
+export interface RouteCertificateSummaryResp {
+  subject: string;
+  dns_names: string[];
+  issuer: string;
+  not_before: string;
+  not_after: string;
+  expired: boolean;
+  matches_domain: boolean;
+}
+
 export interface RouteResp {
   id: string;
   name: string;
@@ -32,6 +42,9 @@ export interface RouteResp {
   acme_challenge_hint: string;
   /** Current service code; absent for custom targets or a deleted target service. */
   service_code?: string | undefined;
+  sync_status: string;
+  synced_at?: string | undefined;
+  cert_summary?: RouteCertificateSummaryResp | undefined;
 }
 
 export interface RouteCreateReq {
@@ -46,6 +59,8 @@ export interface RouteCreateReq {
   component_name?: string | undefined;
   endpoint_protocol?: string | undefined;
   endpoint_container_port?: number | undefined;
+  https_mode?: string | undefined;
+  pem_content?: string | undefined;
 }
 
 export interface RouteUpdateReq {
@@ -60,6 +75,9 @@ export interface RouteUpdateReq {
   component_name?: string | undefined;
   endpoint_protocol?: string | undefined;
   endpoint_container_port?: number | undefined;
+  https_mode?: string | undefined;
+  pem_content?: string | undefined;
+  regenerate_cert?: boolean | undefined;
 }
 
 export interface RouteEnableReq {
@@ -68,15 +86,9 @@ export interface RouteEnableReq {
 export interface RouteDisableReq {
 }
 
-export interface RouteSyncChange {
-  route_id: string;
-  enabled?: boolean | undefined;
-}
-
 export interface RouteSyncPreviewReq {
-  changes: RouteSyncChange[];
-  scope: string;
-  route_ids: string[];
+  route_id: string;
+  orphan_route_name: string;
 }
 
 export interface RouteSyncPlanItemResp {
@@ -88,6 +100,7 @@ export interface RouteSyncPlanItemResp {
   acme_challenge: string;
   business_hash: string;
   publication_hash: string;
+  external_file_changed: boolean;
 }
 
 export interface RouteSyncRuleResp {
@@ -97,24 +110,14 @@ export interface RouteSyncRuleResp {
 }
 
 export interface RouteSyncPreviewResp {
-  business_hash: string;
-  items: RouteSyncPlanItemResp[];
-  route_ids: string[];
-  publication_hash: string;
+  item: RouteSyncPlanItemResp | undefined;
 }
 
 export interface RouteSyncConfirmReq {
-  changes: RouteSyncChange[];
+  route_id: string;
   business_hash: string;
-  route_ids: string[];
   publication_hash: string;
-}
-
-export interface RouteLetsEncryptEnableReq {
-  challenge: string;
-}
-
-export interface RouteMkcertEnableReq {
+  force_overwrite: boolean;
 }
 
 export interface RouteEnableResp {
@@ -128,7 +131,7 @@ export interface RouteDisableResp {
 export interface RouteSyncConfirmResp {
   message: string;
   code: string;
-  results: RouteSyncResultResp[];
+  result: RouteSyncResultResp | undefined;
   request_id: string;
 }
 
@@ -138,7 +141,6 @@ export interface RouteSyncResultResp {
   operation_id: string;
   code: string;
   error: string;
-  business_save: string;
   file_commit: string;
   configuration_match: string;
   certificate_verification: string;
@@ -152,4 +154,21 @@ export interface RoutePaginatedResp {
   page: number;
   per_page: number;
   pages: number;
+}
+
+export interface RouteStatusCheckItemResp {
+  route_id: string;
+  route_name: string;
+  protocol: string;
+  recorded_enabled: boolean;
+  sync_status: string;
+  runtime_status: string;
+  expected_rule: string;
+  observed_rule: string;
+  differences: string[];
+}
+
+export interface RouteStatusCheckResp {
+  checked_at: string;
+  items: RouteStatusCheckItemResp[];
 }

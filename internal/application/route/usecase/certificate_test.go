@@ -8,14 +8,20 @@ import (
 	"math/big"
 	"testing"
 
+	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
-func TestUploadRouteCertRejectsMismatchedKeyBeforeWrite(t *testing.T) {
+func TestUpdateRouteRejectsMismatchedKeyBeforeWrite(t *testing.T) {
 	service, _, _, facts := newRouteRuleService("api")
 	cert, _ := testCertificatePair(t)
 	_, otherKey := testCertificatePair(t)
-	_, err := service.UploadRouteCert(t.Context(), routeTestUserId, routeTestProjectId, "api", cert, otherKey)
+	mode := httpsModeManual
+	pemContent := cert + "\n" + otherKey
+	_, err := service.UpdateRoute(t.Context(), routeTestUserId, routeTestProjectId, "api", routedto.RouteUpdateInput{
+		HTTPSMode:  &mode,
+		PEMContent: &pemContent,
+	})
 	if !apperror.IsKind(err, apperror.KindValidation) || facts.updates != 0 {
 		t.Fatalf("mismatched key: err=%v, updates=%d", err, facts.updates)
 	}

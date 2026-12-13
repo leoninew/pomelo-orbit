@@ -1,13 +1,16 @@
 package routesvc
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
 	"regexp"
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -28,7 +31,6 @@ type Service struct {
 	routePublisher       routeport.RouteConfigPublisher
 	certificateGenerator routeport.RouteCertificateGenerator
 	traefikRouterClient  routeport.TraefikRouterClient
-	transactionRunner    routeport.TransactionRunner
 	syncTimeouts         routeport.SyncTimeouts
 }
 
@@ -41,13 +43,12 @@ func New(
 	routePublisher routeport.RouteConfigPublisher,
 	certificateGenerator routeport.RouteCertificateGenerator,
 	traefikRouterClient routeport.TraefikRouterClient,
-	transactionRunner routeport.TransactionRunner,
 	syncTimeouts routeport.SyncTimeouts,
 ) Service {
 	return Service{
 		project: project, application: application, service: service, route: route, gateway: gateway,
 		routePublisher: routePublisher, certificateGenerator: certificateGenerator,
-		traefikRouterClient: traefikRouterClient, transactionRunner: transactionRunner, syncTimeouts: syncTimeouts,
+		traefikRouterClient: traefikRouterClient, syncTimeouts: syncTimeouts,
 	}
 }
 
@@ -89,35 +90,74 @@ func (s Service) resolveGatewayForRoute(ctx context.Context, projectId string) (
 	return s.resolveGatewayForRender(ctx, projectId)
 }
 
-func (s Service) withRouteACMECapabilities(ctx context.Context, route model.Route) model.Route {
-	if route.ProjectId == nil {
-		route.ACMEChallengeHint = "Route project is required"
-		return route
+func applyGatewayACMECapabilities(gateway *model.GatewayConfig, http01 *bool, dns01 *bool, hint *string) {
+	if gateway == nil {
+		*http01 = false
+		*dns01 = false
+		*hint = "Gateway configuration is required before enabling Let's Encrypt"
+		return
 	}
-	gateway, err := s.resolveGatewayForRoute(ctx, *route.ProjectId)
-	if err != nil {
-		route.ACMEChallengeHint = "Gateway configuration is required before enabling Let's Encrypt"
-		return route
-	}
-	route.GatewayApplicationId = gateway.ApplicationId
-	route.HTTP01Available = gatewaySupportsHTTP01(gateway.AcmeProfile)
-	route.DNS01Available = gatewaySupportsDNS01(gateway.AcmeProfile) && strings.TrimSpace(gateway.DNSApiToken) != ""
+	*http01 = gatewaySupportsHTTP01(gateway.AcmeProfile)
+	*dns01 = gatewaySupportsDNS01(gateway.AcmeProfile) && strings.TrimSpace(gateway.DNSApiToken) != ""
+	*hint = ""
 	switch {
-	case !route.HTTP01Available && !gatewaySupportsDNS01(gateway.AcmeProfile):
-		route.ACMEChallengeHint = "Select an ACME profile in Gateway settings"
-	case gatewaySupportsDNS01(gateway.AcmeProfile) && !route.DNS01Available:
-		route.ACMEChallengeHint = "Gateway DNS API token is required for DNS-01"
+	case !*http01 && !gatewaySupportsDNS01(gateway.AcmeProfile):
+		*hint = "Select an ACME profile in Gateway settings"
+	case gatewaySupportsDNS01(gateway.AcmeProfile) && !*dns01:
+		*hint = "Gateway DNS API token is required for DNS-01"
 	}
-	return route
+}
+
+func enrichRouteView(view model.RouteView, gateway *model.GatewayConfig, now time.Time) model.RouteView {
+	if view.ProjectId == nil {
+		view.ACMEChallengeHint = "Route project is required"
+	} else {
+		if gateway != nil {
+			view.GatewayApplicationId = gateway.ApplicationId
+		}
+		applyGatewayACMECapabilities(gateway, &view.HTTP01Available, &view.DNS01Available, &view.ACMEChallengeHint)
+	}
+	view.SyncStatus = model.RouteSyncStatus(view.Route)
+	view.CertSummary = model.ParseCertificateSummary(view.CertPEM, view.Domain, now)
+	return view
+}
+
+func (s Service) enrichRouteView(ctx context.Context, projectId string, view model.RouteView) model.RouteView {
+	gateway, _ := s.resolveGatewayForRoute(ctx, projectId)
+	return enrichRouteView(view, gateway, time.Now().UTC())
 }
 
 const (
-	certTypeManual      = "manual"
-	certTypeLetsEncrypt = "letsencrypt"
-	certTypeMkcert      = "mkcert"
-	acmeChallengeHTTP   = "http"
-	acmeChallengeDNS    = "dns"
+	certTypeManual           = "manual"
+	certTypeLetsEncrypt      = "letsencrypt"
+	certTypeMkcert           = "mkcert"
+	acmeChallengeHTTP        = "http"
+	acmeChallengeDNS         = "dns"
+	httpsModeHTTP            = "http"
+	httpsModeLetsEncryptHTTP = "letsencrypt_http"
+	httpsModeLetsEncryptDNS  = "letsencrypt_dns"
+	httpsModeMkcert          = "mkcert"
+	httpsModeManual          = "manual"
 )
+
+func routeHTTPSMode(route model.Route) string {
+	if !route.HTTPSEnabled {
+		return httpsModeHTTP
+	}
+	switch route.CertType {
+	case certTypeLetsEncrypt:
+		if route.AcmeChallenge == acmeChallengeDNS {
+			return httpsModeLetsEncryptDNS
+		}
+		return httpsModeLetsEncryptHTTP
+	case certTypeMkcert:
+		return httpsModeMkcert
+	case certTypeManual:
+		return httpsModeManual
+	default:
+		return httpsModeHTTP
+	}
+}
 
 func validRouteCode(name string) bool {
 	return len(name) <= 32 && model.IsDNSLabel(name) && name[0] >= 'a' && name[0] <= 'z'
@@ -136,6 +176,11 @@ func (s Service) ListRoutes(ctx context.Context, userId string, projectId string
 	items, err := s.route.ListRoutes(ctx, projectId, page, perPage, search)
 	if err != nil {
 		return repository.Page[model.RouteView]{}, apperror.Wrap(apperror.KindInternal, "Failed to list routes", err)
+	}
+	gateway, _ := s.resolveGatewayForRoute(ctx, projectId)
+	now := time.Now().UTC()
+	for index := range items.Items {
+		items.Items[index] = enrichRouteView(items.Items[index], gateway, now)
 	}
 	return items, nil
 }
@@ -164,9 +209,14 @@ func (s Service) CreateRoute(ctx context.Context, userId string, projectId strin
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.RouteView{}, err
 	}
-	route, err := s.routeFromCreateInput(ctx, projectId, input)
+	route, generatedMkcert, err := s.routeFromCreateInput(ctx, projectId, input)
 	if err != nil {
 		return model.RouteView{}, err
+	}
+	if generatedMkcert {
+		if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+			return model.RouteView{}, err
+		}
 	}
 	route.Id = idutil.NewId()
 	route.ProjectId = &projectId
@@ -177,7 +227,7 @@ func (s Service) CreateRoute(ctx context.Context, userId string, projectId strin
 	if err != nil {
 		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
 	}
-	return created, nil
+	return s.enrichRouteView(ctx, projectId, created), nil
 }
 
 // CreateRouteFromDefinition persists a complete Route configuration without
@@ -226,17 +276,17 @@ func (s Service) RouteForUser(ctx context.Context, userId, projectId, routeId st
 		}
 		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
 	}
-	route.Route = s.withRouteACMECapabilities(ctx, route.Route)
-	return route, nil
+	return s.enrichRouteView(ctx, projectId, route), nil
 }
 
-// UpdateRoute updates the business route record. Traefik is updated by the
-// explicit full-sync flow.
+// UpdateRoute updates the business route record and unified HTTPS settings.
+// Traefik is updated by the explicit sync flow.
 func (s Service) UpdateRoute(ctx context.Context, userId, projectId, routeId string, input routedto.RouteUpdateInput) (model.RouteView, error) {
-	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
+	original, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
 	if err != nil {
 		return model.RouteView{}, err
 	}
+	route := original
 	if input.Name != nil {
 		route.Name = strings.TrimSpace(*input.Name)
 	}
@@ -286,14 +336,34 @@ func (s Service) UpdateRoute(ctx context.Context, userId, projectId, routeId str
 	if err := s.validateRoute(ctx, projectId, &route, route.Id, true); err != nil {
 		return model.RouteView{}, err
 	}
-	if err := s.route.UpdateRoute(ctx, projectId, route); err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route", err)
+	generatedMkcert, err := s.configureRouteHTTPS(ctx, &route, true, routeHTTPSMode(original), original.Domain, input.HTTPSMode, input.PEMContent, input.RegenerateCert)
+	if err != nil {
+		return model.RouteView{}, err
+	}
+	if err := s.validateRouteCertificateConfiguration(ctx, route); err != nil {
+		return model.RouteView{}, err
+	}
+	if generatedMkcert {
+		if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+			return model.RouteView{}, err
+		}
+		saved, err := s.route.UpdateRouteIfUnchanged(ctx, projectId, route, original.Domain, original.UpdatedAt)
+		if err != nil {
+			return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route", err)
+		}
+		if !saved {
+			return model.RouteView{}, apperror.New(apperror.KindConflict, "Route changed while generating the certificate; retry")
+		}
+	} else {
+		if err := s.route.UpdateRoute(ctx, projectId, route); err != nil {
+			return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route", err)
+		}
 	}
 	updated, err := s.route.RouteView(ctx, projectId, route.Id)
 	if err != nil {
 		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
 	}
-	return updated, nil
+	return s.enrichRouteView(ctx, projectId, updated), nil
 }
 
 // DeleteRoute removes a route after confirming it is disabled.
@@ -326,7 +396,7 @@ func (s Service) removeRoute(ctx context.Context, projectId, routeId string) err
 }
 
 // EnableRoute marks a route enabled in business data. Traefik is updated by
-// the explicit full-sync flow.
+// the explicit sync flow.
 func (s Service) EnableRoute(ctx context.Context, userId, projectId, routeId string) (model.RouteView, error) {
 	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
 	if err != nil {
@@ -343,11 +413,11 @@ func (s Service) EnableRoute(ctx context.Context, userId, projectId, routeId str
 	if err != nil {
 		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
 	}
-	return updated, nil
+	return s.enrichRouteView(ctx, projectId, updated), nil
 }
 
 // DisableRoute marks a route disabled in business data. Traefik is updated by
-// the explicit full-sync flow.
+// the explicit sync flow.
 func (s Service) DisableRoute(ctx context.Context, userId, projectId, routeId string) (model.RouteView, error) {
 	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
 	if err != nil {
@@ -361,93 +431,172 @@ func (s Service) DisableRoute(ctx context.Context, userId, projectId, routeId st
 	if err != nil {
 		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
 	}
-	return updated, nil
+	return s.enrichRouteView(ctx, projectId, updated), nil
 }
 
-// UploadRouteCert stores a manual certificate and updates the route.
-func (s Service) UploadRouteCert(ctx context.Context, userId, projectId, routeId string, certPEM string, certKey string) (model.RouteView, error) {
-	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
-	if err != nil {
-		return model.RouteView{}, err
+func (s Service) configureRouteHTTPS(
+	ctx context.Context,
+	route *model.Route,
+	isUpdate bool,
+	originalMode string,
+	originalDomain string,
+	httpsMode *string,
+	pemContent *string,
+	regenerateCert *bool,
+) (bool, error) {
+	pemText := ""
+	if pemContent != nil {
+		pemText = strings.TrimSpace(*pemContent)
 	}
-	if err := requireHTTPRoute(route); err != nil {
-		return model.RouteView{}, err
+	regen := regenerateCert != nil && *regenerateCert
+
+	if route.Protocol == routeProtocolTCP {
+		if httpsMode != nil {
+			mode := strings.TrimSpace(*httpsMode)
+			if mode != "" && mode != httpsModeHTTP {
+				return false, apperror.New(apperror.KindValidation, "HTTPS is only available for HTTP routes")
+			}
+		}
+		if regen {
+			return false, apperror.New(apperror.KindValidation, "HTTPS is only available for HTTP routes")
+		}
+		if pemText != "" {
+			return false, apperror.New(apperror.KindValidation, "TCP route cannot declare HTTP or certificate fields")
+		}
+		route.HTTPSEnabled = false
+		route.CertPEM = nil
+		route.CertKey = nil
+		route.CertType = certTypeManual
+		route.AcmeChallenge = acmeChallengeHTTP
+		return false, nil
 	}
-	if _, err := tls.X509KeyPair([]byte(certPEM), []byte(certKey)); err != nil {
-		return model.RouteView{}, apperror.New(apperror.KindValidation, "A matching PEM certificate and private key are required")
+
+	targetMode := httpsModeHTTP
+	if isUpdate {
+		targetMode = originalMode
 	}
-	route.HTTPSEnabled = true
-	route.CertPEM = &certPEM
-	route.CertKey = &certKey
-	route.CertType = certTypeManual
-	route.AcmeChallenge = acmeChallengeHTTP
-	if err := s.route.UpdateRoute(ctx, projectId, route); err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route certificate", err)
+	if httpsMode != nil {
+		mode := strings.TrimSpace(*httpsMode)
+		if mode == "" {
+			mode = httpsModeHTTP
+		}
+		targetMode = mode
 	}
-	updated, err := s.route.RouteView(ctx, projectId, route.Id)
-	if err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
+
+	if pemText != "" && targetMode != httpsModeManual {
+		return false, apperror.New(apperror.KindValidation, "PEM content requires manual HTTPS mode")
 	}
-	return updated, nil
+	if regen && targetMode != httpsModeMkcert {
+		return false, apperror.New(apperror.KindValidation, "regenerate_cert is only valid for mkcert HTTPS mode")
+	}
+
+	switch targetMode {
+	case httpsModeHTTP:
+		route.HTTPSEnabled = false
+		route.CertPEM = nil
+		route.CertKey = nil
+		route.CertType = certTypeManual
+		route.AcmeChallenge = acmeChallengeHTTP
+		return false, nil
+	case httpsModeLetsEncryptHTTP:
+		if err := validatePublicACMEDomain(route.Domain); err != nil {
+			return false, err
+		}
+		if _, err := s.validateGatewayACMECapability(ctx, *route, acmeChallengeHTTP); err != nil {
+			return false, err
+		}
+		route.HTTPSEnabled = true
+		route.CertPEM = nil
+		route.CertKey = nil
+		route.CertType = certTypeLetsEncrypt
+		route.AcmeChallenge = acmeChallengeHTTP
+		return false, nil
+	case httpsModeLetsEncryptDNS:
+		if err := validatePublicACMEDomain(route.Domain); err != nil {
+			return false, err
+		}
+		if _, err := s.validateGatewayACMECapability(ctx, *route, acmeChallengeDNS); err != nil {
+			return false, err
+		}
+		route.HTTPSEnabled = true
+		route.CertPEM = nil
+		route.CertKey = nil
+		route.CertType = certTypeLetsEncrypt
+		route.AcmeChallenge = acmeChallengeDNS
+		return false, nil
+	case httpsModeManual:
+		if pemText != "" {
+			certPEM, certKey, ok := splitPEM([]byte(pemText))
+			if !ok {
+				return false, apperror.New(apperror.KindValidation, "Invalid PEM certificate")
+			}
+			if _, err := tls.X509KeyPair([]byte(certPEM), []byte(certKey)); err != nil {
+				return false, apperror.New(apperror.KindValidation, "A matching PEM certificate and private key are required")
+			}
+			route.HTTPSEnabled = true
+			route.CertPEM = &certPEM
+			route.CertKey = &certKey
+			route.CertType = certTypeManual
+			route.AcmeChallenge = acmeChallengeHTTP
+			return false, nil
+		}
+		if !isUpdate || originalMode != httpsModeManual || route.CertPEM == nil || route.CertKey == nil || strings.TrimSpace(*route.CertPEM) == "" || strings.TrimSpace(*route.CertKey) == "" {
+			return false, apperror.New(apperror.KindValidation, "A matching PEM certificate and private key are required")
+		}
+		route.HTTPSEnabled = true
+		route.CertType = certTypeManual
+		route.AcmeChallenge = acmeChallengeHTTP
+		return false, nil
+	case httpsModeMkcert:
+		needsGenerate := !isUpdate || originalMode != httpsModeMkcert || route.Domain != originalDomain || regen || route.CertPEM == nil || route.CertKey == nil || strings.TrimSpace(*route.CertPEM) == "" || strings.TrimSpace(*route.CertKey) == ""
+		if needsGenerate {
+			if s.certificateGenerator == nil {
+				return false, apperror.New(apperror.KindInternal, "Route certificate generator is not configured")
+			}
+			certPEM, keyPEM, err := s.certificateGenerator.Generate(ctx, route.Domain)
+			if err != nil {
+				return false, err
+			}
+			route.HTTPSEnabled = true
+			route.CertPEM = &certPEM
+			route.CertKey = &keyPEM
+			route.CertType = certTypeMkcert
+			route.AcmeChallenge = acmeChallengeHTTP
+			return true, nil
+		}
+		route.HTTPSEnabled = true
+		route.CertType = certTypeMkcert
+		route.AcmeChallenge = acmeChallengeHTTP
+		return false, nil
+	default:
+		return false, apperror.New(apperror.KindValidation, "Invalid https_mode")
+	}
 }
 
-// DisableRouteHTTPS clears HTTPS settings. Certificate files are reconciled by
-// the next full snapshot publication.
-func (s Service) DisableRouteHTTPS(ctx context.Context, userId, projectId, routeId string) (model.RouteView, error) {
-	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
-	if err != nil {
-		return model.RouteView{}, err
+func splitPEM(content []byte) (string, string, bool) {
+	var cert bytes.Buffer
+	var key bytes.Buffer
+	remaining := content
+	for {
+		block, rest := pem.Decode(remaining)
+		if block == nil {
+			break
+		}
+		encoded := pem.EncodeToMemory(block)
+		if block.Type == "CERTIFICATE" {
+			cert.Write(encoded)
+		} else if strings.Contains(block.Type, "PRIVATE KEY") {
+			key.Write(encoded)
+		}
+		if len(rest) == len(remaining) {
+			break
+		}
+		remaining = rest
 	}
-	if err := requireHTTPRoute(route); err != nil {
-		return model.RouteView{}, err
+	if cert.Len() == 0 || key.Len() == 0 {
+		return "", "", false
 	}
-	route.HTTPSEnabled = false
-	route.CertPEM = nil
-	route.CertKey = nil
-	route.CertType = certTypeManual
-	route.AcmeChallenge = acmeChallengeHTTP
-	if err := s.route.UpdateRoute(ctx, projectId, route); err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to disable route HTTPS", err)
-	}
-	updated, err := s.route.RouteView(ctx, projectId, route.Id)
-	if err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
-	}
-	return updated, nil
-}
-
-// EnableRouteLetsEncrypt enables Let's Encrypt for the route.
-func (s Service) EnableRouteLetsEncrypt(ctx context.Context, userId, projectId, routeId string, challenge string) (model.RouteView, error) {
-	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
-	if err != nil {
-		return model.RouteView{}, err
-	}
-	if err := requireHTTPRoute(route); err != nil {
-		return model.RouteView{}, err
-	}
-	challenge = strings.ToLower(strings.TrimSpace(challenge))
-	if challenge != acmeChallengeHTTP && challenge != acmeChallengeDNS {
-		return model.RouteView{}, apperror.New(apperror.KindValidation, "challenge must be http or dns")
-	}
-	if err := validatePublicACMEDomain(route.Domain); err != nil {
-		return model.RouteView{}, err
-	}
-	if _, err := s.validateGatewayACMECapability(ctx, route, challenge); err != nil {
-		return model.RouteView{}, err
-	}
-	route.HTTPSEnabled = true
-	route.CertPEM = nil
-	route.CertKey = nil
-	route.CertType = certTypeLetsEncrypt
-	route.AcmeChallenge = challenge
-	if err := s.route.UpdateRoute(ctx, projectId, route); err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to enable Let's Encrypt", err)
-	}
-	updated, err := s.route.RouteView(ctx, projectId, route.Id)
-	if err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
-	}
-	return updated, nil
+	return cert.String(), key.String(), true
 }
 
 func validatePublicACMEDomain(domain string) error {
@@ -529,42 +678,7 @@ func gatewaySupportsDNS01(profile string) bool {
 	return profile == "dns" || profile == "http-dns"
 }
 
-// EnableRouteMkcert generates a certificate with mkcert.
-func (s Service) EnableRouteMkcert(ctx context.Context, userId, projectId, routeId string) (model.RouteView, error) {
-	route, err := s.loadRouteForUser(ctx, userId, projectId, routeId)
-	if err != nil {
-		return model.RouteView{}, err
-	}
-	if err := requireHTTPRoute(route); err != nil {
-		return model.RouteView{}, err
-	}
-	certPEM, keyPEM, err := s.certificateGenerator.Generate(ctx, route.Domain)
-	if err != nil {
-		return model.RouteView{}, err
-	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return model.RouteView{}, err
-	}
-	route.HTTPSEnabled = true
-	route.CertPEM = &certPEM
-	route.CertKey = &keyPEM
-	route.CertType = certTypeMkcert
-	route.AcmeChallenge = acmeChallengeHTTP
-	saved, err := s.route.UpdateRouteCertificate(ctx, projectId, route)
-	if err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to enable mkcert", err)
-	}
-	if !saved {
-		return model.RouteView{}, apperror.New(apperror.KindConflict, "Route changed while generating the certificate; retry")
-	}
-	updated, err := s.route.RouteView(ctx, projectId, route.Id)
-	if err != nil {
-		return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to load route", err)
-	}
-	return updated, nil
-}
-
-// TraefikRouteConfig reports the dashboard route state.
+// TraefikRouteConfig reports the dashboard route state and project ACME capabilities.
 func (s Service) TraefikRouteConfig(ctx context.Context, userId string, projectId string) (routedto.TraefikConfigView, error) {
 	if projectId == "" {
 		return routedto.TraefikConfigView{}, apperror.New(apperror.KindValidation, "project_id is required")
@@ -577,7 +691,13 @@ func (s Service) TraefikRouteConfig(ctx context.Context, userId string, projectI
 		return routedto.TraefikConfigView{}, err
 	}
 	dashboardDomain := fmt.Sprintf("traefik.%s", gw.InternalDomain)
-	configView := routedto.TraefikConfigView{DashboardDomain: dashboardDomain, HTTPSEnabled: false, InternalDomain: gw.InternalDomain, ExternalDomain: gw.ExternalDomain}
+	configView := routedto.TraefikConfigView{
+		DashboardDomain: dashboardDomain,
+		HTTPSEnabled:    false,
+		InternalDomain:  gw.InternalDomain,
+		ExternalDomain:  gw.ExternalDomain,
+	}
+	applyGatewayACMECapabilities(gw, &configView.HTTP01Available, &configView.DNS01Available, &configView.ACMEChallengeHint)
 	route, err := s.route.RouteByProjectAndDomain(ctx, projectId, dashboardDomain)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -654,6 +774,8 @@ func cloneRouteDefinition(input model.Route) model.Route {
 	copy.EndpointContainerPort = cloneInt(input.EndpointContainerPort)
 	copy.CertPEM = cloneString(input.CertPEM)
 	copy.CertKey = cloneString(input.CertKey)
+	copy.SyncedConfigHash = ""
+	copy.SyncedAt = nil
 	return copy
 }
 
@@ -682,11 +804,4 @@ func (s Service) LockGateway(ctx context.Context, projectId string) (func(), err
 
 func validRouteIdentity(name string, domain string, pathPrefix string) bool {
 	return validRouteCode(name) && domain != "" && strings.HasPrefix(pathPrefix, "/")
-}
-
-func requireHTTPRoute(route model.Route) error {
-	if route.Protocol != routeProtocolHTTP {
-		return apperror.New(apperror.KindValidation, "HTTPS is only available for HTTP routes")
-	}
-	return nil
 }

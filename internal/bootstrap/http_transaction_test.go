@@ -28,7 +28,9 @@ func TestHTTPTransactionAssemblyExcludesFileAndCertificateOperations(t *testing.
 	}{
 		{http.MethodPut, "/api/setting/config", "/api/setting/config", false},
 		{http.MethodDelete, "/api/setting/config", "/api/setting/config", false},
-		{http.MethodPost, "/api/route/:route_id/mkcert", "/api/route/route-1/mkcert", false},
+		{http.MethodPost, "/api/route", "/api/route", false},
+		{http.MethodPut, "/api/route/:route_id", "/api/route/route-1", false},
+		{http.MethodPost, "/api/route/:route_id/enable", "/api/route/route-1/enable", true},
 		{http.MethodPost, "/api/application", "/api/application", true},
 		{http.MethodPost, "/api/service/:service_id/copy", "/api/service/service-1/copy", true},
 		{http.MethodPost, "/api/auth/google/callback", "/api/auth/google/callback", false},

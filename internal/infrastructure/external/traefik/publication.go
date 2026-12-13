@@ -95,7 +95,7 @@ func (m *RouteManager) publicationWorkspace(ctx context.Context, projectId strin
 	return target, files, base, err
 }
 
-func (m *RouteManager) ListPublicationRouteIds(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]string, error) {
+func (m *RouteManager) listPublicationRouteIds(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]string, error) {
 	ctx, closeSession, err := m.ensureSession(ctx, projectId)
 	if err != nil {
 		return nil, err
@@ -385,7 +385,7 @@ func (m *RouteManager) savePublication(ctx context.Context, target environmentpo
 	return m.runtime.SyncFiles(ctx, target, path.Dir(name), []deploymentport.WorkspaceFile{{Path: name, Content: data, Mode: 0o600}}, "")
 }
 
-func (m *RouteManager) PublishRoute(ctx context.Context, projectId string, gateway model.GatewayConfig, route model.Route, expectedFingerprint string) (result routeport.PublicationResult, resultErr error) {
+func (m *RouteManager) PublishRoute(ctx context.Context, projectId string, gateway model.GatewayConfig, route model.Route, expectedFingerprint string, forceOverwrite bool) (result routeport.PublicationResult, resultErr error) {
 	result = routeport.PublicationResult{OperationId: idutil.NewId(), FileCommit: "not_attempted", ConfigurationMatch: "unverified", CertificateVerification: "not_applicable", Recovery: "not_needed", Cleanup: "not_attempted"}
 	if route.HTTPSEnabled && route.Enabled {
 		result.CertificateVerification = "unverified"
@@ -419,7 +419,7 @@ func (m *RouteManager) PublishRoute(ctx context.Context, projectId string, gatew
 	if actual != expectedFingerprint {
 		return result, apperror.NewWithCode(apperror.KindConflict, "route_sync_preview_expired", "Route publication changed. Preview again.")
 	}
-	if previous != nil && previous.ActualFingerprint != "" && previous.ActualFingerprint != previous.Fingerprint && previous.Phase != "pending" {
+	if !forceOverwrite && previous != nil && previous.ActualFingerprint != "" && previous.ActualFingerprint != previous.Fingerprint && previous.Phase != "pending" {
 		return result, apperror.NewWithCode(apperror.KindConflict, "route_sync_file_changed", "The managed Route file was modified.")
 	}
 	pendingVerified := false
@@ -462,12 +462,13 @@ func (m *RouteManager) PublishRoute(ctx context.Context, projectId string, gatew
 		}
 	}
 	var oldBody []byte
+	var oldErr error
 	if previous != nil && previous.Route.Enabled {
-		oldBody, err = files.ReadFile(ctx, target, routeConfigurationPath(base, previous.Route))
-		if err != nil && !os.IsNotExist(err) {
-			return result, err
+		oldBody, oldErr = files.ReadFile(ctx, target, routeConfigurationPath(base, previous.Route))
+		if oldErr != nil && !os.IsNotExist(oldErr) {
+			return result, oldErr
 		}
-		if err == nil && digest(oldBody) != previous.Fingerprint {
+		if oldErr == nil && !forceOverwrite && digest(oldBody) != previous.Fingerprint {
 			return result, apperror.NewWithCode(apperror.KindConflict, "route_sync_file_changed", "The managed Route file was modified.")
 		}
 	}
@@ -495,14 +496,19 @@ func (m *RouteManager) PublishRoute(ctx context.Context, projectId string, gatew
 	if previous != nil {
 		copy := *previous
 		copy.Previous = nil
+		if previous.Route.Enabled && oldErr == nil {
+			item.PreviousFingerprint = digest(oldBody)
+			copy.Fingerprint = item.PreviousFingerprint
+		} else {
+			item.PreviousFingerprint = ""
+		}
 		item.Previous = &copy
-		item.PreviousFingerprint = previous.ActualFingerprint
 	}
 	if route.Enabled {
 		item.Fingerprint = digest(body)
 	}
 	item.CertificateFingerprint = certificateFingerprint
-	if previous != nil && publicationUnchanged(*previous, item) {
+	if !forceOverwrite && previous != nil && publicationUnchanged(*previous, item) {
 		if err := completeFile(nil); err != nil {
 			return result, err
 		}

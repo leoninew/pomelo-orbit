@@ -345,15 +345,28 @@ func routeOutput(value model.RouteView) map[string]any {
 	if value.ProjectId != nil {
 		projectId = *value.ProjectId
 	}
-	return map[string]any{
+	output := map[string]any{
 		"id": value.Id, "project_id": projectId, "name": value.Name, "protocol": value.Protocol,
 		"domain": value.Domain, "path_prefix": value.PathPrefix, "target_url": value.TargetUrl,
 		"listen_port": value.ListenPort, "service_id": value.ServiceId, "service_code": value.ServiceCode, "component_name": value.ComponentName,
 		"endpoint_protocol": value.EndpointProtocol, "endpoint_container_port": value.EndpointContainerPort,
 		"enabled": value.Enabled, "https_enabled": value.HTTPSEnabled, "cert_type": value.CertType,
 		"acme_challenge": value.AcmeChallenge, "http01_available": value.HTTP01Available, "dns01_available": value.DNS01Available, "acme_challenge_hint": value.ACMEChallengeHint,
+		"sync_status": value.SyncStatus, "synced_at": formatTimePointer(value.SyncedAt),
 		"created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
 	}
+	if value.CertSummary != nil {
+		output["cert_summary"] = map[string]any{
+			"subject":        value.CertSummary.Subject,
+			"dns_names":      append([]string(nil), value.CertSummary.DNSNames...),
+			"issuer":         value.CertSummary.Issuer,
+			"not_before":     formatTime(value.CertSummary.NotBefore),
+			"not_after":      formatTime(value.CertSummary.NotAfter),
+			"expired":        value.CertSummary.Expired,
+			"matches_domain": value.CertSummary.MatchesDomain,
+		}
+	}
+	return output
 }
 
 func formatTime(value time.Time) string {

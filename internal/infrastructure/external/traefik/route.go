@@ -308,10 +308,7 @@ func buildRouteSnapshot(routes []model.Route) map[string]any {
 		}
 		serviceName := model.GatewayRouteResourceName(route.Name) + "-service"
 		routerName := model.GatewayRouteResourceName(route.Name) + "-route"
-		rule := "Host(`" + route.Domain + "`)"
-		if route.PathPrefix != "" && route.PathPrefix != "/" {
-			rule += " && PathPrefix(`" + route.PathPrefix + "`)"
-		}
+		rule := model.HTTPRouteMatchRule(route.Domain, route.PathPrefix)
 		router := map[string]any{
 			"rule":    rule,
 			"service": serviceName,
@@ -319,11 +316,7 @@ func buildRouteSnapshot(routes []model.Route) map[string]any {
 		if route.HTTPSEnabled {
 			router["entryPoints"] = []string{"websecure"}
 			if route.CertType == "letsencrypt" {
-				resolver := "letsencrypt"
-				if route.AcmeChallenge == "dns" {
-					resolver = "letsencrypt-dns"
-				}
-				router["tls"] = map[string]any{"certResolver": resolver}
+				router["tls"] = map[string]any{"certResolver": model.RouteCertResolver(route.AcmeChallenge)}
 			} else {
 				router["tls"] = map[string]any{}
 			}

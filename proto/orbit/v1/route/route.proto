@@ -3,6 +3,16 @@ syntax = "proto3";
 package orbit.v1.route;
 
 
+message RouteCertificateSummaryResp {
+  string subject = 1;
+  repeated string dns_names = 2;
+  string issuer = 3;
+  string not_before = 4;
+  string not_after = 5;
+  bool expired = 6;
+  bool matches_domain = 7;
+}
+
 message RouteResp {
   string id = 1;
   string name = 2;
@@ -27,6 +37,9 @@ message RouteResp {
   string acme_challenge_hint = 21;
   // Current service code; absent for custom targets or a deleted target service.
   optional string service_code = 22;
+  string sync_status = 23;
+  optional string synced_at = 24;
+  optional RouteCertificateSummaryResp cert_summary = 25;
 }
 
 message RouteCreateReq {
@@ -41,6 +54,8 @@ message RouteCreateReq {
   optional string component_name = 9;
   optional string endpoint_protocol = 10;
   optional int32 endpoint_container_port = 11;
+  optional string https_mode = 12;
+  optional string pem_content = 13;
 }
 
 message RouteUpdateReq {
@@ -55,21 +70,18 @@ message RouteUpdateReq {
   optional string component_name = 9;
   optional string endpoint_protocol = 10;
   optional int32 endpoint_container_port = 11;
+  optional string https_mode = 12;
+  optional string pem_content = 13;
+  optional bool regenerate_cert = 14;
 }
 
 message RouteEnableReq {}
 
 message RouteDisableReq {}
 
-message RouteSyncChange {
-  string route_id = 1;
-  optional bool enabled = 2;
-}
-
 message RouteSyncPreviewReq {
-  repeated RouteSyncChange changes = 1;
-  string scope = 2;
-  repeated string route_ids = 3;
+  string route_id = 1;
+  string orphan_route_name = 2;
 }
 
 message RouteSyncPlanItemResp {
@@ -81,6 +93,7 @@ message RouteSyncPlanItemResp {
   string acme_challenge = 6;
   string business_hash = 7;
   string publication_hash = 8;
+  bool external_file_changed = 9;
 }
 
 message RouteSyncRuleResp {
@@ -90,26 +103,15 @@ message RouteSyncRuleResp {
 }
 
 message RouteSyncPreviewResp {
-  string business_hash = 1;
-  reserved 2, 3;
-  repeated RouteSyncPlanItemResp items = 4;
-  repeated string route_ids = 5;
-  string publication_hash = 6;
+  RouteSyncPlanItemResp item = 1;
 }
 
 message RouteSyncConfirmReq {
-  repeated RouteSyncChange changes = 1;
+  string route_id = 1;
   string business_hash = 2;
-  reserved 3;
-  repeated string route_ids = 4;
-  string publication_hash = 5;
+  string publication_hash = 3;
+  bool force_overwrite = 4;
 }
-
-message RouteLetsEncryptEnableReq {
-  string challenge = 1;
-}
-
-message RouteMkcertEnableReq {}
 
 message RouteEnableResp {
   string message = 1;
@@ -122,7 +124,7 @@ message RouteDisableResp {
 message RouteSyncConfirmResp {
   string message = 1;
   string code = 2;
-  repeated RouteSyncResultResp results = 3;
+  RouteSyncResultResp result = 3;
   string request_id = 4;
 }
 
@@ -132,7 +134,7 @@ message RouteSyncResultResp {
   string operation_id = 3;
   string code = 4;
   string error = 5;
-  string business_save = 6;
+  reserved 6;
   string file_commit = 7;
   string configuration_match = 8;
   string certificate_verification = 9;
@@ -146,4 +148,21 @@ message RoutePaginatedResp {
   int32 page = 3;
   int32 per_page = 4;
   int32 pages = 5;
+}
+
+message RouteStatusCheckItemResp {
+  string route_id = 1;
+  string route_name = 2;
+  string protocol = 3;
+  bool recorded_enabled = 4;
+  string sync_status = 5;
+  string runtime_status = 6;
+  string expected_rule = 7;
+  string observed_rule = 8;
+  repeated string differences = 9;
+}
+
+message RouteStatusCheckResp {
+  string checked_at = 1;
+  repeated RouteStatusCheckItemResp items = 2;
 }

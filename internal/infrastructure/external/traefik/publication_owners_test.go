@@ -105,7 +105,7 @@ func TestInterruptedRenameOwnerCanBeWithdrawnBeforeRecreatingPreviousName(t *tes
 	}
 	withdrawal := owner.Route
 	withdrawal.Enabled = false
-	if _, err := m.PublishRoute(context.Background(), "project-1", testGateway(), withdrawal, publicationFingerprint(owner)); err != nil {
+	if _, err := m.PublishRoute(context.Background(), "project-1", testGateway(), withdrawal, publicationFingerprint(owner), false); err != nil {
 		t.Fatal(err)
 	}
 	owners, err = m.FindPublicationOwners(context.Background(), "project-1", testGateway(), []string{route.Name, candidate.Name})
@@ -122,5 +122,34 @@ func TestInterruptedRenameOwnerCanBeWithdrawnBeforeRecreatingPreviousName(t *tes
 	result := publishTestRoute(t, m, current)
 	if result.ConfigurationMatch != "matched" || !strings.Contains(string(runtime.files[activeTestPath(current.Name)]), current.TargetUrl) {
 		t.Fatalf("recreated Route was not published: %+v", result)
+	}
+}
+
+func TestPublicationOwnerLookupSkipsPublicationStoreWhenDynamicYamlMissing(t *testing.T) {
+	runtime := newRouteRuntimeFake()
+	runtime.autoAPI = true
+	m := newRouteManager(routeTargetResolver{}, runtime, testRouteTimeouts(), func() bool { return false })
+
+	withdrawn := publicationTestRoute("stale")
+	active := publicationTestRoute("active")
+	publishTestRoute(t, m, withdrawn)
+	publishTestRoute(t, m, active)
+
+	// Simulate orphaned publication metadata whose dynamic YAML file is absent.
+	delete(runtime.files, activeTestPath(withdrawn.Name))
+	runtime.directories, runtime.reads, runtime.writes = nil, nil, nil
+
+	owners, err := m.FindPublicationOwners(context.Background(), "project-1", testGateway(), []string{withdrawn.Name, "never-published"})
+	if err != nil {
+		t.Fatalf("FindPublicationOwners() error = %v", err)
+	}
+	if len(owners) != 0 {
+		t.Fatalf("expected empty owners, got %+v", owners)
+	}
+	if len(runtime.directories) != 1 || runtime.directories[0] != "/srv/orbit/traefik-default/gateway/dynamic" {
+		t.Fatalf("expected only dynamic directory listing, got directories=%+v", runtime.directories)
+	}
+	if len(runtime.reads) != 0 {
+		t.Fatalf("expected zero state/file reads when no dynamic yaml matches, got reads=%+v", runtime.reads)
 	}
 }

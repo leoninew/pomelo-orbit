@@ -17,22 +17,15 @@ type SyncTimeouts struct {
 	Recovery           time.Duration
 }
 
-// TransactionRunner runs a short application-owned database transaction.
-// External calls must happen after the callback returns successfully.
-type TransactionRunner interface {
-	RunInTransaction(context.Context, func(context.Context) error) error
-}
-
 // RouteConfigPublisher publishes independently owned Route files.
 type RouteConfigPublisher interface {
 	LockGateway(context.Context, string) (func(), error)
 	OpenSession(context.Context, string) (context.Context, func(), error)
-	ListPublicationRouteIds(context.Context, string, model.GatewayConfig) ([]string, error)
 	InspectPublication(context.Context, string, model.GatewayConfig, model.Route) (*Publication, error)
 	// FindPublicationOwners inspects only files belonging to the requested names,
 	// including previous names retained by interrupted publications.
 	FindPublicationOwners(context.Context, string, model.GatewayConfig, []string) (map[string][]Publication, error)
-	PublishRoute(context.Context, string, model.GatewayConfig, model.Route, string) (PublicationResult, error)
+	PublishRoute(context.Context, string, model.GatewayConfig, model.Route, string, bool) (PublicationResult, error)
 	ValidateGateway(context.Context, string, model.GatewayConfig, []model.Route) (string, error)
 }
 

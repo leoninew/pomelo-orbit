@@ -18,16 +18,15 @@ const (
 )
 
 type recordingRoutePublisher struct {
-	published    []model.Route
-	publications map[string]routeport.Publication
-	owners       map[string][]string
-	failures     map[string]error
-	attempts     []string
-	dependencies string
-	inspected    []model.Route
-	lists        int
-	listedIds    []string
-	err          error
+	published      []model.Route
+	publications   map[string]routeport.Publication
+	owners         map[string][]string
+	failures       map[string]error
+	attempts       []string
+	dependencies   string
+	inspected      []model.Route
+	forceOverwrite []bool
+	err            error
 }
 
 func (p *recordingRoutePublisher) LockGateway(context.Context, string) (func(), error) {
@@ -38,15 +37,6 @@ func (p *recordingRoutePublisher) ValidateGateway(context.Context, string, model
 }
 func (p *recordingRoutePublisher) OpenSession(ctx context.Context, _ string) (context.Context, func(), error) {
 	return ctx, func() {}, nil
-}
-
-func (p *recordingRoutePublisher) ListPublicationRouteIds(context.Context, string, model.GatewayConfig) ([]string, error) {
-	p.lists++
-	ids := append([]string(nil), p.listedIds...)
-	for id := range p.publications {
-		ids = append(ids, id)
-	}
-	return ids, nil
 }
 
 func (p *recordingRoutePublisher) InspectPublication(_ context.Context, _ string, _ model.GatewayConfig, route model.Route) (*routeport.Publication, error) {
@@ -68,8 +58,9 @@ func (p *recordingRoutePublisher) FindPublicationOwners(_ context.Context, _ str
 	return owners, nil
 }
 
-func (p *recordingRoutePublisher) PublishRoute(_ context.Context, _ string, _ model.GatewayConfig, route model.Route, _ string) (routeport.PublicationResult, error) {
+func (p *recordingRoutePublisher) PublishRoute(_ context.Context, _ string, _ model.GatewayConfig, route model.Route, _ string, forceOverwrite bool) (routeport.PublicationResult, error) {
 	p.attempts = append(p.attempts, route.Id)
+	p.forceOverwrite = append(p.forceOverwrite, forceOverwrite)
 	result := routeport.PublicationResult{OperationId: "operation-" + route.Id, FileCommit: "committed", ConfigurationMatch: "matched", CertificateVerification: "not_applicable", Recovery: "not_needed", Cleanup: "completed"}
 	if route.HTTPSEnabled {
 		result.CertificateVerification = "unverified"
@@ -131,9 +122,9 @@ func testRouteSyncTimeouts() routeport.SyncTimeouts {
 	return routeport.SyncTimeouts{GatewayLock: 30 * time.Second, StateLoad: 60 * time.Second, FilePublication: 60 * time.Second, ApiRequest: 3 * time.Second, Reload: 5 * time.Second, ConfigurationMatch: 10 * time.Second, Recovery: 10 * time.Second}
 }
 
-func selectedPreview(t *testing.T, s Service, ids ...string) routedto.RouteSyncPreview {
+func selectedPreview(t *testing.T, s Service, id string) routedto.RouteSyncPreview {
 	t.Helper()
-	preview, err := s.PreviewRouteSync(context.Background(), routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{Scope: "selected", RouteIds: ids})
+	preview, err := s.PreviewRouteSync(context.Background(), routeTestUserId, routeTestProjectId, routedto.RouteSyncPreviewInput{RouteId: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +132,11 @@ func selectedPreview(t *testing.T, s Service, ids ...string) routedto.RouteSyncP
 }
 
 func confirmInput(preview routedto.RouteSyncPreview) routedto.RouteSyncConfirmInput {
-	return routedto.RouteSyncConfirmInput{RouteIds: preview.RouteIds, BusinessHash: preview.BusinessHash, PublicationHash: preview.PublicationHash}
+	return routedto.RouteSyncConfirmInput{
+		RouteId:         preview.Item.RouteId,
+		BusinessHash:    preview.Item.BusinessHash,
+		PublicationHash: preview.Item.PublicationHash,
+	}
 }
 
 func confirmPreview(t *testing.T, s Service, preview routedto.RouteSyncPreview) routedto.RouteSyncConfirmResult {

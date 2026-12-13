@@ -40,7 +40,7 @@ func TestSelectedPublicationReadsOnlySelectedRecordAndFiles(t *testing.T) {
 	if err != nil || selected == nil || selected.Route.Id != a.Id {
 		t.Fatalf("item=%+v err=%v", selected, err)
 	}
-	result, err := m.PublishRoute(ctx, "project-1", testGateway(), a, publicationFingerprint(*selected))
+	result, err := m.PublishRoute(ctx, "project-1", testGateway(), a, publicationFingerprint(*selected), false)
 	if err != nil || result.FileCommit != "unchanged" || result.ConfigurationMatch != "matched" || result.CertificateVerification != "unverified" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -64,7 +64,7 @@ func TestSelectedPublicationReadsOnlySelectedRecordAndFiles(t *testing.T) {
 	}
 	// The destination file still prevents overwriting another Route's code.
 	a.Name = b.Name
-	if _, err := m.PublishRoute(ctx, "project-1", testGateway(), a, publicationFingerprint(*selected)); !apperror.IsKind(err, apperror.KindConflict) {
+	if _, err := m.PublishRoute(ctx, "project-1", testGateway(), a, publicationFingerprint(*selected), false); !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("destination file ownership was lost: %v", err)
 	}
 }
@@ -92,7 +92,7 @@ func TestBatchSessionProcessesRoutesWithoutScanningPublicationDirectory(t *testi
 	}
 	a.Name, b.Name = "new-a", "a"
 	for _, route := range []model.Route{a, b} {
-		if _, err := m.PublishRoute(ctx, "project-1", testGateway(), route, fingerprints[route.Id]); err != nil {
+		if _, err := m.PublishRoute(ctx, "project-1", testGateway(), route, fingerprints[route.Id], false); err != nil {
 			t.Fatalf("publish %s using current batch ownership: %v", route.Id, err)
 		}
 	}
@@ -126,7 +126,7 @@ func TestUnchangedPublicationReloadsOnlyWhenLoadedConfigurationDiffers(t *testin
 	runtime.failures["/api/http/routers"] = 1
 	failure := errors.New("API unavailable")
 	runtime.failureErrors["/api/http/routers"] = failure
-	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id))
+	result, err := m.PublishRoute(context.Background(), "project-1", testGateway(), route, testPublicationFingerprint(t, m, route.Id), false)
 	if !errors.Is(err, failure) || apperror.Classify(err).Code != "route_sync_configuration_unavailable" || result.ConfigurationMatch == "matched" || len(runtime.writes) != 0 {
 		t.Fatalf("unchanged publication hid API failure: result=%+v err=%v", result, err)
 	}
@@ -212,7 +212,7 @@ func TestUnchangedRenamePreservesOldCodeReusedByAnotherProtocol(t *testing.T) {
 		fingerprint = publicationFingerprint(*item)
 	}
 	runtime.reads, runtime.writes = nil, nil
-	result, err := m.PublishRoute(ctx, "project-1", testGateway(), a, fingerprint)
+	result, err := m.PublishRoute(ctx, "project-1", testGateway(), a, fingerprint, false)
 	if err != nil || result.FileCommit != "unchanged" || len(runtime.writes) != 0 {
 		t.Fatalf("valid cross-protocol reuse was rejected: result=%+v err=%v", result, err)
 	}
@@ -253,7 +253,7 @@ func TestHistoricalTargetRevisionAllowsExplicitRepublish(t *testing.T) {
 	if err != nil || item == nil || len(runtime.writes) != 0 || string(runtime.files[publicationRecordPath(route.Id)]) != oldRecord {
 		t.Fatalf("historical record was rejected or modified on inspection: item=%v err=%v", item, err)
 	}
-	result, err := m.PublishRoute(ctx, "project-1", gateway, route, publicationFingerprint(*item))
+	result, err := m.PublishRoute(ctx, "project-1", gateway, route, publicationFingerprint(*item), false)
 	var current routeport.Publication
 	_ = json.Unmarshal(runtime.files[publicationRecordPath(route.Id)], &current)
 	if err != nil || result.FileCommit != "committed" || current.TargetRevision != "environment-1:2" {
@@ -322,7 +322,7 @@ func TestRoutePublicationLogsReadableCodesAtEveryStage(t *testing.T) {
 	if err != nil || item == nil {
 		t.Fatalf("item=%+v err=%v", item, err)
 	}
-	if _, err := m.PublishRoute(ctx, "project-1", testGateway(), route, publicationFingerprint(*item)); err != nil {
+	if _, err := m.PublishRoute(ctx, "project-1", testGateway(), route, publicationFingerprint(*item), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, phase := range []string{"read_publication_record", "verify_publication", "configuration_match", "request"} {

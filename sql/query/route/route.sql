@@ -27,26 +27,26 @@ WHERE route.id = sqlc.arg(id)
   AND route.project_id = sqlc.arg(project_id);
 
 -- name: ListAllRoutes :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at
+SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
 FROM route
 WHERE project_id = sqlc.arg(project_id)
 ORDER BY id DESC;
 
 -- name: ListEnabledRoutesByProjectId :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at
+SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
 FROM route
 WHERE project_id = sqlc.arg(project_id)
   AND enabled = sqlc.arg(enabled)
 ORDER BY name ASC, id ASC;
 
 -- name: RouteById :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at
+SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
 FROM route
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
 -- name: RouteByProjectIdAndDomain :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at
+SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
 FROM route
 WHERE project_id = sqlc.arg(project_id)
   AND domain = sqlc.arg(domain);
@@ -61,14 +61,23 @@ SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(doma
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
+-- name: UpdateRouteIfUnchanged :execrows
+UPDATE route
+SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(domain), path_prefix = sqlc.arg(path_prefix), target_url = sqlc.arg(target_url), listen_port = sqlc.arg(listen_port), service_id = sqlc.arg(service_id), component_name = sqlc.arg(component_name), endpoint_protocol = sqlc.arg(endpoint_protocol), endpoint_container_port = sqlc.arg(endpoint_container_port), enabled = sqlc.arg(enabled), https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key), cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
+  AND project_id = sqlc.arg(project_id)
+  AND domain = sqlc.arg(expected_domain)
+  AND updated_at = sqlc.arg(expected_updated_at);
+
+-- name: UpdateRouteSyncBaseline :execrows
+UPDATE route
+SET synced_config_hash = sqlc.arg(synced_config_hash),
+    synced_at = sqlc.arg(synced_at)
+WHERE id = sqlc.arg(id)
+  AND project_id = sqlc.arg(project_id)
+  AND updated_at = sqlc.arg(expected_updated_at);
+
 -- name: DeleteRoute :exec
 DELETE FROM route
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
-
--- name: UpdateRouteCertificate :execrows
-UPDATE route
-SET https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key),
-    cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id)
-  AND protocol = 'http' AND domain = sqlc.arg(expected_domain) AND updated_at = sqlc.arg(expected_updated_at);

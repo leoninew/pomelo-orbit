@@ -105,7 +105,7 @@ func (r Repository) RouteView(ctx context.Context, projectId, id string) (model.
 		return model.RouteView{}, fmt.Errorf("load route view %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	return model.RouteView{
-		Route:       routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt),
+		Route:       routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt),
 		ServiceCode: dbmodel.StringPtr(row.ServiceCode),
 	}, nil
 }
@@ -151,15 +151,32 @@ func (r Repository) UpdateRoute(ctx context.Context, projectId string, route mod
 	return nil
 }
 
-func (r Repository) UpdateRouteCertificate(ctx context.Context, projectId string, route model.Route) (bool, error) {
-	rows, err := r.q(ctx).UpdateRouteCertificate(ctx, routesqlc.UpdateRouteCertificateParams{
-		HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled), CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
+func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error) {
+	rows, err := r.q(ctx).UpdateRouteIfUnchanged(ctx, routesqlc.UpdateRouteIfUnchangedParams{
+		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, TargetUrl: route.TargetUrl,
+		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
+		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
-		ProjectId:      sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
-		ExpectedDomain: route.Domain, ExpectedUpdatedAt: route.UpdatedAt,
+		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedDomain:    expectedDomain,
+		ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	if err != nil {
-		return false, fmt.Errorf("update route certificate %s: %w", route.Id, err)
+		return false, fmt.Errorf("update route %s: %w", route.Id, err)
+	}
+	return rows == 1, nil
+}
+
+func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedUpdatedAt time.Time, syncedConfigHash string, syncedAt time.Time) (bool, error) {
+	rows, err := r.q(ctx).UpdateRouteSyncBaseline(ctx, routesqlc.UpdateRouteSyncBaselineParams{
+		SyncedConfigHash:  syncedConfigHash,
+		SyncedAt:          sql.NullTime{Time: syncedAt.UTC(), Valid: true},
+		Id:                routeId,
+		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedUpdatedAt: expectedUpdatedAt,
+	})
+	if err != nil {
+		return false, fmt.Errorf("update route sync baseline %s: %w", routeId, err)
 	}
 	return rows == 1, nil
 }
@@ -171,27 +188,28 @@ func (r Repository) DeleteRoute(ctx context.Context, projectId, id string) error
 	return nil
 }
 
-func routeCommon(id string, projectId sql.NullString, name, protocol, domain, pathPrefix, targetUrl string, listenPort sql.NullInt64, serviceId, componentName, endpointProtocol sql.NullString, endpointContainerPort sql.NullInt64, enabled, httpsEnabled int64, certPem, certKey sql.NullString, certType, acmeChallenge string, createdAt, updatedAt time.Time) model.Route {
+func routeCommon(id string, projectId sql.NullString, name, protocol, domain, pathPrefix, targetUrl string, listenPort sql.NullInt64, serviceId, componentName, endpointProtocol sql.NullString, endpointContainerPort sql.NullInt64, enabled, httpsEnabled int64, certPem, certKey sql.NullString, certType, acmeChallenge, syncedConfigHash string, syncedAt sql.NullTime, createdAt, updatedAt time.Time) model.Route {
 	return model.Route{
 		Id: id, ProjectId: dbmodel.StringPtr(projectId), Name: name, Protocol: protocol, Domain: domain, PathPrefix: pathPrefix,
 		TargetUrl: targetUrl, ListenPort: dbmodel.IntPtrFromNullInt64(listenPort), ServiceId: dbmodel.StringPtr(serviceId), ComponentName: dbmodel.StringPtr(componentName), EndpointProtocol: dbmodel.StringPtr(endpointProtocol), EndpointContainerPort: dbmodel.IntPtrFromNullInt64(endpointContainerPort), Enabled: dbmodel.IntBool(enabled), HTTPSEnabled: dbmodel.IntBool(httpsEnabled),
 		CertPEM: dbmodel.StringPtr(certPem), CertKey: dbmodel.StringPtr(certKey), CertType: certType, AcmeChallenge: acmeChallenge,
+		SyncedConfigHash: syncedConfigHash, SyncedAt: dbmodel.TimePtr(syncedAt),
 		CreatedAt: createdAt, UpdatedAt: updatedAt,
 	}
 }
 
 func routeFromRow(row routesqlc.ListRoutesRow) model.RouteView {
-	return model.RouteView{Route: routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt), ServiceCode: dbmodel.StringPtr(row.ServiceCode)}
+	return model.RouteView{Route: routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt), ServiceCode: dbmodel.StringPtr(row.ServiceCode)}
 }
 func routeFromAll(row routesqlc.ListAllRoutesRow) model.Route {
-	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt)
+	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt)
 }
 func routeFromEnabled(row routesqlc.ListEnabledRoutesByProjectIdRow) model.Route {
-	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt)
+	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt)
 }
 func routeFromById(row routesqlc.RouteByIdRow) model.Route {
-	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt)
+	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt)
 }
 func routeFromByProjectAndDomain(row routesqlc.RouteByProjectIdAndDomainRow) model.Route {
-	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.CreatedAt, row.UpdatedAt)
+	return routeCommon(row.Id, row.ProjectId, row.Name, row.Protocol, row.Domain, row.PathPrefix, row.TargetUrl, row.ListenPort, row.ServiceId, row.ComponentName, row.EndpointProtocol, row.EndpointContainerPort, row.Enabled, row.HttpsEnabled, row.CertPem, row.CertKey, row.CertType, row.AcmeChallenge, row.SyncedConfigHash, row.SyncedAt, row.CreatedAt, row.UpdatedAt)
 }

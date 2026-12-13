@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"sort"
 	"strconv"
 
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
@@ -19,169 +18,143 @@ import (
 )
 
 type syncPlan struct {
-	ids          []string
-	routes       []model.Route
-	originals    []model.Route
-	updates      []model.Route
-	changes      []routedto.RouteSyncChange
-	publications map[string]routeport.Publication
-	withdrawals  map[string][]routeport.Publication
+	route        model.Route
+	original     model.Route
+	deleted      bool
+	publication  *routeport.Publication
+	withdrawal   *routeport.Publication
 	gateway      model.GatewayConfig
 	dependencies string
 }
 
 func (s Service) buildSyncPlan(ctx context.Context, projectId string, input routedto.RouteSyncPreviewInput, gateway model.GatewayConfig) (syncPlan, error) {
-	plan := syncPlan{changes: input.Changes, gateway: gateway, publications: make(map[string]routeport.Publication), withdrawals: make(map[string][]routeport.Publication)}
-	switch input.Scope {
-	case "project":
-		if len(input.RouteIds) != 0 {
-			return plan, apperror.New(apperror.KindValidation, "project scope does not accept route_ids")
+	plan := syncPlan{gateway: gateway}
+	if input.OrphanRouteName != "" {
+		return s.buildOrphanSyncPlan(ctx, projectId, input.OrphanRouteName, gateway)
+	}
+	original, err := s.route.Route(ctx, projectId, input.RouteId)
+	deleted := errors.Is(err, repository.ErrNotFound)
+	if deleted {
+		original = model.Route{Id: input.RouteId}
+	} else if err != nil {
+		return plan, err
+	}
+	published, err := s.routePublisher.InspectPublication(ctx, projectId, gateway, original)
+	if err != nil {
+		return plan, err
+	}
+	plan.publication = published
+	if deleted {
+		if published == nil {
+			return plan, apperror.New(apperror.KindNotFound, "Route not found")
 		}
-		routes, err := s.route.ListAllRoutes(ctx, projectId)
-		if err != nil {
-			return plan, apperror.Wrap(apperror.KindInternal, "Failed to list routes", err)
-		}
-		ids := make(map[string]bool)
-		for _, route := range routes {
-			ids[route.Id] = true
-		}
-		publishedIds, err := s.routePublisher.ListPublicationRouteIds(ctx, projectId, gateway)
-		if err != nil {
+		original = published.Route
+		original.Enabled = false
+		plan.deleted = true
+	}
+	plan.original = original
+	plan.route = original
+	if !plan.deleted {
+		if err := s.planOrphanWithdrawal(ctx, projectId, &plan); err != nil {
 			return plan, err
 		}
-		for _, id := range publishedIds {
-			ids[id] = true
-		}
-		for id := range ids {
-			plan.ids = append(plan.ids, id)
-		}
-		sort.Strings(plan.ids)
-	case "selected":
-		if len(input.RouteIds) == 0 {
-			return plan, apperror.New(apperror.KindValidation, "selected scope requires route_ids")
-		}
-		plan.ids = append([]string(nil), input.RouteIds...)
-	default:
-		return plan, apperror.New(apperror.KindValidation, "scope must be selected or project")
 	}
-	seen := make(map[string]bool)
-	for _, id := range plan.ids {
-		if id == "" || seen[id] {
-			return plan, apperror.New(apperror.KindValidation, "route_ids must contain unique nonempty identities")
-		}
-		seen[id] = true
-	}
-	changes := make(map[string]routedto.RouteSyncChange)
-	for _, change := range input.Changes {
-		if !seen[change.RouteId] || change.Enabled == nil {
-			return plan, apperror.New(apperror.KindValidation, "sync changes require an enabled value and an identity in the selected scope")
-		}
-		if _, found := changes[change.RouteId]; found {
-			return plan, apperror.New(apperror.KindValidation, "duplicate route sync change")
-		}
-		changes[change.RouteId] = change
-	}
-	processedIds := make([]string, 0, len(plan.ids))
-	deletedIds := make(map[string]bool)
-	for _, id := range plan.ids {
-		original, err := s.route.Route(ctx, projectId, id)
-		deleted := errors.Is(err, repository.ErrNotFound)
-		if deleted {
-			original = model.Route{Id: id}
-		} else if err != nil {
-			return plan, err
-		}
-		published, err := s.routePublisher.InspectPublication(ctx, projectId, gateway, original)
-		if err != nil {
-			return plan, err
-		}
-		if published != nil {
-			plan.publications[id] = *published
-		}
-		if deleted {
-			deletedIds[id] = true
-			if published == nil {
-				if input.Scope == "project" {
-					continue
-				}
-				return plan, apperror.New(apperror.KindNotFound, "Route not found")
-			}
-			original = published.Route
-			original.Enabled = false
-			if _, found := changes[id]; found {
-				return plan, apperror.New(apperror.KindValidation, "a deleted Route cannot receive sync changes")
-			}
-		}
-		processedIds = append(processedIds, id)
-		plan.originals = append(plan.originals, original)
-		desired := original
-		if change, found := changes[id]; found {
-			desired.Enabled = *change.Enabled
-			plan.updates = append(plan.updates, desired)
-		}
-		plan.routes = append(plan.routes, desired)
-	}
-	plan.ids = processedIds
-	err := s.planOrphanWithdrawals(ctx, projectId, &plan, deletedIds)
-	return plan, err
+	return plan, nil
 }
 
-func (plan syncPlan) routePlan(index int) syncPlan {
-	route := plan.routes[index]
-	one := syncPlan{
-		ids: []string{route.Id}, routes: []model.Route{route}, originals: []model.Route{plan.originals[index]},
-		publications: plan.publications, withdrawals: plan.withdrawals, gateway: plan.gateway, dependencies: plan.dependencies,
+func (s Service) buildOrphanSyncPlan(ctx context.Context, projectId string, orphanName string, gateway model.GatewayConfig) (syncPlan, error) {
+	plan := syncPlan{gateway: gateway}
+	if !validRouteCode(orphanName) {
+		return plan, apperror.New(apperror.KindValidation, "Invalid route code")
 	}
-	for _, change := range plan.changes {
-		if change.RouteId == route.Id {
-			one.changes = append(one.changes, change)
+	routes, err := s.route.ListAllRoutes(ctx, projectId)
+	if err != nil {
+		return plan, apperror.Wrap(apperror.KindInternal, "Failed to list routes", err)
+	}
+	for _, route := range routes {
+		if route.Name == orphanName {
+			return plan, apperror.New(apperror.KindConflict, "A live Route with this name already exists. Sync that Route instead.")
 		}
 	}
-	for _, update := range plan.updates {
-		if update.Id == route.Id {
-			one.updates = append(one.updates, update)
-		}
+	owners, err := s.routePublisher.FindPublicationOwners(ctx, projectId, gateway, []string{orphanName})
+	if err != nil {
+		return plan, err
 	}
-	return one
+	var hasLiveOwner bool
+	var deletedOwners []routeport.Publication
+	for _, pub := range owners[orphanName] {
+		_, err := s.route.Route(ctx, projectId, pub.Route.Id)
+		if err == nil {
+			hasLiveOwner = true
+			continue
+		}
+		if !errors.Is(err, repository.ErrNotFound) {
+			return plan, err
+		}
+		deletedOwners = append(deletedOwners, pub)
+	}
+	if len(deletedOwners) > 1 {
+		return plan, apperror.NewWithCode(apperror.KindConflict, "route_sync_publication_ownership_conflict", "Multiple deleted Routes claim the same Route file.")
+	}
+	if hasLiveOwner {
+		return plan, apperror.NewWithCode(apperror.KindConflict, "route_sync_orphan_owned_by_live_route", "This gateway file is still owned by an existing Route in Orbit. Sync that Route instead.")
+	}
+	if len(deletedOwners) == 0 {
+		return plan, apperror.NewWithCode(apperror.KindConflict, "route_sync_orphan_unmanaged", "This orphan route file is not registered in Orbit publication records and cannot be withdrawn automatically.")
+	}
+	pub := deletedOwners[0]
+	original := pub.Route
+	original.Enabled = false
+	plan.original = original
+	plan.route = original
+	plan.deleted = true
+	plan.publication = &pub
+	return plan, nil
+}
+
+func isPublicationExternallyChanged(pub *routeport.Publication) bool {
+	return pub != nil && pub.Phase != "pending" && pub.ActualFingerprint != "" && pub.ActualFingerprint != pub.Fingerprint
 }
 
 func previewSyncPlan(plan syncPlan) routedto.RouteSyncPreview {
-	preview := routedto.RouteSyncPreview{Items: make([]routedto.RouteSyncPlanItem, 0, len(plan.routes))}
-	for index, route := range plan.routes {
-		action := "publish"
-		if !route.Enabled {
-			action = "withdraw"
-			if _, found := plan.publications[route.Id]; !found && len(plan.withdrawals[route.Id]) == 0 {
-				action = "skip"
-			}
+	route := plan.route
+	action := "publish"
+	if !route.Enabled {
+		action = "withdraw"
+		if plan.publication == nil && plan.withdrawal == nil {
+			action = "skip"
 		}
-		item := routedto.RouteSyncPlanItem{RouteId: route.Id, RouteName: route.Name, Action: action, Rule: plannedRouteRule(route)}
-		item.BusinessHash, item.PublicationHash = syncPlanHashes(plan.routePlan(index))
-		if route.Enabled && route.HTTPSEnabled {
-			item.CertType = route.CertType
-			item.AcmeChallenge = route.AcmeChallenge
-		}
-		preview.Items = append(preview.Items, item)
 	}
-	preview.RouteIds = append([]string(nil), plan.ids...)
-	preview.BusinessHash, preview.PublicationHash = syncPlanHashes(plan)
-	return preview
+	businessHash, publicationHash := syncPlanHashes(plan)
+	item := routedto.RouteSyncPlanItem{
+		RouteId:             route.Id,
+		RouteName:           route.Name,
+		Action:              action,
+		Rule:                plannedRouteRule(route),
+		BusinessHash:        businessHash,
+		PublicationHash:     publicationHash,
+		ExternalFileChanged: isPublicationExternallyChanged(plan.publication) || isPublicationExternallyChanged(plan.withdrawal),
+	}
+	if route.Enabled && route.HTTPSEnabled {
+		item.CertType = route.CertType
+		item.AcmeChallenge = route.AcmeChallenge
+	}
+	return routedto.RouteSyncPreview{Item: item}
 }
 
 func syncPlanHashes(plan syncPlan) (string, string) {
 	businessHash := hashSyncValue(struct {
-		Routes    []model.Route
-		Originals []model.Route
-		Changes   []routedto.RouteSyncChange
-		Gateway   model.GatewayConfig
-		Ids       []string
-	}{plan.routes, plan.originals, append([]routedto.RouteSyncChange(nil), plan.changes...), plan.gateway, plan.ids})
-	files := make([]routeport.Publication, 0, len(plan.ids))
-	for _, id := range plan.ids {
-		if item, found := plan.publications[id]; found {
-			files = append(files, item)
-		}
-		files = append(files, plan.withdrawals[id]...)
+		Route    model.Route
+		Original model.Route
+		Gateway  model.GatewayConfig
+		Id       string
+	}{plan.route, plan.original, plan.gateway, plan.route.Id})
+	files := make([]routeport.Publication, 0, 2)
+	if plan.publication != nil {
+		files = append(files, *plan.publication)
+	}
+	if plan.withdrawal != nil {
+		files = append(files, *plan.withdrawal)
 	}
 	publicationHash := hashSyncValue(struct {
 		Files                 []routeport.Publication
@@ -204,10 +177,7 @@ func plannedRouteRule(route model.Route) *routedto.RouteSyncRule {
 	if route.HTTPSEnabled {
 		protocol = "https"
 	}
-	match := "Host(`" + route.Domain + "`)"
-	if route.PathPrefix != "" && route.PathPrefix != "/" {
-		match += " && PathPrefix(`" + route.PathPrefix + "`)"
-	}
+	match := model.HTTPRouteMatchRule(route.Domain, route.PathPrefix)
 	target := route.TargetUrl
 	if route.TargetAddress != "" && route.TargetPort > 0 {
 		target = "http://" + net.JoinHostPort(route.TargetAddress, strconv.Itoa(route.TargetPort))
@@ -221,32 +191,9 @@ func hashSyncValue(value any) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s Service) applyRouteSyncChanges(ctx context.Context, projectId string, plan syncPlan) error {
-	for _, desired := range plan.updates {
-		current, err := s.route.Route(ctx, projectId, desired.Id)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to reload route for sync", err)
-		}
-		var original model.Route
-		for _, item := range plan.originals {
-			if item.Id == desired.Id {
-				original = item
-			}
-		}
-		if hashSyncValue(current) != hashSyncValue(original) {
-			return apperror.NewWithCode(apperror.KindConflict, routeSyncPreviewExpiredCode, "Route sync preview is out of date. Preview again.")
-		}
-		if err := s.route.UpdateRoute(ctx, projectId, desired); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s Service) verifyAndSaveSyncRoute(ctx context.Context, projectId string, plan syncPlan) error {
-	original := plan.originals[0]
-	for _, publication := range plan.withdrawals[original.Id] {
-		_, err := s.route.Route(ctx, projectId, publication.Route.Id)
+func (s Service) verifySyncRoute(ctx context.Context, projectId string, plan syncPlan) error {
+	if plan.withdrawal != nil {
+		_, err := s.route.Route(ctx, projectId, plan.withdrawal.Route.Id)
 		if err == nil {
 			return apperror.NewWithCode(apperror.KindConflict, routeSyncPreviewExpiredCode, "Route publication owner changed after preview. Preview again.")
 		}
@@ -254,15 +201,15 @@ func (s Service) verifyAndSaveSyncRoute(ctx context.Context, projectId string, p
 			return err
 		}
 	}
-	current, err := s.route.Route(ctx, projectId, original.Id)
-	if errors.Is(err, repository.ErrNotFound) && len(plan.updates) == 0 && !original.Enabled {
+	current, err := s.route.Route(ctx, projectId, plan.original.Id)
+	if errors.Is(err, repository.ErrNotFound) && plan.deleted && !plan.original.Enabled {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if hashSyncValue(current) != hashSyncValue(original) {
+	if hashSyncValue(current) != hashSyncValue(plan.original) {
 		return apperror.NewWithCode(apperror.KindConflict, routeSyncPreviewExpiredCode, "Route changed after preview. Preview again.")
 	}
-	return s.applyRouteSyncChanges(ctx, projectId, plan)
+	return nil
 }

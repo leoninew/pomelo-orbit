@@ -10,7 +10,7 @@
       >
         <div class="shrink-0 px-6 pb-2 pt-6">
           <div class="flex min-w-0 items-center justify-between gap-3">
-            <DialogTitle class="min-w-0 break-words text-base font-normal text-foreground">
+            <DialogTitle class="min-w-0 break-words text-base font-medium text-foreground">
               {{ title }}
             </DialogTitle>
             <slot name="title-actions" />

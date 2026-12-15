@@ -27,7 +27,7 @@
           <CircleHelp class="size-4" />
           {{ t('app.about') }}
         </DropdownMenuItem>
-        <DropdownMenuSeparator class="my-1 h-px bg-border" />
+        <DropdownMenuSeparator class="mx-2 my-1 h-px bg-border" />
         <DropdownMenuItem
           class="app-option-item justify-start gap-2"
           @select="isPasswordDialogOpen = true"
@@ -104,7 +104,7 @@
     <div class="flex items-center justify-center gap-4">
       <img src="/logo-128.png" alt="Pomelo Orbit Logo" class="size-14" width="56" height="56" />
       <div>
-        <p class="text-base font-normal text-foreground">Pomelo Orbit</p>
+        <p class="text-base font-medium text-foreground">Pomelo Orbit</p>
         <p class="mt-1 text-sm text-muted-foreground">
           {{ t('app.versionLabel', { version: runtimeConfig.appVersion }) }}
         </p>

@@ -21,7 +21,6 @@
     <button
       type="button"
       class="app-icon-button size-8"
-      :class="state?.follow ? 'text-primary' : 'text-muted-foreground'"
       :title="t(state?.follow ? 'logs.stopFollowing' : 'logs.follow')"
       :aria-label="t(state?.follow ? 'logs.stopFollowing' : 'logs.follow')"
       :aria-pressed="state?.follow ?? true"

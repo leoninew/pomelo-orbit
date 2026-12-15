@@ -13,7 +13,11 @@
       :duration="toast.duration"
       @update:open="handleOpenChange(toast.id, $event)"
     >
-      <component :is="toastConfig[toast.type].icon" class="mt-0.5 size-5 shrink-0" />
+      <component
+        :is="toastConfig[toast.type].icon"
+        class="mt-0.5 size-5 shrink-0"
+        :class="toastConfig[toast.type].iconClass"
+      />
       <div class="min-w-0 flex-1">
         <ToastTitle class="text-sm font-normal">
           {{ toastConfig[toast.type].title }}
@@ -57,20 +61,24 @@
 
   const toastStyles = {
     success: {
-      light: 'border-green-200 bg-green-50 text-green-800',
-      dark: 'dark:border-green-500/30 dark:bg-green-950/60 dark:text-green-100',
+      container:
+        'border-[var(--orbit-signal-success-border)] bg-[var(--orbit-signal-success-soft)] text-[var(--orbit-signal-success-ink)]',
+      icon: 'text-[var(--orbit-signal-success)]',
     },
     error: {
-      light: 'border-red-200 bg-red-50 text-red-800',
-      dark: 'dark:border-red-500/30 dark:bg-red-950/60 dark:text-red-100',
+      container:
+        'border-[var(--orbit-signal-danger-border)] bg-[var(--orbit-signal-danger-soft)] text-[var(--orbit-signal-danger-ink)]',
+      icon: 'text-[var(--orbit-signal-danger)]',
     },
     warning: {
-      light: 'border-amber-200 bg-amber-50 text-amber-800',
-      dark: 'dark:border-amber-500/30 dark:bg-amber-950/60 dark:text-amber-100',
+      container:
+        'border-[var(--orbit-signal-warning-border)] bg-[var(--orbit-signal-warning-soft)] text-[var(--orbit-signal-warning-ink)]',
+      icon: 'text-[var(--orbit-signal-warning)]',
     },
     info: {
-      light: 'border-blue-200 bg-blue-50 text-blue-800',
-      dark: 'dark:border-blue-500/30 dark:bg-blue-950/60 dark:text-blue-100',
+      container:
+        'border-[var(--orbit-signal-info-border)] bg-[var(--orbit-signal-info-soft)] text-[var(--orbit-signal-info-ink)]',
+      icon: 'text-[var(--orbit-signal-info)]',
     },
   } as const;
 
@@ -81,28 +89,33 @@
         title: string;
         icon: Component;
         className: string;
+        iconClass: string;
       }
     >
   >(() => ({
     success: {
       title: t('toast.success'),
       icon: CheckCircle2,
-      className: `${toastStyles.success.light} ${toastStyles.success.dark}`,
+      className: toastStyles.success.container,
+      iconClass: toastStyles.success.icon,
     },
     error: {
       title: t('toast.error'),
       icon: AlertCircle,
-      className: `${toastStyles.error.light} ${toastStyles.error.dark}`,
+      className: toastStyles.error.container,
+      iconClass: toastStyles.error.icon,
     },
     warning: {
       title: t('toast.warning'),
       icon: AlertTriangle,
-      className: `${toastStyles.warning.light} ${toastStyles.warning.dark}`,
+      className: toastStyles.warning.container,
+      iconClass: toastStyles.warning.icon,
     },
     info: {
       title: t('toast.info'),
       icon: Info,
-      className: `${toastStyles.info.light} ${toastStyles.info.dark}`,
+      className: toastStyles.info.container,
+      iconClass: toastStyles.info.icon,
     },
   }));
 

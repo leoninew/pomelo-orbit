@@ -1,18 +1,18 @@
 <template>
   <header
-    class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden border-b border-border bg-background px-3 md:h-16 md:px-4"
+    class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden bg-background px-3 md:h-14 md:px-0 md:pr-5"
   >
     <RouterLink
       to="/"
-      class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-3 rounded-md px-2 text-foreground outline-none transition-colors hover:text-primary focus-visible:bg-accent focus-visible:text-primary sm:px-3 md:h-full md:w-60"
+      class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-2.5 rounded-md px-2 text-foreground outline-none transition-colors hover:text-primary focus-visible:bg-accent focus-visible:text-primary sm:px-3 md:h-full"
       :aria-label="t('app.homeAria')"
     >
       <img
         src="/logo-128.png"
         alt="Pomelo Orbit Logo"
-        class="app-brand-image size-9"
-        width="36"
-        height="36"
+        class="app-brand-image size-7"
+        width="28"
+        height="28"
       />
       <div class="hidden flex-col sm:flex">
         <span class="app-brand-name text-base font-medium leading-tight tracking-normal">
@@ -20,7 +20,7 @@
         </span>
         <span
           v-if="runtimeConfig.envLabel"
-          class="text-sm leading-tight text-amber-600 dark:text-amber-400"
+          class="text-sm leading-tight text-[var(--orbit-signal-warning-ink)]"
         >
           {{ runtimeConfig.envLabel }}
         </span>
@@ -44,13 +44,9 @@
           <NavigationMenuLink as-child :active="isActive(item.key)">
             <RouterLink
               :to="item.path"
-              class="app-module-link flex h-9 min-w-24 items-center justify-center border-b px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-w-28 md:px-5"
+              class="app-module-link flex min-w-24 items-center justify-center px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-w-28 md:px-5"
               :data-active="isActive(item.key) ? '' : undefined"
-              :class="
-                isActive(item.key)
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'
-              "
+              :class="isActive(item.key) ? '' : 'text-muted-foreground hover:text-foreground'"
             >
               {{ item.label }}
             </RouterLink>
@@ -87,11 +83,11 @@
 
     <DropdownMenuRoot>
       <DropdownMenuTrigger
-        class="app-project-switcher ml-1 flex h-10 max-w-40 cursor-pointer items-center gap-2 rounded-md px-2 text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground md:ml-0 md:h-11 md:max-w-56"
+        class="app-project-switcher ml-1 flex max-w-40 cursor-pointer items-center gap-2 rounded-md text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted md:ml-2 md:max-w-56"
         :aria-label="t('app.projectMenuAria', { project: activeProjectLabel })"
         @click="handleProjectMenuOpen"
       >
-        <Cloud class="size-4 shrink-0" />
+        <Cloud class="app-project-switcher-icon size-4 shrink-0" />
         <AppTruncatedText :text="activeProjectLabel" class="text-sm" as-child>
           <span>{{ activeProjectLabel }}</span>
         </AppTruncatedText>
@@ -111,7 +107,7 @@
               v-for="project in projectStore.activeProjects"
               :key="project.id"
               class="app-option-item justify-start gap-2"
-              :class="{ 'bg-accent': project.id === projectStore.activeProjectId }"
+              :data-selected="project.id === projectStore.activeProjectId ? '' : undefined"
               @select="handleSwitchProject(project.id)"
             >
               <AppTruncatedText :text="project.name" class="flex-1" as-child>

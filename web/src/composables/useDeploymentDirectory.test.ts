@@ -16,11 +16,19 @@ const snapshot = {
   runtime_directory: '/old/api',
   runtime_target_revision: 1,
 };
-const environment = {
-  target_type: 'ssh',
+const environment: EnvironmentResp = {
+  id: '01JENV00000000000000000001',
+  project_id: 'project-1',
+  code: 'demo',
+  platform: 'windows',
+  workspace_root: 'D:/Orbit Workspace',
   target_revision: 2,
-  ssh: { platform: 'windows', workspace_root: 'D:/Orbit Workspace' },
-} as EnvironmentResp;
+  current_node_id: 'node-a',
+  local_display: undefined,
+  accesses: [],
+  created_at: '2026-12-15T00:00:00Z',
+  updated_at: '2026-12-15T00:00:00Z',
+};
 
 describe('deployment directory', () => {
   it('builds a target default and preserves a confirmed directory across revisions', () => {
@@ -31,8 +39,9 @@ describe('deployment directory', () => {
       initialDeploymentDirectory(
         {
           ...environment,
-          ssh: { platform: 'linux', workspace_root: '/srv/orbit' },
-        } as EnvironmentResp,
+          platform: 'linux',
+          workspace_root: '/srv/orbit',
+        },
         snapshot,
         'api'
       )

@@ -169,7 +169,7 @@
   import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
   import SelectControl from '@/components/ui/SelectControl.vue';
-  import type { EnvironmentLocalTargetResp } from '@/gen/proto/orbit/v1/environment/environment';
+  import type { EnvironmentLocalDisplayResp } from '@/gen/proto/orbit/v1/environment/environment';
   import {
     applyEnvironmentPlatform,
     applyEnvironmentTargetType,
@@ -188,7 +188,7 @@
     defineProps<{
       disabled?: boolean;
       localWorkspaceRoot?: string;
-      localDisplay?: EnvironmentLocalTargetResp;
+      localDisplay?: EnvironmentLocalDisplayResp;
       idPrefix?: string;
     }>(),
     {

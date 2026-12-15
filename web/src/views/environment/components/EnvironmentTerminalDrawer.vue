@@ -11,6 +11,7 @@
         <span>{{ t('project.environment.terminal.title') }}</span>
         <span class="min-w-0 break-all text-sm font-normal text-muted-foreground">
           {{ t(`project.environment.targetTypes.${targetType}`) }}
+          <span v-if="accessName">· {{ accessName }}</span>
           <span v-if="identity">· {{ identity }}</span>
         </span>
       </span>
@@ -91,6 +92,7 @@
     open: boolean;
     projectId: string;
     targetType: string;
+    accessName?: string;
     host: string;
     username: string;
   }>();

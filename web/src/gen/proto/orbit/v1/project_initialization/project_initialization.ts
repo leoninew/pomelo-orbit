@@ -5,12 +5,7 @@
 // source: orbit/v1/project_initialization/project_initialization.proto
 
 /* eslint-disable */
-import type {
-  EnvironmentLocalTargetReq,
-  EnvironmentLocalTargetResp,
-  EnvironmentSSHTargetReq,
-  EnvironmentSSHTargetResp,
-} from "../environment/environment";
+import type { EnvironmentResp, EnvironmentSSHAccessReq } from "../environment/environment";
 
 export const protobufPackage = "orbit.v1.project_initialization";
 
@@ -30,20 +25,7 @@ export interface ProjectInitializationDefaults {
   local_username: string;
   rest_api_host_url: string;
   external_domain: string;
-}
-
-export interface ProjectInitializationEnvironmentSnapshot {
-  id: string;
-  target_type: string;
-  workspace_root: string;
-  target_revision: number;
-  last_probe_revision?: number | undefined;
-  last_probe_status?: string | undefined;
-  last_probe_at?: string | undefined;
-  last_probe_diagnostic?: string | undefined;
-  local: EnvironmentLocalTargetResp | undefined;
-  ssh: EnvironmentSSHTargetResp | undefined;
-  target_may_be_shared: boolean;
+  local_node_id: string;
 }
 
 export interface ProjectInitializationGatewaySnapshot {
@@ -60,14 +42,16 @@ export interface ProjectInitializationGatewaySnapshot {
 export interface ProjectInitializationStatusResp {
   status: string;
   defaults: ProjectInitializationDefaults | undefined;
-  environment: ProjectInitializationEnvironmentSnapshot | undefined;
+  environment: EnvironmentResp | undefined;
   gateway: ProjectInitializationGatewaySnapshot | undefined;
 }
 
 export interface ProjectInitializationEnvironmentReq {
   target_type: string;
-  local?: EnvironmentLocalTargetReq | undefined;
-  ssh?: EnvironmentSSHTargetReq | undefined;
+  platform: string;
+  workspace_root: string;
+  access_name: string;
+  ssh?: EnvironmentSSHAccessReq | undefined;
 }
 
 export interface ProjectInitializationSSHCommandResp {

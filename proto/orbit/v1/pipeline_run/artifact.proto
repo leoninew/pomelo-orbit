@@ -4,6 +4,47 @@ package orbit.v1.pipeline_run;
 
 message ArtifactResp {
   string id = 1;
+  string project_id = 2;
+  optional string artifact_registry_id = 3;
+  string artifact_registry_name = 4;
+  string registry_host = 5;
+  string registry_namespace = 6;
+  string image_name = 7;
+  string tag = 8;
+  string image_ref = 9;
+  optional string remote_digest = 10;
+  string local_image_sha256 = 11;
+  string name = 12;
+  string pipeline_run_id = 13;
+  bool pipeline_run_exists = 14;
+  string repository_id = 15;
+  string repository_name = 16;
+  string pipeline_id = 17;
+  string pipeline_name = 18;
+  string pipeline_stage_id = 19;
+  string stage_name = 20;
+  optional string source_commit_sha = 21;
+  optional string application_id = 22;
+  optional string application_name = 23;
+  optional string source_version_id = 24;
+  optional string source_version_label = 25;
+  optional string generated_version_id = 26;
+  optional string generated_version_label = 27;
+  optional string version_component_id = 28;
+  optional string version_component_name = 29;
+  string created_at = 30;
+}
+
+message ArtifactPaginatedResp {
+  repeated ArtifactResp items = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 per_page = 4;
+  int32 pages = 5;
+}
+
+message PipelineRunOutputResp {
+  string id = 1;
   string pipeline_run_id = 2;
   string repository_id = 3;
   string repository_name = 4;
@@ -16,19 +57,13 @@ message ArtifactResp {
   optional string location = 11;
   optional string value = 12;
   optional string value_format = 13;
-  string created_at = 14;
-  optional string image_ref = 15;
-  optional string local_image_sha256 = 16;
-  optional string source_commit_sha = 17;
-  optional string application_id = 18;
-  optional string application_name = 19;
-  optional string source_version_id = 20;
-  optional string source_version_label = 21;
-  optional string generated_version_id = 22;
-  optional string generated_version_label = 23;
-  optional string version_component_id = 24;
-  optional string version_component_name = 25;
-  optional string artifact_registry_id = 26;
-  optional string artifact_registry_name = 27;
+  optional string image_ref = 14;
+  optional string local_image_sha256 = 15;
+  optional string source_commit_sha = 16;
+  string created_at = 17;
 }
-message ArtifactPaginatedResp { repeated ArtifactResp items = 1; int32 total = 2; int32 page = 3; int32 per_page = 4; int32 pages = 5; }
+
+message PipelineRunOutputsResp {
+  repeated PipelineRunOutputResp outputs = 1;
+  repeated ArtifactResp artifacts = 2;
+}

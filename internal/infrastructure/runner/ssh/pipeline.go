@@ -332,20 +332,20 @@ type pipelineDockerRunner struct {
 	root    string
 }
 
-func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (err error) {
+func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (result pipelinerunport.PublishImageResult, err error) {
 	workspace := pipelineWorkspace{root: runner.root}
 	runPath, err := workspace.runPath(input.RunId)
 	if err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
 	directory := path.Join(runPath, "docker-config-"+idutil.NewId())
 	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
 	if err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
 	defer closeClient()
 	if err := client.Mkdir(directory); err != nil {
-		return fmt.Errorf("create remote Docker configuration: %w", err)
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("create remote Docker configuration: %w", err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -355,30 +355,15 @@ func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipe
 	platform := runner.target.Environment.SSH.Platform
 	if platform == model.EnvironmentPlatformLinux {
 		if err := client.Chmod(directory, 0o700); err != nil {
-			return fmt.Errorf("secure remote Docker configuration: %w", err)
+			return pipelinerunport.PublishImageResult{}, fmt.Errorf("secure remote Docker configuration: %w", err)
 		}
 	}
 	if err := writeWorkspaceFile(ctx, client, platform, path.Join(directory, "config.json"), pipelinerunner.FileStoreConfig(input.RegistryHost), 0o600, false, input.RunId); err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	log := &publishLogWriter{writer: input.LogWriter}
-	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string) error {
-		return runner.runDocker(ctx, args, stdin, log, log)
+	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {
+		return runner.runDocker(ctx, args, stdin, stdout, stderr)
 	})
-}
-
-type publishLogWriter struct {
-	mu     sync.Mutex
-	writer io.Writer
-}
-
-func (log *publishLogWriter) Write(content []byte) (int, error) {
-	if log.writer == nil {
-		return len(content), nil
-	}
-	log.mu.Lock()
-	defer log.mu.Unlock()
-	return log.writer.Write(content)
 }
 
 func (runner *pipelineDockerRunner) removeDockerConfig(ctx context.Context, directory string) error {
@@ -481,7 +466,7 @@ func (runner *pipelineDockerRunner) RunCommand(ctx context.Context, opts pipelin
 		return "", ctx.Err()
 	}
 	if err != nil {
-		return "", fmt.Errorf("run SSH command artifact: %w: %s", err, boundedRemoteOutput(stderr.String()))
+		return "", formatRemoteCommandError("run SSH command artifact", err, stderr.String(), stdout.String())
 	}
 	return stdout.String(), nil
 }
@@ -507,7 +492,7 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 	var stdout, stderr bytes.Buffer
 	session.Stdout, session.Stderr = &stdout, &stderr
 	if err := session.Run(command); err != nil {
-		return "", fmt.Errorf("inspect remote image: %w: %s", err, boundedRemoteOutput(stderr.String()))
+		return "", formatRemoteCommandError("inspect remote image", err, stderr.String(), stdout.String())
 	}
 	imageId := strings.TrimSpace(stdout.String())
 	if !strings.HasPrefix(imageId, "sha256:") || len(imageId) <= len("sha256:") {
@@ -533,10 +518,10 @@ func (runner *pipelineDockerRunner) removeContainer(containerName string) error 
 		return err
 	}
 	defer func() { _ = session.Close() }()
-	var output bytes.Buffer
-	session.Stdout, session.Stderr = &output, &output
-	if err := session.Run(command); err != nil && !strings.Contains(output.String(), "No such container") {
-		return fmt.Errorf("clean up remote stage container: %w: %s", err, boundedRemoteOutput(output.String()))
+	var stdout, stderr bytes.Buffer
+	session.Stdout, session.Stderr = &stdout, &stderr
+	if err := session.Run(command); err != nil && !strings.Contains(stdout.String()+stderr.String(), "No such container") {
+		return formatRemoteCommandError("clean up remote stage container", err, stderr.String(), stdout.String())
 	}
 	return nil
 }

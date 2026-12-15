@@ -42,7 +42,7 @@ sql:
           service_component_id: ServiceComponentId
           service_id: ServiceId
           snapshot_id: SnapshotId
-          source_artifact_id: SourceArtifactId
+          source_output_id: SourceOutputId
           source_pipeline_id: SourcePipelineId
           source_template_stage_id: SourceTemplateStageId
           source_version_component_id: SourceVersionComponentId

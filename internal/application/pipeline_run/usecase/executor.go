@@ -168,8 +168,15 @@ func (e Executor) executeStage(ctx context.Context, executionCtx context.Context
 		if err := logWriter.Close(); err != nil {
 			return e.failStage(ctx, projectId, pipelineStageRun, fmt.Sprintf("close stage log writer: %v", err))
 		}
-		content, _, _ := e.logStore.Read(logPath, 0)
+		content, _, readErr := e.logStore.Read(logPath, 0)
 		errMsg := lastLines(string(content), 3)
+		if errMsg == "" {
+			if readErr != nil {
+				errMsg = fmt.Sprintf("stage exited with code %d (read stage log: %v)", exitCode, readErr)
+			} else {
+				errMsg = fmt.Sprintf("stage exited with code %d", exitCode)
+			}
+		}
 		return e.completeStageFailed(ctx, projectId, pipelineStageRun, exitCode, errMsg)
 	}
 
@@ -330,9 +337,9 @@ func (e Executor) saveArtifacts(ctx context.Context, projectId string, run model
 				e.logger.Warn("artifact file not found, skipping", "run", run.Id, "stage", stage.Name, "location", location)
 				continue
 			}
-			created := artifactForRun(run, stage, artifact)
+			created := outputForRun(run, stage, artifact)
 			created.Location = &location
-			if err := e.createArtifact(ctx, created); err != nil {
+			if err := e.createPipelineRunOutput(ctx, created); err != nil {
 				return err
 			}
 		case "command":
@@ -364,10 +371,10 @@ func (e Executor) archiveCommandArtifact(ctx context.Context, run model.Pipeline
 	if artifact.Format == "git_object_id" && !gitObjectIdPattern.MatchString(value) {
 		return fmt.Errorf("command artifact %s must be a 40 or 64 character hexadecimal Git object Id", artifact.Name)
 	}
-	created := artifactForRun(run, stage, artifact)
+	created := outputForRun(run, stage, artifact)
 	created.Value = &value
 	created.ValueFormat = &artifact.Format
-	if err := e.createArtifact(ctx, created); err != nil {
+	if err := e.createPipelineRunOutput(ctx, created); err != nil {
 		return err
 	}
 	return nil
@@ -382,50 +389,93 @@ func (e Executor) archiveContainerImageArtifact(ctx context.Context, run model.P
 	if err != nil {
 		return fmt.Errorf("inspect local image %s: %w", artifact.Reference, err)
 	}
-	created := artifactForRun(run, stage, artifact)
-	created.ImageRef = &artifact.Reference
-	created.LocalImageSha256 = &imageId
-	if artifact.ComponentName != nil {
-		source, err := sourceCommitArtifactForStage(stage, stages)
-		if err != nil {
-			return err
-		}
-		sourceArtifact, err := e.store.CommandArtifactByRunStageAndName(ctx, projectId, run.Id, source.ProducerStageId, source.Artifact.Name)
-		if err != nil {
-			return fmt.Errorf("load source command artifact: %w", err)
-		}
-		if sourceArtifact.Value == nil || sourceArtifact.ValueFormat == nil || *sourceArtifact.ValueFormat != "git_object_id" || !gitObjectIdPattern.MatchString(*sourceArtifact.Value) {
-			return fmt.Errorf("source command artifact %s is not a valid Git object Id", source.Artifact.Name)
-		}
-		created.SourceArtifactId = &sourceArtifact.Id
-		created.SourceCommitSha = sourceArtifact.Value
+	sourceOutputId, sourceCommitSha, err := e.resolveSourceCommit(ctx, projectId, run.Id, stage, stages, artifact.ComponentName != nil)
+	if err != nil {
+		return err
 	}
-	if target != nil {
-		ref := ArchiveImageRef(*target)
-		if err := e.publishImage(ctx, run.Id, imageId, ref, target, logWriter); err != nil {
-			return fmt.Errorf("publish image %s: %w", ref, err)
-		}
-		created.ImageRef, created.ArtifactRegistryId, created.ArtifactRegistryName = &ref, &target.RegistryId, &target.RegistryName
+	if target == nil {
+		created := outputForRun(run, stage, artifact)
+		created.ImageRef = &artifact.Reference
+		created.LocalImageSha256 = &imageId
+		created.SourceOutputId = sourceOutputId
+		created.SourceCommitSha = sourceCommitSha
+		return e.createPipelineRunOutput(ctx, created)
 	}
-	return e.createArtifact(ctx, created)
+	ref := ArchiveImageRef(*target)
+	publishResult, err := e.publishImage(ctx, run.Id, imageId, ref, target, logWriter)
+	if err != nil {
+		return fmt.Errorf("publish image %s: %w", ref, err)
+	}
+	resolvedProjectId := projectId
+	if resolvedProjectId == "" && run.ProjectId != nil {
+		resolvedProjectId = *run.ProjectId
+	}
+	created := model.RegistryArtifact{
+		Id:                   idutil.NewId(),
+		ProjectId:            resolvedProjectId,
+		ArtifactRegistryId:   optionalNonEmptyString(target.RegistryId),
+		ArtifactRegistryName: target.RegistryName,
+		RegistryHost:         target.Host,
+		RegistryNamespace:    target.Namespace,
+		ImageName:            target.ImageName,
+		Tag:                  target.Tag,
+		ImageRef:             ref,
+		RemoteDigest:         optionalNonEmptyString(publishResult.RemoteDigest),
+		LocalImageSha256:     imageId,
+		Name:                 artifact.Name,
+		PipelineRunId:        run.Id,
+		RepositoryId:         run.RepositoryId,
+		RepositoryName:       run.RepositoryName,
+		PipelineId:           run.PipelineId,
+		PipelineName:         run.PipelineName,
+		PipelineStageId:      stage.Id,
+		StageName:            stage.Name,
+		SourceCommitSha:      sourceCommitSha,
+		CreatedAt:            now(),
+	}
+	return e.store.CreateRegistryArtifact(ctx, created)
 }
 
-func (e Executor) publishImage(ctx context.Context, runId, imageId, targetRef string, target *model.RunArchiveTarget, logWriter io.Writer) error {
+func (e Executor) resolveSourceCommit(ctx context.Context, projectId, runId string, stage model.StageDefinition, stages map[string]model.StageDefinition, required bool) (*string, *string, error) {
+	source, err := sourceCommitArtifactForStage(stage, stages)
+	if err != nil {
+		if required {
+			return nil, nil, err
+		}
+		return nil, nil, nil
+	}
+	sourceOutput, err := e.store.CommandOutputByRunStageAndName(ctx, projectId, runId, source.ProducerStageId, source.Artifact.Name)
+	if err != nil {
+		if required {
+			return nil, nil, fmt.Errorf("load source command output: %w", err)
+		}
+		return nil, nil, nil
+	}
+	if sourceOutput.Value == nil || sourceOutput.ValueFormat == nil || *sourceOutput.ValueFormat != "git_object_id" || !gitObjectIdPattern.MatchString(*sourceOutput.Value) {
+		if required {
+			return nil, nil, fmt.Errorf("source command output %s is not a valid Git object Id", source.Artifact.Name)
+		}
+		return nil, nil, nil
+	}
+	return &sourceOutput.Id, sourceOutput.Value, nil
+}
+
+func (e Executor) publishImage(ctx context.Context, runId, imageId, targetRef string, target *model.RunArchiveTarget, logWriter io.Writer) (pipelinerunport.PublishImageResult, error) {
 	publisher, ok := e.runner.(pipelinerunport.ImagePublisher)
 	if !ok {
-		return errors.New("image publishing is unavailable")
+		return pipelinerunport.PublishImageResult{}, errors.New("image publishing is unavailable")
 	}
 	credential, err := e.store.RegistryCredential(ctx, target.CredentialId)
 	if err != nil {
-		return fmt.Errorf("load registry credential: %w", err)
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("load registry credential: %w", err)
 	}
 	data, err := security.DecryptString(e.secretKey, credential.EncryptedData)
 	if err != nil {
-		return fmt.Errorf("decrypt registry credential: %w", err)
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("decrypt registry credential: %w", err)
 	}
 	username, password, err := splitUsernameTokenCredential(model.CredentialTypeRegistry, data)
 	if err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
 	return publisher.PublishImage(ctx, pipelinerunport.PublishImageInput{
 		RunId: runId, ImageId: imageId, TargetRef: targetRef, RegistryHost: archiveRegistryHost(target.Host),
@@ -435,12 +485,21 @@ func (e Executor) publishImage(ctx context.Context, runId, imageId, targetRef st
 
 type forkBuildVersionStore interface {
 	PipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string) (model.PipelineRunVersionBinding, error)
-	ListArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.Artifact, error)
+	ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error)
+	ListPipelineRunOutputsByRun(ctx context.Context, projectId string, runId string) ([]model.PipelineRunOutput, error)
 	CompletePipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string, generatedVersionId string, generatedVersionLabel string) error
 }
 
 func (e Executor) forkBuildVersion(ctx context.Context, projectId string, run model.PipelineRun, stages []model.StageDefinition, runtimeDatetime string) error {
 	return forkBuildVersion(ctx, e.store, e.transactionRunner, e.versionForker, projectId, run, stages, runtimeDatetime)
+}
+
+type buildImageCandidate struct {
+	artifactId       *string
+	name             string
+	imageRef         string
+	localImageSha256 string
+	sourceCommitSha  string
 }
 
 func forkBuildVersion(ctx context.Context, store forkBuildVersionStore, transactionRunner pipelinerunport.TransactionRunner, versionForker applicationport.BuildVersionForker, projectId string, run model.PipelineRun, stages []model.StageDefinition, runtimeDatetime string) error {
@@ -457,21 +516,53 @@ func forkBuildVersion(ctx context.Context, store forkBuildVersionStore, transact
 	if versionForker == nil {
 		return fmt.Errorf("application version forker is unavailable")
 	}
-	artifacts, err := store.ListArtifactsByRun(ctx, projectId, run.Id)
+	outputs, err := store.ListPipelineRunOutputsByRun(ctx, projectId, run.Id)
 	if err != nil {
-		return fmt.Errorf("load pipeline artifacts: %w", err)
+		return fmt.Errorf("load pipeline run outputs: %w", err)
 	}
-	byStageArtifact := map[string]model.Artifact{}
+	artifacts, err := store.ListRegistryArtifactsByRun(ctx, projectId, run.Id)
+	if err != nil {
+		return fmt.Errorf("load pipeline registry artifacts: %w", err)
+	}
+	byStageOutput := make(map[string]buildImageCandidate, len(outputs)+len(artifacts))
+	for _, output := range outputs {
+		if output.Collector != "docker_image" || output.ImageRef == nil || output.LocalImageSha256 == nil || output.SourceCommitSha == nil {
+			continue
+		}
+		byStageOutput[output.PipelineStageId+"\x00"+output.Name] = buildImageCandidate{
+			name:             output.Name,
+			imageRef:         *output.ImageRef,
+			localImageSha256: *output.LocalImageSha256,
+			sourceCommitSha:  *output.SourceCommitSha,
+		}
+	}
 	for _, artifact := range artifacts {
-		byStageArtifact[artifact.PipelineStageId+"\x00"+artifact.Name] = artifact
+		if artifact.ImageRef == "" || artifact.LocalImageSha256 == "" || artifact.SourceCommitSha == nil {
+			continue
+		}
+		artifactId := artifact.Id
+		byStageOutput[artifact.PipelineStageId+"\x00"+artifact.Name] = buildImageCandidate{
+			artifactId:       &artifactId,
+			name:             artifact.Name,
+			imageRef:         artifact.ImageRef,
+			localImageSha256: artifact.LocalImageSha256,
+			sourceCommitSha:  *artifact.SourceCommitSha,
+		}
 	}
 	updates := make([]applicationport.BuildVersionComponentUpdate, 0)
 	for _, mapping := range componentMappings(stages) {
-		artifact, exists := byStageArtifact[mapping.Stage.Id+"\x00"+mapping.Artifact.Name]
-		if !exists || artifact.ImageRef == nil || artifact.LocalImageSha256 == nil || artifact.SourceCommitSha == nil {
+		candidate, exists := byStageOutput[mapping.Stage.Id+"\x00"+mapping.Artifact.Name]
+		if !exists {
 			return fmt.Errorf("component-bound artifact %s from stage %s was not collected", mapping.Artifact.Name, mapping.Stage.Name)
 		}
-		updates = append(updates, applicationport.BuildVersionComponentUpdate{ComponentName: mapping.ComponentName, Image: *artifact.ImageRef, ArtifactId: artifact.Id, ArtifactName: artifact.Name, LocalImageSha256: *artifact.LocalImageSha256, SourceCommitSha: *artifact.SourceCommitSha})
+		updates = append(updates, applicationport.BuildVersionComponentUpdate{
+			ComponentName:    mapping.ComponentName,
+			Image:            candidate.imageRef,
+			ArtifactId:       candidate.artifactId,
+			ArtifactName:     candidate.name,
+			LocalImageSha256: candidate.localImageSha256,
+			SourceCommitSha:  candidate.sourceCommitSha,
+		})
 	}
 	if len(updates) == 0 {
 		return nil
@@ -538,37 +629,45 @@ func sourceCommitArtifactForStage(stage model.StageDefinition, stages map[string
 	return candidates[0], nil
 }
 
-func artifactForRun(run model.PipelineRun, stage model.StageDefinition, config model.ArtifactConfig) model.Artifact {
-	return model.Artifact{
+func outputForRun(run model.PipelineRun, stage model.StageDefinition, config model.ArtifactConfig) model.PipelineRunOutput {
+	return model.PipelineRunOutput{
 		Id: idutil.NewId(), ProjectId: run.ProjectId, PipelineRunId: run.Id, RepositoryId: run.RepositoryId, RepositoryName: run.RepositoryName,
 		PipelineId: run.PipelineId, PipelineName: run.PipelineName, PipelineStageId: stage.Id, StageName: stage.Name,
 		Collector: config.Collector, Name: config.Name, CreatedAt: now(),
 	}
 }
 
-func (e Executor) createArtifact(ctx context.Context, artifact model.Artifact) error {
-	if err := validateArtifactPayload(artifact); err != nil {
-		return err
+func optionalNonEmptyString(value string) *string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
 	}
-	return e.store.CreateArtifact(ctx, artifact)
+	return &value
 }
 
-func validateArtifactPayload(artifact model.Artifact) error {
-	switch artifact.Collector {
+func (e Executor) createPipelineRunOutput(ctx context.Context, output model.PipelineRunOutput) error {
+	if err := validatePipelineRunOutputPayload(output); err != nil {
+		return err
+	}
+	return e.store.CreatePipelineRunOutput(ctx, output)
+}
+
+func validatePipelineRunOutputPayload(output model.PipelineRunOutput) error {
+	switch output.Collector {
 	case "file":
-		if artifact.Location == nil || artifact.Value != nil || artifact.ValueFormat != nil || artifact.ImageRef != nil || artifact.LocalImageSha256 != nil {
-			return fmt.Errorf("invalid file artifact payload")
+		if output.Location == nil || output.Value != nil || output.ValueFormat != nil || output.ImageRef != nil || output.LocalImageSha256 != nil {
+			return fmt.Errorf("invalid file output payload")
 		}
 	case "command":
-		if artifact.Location != nil || artifact.Value == nil || artifact.ImageRef != nil || artifact.LocalImageSha256 != nil || artifact.ValueFormat == nil || (*artifact.ValueFormat != "text" && *artifact.ValueFormat != "git_object_id") {
-			return fmt.Errorf("invalid command artifact payload")
+		if output.Location != nil || output.Value == nil || output.ImageRef != nil || output.LocalImageSha256 != nil || output.ValueFormat == nil || (*output.ValueFormat != "text" && *output.ValueFormat != "git_object_id") {
+			return fmt.Errorf("invalid command output payload")
 		}
 	case "docker_image":
-		if artifact.Location != nil || artifact.Value != nil || artifact.ValueFormat != nil || artifact.ImageRef == nil || artifact.LocalImageSha256 == nil {
-			return fmt.Errorf("invalid docker image artifact payload")
+		if output.Location != nil || output.Value != nil || output.ValueFormat != nil || output.ImageRef == nil || output.LocalImageSha256 == nil {
+			return fmt.Errorf("invalid docker image output payload")
 		}
 	default:
-		return fmt.Errorf("unsupported artifact collector %s", artifact.Collector)
+		return fmt.Errorf("unsupported output collector %s", output.Collector)
 	}
 	return nil
 }

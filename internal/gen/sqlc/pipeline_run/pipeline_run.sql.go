@@ -11,91 +11,6 @@ import (
 	"time"
 )
 
-const artifactById = `-- name: ArtifactById :one
-SELECT artifact.artifact_registry_id, artifact.artifact_registry_name,
-       artifact.id, artifact.project_id, artifact.pipeline_run_id, artifact.repository_id, artifact.repository_name, artifact.pipeline_id, artifact.pipeline_name, artifact.pipeline_stage_id, artifact.stage_name, artifact.collector, artifact.name, artifact.location, artifact.value, artifact.value_format, artifact.image_ref, artifact.local_image_sha256, artifact.source_artifact_id, source_artifact.value AS source_commit_sha, binding.application_id, binding.application_name, binding.source_version_id, binding.source_version_label, binding.generated_version_id, binding.generated_version_label, version_component.id AS version_component_id, version_component.name AS version_component_name, artifact.created_at
-FROM artifact
-LEFT JOIN artifact AS source_artifact ON source_artifact.id = artifact.source_artifact_id AND source_artifact.value_format = 'git_object_id'
-LEFT JOIN pipeline_run_version_binding AS binding ON binding.pipeline_run_id = artifact.pipeline_run_id
-LEFT JOIN version_component ON version_component.artifact_id = artifact.id
-WHERE artifact.id = ?
-  AND artifact.project_id = ?
-`
-
-type ArtifactByIdParams struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-}
-
-type ArtifactByIdRow struct {
-	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
-	ArtifactRegistryName  sql.NullString `db:"artifact_registry_name"`
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	PipelineRunId         string         `db:"pipeline_run_id"`
-	RepositoryId          string         `db:"repository_id"`
-	RepositoryName        string         `db:"repository_name"`
-	PipelineId            string         `db:"pipeline_id"`
-	PipelineName          string         `db:"pipeline_name"`
-	PipelineStageId       string         `db:"pipeline_stage_id"`
-	StageName             string         `db:"stage_name"`
-	Collector             string         `db:"collector"`
-	Name                  string         `db:"name"`
-	Location              sql.NullString `db:"location"`
-	Value                 sql.NullString `db:"value"`
-	ValueFormat           sql.NullString `db:"value_format"`
-	ImageRef              sql.NullString `db:"image_ref"`
-	LocalImageSha256      sql.NullString `db:"local_image_sha256"`
-	SourceArtifactId      sql.NullString `db:"source_artifact_id"`
-	SourceCommitSha       sql.NullString `db:"source_commit_sha"`
-	ApplicationId         sql.NullString `db:"application_id"`
-	ApplicationName       sql.NullString `db:"application_name"`
-	SourceVersionId       sql.NullString `db:"source_version_id"`
-	SourceVersionLabel    sql.NullString `db:"source_version_label"`
-	GeneratedVersionId    sql.NullString `db:"generated_version_id"`
-	GeneratedVersionLabel sql.NullString `db:"generated_version_label"`
-	VersionComponentId    sql.NullString `db:"version_component_id"`
-	VersionComponentName  sql.NullString `db:"version_component_name"`
-	CreatedAt             time.Time      `db:"created_at"`
-}
-
-func (q *Queries) ArtifactById(ctx context.Context, arg ArtifactByIdParams) (ArtifactByIdRow, error) {
-	row := q.db.QueryRowContext(ctx, artifactById, arg.Id, arg.ProjectId)
-	var i ArtifactByIdRow
-	err := row.Scan(
-		&i.ArtifactRegistryId,
-		&i.ArtifactRegistryName,
-		&i.Id,
-		&i.ProjectId,
-		&i.PipelineRunId,
-		&i.RepositoryId,
-		&i.RepositoryName,
-		&i.PipelineId,
-		&i.PipelineName,
-		&i.PipelineStageId,
-		&i.StageName,
-		&i.Collector,
-		&i.Name,
-		&i.Location,
-		&i.Value,
-		&i.ValueFormat,
-		&i.ImageRef,
-		&i.LocalImageSha256,
-		&i.SourceArtifactId,
-		&i.SourceCommitSha,
-		&i.ApplicationId,
-		&i.ApplicationName,
-		&i.SourceVersionId,
-		&i.SourceVersionLabel,
-		&i.GeneratedVersionId,
-		&i.GeneratedVersionLabel,
-		&i.VersionComponentId,
-		&i.VersionComponentName,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const beginPipelineRun = `-- name: BeginPipelineRun :execrows
 UPDATE pipeline_run SET status = ?, started_at = ?
 WHERE id = ?
@@ -234,8 +149,8 @@ func (q *Queries) CancelRunningPipelineStageRuns(ctx context.Context, arg Cancel
 	return result.RowsAffected()
 }
 
-const commandArtifactByRunStageAndName = `-- name: CommandArtifactByRunStageAndName :one
-SELECT id, value, value_format FROM artifact
+const commandOutputByRunStageAndName = `-- name: CommandOutputByRunStageAndName :one
+SELECT id, value, value_format FROM pipeline_run_output
 WHERE pipeline_run_id = ?
   AND pipeline_stage_id = ?
   AND name = ?
@@ -243,32 +158,32 @@ WHERE pipeline_run_id = ?
   AND EXISTS (
     SELECT 1
     FROM pipeline_run
-    WHERE pipeline_run.id = artifact.pipeline_run_id
+    WHERE pipeline_run.id = pipeline_run_output.pipeline_run_id
       AND pipeline_run.project_id = ?
   )
 `
 
-type CommandArtifactByRunStageAndNameParams struct {
+type CommandOutputByRunStageAndNameParams struct {
 	PipelineRunId   string         `db:"pipeline_run_id"`
 	PipelineStageId string         `db:"pipeline_stage_id"`
 	Name            string         `db:"name"`
 	ProjectId       sql.NullString `db:"project_id"`
 }
 
-type CommandArtifactByRunStageAndNameRow struct {
+type CommandOutputByRunStageAndNameRow struct {
 	Id          string         `db:"id"`
 	Value       sql.NullString `db:"value"`
 	ValueFormat sql.NullString `db:"value_format"`
 }
 
-func (q *Queries) CommandArtifactByRunStageAndName(ctx context.Context, arg CommandArtifactByRunStageAndNameParams) (CommandArtifactByRunStageAndNameRow, error) {
-	row := q.db.QueryRowContext(ctx, commandArtifactByRunStageAndName,
+func (q *Queries) CommandOutputByRunStageAndName(ctx context.Context, arg CommandOutputByRunStageAndNameParams) (CommandOutputByRunStageAndNameRow, error) {
+	row := q.db.QueryRowContext(ctx, commandOutputByRunStageAndName,
 		arg.PipelineRunId,
 		arg.PipelineStageId,
 		arg.Name,
 		arg.ProjectId,
 	)
-	var i CommandArtifactByRunStageAndNameRow
+	var i CommandOutputByRunStageAndNameRow
 	err := row.Scan(&i.Id, &i.Value, &i.ValueFormat)
 	return i, err
 }
@@ -424,37 +339,6 @@ func (q *Queries) CountActivePipelineRunsByRepository(ctx context.Context, arg C
 	return count, err
 }
 
-const countArtifacts = `-- name: CountArtifacts :one
-SELECT COUNT(*) FROM artifact
-WHERE project_id = ?
-  AND (CAST(? AS CHAR) IS NULL OR repository_id = ?)
-  AND (CAST(? AS CHAR) IS NULL OR pipeline_id = ?)
-  AND (CAST(? AS CHAR) IS NULL OR name LIKE ? OR stage_name LIKE ?)
-`
-
-type CountArtifactsParams struct {
-	ProjectId     sql.NullString `db:"project_id"`
-	RepositoryId  sql.NullString `db:"repository_id"`
-	PipelineId    sql.NullString `db:"pipeline_id"`
-	SearchPattern sql.NullString `db:"search_pattern"`
-}
-
-func (q *Queries) CountArtifacts(ctx context.Context, arg CountArtifactsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countArtifacts,
-		arg.ProjectId,
-		arg.RepositoryId,
-		arg.RepositoryId,
-		arg.PipelineId,
-		arg.PipelineId,
-		arg.SearchPattern,
-		arg.SearchPattern,
-		arg.SearchPattern,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countCDConfigurationReferences = `-- name: CountCDConfigurationReferences :one
 SELECT COUNT(*)
 FROM pipeline_run_version_binding
@@ -523,24 +407,24 @@ func (q *Queries) DeletePipelineRun(ctx context.Context, arg DeletePipelineRunPa
 	return err
 }
 
-const deletePipelineRunArtifacts = `-- name: DeletePipelineRunArtifacts :exec
-DELETE FROM artifact
+const deletePipelineRunOutputs = `-- name: DeletePipelineRunOutputs :exec
+DELETE FROM pipeline_run_output
 WHERE pipeline_run_id = ?
   AND EXISTS (
     SELECT 1
     FROM pipeline_run
-    WHERE pipeline_run.id = artifact.pipeline_run_id
+    WHERE pipeline_run.id = pipeline_run_output.pipeline_run_id
       AND pipeline_run.project_id = ?
   )
 `
 
-type DeletePipelineRunArtifactsParams struct {
+type DeletePipelineRunOutputsParams struct {
 	PipelineRunId string         `db:"pipeline_run_id"`
 	ProjectId     sql.NullString `db:"project_id"`
 }
 
-func (q *Queries) DeletePipelineRunArtifacts(ctx context.Context, arg DeletePipelineRunArtifactsParams) error {
-	_, err := q.db.ExecContext(ctx, deletePipelineRunArtifacts, arg.PipelineRunId, arg.ProjectId)
+func (q *Queries) DeletePipelineRunOutputs(ctx context.Context, arg DeletePipelineRunOutputsParams) error {
+	_, err := q.db.ExecContext(ctx, deletePipelineRunOutputs, arg.PipelineRunId, arg.ProjectId)
 	return err
 }
 
@@ -583,60 +467,6 @@ type DeletePipelineStageRunsParams struct {
 
 func (q *Queries) DeletePipelineStageRuns(ctx context.Context, arg DeletePipelineStageRunsParams) error {
 	_, err := q.db.ExecContext(ctx, deletePipelineStageRuns, arg.PipelineRunId, arg.ProjectId)
-	return err
-}
-
-const insertArtifact = `-- name: InsertArtifact :exec
-INSERT INTO artifact (id, project_id, pipeline_run_id, repository_id, repository_name, pipeline_id, pipeline_name, pipeline_stage_id, stage_name, collector, name, location, value, value_format, image_ref, local_image_sha256, source_artifact_id, created_at, artifact_registry_id, artifact_registry_name)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertArtifactParams struct {
-	Id                   string         `db:"id"`
-	ProjectId            sql.NullString `db:"project_id"`
-	PipelineRunId        string         `db:"pipeline_run_id"`
-	RepositoryId         string         `db:"repository_id"`
-	RepositoryName       string         `db:"repository_name"`
-	PipelineId           string         `db:"pipeline_id"`
-	PipelineName         string         `db:"pipeline_name"`
-	PipelineStageId      string         `db:"pipeline_stage_id"`
-	StageName            string         `db:"stage_name"`
-	Collector            string         `db:"collector"`
-	Name                 string         `db:"name"`
-	Location             sql.NullString `db:"location"`
-	Value                sql.NullString `db:"value"`
-	ValueFormat          sql.NullString `db:"value_format"`
-	ImageRef             sql.NullString `db:"image_ref"`
-	LocalImageSha256     sql.NullString `db:"local_image_sha256"`
-	SourceArtifactId     sql.NullString `db:"source_artifact_id"`
-	CreatedAt            time.Time      `db:"created_at"`
-	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
-	ArtifactRegistryName sql.NullString `db:"artifact_registry_name"`
-}
-
-func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) error {
-	_, err := q.db.ExecContext(ctx, insertArtifact,
-		arg.Id,
-		arg.ProjectId,
-		arg.PipelineRunId,
-		arg.RepositoryId,
-		arg.RepositoryName,
-		arg.PipelineId,
-		arg.PipelineName,
-		arg.PipelineStageId,
-		arg.StageName,
-		arg.Collector,
-		arg.Name,
-		arg.Location,
-		arg.Value,
-		arg.ValueFormat,
-		arg.ImageRef,
-		arg.LocalImageSha256,
-		arg.SourceArtifactId,
-		arg.CreatedAt,
-		arg.ArtifactRegistryId,
-		arg.ArtifactRegistryName,
-	)
 	return err
 }
 
@@ -693,6 +523,65 @@ func (q *Queries) InsertPipelineRun(ctx context.Context, arg InsertPipelineRunPa
 		arg.StartedAt,
 		arg.FinishedAt,
 		arg.ErrorMessage,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertPipelineRunOutput = `-- name: InsertPipelineRunOutput :exec
+INSERT INTO pipeline_run_output (
+  id, project_id, pipeline_run_id, repository_id, repository_name,
+  pipeline_id, pipeline_name, pipeline_stage_id, stage_name, collector,
+  name, location, value, value_format, image_ref, local_image_sha256,
+  source_output_id, created_at
+) VALUES (
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?,
+  ?, ?
+)
+`
+
+type InsertPipelineRunOutputParams struct {
+	Id               string         `db:"id"`
+	ProjectId        sql.NullString `db:"project_id"`
+	PipelineRunId    string         `db:"pipeline_run_id"`
+	RepositoryId     string         `db:"repository_id"`
+	RepositoryName   string         `db:"repository_name"`
+	PipelineId       string         `db:"pipeline_id"`
+	PipelineName     string         `db:"pipeline_name"`
+	PipelineStageId  string         `db:"pipeline_stage_id"`
+	StageName        string         `db:"stage_name"`
+	Collector        string         `db:"collector"`
+	Name             string         `db:"name"`
+	Location         sql.NullString `db:"location"`
+	Value            sql.NullString `db:"value"`
+	ValueFormat      sql.NullString `db:"value_format"`
+	ImageRef         sql.NullString `db:"image_ref"`
+	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
+	SourceOutputId   sql.NullString `db:"source_output_id"`
+	CreatedAt        time.Time      `db:"created_at"`
+}
+
+func (q *Queries) InsertPipelineRunOutput(ctx context.Context, arg InsertPipelineRunOutputParams) error {
+	_, err := q.db.ExecContext(ctx, insertPipelineRunOutput,
+		arg.Id,
+		arg.ProjectId,
+		arg.PipelineRunId,
+		arg.RepositoryId,
+		arg.RepositoryName,
+		arg.PipelineId,
+		arg.PipelineName,
+		arg.PipelineStageId,
+		arg.StageName,
+		arg.Collector,
+		arg.Name,
+		arg.Location,
+		arg.Value,
+		arg.ValueFormat,
+		arg.ImageRef,
+		arg.LocalImageSha256,
+		arg.SourceOutputId,
 		arg.CreatedAt,
 	)
 	return err
@@ -758,186 +647,73 @@ func (q *Queries) InsertPipelineStageRun(ctx context.Context, arg InsertPipeline
 	return err
 }
 
-const listArtifacts = `-- name: ListArtifacts :many
-SELECT artifact.artifact_registry_id, artifact.artifact_registry_name,
-       artifact.id, artifact.project_id, artifact.pipeline_run_id, artifact.repository_id, artifact.repository_name, artifact.pipeline_id, artifact.pipeline_name, artifact.pipeline_stage_id, artifact.stage_name, artifact.collector, artifact.name, artifact.location, artifact.value, artifact.value_format, artifact.image_ref, artifact.local_image_sha256, artifact.source_artifact_id, source_artifact.value AS source_commit_sha, binding.application_id, binding.application_name, binding.source_version_id, binding.source_version_label, binding.generated_version_id, binding.generated_version_label, version_component.id AS version_component_id, version_component.name AS version_component_name, artifact.created_at
-FROM artifact
-LEFT JOIN artifact AS source_artifact ON source_artifact.id = artifact.source_artifact_id AND source_artifact.value_format = 'git_object_id'
-LEFT JOIN pipeline_run_version_binding AS binding ON binding.pipeline_run_id = artifact.pipeline_run_id
-LEFT JOIN version_component ON version_component.artifact_id = artifact.id
-WHERE artifact.project_id = ?
-  AND (CAST(? AS CHAR) IS NULL OR artifact.repository_id = ?)
-  AND (CAST(? AS CHAR) IS NULL OR artifact.pipeline_id = ?)
-  AND (CAST(? AS CHAR) IS NULL OR artifact.name LIKE ? OR artifact.stage_name LIKE ?)
-ORDER BY artifact.id DESC LIMIT ? OFFSET ?
+const listPipelineRunOutputsByRun = `-- name: ListPipelineRunOutputsByRun :many
+SELECT
+  o.id,
+  o.project_id,
+  o.pipeline_run_id,
+  o.repository_id,
+  o.repository_name,
+  o.pipeline_id,
+  o.pipeline_name,
+  o.pipeline_stage_id,
+  o.stage_name,
+  o.collector,
+  o.name,
+  o.location,
+  o.value,
+  o.value_format,
+  o.image_ref,
+  o.local_image_sha256,
+  o.source_output_id,
+  source_output.value AS source_commit_sha,
+  o.created_at
+FROM pipeline_run_output AS o
+LEFT JOIN pipeline_run_output AS source_output
+  ON source_output.id = o.source_output_id
+  AND source_output.value_format = 'git_object_id'
+WHERE o.pipeline_run_id = ?
+  AND o.project_id = ?
+ORDER BY o.created_at, o.id
 `
 
-type ListArtifactsParams struct {
-	ProjectId     sql.NullString `db:"project_id"`
-	RepositoryId  sql.NullString `db:"repository_id"`
-	PipelineId    sql.NullString `db:"pipeline_id"`
-	SearchPattern sql.NullString `db:"search_pattern"`
-	Limit         int32          `db:"limit"`
-	Offset        int32          `db:"offset"`
-}
-
-type ListArtifactsRow struct {
-	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
-	ArtifactRegistryName  sql.NullString `db:"artifact_registry_name"`
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	PipelineRunId         string         `db:"pipeline_run_id"`
-	RepositoryId          string         `db:"repository_id"`
-	RepositoryName        string         `db:"repository_name"`
-	PipelineId            string         `db:"pipeline_id"`
-	PipelineName          string         `db:"pipeline_name"`
-	PipelineStageId       string         `db:"pipeline_stage_id"`
-	StageName             string         `db:"stage_name"`
-	Collector             string         `db:"collector"`
-	Name                  string         `db:"name"`
-	Location              sql.NullString `db:"location"`
-	Value                 sql.NullString `db:"value"`
-	ValueFormat           sql.NullString `db:"value_format"`
-	ImageRef              sql.NullString `db:"image_ref"`
-	LocalImageSha256      sql.NullString `db:"local_image_sha256"`
-	SourceArtifactId      sql.NullString `db:"source_artifact_id"`
-	SourceCommitSha       sql.NullString `db:"source_commit_sha"`
-	ApplicationId         sql.NullString `db:"application_id"`
-	ApplicationName       sql.NullString `db:"application_name"`
-	SourceVersionId       sql.NullString `db:"source_version_id"`
-	SourceVersionLabel    sql.NullString `db:"source_version_label"`
-	GeneratedVersionId    sql.NullString `db:"generated_version_id"`
-	GeneratedVersionLabel sql.NullString `db:"generated_version_label"`
-	VersionComponentId    sql.NullString `db:"version_component_id"`
-	VersionComponentName  sql.NullString `db:"version_component_name"`
-	CreatedAt             time.Time      `db:"created_at"`
-}
-
-func (q *Queries) ListArtifacts(ctx context.Context, arg ListArtifactsParams) ([]ListArtifactsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listArtifacts,
-		arg.ProjectId,
-		arg.RepositoryId,
-		arg.RepositoryId,
-		arg.PipelineId,
-		arg.PipelineId,
-		arg.SearchPattern,
-		arg.SearchPattern,
-		arg.SearchPattern,
-		arg.Limit,
-		arg.Offset,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListArtifactsRow
-	for rows.Next() {
-		var i ListArtifactsRow
-		if err := rows.Scan(
-			&i.ArtifactRegistryId,
-			&i.ArtifactRegistryName,
-			&i.Id,
-			&i.ProjectId,
-			&i.PipelineRunId,
-			&i.RepositoryId,
-			&i.RepositoryName,
-			&i.PipelineId,
-			&i.PipelineName,
-			&i.PipelineStageId,
-			&i.StageName,
-			&i.Collector,
-			&i.Name,
-			&i.Location,
-			&i.Value,
-			&i.ValueFormat,
-			&i.ImageRef,
-			&i.LocalImageSha256,
-			&i.SourceArtifactId,
-			&i.SourceCommitSha,
-			&i.ApplicationId,
-			&i.ApplicationName,
-			&i.SourceVersionId,
-			&i.SourceVersionLabel,
-			&i.GeneratedVersionId,
-			&i.GeneratedVersionLabel,
-			&i.VersionComponentId,
-			&i.VersionComponentName,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listArtifactsByRun = `-- name: ListArtifactsByRun :many
-SELECT artifact.artifact_registry_id, artifact.artifact_registry_name,
-       artifact.id, artifact.project_id, artifact.pipeline_run_id, artifact.repository_id, artifact.repository_name, artifact.pipeline_id, artifact.pipeline_name, artifact.pipeline_stage_id, artifact.stage_name, artifact.collector, artifact.name, artifact.location, artifact.value, artifact.value_format, artifact.image_ref, artifact.local_image_sha256, artifact.source_artifact_id, source_artifact.value AS source_commit_sha, binding.application_id, binding.application_name, binding.source_version_id, binding.source_version_label, binding.generated_version_id, binding.generated_version_label, version_component.id AS version_component_id, version_component.name AS version_component_name, artifact.created_at
-FROM artifact
-LEFT JOIN artifact AS source_artifact ON source_artifact.id = artifact.source_artifact_id AND source_artifact.value_format = 'git_object_id'
-LEFT JOIN pipeline_run_version_binding AS binding ON binding.pipeline_run_id = artifact.pipeline_run_id
-LEFT JOIN version_component ON version_component.artifact_id = artifact.id
-WHERE artifact.pipeline_run_id = ?
-  AND artifact.project_id = ?
-ORDER BY artifact.created_at, artifact.id
-`
-
-type ListArtifactsByRunParams struct {
+type ListPipelineRunOutputsByRunParams struct {
 	PipelineRunId string         `db:"pipeline_run_id"`
 	ProjectId     sql.NullString `db:"project_id"`
 }
 
-type ListArtifactsByRunRow struct {
-	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
-	ArtifactRegistryName  sql.NullString `db:"artifact_registry_name"`
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	PipelineRunId         string         `db:"pipeline_run_id"`
-	RepositoryId          string         `db:"repository_id"`
-	RepositoryName        string         `db:"repository_name"`
-	PipelineId            string         `db:"pipeline_id"`
-	PipelineName          string         `db:"pipeline_name"`
-	PipelineStageId       string         `db:"pipeline_stage_id"`
-	StageName             string         `db:"stage_name"`
-	Collector             string         `db:"collector"`
-	Name                  string         `db:"name"`
-	Location              sql.NullString `db:"location"`
-	Value                 sql.NullString `db:"value"`
-	ValueFormat           sql.NullString `db:"value_format"`
-	ImageRef              sql.NullString `db:"image_ref"`
-	LocalImageSha256      sql.NullString `db:"local_image_sha256"`
-	SourceArtifactId      sql.NullString `db:"source_artifact_id"`
-	SourceCommitSha       sql.NullString `db:"source_commit_sha"`
-	ApplicationId         sql.NullString `db:"application_id"`
-	ApplicationName       sql.NullString `db:"application_name"`
-	SourceVersionId       sql.NullString `db:"source_version_id"`
-	SourceVersionLabel    sql.NullString `db:"source_version_label"`
-	GeneratedVersionId    sql.NullString `db:"generated_version_id"`
-	GeneratedVersionLabel sql.NullString `db:"generated_version_label"`
-	VersionComponentId    sql.NullString `db:"version_component_id"`
-	VersionComponentName  sql.NullString `db:"version_component_name"`
-	CreatedAt             time.Time      `db:"created_at"`
+type ListPipelineRunOutputsByRunRow struct {
+	Id               string         `db:"id"`
+	ProjectId        sql.NullString `db:"project_id"`
+	PipelineRunId    string         `db:"pipeline_run_id"`
+	RepositoryId     string         `db:"repository_id"`
+	RepositoryName   string         `db:"repository_name"`
+	PipelineId       string         `db:"pipeline_id"`
+	PipelineName     string         `db:"pipeline_name"`
+	PipelineStageId  string         `db:"pipeline_stage_id"`
+	StageName        string         `db:"stage_name"`
+	Collector        string         `db:"collector"`
+	Name             string         `db:"name"`
+	Location         sql.NullString `db:"location"`
+	Value            sql.NullString `db:"value"`
+	ValueFormat      sql.NullString `db:"value_format"`
+	ImageRef         sql.NullString `db:"image_ref"`
+	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
+	SourceOutputId   sql.NullString `db:"source_output_id"`
+	SourceCommitSha  sql.NullString `db:"source_commit_sha"`
+	CreatedAt        time.Time      `db:"created_at"`
 }
 
-func (q *Queries) ListArtifactsByRun(ctx context.Context, arg ListArtifactsByRunParams) ([]ListArtifactsByRunRow, error) {
-	rows, err := q.db.QueryContext(ctx, listArtifactsByRun, arg.PipelineRunId, arg.ProjectId)
+func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]ListPipelineRunOutputsByRunRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPipelineRunOutputsByRun, arg.PipelineRunId, arg.ProjectId)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListArtifactsByRunRow
+	var items []ListPipelineRunOutputsByRunRow
 	for rows.Next() {
-		var i ListArtifactsByRunRow
+		var i ListPipelineRunOutputsByRunRow
 		if err := rows.Scan(
-			&i.ArtifactRegistryId,
-			&i.ArtifactRegistryName,
 			&i.Id,
 			&i.ProjectId,
 			&i.PipelineRunId,
@@ -954,16 +730,8 @@ func (q *Queries) ListArtifactsByRun(ctx context.Context, arg ListArtifactsByRun
 			&i.ValueFormat,
 			&i.ImageRef,
 			&i.LocalImageSha256,
-			&i.SourceArtifactId,
+			&i.SourceOutputId,
 			&i.SourceCommitSha,
-			&i.ApplicationId,
-			&i.ApplicationName,
-			&i.SourceVersionId,
-			&i.SourceVersionLabel,
-			&i.GeneratedVersionId,
-			&i.GeneratedVersionLabel,
-			&i.VersionComponentId,
-			&i.VersionComponentName,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

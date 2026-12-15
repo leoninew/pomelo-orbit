@@ -190,6 +190,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger)
 	pipelineRunService := pipelinerunsvc.New(
 		stores.artifactRegistry,
+		stores.artifactRegistry,
 		stores.project,
 		stores.repository,
 		stores.pipeline,

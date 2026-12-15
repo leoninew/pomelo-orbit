@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	artifactregistrysqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/artifact_registry"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -14,7 +16,10 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
 )
 
-var _ repository.ArtifactRegistryStore = Repository{}
+var (
+	_ repository.ArtifactRegistryStore = Repository{}
+	_ repository.RegistryArtifactStore = Repository{}
+)
 
 type Repository struct {
 	db *sql.DB
@@ -113,6 +118,150 @@ func (r Repository) DeleteArtifactRegistry(ctx context.Context, id string) error
 		return repository.ErrNotFound
 	}
 	return nil
+}
+
+func (r Repository) ListRegistryArtifacts(ctx context.Context, filter repository.RegistryArtifactFilter, page, perPage int) (repository.Page[model.RegistryArtifact], error) {
+	page, perPage = repository.NormalizePage(page, perPage)
+	rawSearch, pattern := dbmodel.LowerSearchPattern(filter.Search)
+	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
+	params := artifactregistrysqlc.ListRegistryArtifactsParams{
+		ProjectId:          strings.TrimSpace(filter.ProjectId),
+		ArtifactRegistryId: nullableArgument(filter.ArtifactRegistryId),
+		RepositoryId:       nullableArgument(filter.RepositoryId),
+		PipelineId:         nullableArgument(filter.PipelineId),
+		ImageName:          nullableArgument(filter.ImageName),
+		SearchPattern:      searchPattern,
+		Limit:              int32(perPage),
+		Offset:             int32((page - 1) * perPage),
+	}
+	queries := r.q(ctx)
+	total, err := queries.CountRegistryArtifacts(ctx, artifactregistrysqlc.CountRegistryArtifactsParams{
+		ProjectId:          params.ProjectId,
+		ArtifactRegistryId: params.ArtifactRegistryId,
+		RepositoryId:       params.RepositoryId,
+		PipelineId:         params.PipelineId,
+		ImageName:          params.ImageName,
+		SearchPattern:      params.SearchPattern,
+	})
+	if err != nil {
+		return repository.Page[model.RegistryArtifact]{}, fmt.Errorf("count registry artifacts: %w", sqlcommon.TranslateError(err))
+	}
+	rows, err := queries.ListRegistryArtifacts(ctx, params)
+	if err != nil {
+		return repository.Page[model.RegistryArtifact]{}, fmt.Errorf("list registry artifacts: %w", sqlcommon.TranslateError(err))
+	}
+	items := make([]model.RegistryArtifact, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, registryArtifactModel(artifactregistrysqlc.RegistryArtifactByIdRow(row)))
+	}
+	return repository.Page[model.RegistryArtifact]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
+}
+
+func (r Repository) ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error) {
+	rows, err := r.q(ctx).ListRegistryArtifactsByRun(ctx, artifactregistrysqlc.ListRegistryArtifactsByRunParams{
+		PipelineRunId: runId,
+		ProjectId:     strings.TrimSpace(projectId),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list registry artifacts by run: %w", sqlcommon.TranslateError(err))
+	}
+	items := make([]model.RegistryArtifact, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, registryArtifactModel(artifactregistrysqlc.RegistryArtifactByIdRow(row)))
+	}
+	return items, nil
+}
+
+func (r Repository) RegistryArtifact(ctx context.Context, projectId string, artifactId string) (model.RegistryArtifact, error) {
+	row, err := r.q(ctx).RegistryArtifactById(ctx, artifactregistrysqlc.RegistryArtifactByIdParams{
+		Id:        artifactId,
+		ProjectId: strings.TrimSpace(projectId),
+	})
+	if err != nil {
+		return model.RegistryArtifact{}, fmt.Errorf("load registry artifact: %w", sqlcommon.TranslateError(err))
+	}
+	return registryArtifactModel(row), nil
+}
+
+func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.RegistryArtifact) error {
+	createdAt := item.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	err := r.q(ctx).InsertRegistryArtifact(ctx, artifactregistrysqlc.InsertRegistryArtifactParams{
+		Id:                   item.Id,
+		ProjectId:            item.ProjectId,
+		ArtifactRegistryId:   optionalStringPtr(item.ArtifactRegistryId),
+		ArtifactRegistryName: item.ArtifactRegistryName,
+		RegistryHost:         item.RegistryHost,
+		RegistryNamespace:    item.RegistryNamespace,
+		ImageName:            item.ImageName,
+		Tag:                  item.Tag,
+		ImageRef:             item.ImageRef,
+		RemoteDigest:         optionalStringPtr(item.RemoteDigest),
+		LocalImageSha256:     item.LocalImageSha256,
+		Name:                 item.Name,
+		PipelineRunId:        item.PipelineRunId,
+		RepositoryId:         item.RepositoryId,
+		RepositoryName:       item.RepositoryName,
+		PipelineId:           item.PipelineId,
+		PipelineName:         item.PipelineName,
+		PipelineStageId:      item.PipelineStageId,
+		StageName:            item.StageName,
+		SourceCommitSha:      optionalStringPtr(item.SourceCommitSha),
+		CreatedAt:            createdAt,
+	})
+	return translateWriteError(err)
+}
+
+func registryArtifactModel(row artifactregistrysqlc.RegistryArtifactByIdRow) model.RegistryArtifact {
+	return model.RegistryArtifact{
+		Id:                    row.Id,
+		ProjectId:             row.ProjectId,
+		ArtifactRegistryId:    dbmodel.StringPtr(row.ArtifactRegistryId),
+		ArtifactRegistryName:  row.ArtifactRegistryName,
+		RegistryHost:          row.RegistryHost,
+		RegistryNamespace:     row.RegistryNamespace,
+		ImageName:             row.ImageName,
+		Tag:                   row.Tag,
+		ImageRef:              row.ImageRef,
+		RemoteDigest:          dbmodel.StringPtr(row.RemoteDigest),
+		LocalImageSha256:      row.LocalImageSha256,
+		Name:                  row.Name,
+		PipelineRunId:         row.PipelineRunId,
+		PipelineRunExists:     row.PipelineRunExists != 0,
+		RepositoryId:          row.RepositoryId,
+		RepositoryName:        row.RepositoryName,
+		PipelineId:            row.PipelineId,
+		PipelineName:          row.PipelineName,
+		PipelineStageId:       row.PipelineStageId,
+		StageName:             row.StageName,
+		SourceCommitSha:       dbmodel.StringPtr(row.SourceCommitSha),
+		ApplicationId:         dbmodel.StringPtr(row.ApplicationId),
+		ApplicationName:       dbmodel.StringPtr(row.ApplicationName),
+		SourceVersionId:       dbmodel.StringPtr(row.SourceVersionId),
+		SourceVersionLabel:    dbmodel.StringPtr(row.SourceVersionLabel),
+		GeneratedVersionId:    dbmodel.StringPtr(row.GeneratedVersionId),
+		GeneratedVersionLabel: dbmodel.StringPtr(row.GeneratedVersionLabel),
+		VersionComponentId:    dbmodel.StringPtr(row.VersionComponentId),
+		VersionComponentName:  dbmodel.StringPtr(row.VersionComponentName),
+		CreatedAt:             row.CreatedAt,
+	}
+}
+
+func nullableArgument(value string) sql.NullString {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: value, Valid: true}
+}
+
+func optionalStringPtr(value *string) sql.NullString {
+	if value == nil || strings.TrimSpace(*value) == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *value, Valid: true}
 }
 
 func translateWriteError(err error) error {

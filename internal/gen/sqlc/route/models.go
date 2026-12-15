@@ -19,29 +19,6 @@ type Application struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type Artifact struct {
-	Id                   string         `db:"id"`
-	ProjectId            sql.NullString `db:"project_id"`
-	PipelineRunId        string         `db:"pipeline_run_id"`
-	RepositoryId         string         `db:"repository_id"`
-	RepositoryName       string         `db:"repository_name"`
-	PipelineId           string         `db:"pipeline_id"`
-	PipelineName         string         `db:"pipeline_name"`
-	PipelineStageId      string         `db:"pipeline_stage_id"`
-	StageName            string         `db:"stage_name"`
-	Collector            string         `db:"collector"`
-	Name                 string         `db:"name"`
-	Location             sql.NullString `db:"location"`
-	Value                sql.NullString `db:"value"`
-	ValueFormat          sql.NullString `db:"value_format"`
-	ImageRef             sql.NullString `db:"image_ref"`
-	LocalImageSha256     sql.NullString `db:"local_image_sha256"`
-	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
-	ArtifactRegistryName sql.NullString `db:"artifact_registry_name"`
-	SourceArtifactId     sql.NullString `db:"source_artifact_id"`
-	CreatedAt            time.Time      `db:"created_at"`
-}
-
 type ArtifactRegistry struct {
 	Id           string    `db:"id"`
 	Name         string    `db:"name"`
@@ -250,6 +227,27 @@ type PipelineRunArchive struct {
 	Targets       string `db:"targets"`
 }
 
+type PipelineRunOutput struct {
+	Id               string         `db:"id"`
+	ProjectId        sql.NullString `db:"project_id"`
+	PipelineRunId    string         `db:"pipeline_run_id"`
+	RepositoryId     string         `db:"repository_id"`
+	RepositoryName   string         `db:"repository_name"`
+	PipelineId       string         `db:"pipeline_id"`
+	PipelineName     string         `db:"pipeline_name"`
+	PipelineStageId  string         `db:"pipeline_stage_id"`
+	StageName        string         `db:"stage_name"`
+	Collector        string         `db:"collector"`
+	Name             string         `db:"name"`
+	Location         sql.NullString `db:"location"`
+	Value            sql.NullString `db:"value"`
+	ValueFormat      sql.NullString `db:"value_format"`
+	ImageRef         sql.NullString `db:"image_ref"`
+	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
+	SourceOutputId   sql.NullString `db:"source_output_id"`
+	CreatedAt        time.Time      `db:"created_at"`
+}
+
 type PipelineRunVersionBinding struct {
 	PipelineRunId         string         `db:"pipeline_run_id"`
 	ApplicationId         string         `db:"application_id"`
@@ -350,6 +348,30 @@ type ProjectMember struct {
 	ProjectId string    `db:"project_id"`
 	UserId    string    `db:"user_id"`
 	CreatedAt time.Time `db:"created_at"`
+}
+
+type RegistryArtifact struct {
+	Id                   string         `db:"id"`
+	ProjectId            string         `db:"project_id"`
+	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
+	ArtifactRegistryName string         `db:"artifact_registry_name"`
+	RegistryHost         string         `db:"registry_host"`
+	RegistryNamespace    string         `db:"registry_namespace"`
+	ImageName            string         `db:"image_name"`
+	Tag                  string         `db:"tag"`
+	ImageRef             string         `db:"image_ref"`
+	RemoteDigest         sql.NullString `db:"remote_digest"`
+	LocalImageSha256     string         `db:"local_image_sha256"`
+	Name                 string         `db:"name"`
+	PipelineRunId        string         `db:"pipeline_run_id"`
+	RepositoryId         string         `db:"repository_id"`
+	RepositoryName       string         `db:"repository_name"`
+	PipelineId           string         `db:"pipeline_id"`
+	PipelineName         string         `db:"pipeline_name"`
+	PipelineStageId      string         `db:"pipeline_stage_id"`
+	StageName            string         `db:"stage_name"`
+	SourceCommitSha      sql.NullString `db:"source_commit_sha"`
+	CreatedAt            time.Time      `db:"created_at"`
 }
 
 type Repository struct {

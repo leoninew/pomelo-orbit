@@ -167,7 +167,7 @@ func (r *Runtime) Run(ctx context.Context, target environmentport.Target, locati
 	}
 	defer func() { _ = session.Close() }()
 	var output bytes.Buffer
-	writer := io.MultiWriter(log, &output)
+	writer := &synchronizedWriter{writer: io.MultiWriter(&output, log)}
 	session.Stdout = writer
 	session.Stderr = writer
 	if err := session.Run(command); err != nil {
@@ -671,6 +671,28 @@ func remoteQueryDiagnostic(stdout string, stderr string) string {
 		return stderr
 	}
 	return stdout + "\n" + stderr
+}
+
+func formatRemoteCommandError(prefix string, err error, stderr string, stdout string) error {
+	detail := boundedRemoteOutput(stderr)
+	if detail == "" {
+		detail = boundedRemoteOutput(stdout)
+	}
+	if detail != "" {
+		return fmt.Errorf("%s: %w: %s", prefix, err, detail)
+	}
+	return fmt.Errorf("%s: %w", prefix, err)
+}
+
+type synchronizedWriter struct {
+	mu     sync.Mutex
+	writer io.Writer
+}
+
+func (w *synchronizedWriter) Write(content []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writer.Write(content)
 }
 
 func boundedRemoteOutput(output string) string {

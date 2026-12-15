@@ -84,13 +84,17 @@ WHERE project_id = sqlc.arg(project_id);
 DELETE FROM pipeline
 WHERE project_id = sqlc.arg(project_id);
 
--- name: ClearProjectArtifactSourceReferences :exec
-UPDATE artifact
-SET source_artifact_id = NULL
+-- name: ClearProjectPipelineRunOutputSourceReferences :exec
+UPDATE pipeline_run_output
+SET source_output_id = NULL
 WHERE project_id = sqlc.arg(project_id);
 
--- name: DeleteProjectArtifacts :exec
-DELETE FROM artifact
+-- name: DeleteProjectPipelineRunOutputs :exec
+DELETE FROM pipeline_run_output
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectRegistryArtifacts :exec
+DELETE FROM registry_artifact
 WHERE project_id = sqlc.arg(project_id);
 
 -- name: ClearProjectDeploymentRollbackReferences :exec

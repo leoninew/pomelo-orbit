@@ -361,7 +361,37 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_run_version_binding_source_version
 CREATE INDEX IF NOT EXISTS idx_pipeline_run_version_binding_generated_version
     ON pipeline_run_version_binding(generated_version_id);
 
-CREATE TABLE IF NOT EXISTS artifact (
+CREATE TABLE IF NOT EXISTS registry_artifact (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
+    artifact_registry_name TEXT NOT NULL,
+    registry_host TEXT NOT NULL,
+    registry_namespace TEXT NOT NULL DEFAULT '',
+    image_name TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    image_ref TEXT NOT NULL,
+    remote_digest TEXT,
+    local_image_sha256 TEXT NOT NULL,
+    name TEXT NOT NULL,
+    pipeline_run_id TEXT NOT NULL,
+    repository_id TEXT NOT NULL DEFAULT '',
+    repository_name TEXT NOT NULL DEFAULT '',
+    pipeline_id TEXT NOT NULL DEFAULT '',
+    pipeline_name TEXT NOT NULL DEFAULT '',
+    pipeline_stage_id TEXT NOT NULL,
+    stage_name TEXT NOT NULL,
+    source_commit_sha TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_project ON registry_artifact(project_id, id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_registry_project ON registry_artifact(artifact_registry_id, project_id, id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_run ON registry_artifact(pipeline_run_id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_repository ON registry_artifact(repository_id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_pipeline ON registry_artifact(pipeline_id);
+
+CREATE TABLE IF NOT EXISTS pipeline_run_output (
     id TEXT PRIMARY KEY,
     project_id TEXT REFERENCES project(id),
     pipeline_run_id TEXT NOT NULL,
@@ -378,19 +408,13 @@ CREATE TABLE IF NOT EXISTS artifact (
     value_format TEXT,
     image_ref TEXT,
     local_image_sha256 TEXT,
-    artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
-    artifact_registry_name TEXT,
-    source_artifact_id TEXT,
-    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (source_artifact_id) REFERENCES artifact(id) ON DELETE SET NULL
+    source_output_id TEXT REFERENCES pipeline_run_output(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_artifact_run ON artifact(pipeline_run_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_registry ON artifact(artifact_registry_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_run_stage ON artifact(pipeline_run_id, pipeline_stage_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_repository ON artifact(repository_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_project ON artifact(project_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_pipeline ON artifact(pipeline_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_run ON pipeline_run_output(pipeline_run_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_run_stage ON pipeline_run_output(pipeline_run_id, pipeline_stage_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_project ON pipeline_run_output(project_id);
 
 CREATE TABLE IF NOT EXISTS application (
     id TEXT PRIMARY KEY,

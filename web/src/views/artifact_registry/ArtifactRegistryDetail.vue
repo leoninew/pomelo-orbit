@@ -64,6 +64,113 @@
       </dl>
     </DetailInfoCard>
 
+    <DetailInfoCard title="制品记录">
+      <template #actions>
+        <SearchControl
+          v-model="artifactSearch"
+          placeholder="搜索镜像名/Tag/地址"
+          :disabled="!projectStore.activeProjectId"
+          :loading="artifactsLoading"
+          class="shrink-0"
+          @search="handleArtifactSearch"
+        />
+      </template>
+
+      <AppEmptyState v-if="!projectStore.activeProjectId" message="请先选择项目" size="compact" />
+      <AppLoadingState v-else-if="artifactsLoading" size="compact" />
+      <p v-else-if="artifactsError" class="py-12 text-center text-sm text-destructive" role="alert">
+        {{ artifactsError }}
+      </p>
+      <AppEmptyState
+        v-else-if="artifacts.length === 0"
+        message="当前项目暂无制品记录"
+        size="compact"
+      />
+      <div v-else class="overflow-x-auto">
+        <table class="app-data-table table-fixed min-w-[1160px]">
+          <colgroup>
+            <col class="w-[22%]" />
+            <col class="w-[24%]" />
+            <col class="w-[15%]" />
+            <col class="w-[17%]" />
+            <col class="w-[10%]" />
+            <col class="w-[12%]" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>镜像地址</th>
+              <th>阶段 / 名称</th>
+              <th>来源运行</th>
+              <th>生成版本</th>
+              <th>创建时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="artifact in artifacts" :key="artifact.id">
+              <td class="break-all font-mono text-sm">
+                <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+                  {{ artifact.id }}
+                </router-link>
+              </td>
+              <td class="overflow-hidden text-foreground">
+                <AppTruncatedText :text="artifact.image_ref" />
+              </td>
+              <td class="overflow-hidden text-foreground">
+                <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
+              </td>
+              <td class="overflow-hidden">
+                <AppTruncatedText
+                  v-if="artifact.pipeline_run_exists"
+                  :text="artifact.pipeline_run_id"
+                  as-child
+                >
+                  <router-link
+                    :to="`/pipeline-run/${artifact.pipeline_run_id}`"
+                    class="app-link font-mono"
+                  >
+                    {{ artifact.pipeline_run_id }}
+                  </router-link>
+                </AppTruncatedText>
+                <div v-else class="flex items-center gap-1.5 min-w-0">
+                  <AppTruncatedText
+                    :text="artifact.pipeline_run_id"
+                    class="min-w-0 font-mono text-muted-foreground"
+                  />
+                  <AppBadge class="shrink-0">已删除</AppBadge>
+                </div>
+              </td>
+              <td class="overflow-hidden">
+                <AppTruncatedText
+                  v-if="artifact.generated_version_id && artifact.generated_version_label"
+                  :text="artifact.generated_version_label"
+                  as-child
+                >
+                  <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
+                    {{ artifact.generated_version_label }}
+                  </router-link>
+                </AppTruncatedText>
+                <span v-else class="text-muted-foreground">—</span>
+              </td>
+              <td class="text-foreground">
+                <AppTableTime :time="artifact.created_at" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ListPagination
+        v-if="!artifactsLoading && !artifactsError"
+        :current="artifactPagination.current"
+        :page-size="artifactPagination.pageSize"
+        :total="artifactPagination.total"
+        :total-pages="artifactTotalPages"
+        @change-page="goArtifactPage"
+        @change-page-size="handleArtifactPageSizeChange"
+      />
+    </DetailInfoCard>
+
     <ArtifactRegistryEditorDialog
       v-model:open="isEditModalOpen"
       :project-id="projectStore.activeProjectId"
@@ -97,16 +204,25 @@
 
 <script setup lang="ts">
   import { ArrowLeft, Trash2 } from '@lucide/vue';
-  import { ref, watch } from 'vue';
+  import { computed, reactive, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
+  import { artifactApi } from '@/api/artifact/artifact';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
+  import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
+  import AppEmptyState from '@/components/ui/AppEmptyState.vue';
+  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import AppTableTime from '@/components/ui/AppTableTime.vue';
+  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
+  import ListPagination from '@/components/ui/ListPagination.vue';
+  import SearchControl from '@/components/ui/SearchControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
+  import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
 
@@ -121,6 +237,16 @@
   const isEditModalOpen = ref(false);
   const isDeleteModalOpen = ref(false);
   const deleteSubmitError = ref('');
+
+  const artifacts = ref<ArtifactResp[]>([]);
+  const artifactSearch = ref('');
+  const artifactsLoading = ref(false);
+  const artifactsError = ref('');
+  const artifactPagination = reactive({ current: 1, pageSize: 10, total: 0 });
+  const artifactTotalPages = computed(() =>
+    Math.ceil(artifactPagination.total / artifactPagination.pageSize)
+  );
+  let artifactRequestId = 0;
 
   async function fetchRegistry() {
     const projectId = projectStore.activeProjectId;
@@ -142,6 +268,67 @@
       }
       toast.error(error instanceof Error ? error.message : '获取制品仓库详情失败');
     }
+  }
+
+  async function fetchArtifacts() {
+    const projectId = projectStore.activeProjectId;
+    const registryId = props.id;
+    const requestId = ++artifactRequestId;
+    if (!projectId) {
+      artifacts.value = [];
+      artifactPagination.total = 0;
+      artifactsLoading.value = false;
+      artifactsError.value = '';
+      return;
+    }
+    artifactsLoading.value = true;
+    artifactsError.value = '';
+    try {
+      const resp = await artifactApi.list(projectId, {
+        page: artifactPagination.current,
+        per_page: artifactPagination.pageSize,
+        artifact_registry_id: registryId,
+        search: artifactSearch.value.trim() || undefined,
+      });
+      if (
+        requestId !== artifactRequestId ||
+        projectStore.activeProjectId !== projectId ||
+        props.id !== registryId
+      ) {
+        return;
+      }
+      artifacts.value = resp.items;
+      artifactPagination.total = resp.total;
+    } catch (error) {
+      if (
+        requestId !== artifactRequestId ||
+        projectStore.activeProjectId !== projectId ||
+        props.id !== registryId
+      ) {
+        return;
+      }
+      artifactsError.value = error instanceof Error ? error.message : '获取制品记录失败';
+    } finally {
+      if (requestId === artifactRequestId) {
+        artifactsLoading.value = false;
+      }
+    }
+  }
+
+  function handleArtifactSearch() {
+    artifactPagination.current = 1;
+    void fetchArtifacts();
+  }
+
+  function goArtifactPage(page: number) {
+    artifactPagination.current = page;
+    void fetchArtifacts();
+  }
+
+  function handleArtifactPageSizeChange(pageSize: number) {
+    artifactPagination.pageSize = pageSize;
+    artifactPagination.current = 1;
+    void fetchArtifacts();
   }
 
   function openEditModal() {
@@ -182,7 +369,13 @@
       isEditModalOpen.value = false;
       isDeleteModalOpen.value = false;
       deleteSubmitError.value = '';
+      artifactSearch.value = '';
+      artifacts.value = [];
+      artifactsError.value = '';
+      artifactPagination.current = 1;
+      artifactPagination.total = 0;
       void fetchRegistry();
+      void fetchArtifacts();
     },
     { immediate: true }
   );

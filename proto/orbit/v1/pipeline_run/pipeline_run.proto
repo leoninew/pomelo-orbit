@@ -3,7 +3,6 @@ syntax = "proto3";
 package orbit.v1.pipeline_run;
 
 import "orbit/v1/common/common.proto";
-import "orbit/v1/pipeline_run/artifact.proto";
 import "orbit/v1/pipeline_run/pipeline_stage_run.proto";
 
 message PipelineRunTriggerReq {
@@ -57,6 +56,5 @@ message PipelineRunResp {
   repeated RunArchiveTargetResp archive_targets = 22;
 }
 
-message PipelineRunArtifactListResp { repeated ArtifactResp items = 1; }
 message PipelineRunPaginatedResp { repeated PipelineRunResp items = 1; int32 total = 2; int32 page = 3; int32 per_page = 4; int32 pages = 5; }
 message PipelineRunExecuteTaskReq {}

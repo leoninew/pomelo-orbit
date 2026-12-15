@@ -41,20 +41,35 @@ func (rec *ciRunRecorder) PipelineRunForUser(ctx context.Context, actor, project
 	return runDetail(id, status.WorkStatusRunning), nil
 }
 
-func (rec *ciRunRecorder) ListPipelineRunArtifacts(ctx context.Context, actor, project, id string) ([]model.Artifact, error) {
+func (rec *ciRunRecorder) ListPipelineRunOutputs(ctx context.Context, actor, project, id string) (pipelinerundto.PipelineRunOutputs, error) {
 	rec.record(ctx, actor, project, id)
-	return []model.Artifact{{Id: "artifact", PipelineRunId: id}}, nil
+	value, format := "0123456789abcdef0123456789abcdef01234567", "git_object_id"
+	return pipelinerundto.PipelineRunOutputs{
+		Artifacts: []model.RegistryArtifact{{Id: "artifact", ProjectId: project, PipelineRunId: id, PipelineRunExists: true, ArtifactRegistryName: "Builds", ImageName: "api", Tag: "run-1", ImageRef: "reg.example/api:run-1"}},
+		Outputs:   []model.PipelineRunOutput{{Id: "output", PipelineRunId: id, Collector: "command", Name: "commit", Value: &value, ValueFormat: &format}},
+	}, nil
 }
 
-func (rec *ciRunRecorder) ListArtifacts(ctx context.Context, actor string, filter pipelinerundto.ArtifactListInput) (repository.Page[model.Artifact], error) {
+func (rec *ciRunRecorder) ListArtifacts(ctx context.Context, actor string, filter pipelinerundto.ArtifactListInput) (repository.Page[model.RegistryArtifact], error) {
 	rec.record(ctx, actor, filter.ProjectId)
 	rec.artifactFilter = filter
-	return repository.Page[model.Artifact]{Items: []model.Artifact{{Id: "artifact"}}, Page: 1, PerPage: 10, Total: 1}, nil
+	digest := "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	return repository.Page[model.RegistryArtifact]{
+		Items:   []model.RegistryArtifact{{Id: "artifact", ProjectId: filter.ProjectId, ArtifactRegistryName: "Builds", ImageName: "api", Tag: "run-1", RemoteDigest: &digest, PipelineRunExists: false}},
+		Page:    1,
+		PerPage: 10,
+		Total:   1,
+	}, nil
 }
 
-func (rec *ciRunRecorder) ArtifactForUser(ctx context.Context, actor, project, id string) (model.Artifact, error) {
+func (rec *ciRunRecorder) ArtifactForUser(ctx context.Context, actor, project, id string) (model.RegistryArtifact, error) {
 	rec.record(ctx, actor, project, id)
-	return model.Artifact{Id: id, PipelineRunId: "run"}, nil
+	digest := "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	return model.RegistryArtifact{
+		Id: id, ProjectId: project, PipelineRunId: "run", PipelineRunExists: false,
+		ArtifactRegistryName: "Builds", RegistryHost: "reg.example", RegistryNamespace: "team",
+		ImageName: "api", Tag: "run-1", ImageRef: "reg.example/team/api:run-1", RemoteDigest: &digest,
+	}, nil
 }
 
 func (rec *ciRunRecorder) DeletePipelineRun(ctx context.Context, actor, project, id string) error {
@@ -115,20 +130,26 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 	if run["pipeline_id"] != "pipeline" || run["status"] != status.WorkStatusRunning || stage["id"] != "stage-run" || stage["stage_id"] != "build" {
 		t.Fatalf("run detail = %#v", run)
 	}
-	items := callToolOutput(t, session, "orbit_list_pipeline_run_artifacts", runId)["artifacts"].([]any)
+	runOutputs := callToolOutput(t, session, "orbit_list_pipeline_run_artifacts", runId)
 	rec.check(t, false, "run")
-	if items[0].(map[string]any)["pipeline_run_id"] != "run" {
-		t.Fatalf("run artifacts = %#v", items)
+	items := runOutputs["artifacts"].([]any)
+	outputs := runOutputs["outputs"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["pipeline_run_id"] != "run" || items[0].(map[string]any)["pipeline_run_exists"] != true ||
+		len(outputs) != 1 || outputs[0].(map[string]any)["id"] != "output" || outputs[0].(map[string]any)["collector"] != "command" {
+		t.Fatalf("run artifacts/outputs = %#v", runOutputs)
 	}
-	list = callToolOutput(t, session, "orbit_list_artifacts", map[string]any{"pipeline_id": "pipeline", "repository_id": "repo", "page": 1, "per_page": 10, "search": "image"})
+	list = callToolOutput(t, session, "orbit_list_artifacts", map[string]any{"artifact_registry_id": "reg-1", "pipeline_id": "pipeline", "repository_id": "repo", "image_name": "api", "page": 1, "per_page": 10, "search": "image"})
 	rec.check(t, false)
-	wantArtifacts := pipelinerundto.ArtifactListInput{ProjectId: "project-1", PipelineId: "pipeline", RepositoryId: "repo", Search: "image", Page: 1, PerPage: 10}
-	if rec.artifactFilter != wantArtifacts || list["artifacts"].([]any)[0].(map[string]any)["id"] != "artifact" || list["total"] != float64(1) {
+	wantArtifacts := pipelinerundto.ArtifactListInput{ProjectId: "project-1", ArtifactRegistryId: "reg-1", PipelineId: "pipeline", RepositoryId: "repo", ImageName: "api", Search: "image", Page: 1, PerPage: 10}
+	listedArtifact := list["artifacts"].([]any)[0].(map[string]any)
+	if rec.artifactFilter != wantArtifacts || listedArtifact["id"] != "artifact" || listedArtifact["pipeline_run_exists"] != false ||
+		listedArtifact["remote_digest"] != "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" || list["total"] != float64(1) {
 		t.Fatalf("artifact list = %#v, filter = %+v", list, rec.artifactFilter)
 	}
 	artifact := callToolOutput(t, session, "orbit_get_artifact", map[string]any{"artifact_id": "artifact"})["artifact"].(map[string]any)
 	rec.check(t, false, "artifact")
-	if artifact["id"] != "artifact" || artifact["pipeline_run_id"] != "run" {
+	if artifact["id"] != "artifact" || artifact["pipeline_run_id"] != "run" || artifact["pipeline_run_exists"] != false ||
+		artifact["registry_host"] != "reg.example" || artifact["registry_namespace"] != "team" || artifact["image_name"] != "api" || artifact["tag"] != "run-1" {
 		t.Fatalf("artifact = %#v", artifact)
 	}
 	deleted := callToolOutput(t, session, "orbit_delete_pipeline_run", runId)

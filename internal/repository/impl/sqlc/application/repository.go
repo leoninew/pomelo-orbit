@@ -602,7 +602,7 @@ func (r Repository) componentFromRow(ctx context.Context, q *applicationsqlc.Que
 			Driver: item.Driver, Count: item.DeviceCount, Capabilities: capabilities,
 		})
 	}
-	if artifactId.Valid {
+	if artifactId.Valid || artifactName.Valid || artifactImageRef.Valid || artifactLocalImageSha256.Valid || artifactSourceCommitSha.Valid {
 		component.Artifact = &model.VersionComponentArtifact{
 			ArtifactId: artifactId.String, ArtifactName: artifactName.String, ImageRef: artifactImageRef.String,
 			LocalImageSha256: artifactLocalImageSha256.String, SourceCommitSha: artifactSourceCommitSha.String,

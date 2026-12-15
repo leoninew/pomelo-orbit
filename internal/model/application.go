@@ -73,7 +73,9 @@ type VersionComponent struct {
 	UpdatedAt     time.Time `db:"updated_at"`
 }
 
-// VersionComponentArtifact records the local image that was used to create a component.
+// VersionComponentArtifact records the image snapshot that was used to create a component.
+// ArtifactId is populated only when the component came from a pushed RegistryArtifact;
+// components derived from an unpushed local docker_image keep ArtifactId empty.
 type VersionComponentArtifact struct {
 	ArtifactId       string
 	ArtifactName     string

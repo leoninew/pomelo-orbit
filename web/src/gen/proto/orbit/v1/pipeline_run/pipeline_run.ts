@@ -6,7 +6,6 @@
 
 /* eslint-disable */
 import type { VariableResp } from "../common/common";
-import type { ArtifactResp } from "./artifact";
 import type { PipelineStageRunResp } from "./pipeline_stage_run";
 
 export const protobufPackage = "orbit.v1.pipeline_run";
@@ -64,10 +63,6 @@ export interface PipelineRunResp {
   environment_id?: string | undefined;
   environment_target_type?: string | undefined;
   archive_targets: RunArchiveTargetResp[];
-}
-
-export interface PipelineRunArtifactListResp {
-  items: ArtifactResp[];
 }
 
 export interface PipelineRunPaginatedResp {

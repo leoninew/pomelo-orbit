@@ -289,18 +289,91 @@
         <VariableDeclarationsTable :variables="runVariables" :readonly="true" />
       </DetailInfoCard>
 
-      <DetailInfoCard :title="t('pipelineRun.artifacts')">
+      <DetailInfoCard :title="t('pipelineRun.registryArtifacts')">
         <template #actions>
           <SearchControl
             v-model="artifactSearchText"
             :placeholder="t('pipelineRun.searchArtifactsPlaceholder')"
-            :loading="artifactsLoading"
+            :loading="outputsLoading"
             class="shrink-0"
             @search="handleArtifactSearch"
           />
         </template>
-        <AppLoadingState v-if="artifactsLoading" />
+        <AppLoadingState v-if="outputsLoading" size="compact" />
         <AppEmptyState v-else-if="filteredArtifacts.length === 0" size="compact" />
+        <div v-else class="overflow-x-auto">
+          <table class="app-data-table table-fixed min-w-[1040px]">
+            <colgroup>
+              <col class="w-[23%]" />
+              <col class="w-[16%]" />
+              <col class="w-[17%]" />
+              <col class="w-[30%]" />
+              <col class="w-[14%]" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>制品仓库</th>
+                <th>{{ t('pipelineRun.stage') }} / {{ t('common.name') }}</th>
+                <th>镜像地址</th>
+                <th>{{ t('common.createdAt') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
+                <td class="break-all font-mono text-sm">
+                  <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+                    {{ artifact.id }}
+                  </router-link>
+                </td>
+                <td class="overflow-hidden">
+                  <AppTruncatedText
+                    v-if="artifact.artifact_registry_id"
+                    :text="artifact.artifact_registry_name"
+                    as-child
+                  >
+                    <router-link
+                      :to="`/artifact-registry/${artifact.artifact_registry_id}`"
+                      class="app-link"
+                    >
+                      {{ artifact.artifact_registry_name }}
+                    </router-link>
+                  </AppTruncatedText>
+                  <div v-else class="flex min-w-0 items-center gap-1.5">
+                    <AppTruncatedText
+                      :text="artifact.artifact_registry_name"
+                      class="min-w-0 text-muted-foreground"
+                    />
+                    <AppBadge class="shrink-0">已删除</AppBadge>
+                  </div>
+                </td>
+                <td class="overflow-hidden text-foreground">
+                  <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
+                </td>
+                <td class="overflow-hidden text-foreground">
+                  <AppTruncatedText :text="artifact.image_ref" />
+                </td>
+                <td class="text-muted-foreground">
+                  <AppTableTime :time="artifact.created_at" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </DetailInfoCard>
+
+      <DetailInfoCard :title="t('pipelineRun.outputs')">
+        <template #actions>
+          <SearchControl
+            v-model="outputSearchText"
+            :placeholder="t('pipelineRun.searchOutputsPlaceholder')"
+            :loading="outputsLoading"
+            class="shrink-0"
+            @search="handleOutputSearch"
+          />
+        </template>
+        <AppLoadingState v-if="outputsLoading" size="compact" />
+        <AppEmptyState v-else-if="filteredOutputs.length === 0" size="compact" />
         <div v-else class="overflow-x-auto">
           <table class="app-data-table min-w-[640px]">
             <thead>
@@ -313,31 +386,27 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
-                <td class="text-foreground">{{ artifact.stage_name }}</td>
+              <tr v-for="output in filteredOutputs" :key="output.id">
+                <td class="text-foreground">{{ output.stage_name }}</td>
                 <td>
                   <AppBadge variant="pill">
-                    {{ artifact.collector }}
+                    {{ output.collector }}
                   </AppBadge>
                 </td>
-                <td>
-                  <router-link :to="`/pipeline-run/artifact/${artifact.id}`" class="app-link">
-                    {{ artifact.name }}
-                  </router-link>
-                </td>
+                <td class="text-foreground">{{ output.name }}</td>
                 <td>
                   <AppTruncatedText
-                    v-if="artifactOutput(artifact)"
-                    :text="artifactOutput(artifact)"
+                    v-if="artifactOutput(output)"
+                    :text="artifactOutput(output)"
                     :class="[
                       'max-w-xs',
-                      { 'app-code-content': artifact.collector !== 'docker_image' },
+                      { 'app-code-content': output.collector !== 'docker_image' },
                     ]"
                   />
                   <span v-else class="text-muted-foreground">—</span>
                 </td>
                 <td class="text-muted-foreground">
-                  <AppTableTime :time="artifact.created_at" />
+                  <AppTableTime :time="output.created_at" />
                 </td>
               </tr>
             </tbody>
@@ -421,7 +490,10 @@
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
-  import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
+  import type {
+    ArtifactResp,
+    PipelineRunOutputResp,
+  } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import type {
     PipelineRunResp,
     RunArchiveTargetResp,
@@ -438,7 +510,7 @@
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
   import { archiveImageRef } from '../pipeline/archiveBindings';
-  import { artifactOutput } from './artifactOutput';
+  import { artifactOutput, filterRunArtifacts, filterRunOutputs } from './artifactOutput';
 
   const route = useRoute();
   const router = useRouter();
@@ -450,7 +522,7 @@
   const projectStore = useProjectStore();
 
   const { loading, execute } = useStatusAsync();
-  const { loading: artifactsLoading, execute: executeArtifacts } = useStatusAsync();
+  const { loading: outputsLoading, execute: executeOutputs } = useStatusAsync();
   const { loading: retrying, execute: executeRetry } = useStatusAsync();
   const { loading: canceling, execute: executeCancel } = useStatusAsync();
   const { loading: deleting, execute: executeDelete } = useStatusAsync();
@@ -458,6 +530,7 @@
   const run = ref<PipelineRunResp>();
   const snapshot = ref<PipelineSnapshotResp>();
   const artifacts = ref<ArtifactResp[]>([]);
+  const outputs = ref<PipelineRunOutputResp[]>([]);
   const currentStageRunResp = ref<PipelineStageRunResp>();
   const showLogsDrawer = ref(false);
   const isCancelDialogOpen = ref(false);
@@ -469,6 +542,8 @@
   const appliedStageSearch = ref('');
   const artifactSearchText = ref('');
   const appliedArtifactSearch = ref('');
+  const outputSearchText = ref('');
+  const appliedOutputSearch = ref('');
   const logCache = provideLogStreamCache(() => `${projectStore.activeProjectId}:${runId.value}`);
   const stageLogResource = computed(() =>
     projectStore.activeProjectId && currentStageRunResp.value
@@ -535,18 +610,13 @@
     );
   });
 
-  const filteredArtifacts = computed(() => {
-    const keyword = appliedArtifactSearch.value.trim().toLowerCase();
-    if (!keyword) {
-      return artifacts.value;
-    }
-    return artifacts.value.filter(
-      (artifact) =>
-        artifact.name.toLowerCase().includes(keyword) ||
-        artifact.stage_name.toLowerCase().includes(keyword) ||
-        artifact.collector.toLowerCase().includes(keyword)
-    );
-  });
+  const filteredArtifacts = computed(() =>
+    filterRunArtifacts(artifacts.value, appliedArtifactSearch.value)
+  );
+
+  const filteredOutputs = computed(() =>
+    filterRunOutputs(outputs.value, appliedOutputSearch.value)
+  );
 
   let pollAbort: AbortController | null = null;
   const isPolling = ref(false);
@@ -594,20 +664,24 @@
     }
   }
 
-  async function fetchArtifacts(silent = false) {
+  async function fetchOutputs(silent = false) {
+    const currentRunId = runId.value;
     const fetch = async () => {
-      const resp = await pipelineRunApi.listArtifacts(selectedProjectId(), runId.value);
-      artifacts.value = resp.items;
+      const resp = await pipelineRunApi.listOutputs(selectedProjectId(), currentRunId);
+      if (runId.value === currentRunId) {
+        artifacts.value = resp.artifacts;
+        outputs.value = resp.outputs;
+      }
     };
 
     try {
       if (silent) {
         await fetch();
       } else {
-        await executeArtifacts(fetch);
+        await executeOutputs(fetch);
       }
     } catch {
-      // Artifact load failure does not block the main flow
+      // Output load failure does not block the main flow
     }
   }
 
@@ -622,7 +696,12 @@
 
   function handleArtifactSearch() {
     appliedArtifactSearch.value = artifactSearchText.value;
-    void fetchArtifacts();
+    void fetchOutputs();
+  }
+
+  function handleOutputSearch() {
+    appliedOutputSearch.value = outputSearchText.value;
+    void fetchOutputs();
   }
 
   function investigateRun(currentRun: PipelineRunResp) {
@@ -665,7 +744,7 @@
         isCancelDialogOpen.value = false;
         const currentRun = await fetchRun();
         if (currentRun && isComplete(currentRun.status)) {
-          await fetchArtifacts();
+          await fetchOutputs();
         }
       });
     } catch (error) {
@@ -712,7 +791,7 @@
     while (!signal.aborted) {
       try {
         run.value = await pipelineRunApi.get(selectedProjectId(), runId.value);
-        await fetchArtifacts(true);
+        await fetchOutputs(true);
         if (isComplete(run.value.status)) {
           isPolling.value = false;
           break;
@@ -746,13 +825,18 @@
     run.value = undefined;
     snapshot.value = undefined;
     artifacts.value = [];
+    outputs.value = [];
+    artifactSearchText.value = '';
+    appliedArtifactSearch.value = '';
+    outputSearchText.value = '';
+    appliedOutputSearch.value = '';
   }
 
   async function handleRunStatus(currentRun: PipelineRunResp | undefined) {
     if (!currentRun) {
       return;
     }
-    await fetchArtifacts();
+    await fetchOutputs();
     if (!isComplete(currentRun.status)) {
       startPolling();
     }

@@ -47,24 +47,27 @@ type pipelineExecutionStore interface {
 	CompletePipelineRun(ctx context.Context, projectId string, id string, status string, message string) (bool, error)
 	BeginPipelineStageRun(ctx context.Context, projectId string, id string) (bool, error)
 	CompletePipelineStageRun(ctx context.Context, projectId string, stage model.PipelineStageRun) (bool, error)
-	CreateArtifact(ctx context.Context, artifact model.Artifact) error
-	CommandArtifactByRunStageAndName(ctx context.Context, projectId string, pipelineRunId string, pipelineStageId string, name string) (model.Artifact, error)
-	ListArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.Artifact, error)
+	CreatePipelineRunOutput(ctx context.Context, output model.PipelineRunOutput) error
+	CommandOutputByRunStageAndName(ctx context.Context, projectId string, pipelineRunId string, pipelineStageId string, name string) (model.PipelineRunOutput, error)
+	ListPipelineRunOutputsByRun(ctx context.Context, projectId string, runId string) ([]model.PipelineRunOutput, error)
+	CreateRegistryArtifact(ctx context.Context, artifact model.RegistryArtifact) error
+	ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error)
 	PipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string) (model.PipelineRunVersionBinding, error)
 	CompletePipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string, generatedVersionId string, generatedVersionLabel string) error
 }
 
 type stores struct {
-	project     repository.ProjectReader
-	credential  repository.CredentialStore
-	repository  repository.RepositoryStore
-	pipeline    repository.PipelineStore
-	pipelineRun repository.PipelineRunStore
-	application repository.ApplicationStore
+	project          repository.ProjectReader
+	credential       repository.CredentialStore
+	repository       repository.RepositoryStore
+	pipeline         repository.PipelineStore
+	pipelineRun      repository.PipelineRunStore
+	registryArtifact repository.RegistryArtifactStore
+	application      repository.ApplicationStore
 }
 
-func New(registries repository.ArtifactRegistryReader, project repository.ProjectReader, repos repository.RepositoryStore, pipeline repository.PipelineStore, pipelineRun repository.PipelineRunStore, application repository.ApplicationStore, environments repository.EnvironmentStore, targetResolver environmentport.TargetResolver, transactionRunner pipelinerunport.TransactionRunner, dispatcher pipelinerunport.PipelineRunDispatcher, workspace pipelinerunport.Workspace, logger *slog.Logger, logStore pipelinerunport.LogReader) Service {
-	store := stores{project: project, repository: repos, pipeline: pipeline, pipelineRun: pipelineRun, application: application}
+func New(registries repository.ArtifactRegistryReader, registryArtifacts repository.RegistryArtifactStore, project repository.ProjectReader, repos repository.RepositoryStore, pipeline repository.PipelineStore, pipelineRun repository.PipelineRunStore, application repository.ApplicationStore, environments repository.EnvironmentStore, targetResolver environmentport.TargetResolver, transactionRunner pipelinerunport.TransactionRunner, dispatcher pipelinerunport.PipelineRunDispatcher, workspace pipelinerunport.Workspace, logger *slog.Logger, logStore pipelinerunport.LogReader) Service {
+	store := stores{project: project, repository: repos, pipeline: pipeline, pipelineRun: pipelineRun, registryArtifact: registryArtifacts, application: application}
 	return Service{registries: registries, store: store, environments: environments, targetResolver: targetResolver, transactionRunner: transactionRunner, dispatcher: dispatcher, workspace: workspace, logger: logger, logStore: logStore}
 }
 func (s Service) WithRemoteRuntime(runtime pipelinerunport.RemoteRuntimeFactory) Service {
@@ -137,14 +140,20 @@ func (s stores) ListPipelineStageRuns(ctx context.Context, projectId, id string)
 func (s stores) PipelineStageRun(ctx context.Context, projectId, id string) (model.PipelineStageRun, error) {
 	return s.pipelineRun.PipelineStageRun(ctx, projectId, id)
 }
-func (s stores) ListArtifacts(ctx context.Context, project, repositoryId, pipelineId string, page, perPage int, search string) (repository.Page[model.Artifact], error) {
-	return s.pipelineRun.ListArtifacts(ctx, project, repositoryId, pipelineId, page, perPage, search)
+func (s stores) ListRegistryArtifacts(ctx context.Context, filter repository.RegistryArtifactFilter, page, perPage int) (repository.Page[model.RegistryArtifact], error) {
+	return s.registryArtifact.ListRegistryArtifacts(ctx, filter, page, perPage)
 }
-func (s stores) ListArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.Artifact, error) {
-	return s.pipelineRun.ListArtifactsByRun(ctx, projectId, runId)
+func (s stores) ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error) {
+	return s.registryArtifact.ListRegistryArtifactsByRun(ctx, projectId, runId)
 }
-func (s stores) Artifact(ctx context.Context, projectId string, id string) (model.Artifact, error) {
-	return s.pipelineRun.Artifact(ctx, projectId, id)
+func (s stores) RegistryArtifact(ctx context.Context, projectId string, id string) (model.RegistryArtifact, error) {
+	return s.registryArtifact.RegistryArtifact(ctx, projectId, id)
+}
+func (s stores) CreateRegistryArtifact(ctx context.Context, artifact model.RegistryArtifact) error {
+	return s.registryArtifact.CreateRegistryArtifact(ctx, artifact)
+}
+func (s stores) ListPipelineRunOutputsByRun(ctx context.Context, projectId string, runId string) ([]model.PipelineRunOutput, error) {
+	return s.pipelineRun.ListPipelineRunOutputsByRun(ctx, projectId, runId)
 }
 func (s stores) CreatePipelineRun(ctx context.Context, run model.PipelineRun, binding *model.PipelineRunVersionBinding, stageRuns []model.PipelineStageRun) error {
 	return s.pipelineRun.CreatePipelineRun(ctx, run, binding, stageRuns)
@@ -192,11 +201,11 @@ func (s stores) BeginPipelineStageRun(ctx context.Context, projectId, id string)
 func (s stores) CompletePipelineStageRun(ctx context.Context, projectId string, stage model.PipelineStageRun) (bool, error) {
 	return s.pipelineRun.CompletePipelineStageRun(ctx, projectId, stage)
 }
-func (s stores) CreateArtifact(ctx context.Context, artifact model.Artifact) error {
-	return s.pipelineRun.CreateArtifact(ctx, artifact)
+func (s stores) CreatePipelineRunOutput(ctx context.Context, output model.PipelineRunOutput) error {
+	return s.pipelineRun.CreatePipelineRunOutput(ctx, output)
 }
-func (s stores) CommandArtifactByRunStageAndName(ctx context.Context, projectId, runId, stageId, name string) (model.Artifact, error) {
-	return s.pipelineRun.CommandArtifactByRunStageAndName(ctx, projectId, runId, stageId, name)
+func (s stores) CommandOutputByRunStageAndName(ctx context.Context, projectId, runId, stageId, name string) (model.PipelineRunOutput, error) {
+	return s.pipelineRun.CommandOutputByRunStageAndName(ctx, projectId, runId, stageId, name)
 }
 func (s stores) CompletePipelineRunVersionBinding(ctx context.Context, projectId, runId, versionId, label string) error {
 	return s.pipelineRun.CompletePipelineRunVersionBinding(ctx, projectId, runId, versionId, label)
@@ -417,16 +426,20 @@ func (s Service) ensureWorkspaceReady(ctx context.Context, environment model.Env
 	return nil
 }
 
-func (s Service) ListPipelineRunArtifacts(ctx context.Context, userId string, projectId string, runId string) ([]model.Artifact, error) {
+func (s Service) ListPipelineRunOutputs(ctx context.Context, userId string, projectId string, runId string) (pipelinerundto.PipelineRunOutputs, error) {
 	run, err := s.loadPipelineRunForUser(ctx, userId, projectId, runId)
 	if err != nil {
-		return nil, err
+		return pipelinerundto.PipelineRunOutputs{}, err
 	}
-	items, err := s.store.ListArtifactsByRun(ctx, projectId, run.Id)
+	outputs, err := s.store.ListPipelineRunOutputsByRun(ctx, projectId, run.Id)
 	if err != nil {
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list artifacts", err)
+		return pipelinerundto.PipelineRunOutputs{}, apperror.Wrap(apperror.KindInternal, "Failed to list pipeline run outputs", err)
 	}
-	return items, nil
+	artifacts, err := s.store.ListRegistryArtifactsByRun(ctx, projectId, run.Id)
+	if err != nil {
+		return pipelinerundto.PipelineRunOutputs{}, apperror.Wrap(apperror.KindInternal, "Failed to list registry artifacts", err)
+	}
+	return pipelinerundto.PipelineRunOutputs{Outputs: outputs, Artifacts: artifacts}, nil
 }
 
 func (s Service) CancelPipelineRun(ctx context.Context, userId string, projectId string, runId string) (pipelinerundto.PipelineRunDetail, error) {

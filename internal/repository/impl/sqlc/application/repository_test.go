@@ -212,3 +212,50 @@ func TestDeleteApplicationAllowsForkLineage(t *testing.T) {
 		t.Fatalf("expected application to be deleted, got %d remaining rows", remaining)
 	}
 }
+
+func TestVersionComponentLoadsLocalImageArtifactSnapshotWithoutArtifactId(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-1', 'App', 'app', 'standard', 'project-1')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('version-1', 'app-1', 'v1', 'unpublished')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := NewRepository(database)
+	component := model.VersionComponent{
+		Id:         "component-local",
+		VersionId:  "version-1",
+		Name:       "api",
+		Image:      "local-api:dev",
+		PullPolicy: "missing",
+		Artifact: &model.VersionComponentArtifact{
+			ArtifactName:     "api-image",
+			ImageRef:         "local-api:dev",
+			LocalImageSha256: "sha256:local111",
+			SourceCommitSha:  "0123456789abcdef0123456789abcdef01234567",
+		},
+	}
+	if err := repo.CreateVersionComponent(ctx, "project-1", component); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := repo.VersionComponent(ctx, "project-1", "component-local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ArtifactId != nil || loaded.Artifact == nil || loaded.Artifact.ArtifactId != "" ||
+		loaded.Artifact.ArtifactName != "api-image" || loaded.Artifact.ImageRef != "local-api:dev" ||
+		loaded.Artifact.LocalImageSha256 != "sha256:local111" || loaded.Artifact.SourceCommitSha != "0123456789abcdef0123456789abcdef01234567" {
+		t.Fatalf("loaded local component artifact = id:%v snapshot:%+v", loaded.ArtifactId, loaded.Artifact)
+	}
+}

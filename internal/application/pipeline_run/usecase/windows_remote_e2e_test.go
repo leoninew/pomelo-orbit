@@ -118,11 +118,11 @@ func testSSHPipelineApplicationRemoteEndToEnd(t *testing.T, targetName string, p
 	if store.statuses["build"] != status.WorkStatusRanToCompletion || store.statuses["verify"] != status.WorkStatusRanToCompletion {
 		t.Fatalf("remote stages = %v", store.statuses)
 	}
-	if len(store.artifacts) != 3 || store.artifacts[0].Location == nil ||
-		!strings.HasPrefix(*store.artifacts[0].Location, workspace.ArtifactsPath(runId)) ||
-		store.artifacts[1].Value == nil || *store.artifacts[1].Value != "collector-ready" ||
-		store.artifacts[2].LocalImageSha256 == nil || !strings.HasPrefix(*store.artifacts[2].LocalImageSha256, "sha256:") {
-		t.Fatalf("remote artifacts = %+v", store.artifacts)
+	if len(store.outputs) != 3 || store.outputs[0].Location == nil ||
+		!strings.HasPrefix(*store.outputs[0].Location, workspace.ArtifactsPath(runId)) ||
+		store.outputs[1].Value == nil || *store.outputs[1].Value != "collector-ready" ||
+		store.outputs[2].LocalImageSha256 == nil || !strings.HasPrefix(*store.outputs[2].LocalImageSha256, "sha256:") {
+		t.Fatalf("remote outputs = %+v", store.outputs)
 	}
 	content, _, err := logs.Read(workspace.StageLogPath(runId, "stage-verify"), 0)
 	if err != nil || !strings.Contains(string(content), "verified") {

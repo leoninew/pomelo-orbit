@@ -20,9 +20,7 @@ type PipelineRunStore interface {
 	DeletePipelineRun(ctx context.Context, projectId string, id string) error
 	ListPipelineStageRuns(ctx context.Context, projectId string, runId string) ([]model.PipelineStageRun, error)
 	PipelineStageRun(ctx context.Context, projectId string, id string) (model.PipelineStageRun, error)
-	ListArtifacts(ctx context.Context, projectId string, repositoryId string, pipelineId string, page int, perPage int, search string) (Page[model.Artifact], error)
-	ListArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.Artifact, error)
-	Artifact(ctx context.Context, projectId string, artifactId string) (model.Artifact, error)
+	ListPipelineRunOutputsByRun(ctx context.Context, projectId string, runId string) ([]model.PipelineRunOutput, error)
 	CreatePipelineRun(ctx context.Context, run model.PipelineRun, binding *model.PipelineRunVersionBinding, stageRuns []model.PipelineStageRun) error
 	RepositoryHasActivePipelineRun(ctx context.Context, projectId string, repositoryId string) (bool, error)
 	HasCDConfigurationReferences(ctx context.Context, projectId string) (bool, error)
@@ -33,7 +31,7 @@ type PipelineRunStore interface {
 	CompletePipelineRun(ctx context.Context, projectId string, id string, status string, message string) (bool, error)
 	BeginPipelineStageRun(ctx context.Context, projectId string, id string) (bool, error)
 	CompletePipelineStageRun(ctx context.Context, projectId string, stage model.PipelineStageRun) (bool, error)
-	CreateArtifact(ctx context.Context, artifact model.Artifact) error
-	CommandArtifactByRunStageAndName(ctx context.Context, projectId string, pipelineRunId string, pipelineStageId string, name string) (model.Artifact, error)
+	CreatePipelineRunOutput(ctx context.Context, output model.PipelineRunOutput) error
+	CommandOutputByRunStageAndName(ctx context.Context, projectId string, pipelineRunId string, pipelineStageId string, name string) (model.PipelineRunOutput, error)
 	CompletePipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string, generatedVersionId string, generatedVersionLabel string) error
 }

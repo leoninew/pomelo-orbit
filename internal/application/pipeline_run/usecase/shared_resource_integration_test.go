@@ -68,10 +68,11 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	repositories := vcsrepo.NewRepository(database)
 	pipelines := pipelinerepo.NewRepository(database)
 	runs := pipelinerunrepo.NewRepository(database)
+	artifactRegistries := artifactregistryrepo.NewRepository(database)
 	applications := applicationrepo.NewRepository(database)
 	credentialService := credentialsvc.New(projects, credentials, secretKey)
 	repositoryService := repositorysvc.New(projects, credentials, repositories, nil, nil)
-	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, artifactregistryrepo.NewRepository(database), nil)
+	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, artifactRegistries, nil)
 	credential, err := credentialService.CreateCredential(ctx, userId, credentialdto.CredentialCreateInput{
 		ProjectId: projectA, Name: "Shared run token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: secretData,
 	})
@@ -111,7 +112,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	}
 
 	runService := func(environment model.Environment, dispatcher pipelinerunport.PipelineRunDispatcher) Service {
-		return New(nil, projects, repositories, pipelines, runs, applications,
+		return New(artifactRegistries, artifactRegistries, projects, repositories, pipelines, runs, applications,
 			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
 			tx.NewTransactionRunner(database), dispatcher, directTriggerWorkspace{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: &remoteRunnerStub{}, logs: &remoteLogStub{}})
@@ -128,7 +129,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 		environment.Id = "env-" + projectId
 		environment.ProjectId = projectId
 		runner := &remoteRunnerStub{}
-		executor := NewExecutionService(credentials, repositories, pipelines, runs,
+		executor := NewExecutionService(credentials, repositories, pipelines, runs, artifactRegistries,
 			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
 			nil, nil, directTriggerWorkspace{}, secretKey, slog.New(slog.NewTextHandler(io.Discard, nil)),
 			30*time.Second, time.Second, nil, nil, nil,

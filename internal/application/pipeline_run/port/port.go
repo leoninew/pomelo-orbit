@@ -93,6 +93,10 @@ type PublishImageInput struct {
 	LogWriter    io.Writer
 }
 
+type PublishImageResult struct {
+	RemoteDigest string
+}
+
 type ImagePublisher interface {
-	PublishImage(ctx context.Context, input PublishImageInput) error
+	PublishImage(ctx context.Context, input PublishImageInput) (PublishImageResult, error)
 }

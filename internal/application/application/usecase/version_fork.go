@@ -3,6 +3,7 @@ package applicationsvc
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
@@ -77,9 +78,16 @@ func forkVersionForBuild(ctx context.Context, store buildVersionForkStore, input
 				continue
 			}
 			components[index].Image = update.Image
-			components[index].ArtifactId = &update.ArtifactId
+			var artifactId string
+			if update.ArtifactId != nil && strings.TrimSpace(*update.ArtifactId) != "" {
+				id := strings.TrimSpace(*update.ArtifactId)
+				components[index].ArtifactId = &id
+				artifactId = id
+			} else {
+				components[index].ArtifactId = nil
+			}
 			components[index].Artifact = &model.VersionComponentArtifact{
-				ArtifactId: update.ArtifactId, ArtifactName: update.ArtifactName,
+				ArtifactId: artifactId, ArtifactName: update.ArtifactName,
 				ImageRef: update.Image, LocalImageSha256: update.LocalImageSha256,
 				SourceCommitSha: update.SourceCommitSha,
 			}

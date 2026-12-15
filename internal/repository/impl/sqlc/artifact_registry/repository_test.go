@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
+	pipelinerunrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline_run"
 )
 
 func TestArtifactRegistryPersistence(t *testing.T) {
@@ -89,5 +91,169 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 	}
 	if err := store.CreateArtifactRegistry(ctx, first); !errors.Is(err, repository.ErrMissingReference) {
 		t.Fatalf("expected missing credential to be rejected by foreign key: %v", err)
+	}
+}
+
+func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
+	ctx := context.Background()
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project One', 'proj-1'), ('proj-2', 'Project Two', 'proj-2')`,
+		`INSERT INTO repository_credential (id, name, type, encrypted_data) VALUES ('cred-1', 'RegCred', 'registry', 'ciphertext')`,
+		`INSERT INTO artifact_registry (id, name, host, namespace, credential_id) VALUES
+			('reg-1', 'AlphaRegistry', 'registry.example.test:5000', 'team', 'cred-1'),
+			('reg-2', 'BetaRegistry', 'ghcr.io', 'org', 'cred-1')`,
+		`INSERT INTO pipeline_run (
+			id, project_id, repository_id, repository_name, snapshot_id, pipeline_id, pipeline_name,
+			pipeline_version, trigger, repository_ref, variables_snapshot, status
+		) VALUES
+			('run-1', 'proj-1', 'repo-1', 'RepoOne', 'snap-1', 'pipe-1', 'PipeOne', 1, 'manual', 'main', '[]', 'ran_to_completion'),
+			('run-2', 'proj-2', 'repo-2', 'RepoTwo', 'snap-2', 'pipe-2', 'PipeTwo', 1, 'manual', 'main', '[]', 'ran_to_completion')`,
+		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('app-1', 'proj-1', 'OrbitApp', 'orbit-app', 'standard')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-1', 'app-1', 'v1.0', 'published')`,
+		`INSERT INTO version (id, application_id, label, status, created_from_version_id) VALUES ('ver-2', 'app-1', 'v1.1', 'unpublished', 'ver-1')`,
+		`INSERT INTO version (id, application_id, label, status, created_from_version_id) VALUES ('ver-3', 'app-1', 'v1.2', 'unpublished', 'ver-2')`,
+		`INSERT INTO version_component (id, version_id, name, image, artifact_id, pull_policy) VALUES
+			('vc-01', 'ver-2', 'api', 'registry.example.test:5000/team/api:run-1', 'art-1', 'missing'),
+			('vc-02', 'ver-3', 'api', 'registry.example.test:5000/team/api:run-1', 'art-1', 'missing')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+
+	store := NewRepository(database)
+	runStore := pipelinerunrepo.NewRepository(database)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reg1, reg2 := "reg-1", "reg-2"
+	digest1 := "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	commit1 := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	artifacts := []model.RegistryArtifact{
+		{
+			Id: "art-1", ProjectId: "proj-1", ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
+			RegistryHost: "registry.example.test:5000", RegistryNamespace: "team", ImageName: "api", Tag: "run-1",
+			ImageRef: "registry.example.test:5000/team/api:run-1", RemoteDigest: &digest1, LocalImageSha256: "sha256:local1",
+			Name: "api-image", PipelineRunId: "run-1", RepositoryId: "repo-1", RepositoryName: "RepoOne",
+			PipelineId: "pipe-1", PipelineName: "PipeOne", PipelineStageId: "stage-1", StageName: "BuildAPI",
+			SourceCommitSha: &commit1, CreatedAt: now,
+		},
+		{
+			Id: "art-2", ProjectId: "proj-1", ArtifactRegistryId: &reg2, ArtifactRegistryName: "BetaRegistry",
+			RegistryHost: "ghcr.io", RegistryNamespace: "org", ImageName: "web", Tag: "run-1",
+			ImageRef: "ghcr.io/org/web:run-1", LocalImageSha256: "sha256:local2",
+			Name: "web-image", PipelineRunId: "run-1", RepositoryId: "repo-1", RepositoryName: "RepoOne",
+			PipelineId: "pipe-1", PipelineName: "PipeOne", PipelineStageId: "stage-2", StageName: "BuildWeb",
+			CreatedAt: now.Add(time.Second),
+		},
+		{
+			Id: "art-3", ProjectId: "proj-2", ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
+			RegistryHost: "registry.example.test:5000", RegistryNamespace: "team", ImageName: "api", Tag: "run-2",
+			ImageRef: "registry.example.test:5000/team/api:run-2", LocalImageSha256: "sha256:local3",
+			Name: "api-image", PipelineRunId: "run-2", RepositoryId: "repo-2", RepositoryName: "RepoTwo",
+			PipelineId: "pipe-2", PipelineName: "PipeTwo", PipelineStageId: "stage-1", StageName: "BuildAPI",
+			CreatedAt: now.Add(2 * time.Second),
+		},
+	}
+	for _, item := range artifacts {
+		if err := store.CreateRegistryArtifact(ctx, item); err != nil {
+			t.Fatalf("create registry artifact %s: %v", item.Id, err)
+		}
+	}
+
+	// Empty filter (project isolated) + pagination + no duplicate rows from forked version_component.
+	all, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, 1, 10)
+	if err != nil {
+		t.Fatalf("list all: %v", err)
+	}
+	if all.Total != 2 || len(all.Items) != 2 || all.Items[0].Id != "art-2" || all.Items[1].Id != "art-1" {
+		t.Fatalf("all proj-1 artifacts = %+v", all)
+	}
+
+	// Full filter set + case-insensitive search across registry name, image_ref, stage_name, tag.
+	for _, tc := range []struct {
+		name   string
+		filter repository.RegistryArtifactFilter
+		wantId string
+	}{
+		{name: "by registry", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ArtifactRegistryId: "reg-1"}, wantId: "art-1"},
+		{name: "by image_name", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ImageName: "web"}, wantId: "art-2"},
+		{name: "by full filters", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ArtifactRegistryId: "reg-1", RepositoryId: "repo-1", PipelineId: "pipe-1", ImageName: "api", Search: "ALPHAREGISTRY"}, wantId: "art-1"},
+		{name: "search by stage", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", Search: "buildweb"}, wantId: "art-2"},
+		{name: "search by image_ref", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", Search: "ghcr.io/org/web"}, wantId: "art-2"},
+	} {
+		page, err := store.ListRegistryArtifacts(ctx, tc.filter, 1, 10)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != tc.wantId {
+			t.Fatalf("%s: got %+v, want id %s", tc.name, page, tc.wantId)
+		}
+	}
+
+	// List by run & detail lineage check before deleting run.
+	byRun, err := store.ListRegistryArtifactsByRun(ctx, "proj-1", "run-1")
+	if err != nil || len(byRun) != 2 || byRun[0].Id != "art-1" || byRun[1].Id != "art-2" {
+		t.Fatalf("byRun = %+v, err=%v", byRun, err)
+	}
+	detail, err := store.RegistryArtifact(ctx, "proj-1", "art-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !detail.PipelineRunExists || detail.RemoteDigest == nil || *detail.RemoteDigest != digest1 ||
+		detail.SourceCommitSha == nil || *detail.SourceCommitSha != commit1 ||
+		detail.ApplicationId == nil || *detail.ApplicationId != "app-1" ||
+		detail.SourceVersionId == nil || *detail.SourceVersionId != "ver-1" ||
+		detail.GeneratedVersionId == nil || *detail.GeneratedVersionId != "ver-2" ||
+		detail.VersionComponentId == nil || *detail.VersionComponentId != "vc-01" {
+		t.Fatalf("detail before run delete = %+v", detail)
+	}
+
+	// Cross-project lookup must fail with ErrNotFound.
+	if _, err := store.RegistryArtifact(ctx, "proj-2", "art-1"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("cross-project artifact err = %v, want ErrNotFound", err)
+	}
+
+	// Delete pipeline run: registry_artifact survives with pipeline_run_exists=false and intact commit/version lineage.
+	if err := runStore.DeletePipelineRun(ctx, "proj-1", "run-1"); err != nil {
+		t.Fatal(err)
+	}
+	afterRunDelete, err := store.RegistryArtifact(ctx, "proj-1", "art-1")
+	if err != nil {
+		t.Fatalf("load after run delete: %v", err)
+	}
+	if afterRunDelete.PipelineRunExists {
+		t.Fatal("expected pipeline_run_exists=false after deleting pipeline run")
+	}
+	if afterRunDelete.SourceCommitSha == nil || *afterRunDelete.SourceCommitSha != commit1 ||
+		afterRunDelete.GeneratedVersionId == nil || *afterRunDelete.GeneratedVersionId != "ver-2" ||
+		afterRunDelete.SourceVersionId == nil || *afterRunDelete.SourceVersionId != "ver-1" ||
+		afterRunDelete.ApplicationName == nil || *afterRunDelete.ApplicationName != "OrbitApp" {
+		t.Fatalf("lineage lost after run delete: %+v", afterRunDelete)
+	}
+
+	// Delete ArtifactRegistry: registry_artifact survives with artifact_registry_id=nil and preserved registry snapshot.
+	if err := store.DeleteArtifactRegistry(ctx, "reg-1"); err != nil {
+		t.Fatalf("delete artifact registry with historical artifacts: %v", err)
+	}
+	afterRegDelete, err := store.RegistryArtifact(ctx, "proj-1", "art-1")
+	if err != nil {
+		t.Fatalf("load after registry delete: %v", err)
+	}
+	if afterRegDelete.ArtifactRegistryId != nil || afterRegDelete.ArtifactRegistryName != "AlphaRegistry" ||
+		afterRegDelete.RegistryHost != "registry.example.test:5000" || afterRegDelete.RegistryNamespace != "team" {
+		t.Fatalf("snapshot lost after registry delete: %+v", afterRegDelete)
+	}
+	visibleInTopList, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, 1, 10)
+	if err != nil || visibleInTopList.Total != 2 {
+		t.Fatalf("top list after registry delete = %+v, err=%v", visibleInTopList, err)
 	}
 }

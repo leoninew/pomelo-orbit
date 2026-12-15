@@ -10,40 +10,47 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelinerundto.ArtifactListInput) (repository.Page[model.Artifact], error) {
+func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelinerundto.ArtifactListInput) (repository.Page[model.RegistryArtifact], error) {
 	projectId := input.ProjectId
 	if projectId == "" {
-		return repository.Page[model.Artifact]{}, apperror.New(apperror.KindValidation, "project_id is required")
+		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return repository.Page[model.Artifact]{}, err
+		return repository.Page[model.RegistryArtifact]{}, err
 	}
 	if err := s.ensureRunRepositoryFilter(ctx, input.RepositoryId); err != nil {
-		return repository.Page[model.Artifact]{}, err
+		return repository.Page[model.RegistryArtifact]{}, err
 	}
 	if err := s.ensureRunPipelineFilter(ctx, projectId, input.PipelineId); err != nil {
-		return repository.Page[model.Artifact]{}, err
+		return repository.Page[model.RegistryArtifact]{}, err
 	}
-	items, err := s.store.ListArtifacts(ctx, projectId, input.RepositoryId, input.PipelineId, input.Page, input.PerPage, input.Search)
+	items, err := s.store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{
+		ProjectId:          projectId,
+		ArtifactRegistryId: input.ArtifactRegistryId,
+		RepositoryId:       input.RepositoryId,
+		PipelineId:         input.PipelineId,
+		ImageName:          input.ImageName,
+		Search:             input.Search,
+	}, input.Page, input.PerPage)
 	if err != nil {
-		return repository.Page[model.Artifact]{}, apperror.Wrap(apperror.KindInternal, "Failed to list artifacts", err)
+		return repository.Page[model.RegistryArtifact]{}, apperror.Wrap(apperror.KindInternal, "Failed to list artifacts", err)
 	}
 	return items, nil
 }
 
-func (s Service) ArtifactForUser(ctx context.Context, userId string, projectId string, artifactId string) (model.Artifact, error) {
+func (s Service) ArtifactForUser(ctx context.Context, userId string, projectId string, artifactId string) (model.RegistryArtifact, error) {
 	if projectId == "" {
-		return model.Artifact{}, apperror.New(apperror.KindValidation, "project_id is required")
+		return model.RegistryArtifact{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return model.Artifact{}, err
+		return model.RegistryArtifact{}, err
 	}
-	item, err := s.store.Artifact(ctx, projectId, artifactId)
+	item, err := s.store.RegistryArtifact(ctx, projectId, artifactId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return model.Artifact{}, apperror.New(apperror.KindNotFound, "Artifact "+artifactId+" not found")
+			return model.RegistryArtifact{}, apperror.New(apperror.KindNotFound, "Artifact "+artifactId+" not found")
 		}
-		return model.Artifact{}, apperror.Wrap(apperror.KindInternal, "Failed to load artifact", err)
+		return model.RegistryArtifact{}, apperror.Wrap(apperror.KindInternal, "Failed to load artifact", err)
 	}
 	return item, nil
 }

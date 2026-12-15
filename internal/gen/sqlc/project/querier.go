@@ -11,21 +11,22 @@ import (
 
 type Querier interface {
 	AddProjectMember(ctx context.Context, arg AddProjectMemberParams) error
-	ClearProjectArtifactSourceReferences(ctx context.Context, projectID sql.NullString) error
 	ClearProjectDeploymentRollbackReferences(ctx context.Context, projectID sql.NullString) error
+	ClearProjectPipelineRunOutputSourceReferences(ctx context.Context, projectID sql.NullString) error
 	CountProjectApplications(ctx context.Context, projectID sql.NullString) (int64, error)
 	CountProjectServices(ctx context.Context, projectID string) (int64, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) error
 	DeleteProject(ctx context.Context, id string) error
-	DeleteProjectArtifacts(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectDeployments(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectEnvironmentCredentials(ctx context.Context, projectID string) error
 	DeleteProjectEnvironments(ctx context.Context, projectID string) error
+	DeleteProjectPipelineRunOutputs(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelineRunVersionBindings(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelineRuns(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelineSnapshots(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelineStageRuns(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelines(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectRegistryArtifacts(ctx context.Context, projectID string) error
 	DeleteProjectRepositories(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectRepositoryCredentials(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectRoutes(ctx context.Context, projectID sql.NullString) error

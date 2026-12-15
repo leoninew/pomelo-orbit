@@ -1,14 +1,52 @@
-import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
+import type {
+  ArtifactResp,
+  PipelineRunOutputResp,
+} from '@/gen/proto/orbit/v1/pipeline_run/artifact';
 
 export function artifactOutput(
-  artifact: Pick<ArtifactResp, 'collector' | 'image_ref' | 'location' | 'value'>
+  output: Pick<PipelineRunOutputResp, 'collector' | 'image_ref' | 'location' | 'value'>
 ): string | undefined {
-  switch (artifact.collector) {
+  switch (output.collector) {
     case 'docker_image':
-      return artifact.image_ref;
+      return output.image_ref;
     case 'file':
-      return artifact.location;
+      return output.location;
     case 'command':
-      return artifact.value;
+      return output.value;
   }
+}
+
+export function filterRunArtifacts(artifacts: ArtifactResp[], search: string): ArtifactResp[] {
+  const keyword = search.trim().toLowerCase();
+  if (!keyword) {
+    return artifacts;
+  }
+  return artifacts.filter(
+    (artifact) =>
+      artifact.name.toLowerCase().includes(keyword) ||
+      artifact.stage_name.toLowerCase().includes(keyword) ||
+      artifact.image_name.toLowerCase().includes(keyword) ||
+      artifact.tag.toLowerCase().includes(keyword) ||
+      artifact.image_ref.toLowerCase().includes(keyword) ||
+      artifact.artifact_registry_name.toLowerCase().includes(keyword)
+  );
+}
+
+export function filterRunOutputs(
+  outputs: PipelineRunOutputResp[],
+  search: string
+): PipelineRunOutputResp[] {
+  const keyword = search.trim().toLowerCase();
+  if (!keyword) {
+    return outputs;
+  }
+  return outputs.filter((output) => {
+    const value = artifactOutput(output) ?? '';
+    return (
+      output.name.toLowerCase().includes(keyword) ||
+      output.stage_name.toLowerCase().includes(keyword) ||
+      output.collector.toLowerCase().includes(keyword) ||
+      value.toLowerCase().includes(keyword)
+    );
+  });
 }

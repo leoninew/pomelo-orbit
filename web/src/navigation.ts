@@ -1,12 +1,4 @@
-import {
-  FolderGit2,
-  Layers,
-  LayoutGrid,
-  MessageSquareText,
-  Network,
-  Play,
-  Wrench,
-} from '@lucide/vue';
+import { Boxes, Layers, LayoutGrid, MessageSquareText, Network, Play, Wrench } from '@lucide/vue';
 import type { Component } from 'vue';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import { PERMISSIONS } from '@/constants/permissions';
@@ -201,11 +193,11 @@ const pipelineNavigation: NavigationBranch[] = [
   {
     key: 'code',
     labelKey: 'nav.groups.code',
-    icon: FolderGit2,
+    icon: Boxes,
     children: [
       {
         key: 'repository',
-        label: '仓库',
+        label: '代码仓库',
         labelKey: 'nav.repositories',
         path: '/repository',
       },
@@ -214,6 +206,12 @@ const pipelineNavigation: NavigationBranch[] = [
         label: '制品仓库',
         labelKey: 'nav.artifactRegistries',
         path: '/artifact-registry',
+      },
+      {
+        key: 'artifacts',
+        label: '制品',
+        labelKey: 'nav.artifacts',
+        path: '/artifact',
       },
       {
         key: 'credentials',
@@ -245,12 +243,6 @@ const pipelineNavigation: NavigationBranch[] = [
         label: '记录',
         labelKey: 'nav.pipelineRuns',
         path: '/pipeline-run',
-      },
-      {
-        key: 'artifacts',
-        label: '制品',
-        labelKey: 'nav.artifacts',
-        path: '/pipeline-run/artifact',
       },
     ],
   },
@@ -407,6 +399,8 @@ export function getNavigationScope(path: string): NavigationScope | null {
     path.startsWith('/repository/') ||
     path === '/artifact-registry' ||
     path.startsWith('/artifact-registry/') ||
+    path === '/artifact' ||
+    path.startsWith('/artifact/') ||
     path === '/repository-credential' ||
     path.startsWith('/repository-credential/')
   ) {

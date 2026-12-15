@@ -353,15 +353,27 @@ func run(ctx context.Context, cwd string, log io.Writer, name string, args ...st
 		return err
 	}
 	var output bytes.Buffer
-	writer := io.MultiWriter(log, &output)
+	writer := io.MultiWriter(&output, log)
 	command := exec.CommandContext(ctx, name, args...)
 	command.Dir = cwd
 	command.Stdout = writer
 	command.Stderr = writer
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("run %s: %w\n%s", commandText, err, strings.TrimSpace(output.String()))
+		if detail := boundedLocalOutput(output.String()); detail != "" {
+			return fmt.Errorf("run %s: %w\n%s", commandText, err, detail)
+		}
+		return fmt.Errorf("run %s: %w", commandText, err)
 	}
 	return nil
+}
+
+func boundedLocalOutput(output string) string {
+	const maxLocalErrorOutputBytes = 4096
+	output = strings.TrimSpace(output)
+	if len(output) <= maxLocalErrorOutputBytes {
+		return output
+	}
+	return "...\n" + output[len(output)-maxLocalErrorOutputBytes:]
 }
 
 func query(ctx context.Context, cwd string, stdin []byte, name string, args ...string) (string, error) {

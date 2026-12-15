@@ -131,8 +131,9 @@ func (resources remoteResourcesStub) RuntimeForTarget(_ context.Context, target 
 
 type remoteExecutionStore struct {
 	pipelineExecutionStore
-	artifacts []model.Artifact
-	statuses  map[string]string
+	outputs           []model.PipelineRunOutput
+	registryArtifacts []model.RegistryArtifact
+	statuses          map[string]string
 }
 
 func (*remoteExecutionStore) BeginPipelineStageRun(context.Context, string, string) (bool, error) {
@@ -145,8 +146,12 @@ func (store *remoteExecutionStore) CompletePipelineStageRun(_ context.Context, _
 	store.statuses[stage.StageId] = stage.Status
 	return true, nil
 }
-func (store *remoteExecutionStore) CreateArtifact(_ context.Context, artifact model.Artifact) error {
-	store.artifacts = append(store.artifacts, artifact)
+func (store *remoteExecutionStore) CreatePipelineRunOutput(_ context.Context, output model.PipelineRunOutput) error {
+	store.outputs = append(store.outputs, output)
+	return nil
+}
+func (store *remoteExecutionStore) CreateRegistryArtifact(_ context.Context, artifact model.RegistryArtifact) error {
+	store.registryArtifacts = append(store.registryArtifacts, artifact)
 	return nil
 }
 func (*remoteExecutionStore) PipelineRunVersionBinding(context.Context, string, string) (model.PipelineRunVersionBinding, error) {
@@ -183,11 +188,11 @@ func TestWindowsRuntimeExecutesDAGAndStoresRemoteArtifacts(t *testing.T) {
 	if len(runner.stages) != 2 || !strings.HasSuffix(runner.stages[0], "stage-run-1") || !strings.HasSuffix(runner.stages[1], "stage-run-2") {
 		t.Fatalf("remote DAG order = %v", runner.stages)
 	}
-	if len(store.artifacts) != 3 || store.artifacts[0].Location == nil ||
-		*store.artifacts[0].Location != "D:/remote/pipeline/runs/run-1/artifacts/report.txt" ||
-		store.artifacts[1].Value == nil || *store.artifacts[1].Value != "collected" ||
-		store.artifacts[2].LocalImageSha256 == nil || *store.artifacts[2].LocalImageSha256 != "sha256:remote-image" {
-		t.Fatalf("remote artifacts = %+v", store.artifacts)
+	if len(store.outputs) != 3 || store.outputs[0].Location == nil ||
+		*store.outputs[0].Location != "D:/remote/pipeline/runs/run-1/artifacts/report.txt" ||
+		store.outputs[1].Value == nil || *store.outputs[1].Value != "collected" ||
+		store.outputs[2].LocalImageSha256 == nil || *store.outputs[2].LocalImageSha256 != "sha256:remote-image" {
+		t.Fatalf("remote outputs = %+v", store.outputs)
 	}
 	if store.statuses["stage-1"] != status.WorkStatusRanToCompletion || store.statuses["stage-2"] != status.WorkStatusRanToCompletion {
 		t.Fatalf("remote stages = %v", store.statuses)

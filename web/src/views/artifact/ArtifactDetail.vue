@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" title="制品详情" />
       <div class="flex flex-wrap items-center gap-2">
-        <button class="app-button h-9 px-4" @click="router.push('/pipeline-run/artifact')">
+        <button type="button" class="app-button h-9 px-4" @click="router.push('/artifact')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -21,24 +21,48 @@
           </div>
           <div class="flex gap-2">
             <dt>名称</dt>
-            <dd class="text-foreground">{{ artifact.name }}</dd>
+            <dd class="min-w-0 break-words text-foreground">{{ artifact.name }}</dd>
           </div>
           <div class="flex gap-2">
-            <dt>收集器</dt>
-            <dd>
-              <AppBadge variant="pill">{{ artifact.collector }}</AppBadge>
+            <dt>制品仓库</dt>
+            <dd class="min-w-0 break-words text-foreground">
+              <router-link
+                v-if="artifact.artifact_registry_id"
+                :to="`/artifact-registry/${artifact.artifact_registry_id}`"
+                class="app-link"
+              >
+                {{ artifact.artifact_registry_name }}
+              </router-link>
+              <span v-else class="inline-flex flex-wrap items-center gap-1.5">
+                <span>{{ artifact.artifact_registry_name }}</span>
+                <AppBadge>已删除</AppBadge>
+              </span>
             </dd>
           </div>
           <div class="flex gap-2">
-            <dt>构建阶段</dt>
-            <dd class="min-w-0 text-foreground">{{ artifact.stage_name }}</dd>
+            <dt>镜像名</dt>
+            <dd class="min-w-0 break-all text-foreground">{{ artifact.image_name }}</dd>
           </div>
           <div class="flex gap-2">
-            <dt>仓库</dt>
-            <dd class="min-w-0">
-              <router-link :to="`/repository/${artifact.repository_id}`" class="app-link">
-                {{ artifact.repository_name }}
-              </router-link>
+            <dt>Tag</dt>
+            <dd class="min-w-0 break-all font-mono text-sm text-foreground">{{ artifact.tag }}</dd>
+          </div>
+          <div class="flex gap-2 sm:col-span-2">
+            <dt>镜像引用</dt>
+            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+              {{ artifact.image_ref }}
+            </dd>
+          </div>
+          <div v-if="artifact.remote_digest" class="flex gap-2 sm:col-span-2">
+            <dt>远端 Digest</dt>
+            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+              {{ artifact.remote_digest }}
+            </dd>
+          </div>
+          <div class="flex gap-2 sm:col-span-2">
+            <dt>本地镜像 SHA256</dt>
+            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+              {{ artifact.local_image_sha256 }}
             </dd>
           </div>
           <div class="flex gap-2">
@@ -48,47 +72,65 @@
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="流水线来源">
+      <DetailInfoCard title="构建来源">
         <dl class="app-detail-info-grid">
           <div class="flex gap-2">
             <dt>流水线运行</dt>
             <dd class="min-w-0">
               <router-link
+                v-if="artifact.pipeline_run_exists"
                 :to="`/pipeline-run/${artifact.pipeline_run_id}`"
-                class="app-link break-all"
+                class="app-link break-all font-mono text-sm"
               >
                 {{ artifact.pipeline_run_id }}
               </router-link>
+              <span v-else class="inline-flex flex-wrap items-center gap-1.5">
+                <span class="break-all font-mono text-sm text-muted-foreground">
+                  {{ artifact.pipeline_run_id }}
+                </span>
+                <AppBadge>已删除</AppBadge>
+              </span>
             </dd>
           </div>
           <div class="flex gap-2">
             <dt>流水线</dt>
             <dd class="min-w-0">
-              <router-link :to="`/pipeline/${artifact.pipeline_id}`" class="app-link">
-                {{ artifact.pipeline_name }}
+              <router-link
+                v-if="artifact.pipeline_id"
+                :to="`/pipeline/${artifact.pipeline_id}`"
+                class="app-link"
+              >
+                {{ artifact.pipeline_name || artifact.pipeline_id }}
               </router-link>
+              <span v-else class="text-foreground">{{ artifact.pipeline_name || '—' }}</span>
             </dd>
           </div>
-        </dl>
-      </DetailInfoCard>
-
-      <DetailInfoCard v-if="hasContent" title="制品内容">
-        <dl class="app-detail-info-grid">
-          <div v-if="artifact.location !== undefined" class="flex gap-2 sm:col-span-2">
-            <dt>位置</dt>
-            <dd class="min-w-0 break-all text-foreground">{{ artifact.location }}</dd>
+          <div class="flex gap-2">
+            <dt>构建阶段</dt>
+            <dd class="min-w-0 text-foreground">{{ artifact.stage_name }}</dd>
           </div>
-          <div v-if="artifact.value_format !== undefined" class="flex gap-2">
-            <dt>格式</dt>
-            <dd class="text-foreground">{{ artifact.value_format }}</dd>
-          </div>
-          <div v-if="artifact.value !== undefined" class="flex gap-2 sm:col-span-2">
-            <dt>值</dt>
-            <dd class="min-w-0 flex-1">
-              <pre
-                class="app-code-content whitespace-pre-wrap break-all font-sans text-foreground"
-                >{{ artifact.value }}</pre>
+          <div class="flex gap-2">
+            <dt>代码仓库</dt>
+            <dd class="min-w-0">
+              <router-link
+                v-if="artifact.repository_id"
+                :to="`/repository/${artifact.repository_id}`"
+                class="app-link"
+              >
+                {{ artifact.repository_name || artifact.repository_id }}
+              </router-link>
+              <span v-else class="text-foreground">{{ artifact.repository_name || '—' }}</span>
             </dd>
+          </div>
+          <div class="flex gap-2 sm:col-span-2">
+            <dt>源码提交 SHA</dt>
+            <dd
+              v-if="artifact.source_commit_sha"
+              class="min-w-0 break-all font-mono text-sm text-foreground"
+            >
+              {{ artifact.source_commit_sha }}
+            </dd>
+            <dd v-else class="text-muted-foreground">—</dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -145,54 +187,18 @@
           </div>
         </dl>
       </DetailInfoCard>
-
-      <DetailInfoCard v-if="hasImageMetadata" title="镜像与源码">
-        <dl class="app-detail-info-grid">
-          <div v-if="artifact.image_ref !== undefined" class="flex gap-2 sm:col-span-2">
-            <dt>镜像引用</dt>
-            <dd class="min-w-0 break-all font-sans text-foreground">
-              <code>{{ artifact.image_ref }}</code>
-            </dd>
-          </div>
-          <div v-if="artifact.collector === 'docker_image'" class="flex gap-2 sm:col-span-2">
-            <dt>制品仓库</dt>
-            <dd class="min-w-0 break-words text-foreground">
-              <router-link
-                v-if="artifact.artifact_registry_id"
-                :to="`/artifact-registry/${artifact.artifact_registry_id}`"
-                class="app-link"
-              >
-                {{ artifact.artifact_registry_name }}
-              </router-link>
-              <template v-else>{{ artifact.artifact_registry_name ?? '仅本地' }}</template>
-            </dd>
-          </div>
-          <div v-if="artifact.local_image_sha256 !== undefined" class="flex gap-2 sm:col-span-2">
-            <dt>本地镜像 SHA256</dt>
-            <dd class="min-w-0 break-all text-foreground">
-              {{ artifact.local_image_sha256 }}
-            </dd>
-          </div>
-          <div v-if="artifact.source_commit_sha !== undefined" class="flex gap-2 sm:col-span-2">
-            <dt>源码提交 SHA</dt>
-            <dd class="min-w-0 break-all text-foreground">
-              {{ artifact.source_commit_sha }}
-            </dd>
-          </div>
-        </dl>
-      </DetailInfoCard>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
   import { ArrowLeft } from '@lucide/vue';
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { artifactApi } from '@/api/pipeline_run/artifact';
+  import { artifactApi } from '@/api/artifact/artifact';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
@@ -204,16 +210,11 @@
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const artifactId = computed(() => route.params.id as string);
+  const artifactId = computed(() => String(route.params.id ?? ''));
   const artifact = ref<ArtifactResp>();
   const { loading, execute } = useStatusAsync();
+  let requestId = 0;
 
-  const hasContent = computed(
-    () =>
-      artifact.value?.location !== undefined ||
-      artifact.value?.value !== undefined ||
-      artifact.value?.value_format !== undefined
-  );
   const hasVersionLineage = computed(
     () =>
       Boolean(artifact.value?.application_id && artifact.value.application_name) ||
@@ -225,34 +226,47 @@
         artifact.value.version_component_name
       )
   );
-  const hasImageMetadata = computed(
-    () =>
-      artifact.value?.collector === 'docker_image' ||
-      artifact.value?.image_ref !== undefined ||
-      artifact.value?.local_image_sha256 !== undefined ||
-      artifact.value?.source_commit_sha !== undefined
-  );
 
   async function fetchArtifact() {
     const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error('请先选择项目');
+    const currentId = artifactId.value;
+    const currentRequestId = ++requestId;
+    artifact.value = undefined;
+    if (!projectId || !currentId) {
+      if (!projectId) {
+        toast.error('请先选择项目');
+      }
       return;
     }
-    artifact.value = undefined;
     try {
       await execute(async () => {
-        const response = await artifactApi.get(projectId, artifactId.value);
-        if (projectStore.activeProjectId === projectId) {
+        const response = await artifactApi.get(projectId, currentId);
+        if (
+          currentRequestId === requestId &&
+          projectStore.activeProjectId === projectId &&
+          artifactId.value === currentId
+        ) {
           artifact.value = response;
         }
       });
     } catch (error) {
+      if (
+        currentRequestId !== requestId ||
+        projectStore.activeProjectId !== projectId ||
+        artifactId.value !== currentId
+      ) {
+        return;
+      }
       toast.error(error instanceof Error ? error.message : '加载制品详情失败');
-      router.push('/pipeline-run/artifact');
+      await router.push('/artifact');
     }
   }
 
-  watch(artifactId, fetchArtifact);
-  onMounted(fetchArtifact);
+  watch(
+    () => [projectStore.activeProjectId, artifactId.value] as const,
+    () => {
+      void fetchArtifact();
+    },
+    { immediate: true }
+  );
 </script>

@@ -257,22 +257,22 @@ const router = createRouter({
       meta: { title: '制品仓库详情', menuKey: 'artifact-registries' },
     },
     {
+      path: '/artifact',
+      name: 'Artifacts',
+      component: () => import('@/views/artifact/ArtifactPage.vue'),
+      meta: { title: '制品记录', menuKey: 'artifacts' },
+    },
+    {
+      path: '/artifact/:id',
+      name: 'ArtifactDetail',
+      component: () => import('@/views/artifact/ArtifactDetail.vue'),
+      meta: { title: '制品详情', menuKey: 'artifacts' },
+    },
+    {
       path: '/pipeline-run',
       name: 'PipelineRuns',
       component: () => import('@/views/pipeline_run/PipelineRunPage.vue'),
       meta: { title: '流水线记录', menuKey: 'pipelineruns' },
-    },
-    {
-      path: '/pipeline-run/artifact',
-      name: 'Artifacts',
-      component: () => import('@/views/pipeline_run/ArtifactPage.vue'),
-      meta: { title: '制品记录', menuKey: 'artifacts' },
-    },
-    {
-      path: '/pipeline-run/artifact/:id',
-      name: 'ArtifactDetail',
-      component: () => import('@/views/pipeline_run/ArtifactDetail.vue'),
-      meta: { title: '制品详情', menuKey: 'artifacts' },
     },
     {
       path: '/pipeline-run/:id',

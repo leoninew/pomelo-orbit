@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/stream"
@@ -35,7 +36,10 @@ func (r *Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmen
 	var diagnostic stream.Diagnostic
 	session.Stdout, session.Stderr = output, &diagnostic
 	if err := session.Run(command); err != nil {
-		return fmt.Errorf("follow SSH container logs: %w: %s", err, diagnostic.String())
+		if detail := strings.TrimSpace(diagnostic.String()); detail != "" {
+			return fmt.Errorf("follow SSH container logs: %w: %s", err, detail)
+		}
+		return fmt.Errorf("follow SSH container logs: %w", err)
 	}
 	return nil
 }

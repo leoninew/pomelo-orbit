@@ -2,35 +2,70 @@ package dto
 
 import "time"
 
-type UpdateInput struct {
-	TargetType *string
-	Local      *LocalTargetInput
-	SSH        *SSHTargetInput
+type UpdateEnvironmentInput struct {
+	Platform      string
+	WorkspaceRoot string
 }
 
-// TargetDefinition is the complete persisted Environment target state used by
-// application workflows that operate on an already-known deployment target.
-// It deliberately has no Project or storage identity.
-type TargetDefinition struct {
-	TargetType          string
-	WorkspaceRoot       string
-	TargetRevision      int64
-	LastProbeRevision   *int64
-	LastProbeStatus     *string
-	LastProbeAt         *time.Time
-	LastProbeDiagnostic *string
-	SSH                 *SSHDefinition
-	Credential          *SSHCredentialDefinition
+type CreateAccessInput struct {
+	Name       string
+	TargetType string
+	SSH        *SSHAccessInput
+	Activate   *bool
 }
 
-type SSHDefinition struct {
-	Platform           string
+type UpdateAccessInput struct {
+	Name       string
+	BindToNode bool
+	SSH        *SSHAccessInput
+}
+
+type SSHAccessInput struct {
 	Host               string
 	Port               int
 	Username           string
-	CredentialRevision int64
-	HostKeyFingerprint string
-	HostIdentityPolicy string
+	HostIdentityPolicy *string
+}
+
+// InitializationInput captures the single-step Project Initialization Wizard
+// environment submission. It creates or updates the physical Environment and
+// its initial access and activates that access on the current Orbit node.
+type InitializationInput struct {
+	TargetType    string
+	Platform      string
+	WorkspaceRoot string
+	AccessName    string
+	SSH           *SSHAccessInput
+}
+
+// TargetDefinition is the complete persisted Environment + multi-access state
+// used by handover workflows. It deliberately has no Project or storage identity.
+type TargetDefinition struct {
+	Platform       string             `json:"platform"`
+	WorkspaceRoot  string             `json:"workspace_root"`
+	TargetRevision int64              `json:"target_revision"`
+	Accesses       []AccessDefinition `json:"accesses"`
+}
+
+type AccessDefinition struct {
+	Name                string                   `json:"name"`
+	TargetType          string                   `json:"target_type"`
+	Revision            int64                    `json:"revision"`
+	LastProbeRevision   *int64                   `json:"last_probe_revision,omitempty"`
+	LastProbeStatus     *string                  `json:"last_probe_status,omitempty"`
+	LastProbeAt         *time.Time               `json:"last_probe_at,omitempty"`
+	LastProbeDiagnostic *string                  `json:"last_probe_diagnostic,omitempty"`
+	SSH                 *SSHDefinition           `json:"ssh,omitempty"`
+	Credential          *SSHCredentialDefinition `json:"credential,omitempty"`
+}
+
+type SSHDefinition struct {
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	CredentialRevision int64  `json:"credential_revision"`
+	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
+	HostIdentityPolicy string `json:"host_identity_policy"`
 }
 
 // SSHCredentialDefinition carries the logical key pair, not its encrypted
@@ -44,22 +79,10 @@ type SSHCredentialDefinition struct {
 
 type SSHCommandView struct {
 	Environment  View
+	Access       AccessView
 	PublicKey    string
 	KeyCreatedAt time.Time
 	SourceHost   string
-}
-
-type LocalTargetInput struct {
-	WorkspaceRoot string
-}
-
-type SSHTargetInput struct {
-	Platform           string
-	Host               string
-	Port               int
-	Username           string
-	WorkspaceRoot      string
-	HostIdentityPolicy *string
 }
 
 // DeploymentSSHPrivateKey is decrypted only for an SSH probe or deployment.
@@ -74,38 +97,49 @@ type View struct {
 	Id                   string
 	ProjectId            string
 	Code                 string
-	TargetType           string
-	TargetMayBeShared    bool
+	Platform             string
+	WorkspaceRoot        string
 	TargetRevision       int64
-	LastProbeRevision    *int64
-	LastProbeStatus      *string
-	LastProbeAt          *time.Time
-	LastProbeDiagnostic  *string
 	GatewayApplicationId *string
+	CurrentNodeId        string
+	LocalDisplay         LocalDisplaySnapshot
+	ActiveAccessId       *string
+	Accesses             []AccessView
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
-	Local                *LocalTargetView
-	SSH                  *SSHTargetView
 }
 
-type LocalTargetView struct {
-	WorkspaceRoot string
-	Platform      string
-	Host          string
-	Username      string
+type AccessView struct {
+	Id                  string
+	EnvironmentId       string
+	Name                string
+	TargetType          string
+	LocalNodeId         *string
+	SSH                 *SSHAccessView
+	TargetMayBeShared   bool
+	IsActiveOnNode      bool
+	CanActivateOnNode   bool
+	NeedsLocalClaim     bool
+	Revision            int64
+	LastProbeRevision   *int64
+	LastProbeStatus     *string
+	LastProbeAt         *time.Time
+	LastProbeDiagnostic *string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
-type SSHTargetView struct {
-	Platform           string
+type SSHAccessView struct {
 	Host               string
 	Port               int
 	Username           string
-	WorkspaceRoot      string
+	HasCredential      bool
 	HostKeyFingerprint string
 	HostIdentityPolicy string
 }
 
 type LocalDisplaySnapshot struct {
+	NodeId   string
 	Platform string
 	Host     string
 	Username string

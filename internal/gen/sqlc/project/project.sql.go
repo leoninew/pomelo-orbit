@@ -121,17 +121,46 @@ func (q *Queries) DeleteProjectDeployments(ctx context.Context, projectID sql.Nu
 	return err
 }
 
+const deleteProjectEnvironmentAccesses = `-- name: DeleteProjectEnvironmentAccesses :exec
+DELETE FROM environment_access
+WHERE EXISTS (
+  SELECT 1 FROM environment
+  WHERE environment.id = environment_access.environment_id
+    AND environment.project_id = ?
+)
+`
+
+func (q *Queries) DeleteProjectEnvironmentAccesses(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectEnvironmentAccesses, projectID)
+	return err
+}
+
 const deleteProjectEnvironmentCredentials = `-- name: DeleteProjectEnvironmentCredentials :exec
 DELETE FROM environment_credential
 WHERE EXISTS (
-  SELECT 1 FROM environment
-  WHERE environment.id = environment_credential.environment_id
+  SELECT 1 FROM environment_access
+  JOIN environment ON environment.id = environment_access.environment_id
+  WHERE environment_access.id = environment_credential.access_id
     AND environment.project_id = ?
 )
 `
 
 func (q *Queries) DeleteProjectEnvironmentCredentials(ctx context.Context, projectID string) error {
 	_, err := q.db.ExecContext(ctx, deleteProjectEnvironmentCredentials, projectID)
+	return err
+}
+
+const deleteProjectEnvironmentNodeAccesses = `-- name: DeleteProjectEnvironmentNodeAccesses :exec
+DELETE FROM environment_node_access
+WHERE EXISTS (
+  SELECT 1 FROM environment
+  WHERE environment.id = environment_node_access.environment_id
+    AND environment.project_id = ?
+)
+`
+
+func (q *Queries) DeleteProjectEnvironmentNodeAccesses(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectEnvironmentNodeAccesses, projectID)
 	return err
 }
 

@@ -172,8 +172,8 @@ func TestContainerLogSubscriptionStopsWhenMembershipIsRevoked(t *testing.T) {
 func TestLocalApplicationContainerLogs(t *testing.T) {
 	svc, store, runtime := newContainerStreamService()
 	target := testSSHTarget("project-1")
-	target.Environment.TargetType = model.EnvironmentTargetTypeLocal
-	target.Environment.SSH = nil
+	target.Access.TargetType = model.EnvironmentTargetTypeLocal
+	target.Access.SSH = nil
 	target.Environment.WorkspaceRoot = t.TempDir()
 	svc.targetResolver = staticTargetResolver{target: target}
 	store.version = model.Version{Id: "version-1"}
@@ -219,8 +219,8 @@ func TestStoppedServiceContainerLogs(t *testing.T) {
 			store.components = []model.VersionComponent{{VersionId: "version-1", Name: "web"}}
 			target := testSSHTarget("project-1")
 			if targetType == model.EnvironmentTargetTypeLocal {
-				target.Environment.TargetType = targetType
-				target.Environment.SSH = nil
+				target.Access.TargetType = targetType
+				target.Access.SSH = nil
 			}
 			svc.targetResolver = staticTargetResolver{target: target}
 			runtime.id = "manually-started-container"
@@ -257,8 +257,8 @@ func TestContainerLogSubscriptionRejectsChangedTarget(t *testing.T) {
 			svc, _, runtime := newContainerStreamService()
 			target := testSSHTarget("project-1")
 			if targetType == model.EnvironmentTargetTypeLocal {
-				target.Environment.TargetType = targetType
-				target.Environment.SSH = nil
+				target.Access.TargetType = targetType
+				target.Access.SSH = nil
 			}
 			resolver := &containerStreamTargetResolver{target: target}
 			svc.targetResolver = resolver
@@ -272,9 +272,9 @@ func TestContainerLogSubscriptionRejectsChangedTarget(t *testing.T) {
 			if targetType == model.EnvironmentTargetTypeLocal {
 				resolver.target.Environment.TargetRevision++
 			} else {
-				ssh := *target.Environment.SSH
+				ssh := *target.Access.SSH
 				ssh.CredentialRevision++
-				resolver.target.Environment.SSH = &ssh
+				resolver.target.Access.SSH = &ssh
 			}
 			err = subscription.Run(ctx, func(logdto.Event) error { return nil })
 			if err == nil || !strings.Contains(err.Error(), "Container log target changed") {

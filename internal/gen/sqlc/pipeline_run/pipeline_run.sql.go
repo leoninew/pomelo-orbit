@@ -471,8 +471,8 @@ func (q *Queries) DeletePipelineStageRuns(ctx context.Context, arg DeletePipelin
 }
 
 const insertPipelineRun = `-- name: InsertPipelineRun :exec
-INSERT INTO pipeline_run (id, project_id, repository_id, repository_name, snapshot_id, pipeline_id, pipeline_name, pipeline_version, ` + "`" + `trigger` + "`" + `, repository_ref, variables_snapshot, status, retry_of, environment_id, environment_target_type, environment_target_revision, ssh_credential_id, ssh_credential_revision, started_at, finished_at, error_message, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO pipeline_run (id, project_id, repository_id, repository_name, snapshot_id, pipeline_id, pipeline_name, pipeline_version, ` + "`" + `trigger` + "`" + `, repository_ref, variables_snapshot, status, retry_of, environment_id, environment_target_type, environment_target_revision, environment_access_id, environment_access_revision, ssh_credential_id, ssh_credential_revision, started_at, finished_at, error_message, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertPipelineRunParams struct {
@@ -492,6 +492,8 @@ type InsertPipelineRunParams struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	StartedAt                 sql.NullTime   `db:"started_at"`
@@ -518,6 +520,8 @@ func (q *Queries) InsertPipelineRun(ctx context.Context, arg InsertPipelineRunPa
 		arg.EnvironmentId,
 		arg.EnvironmentTargetType,
 		arg.EnvironmentTargetRevision,
+		arg.EnvironmentAccessId,
+		arg.EnvironmentAccessRevision,
 		arg.SSHCredentialId,
 		arg.SshCredentialRevision,
 		arg.StartedAt,
@@ -748,7 +752,7 @@ func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipel
 }
 
 const listPipelineRuns = `-- name: ListPipelineRuns :many
-SELECT pipeline_run.id, pipeline_run.project_id, pipeline_run.repository_id, pipeline_run.repository_name, pipeline_run.snapshot_id, pipeline_run.pipeline_id, pipeline_run.pipeline_name, pipeline_run.pipeline_version, pipeline_run.` + "`" + `trigger` + "`" + `, pipeline_run.repository_ref, pipeline_run.variables_snapshot, pipeline_run.status, pipeline_run.retry_of, pipeline_run.environment_id, pipeline_run.environment_target_type, pipeline_run.environment_target_revision, pipeline_run.ssh_credential_id, pipeline_run.ssh_credential_revision, pipeline_run.started_at, pipeline_run.finished_at, pipeline_run.error_message, pipeline_run.created_at, archive.targets
+SELECT pipeline_run.id, pipeline_run.project_id, pipeline_run.repository_id, pipeline_run.repository_name, pipeline_run.snapshot_id, pipeline_run.pipeline_id, pipeline_run.pipeline_name, pipeline_run.pipeline_version, pipeline_run.` + "`" + `trigger` + "`" + `, pipeline_run.repository_ref, pipeline_run.variables_snapshot, pipeline_run.status, pipeline_run.retry_of, pipeline_run.environment_id, pipeline_run.environment_target_type, pipeline_run.environment_target_revision, pipeline_run.environment_access_id, pipeline_run.environment_access_revision, pipeline_run.ssh_credential_id, pipeline_run.ssh_credential_revision, pipeline_run.started_at, pipeline_run.finished_at, pipeline_run.error_message, pipeline_run.created_at, archive.targets
 FROM pipeline_run
 LEFT JOIN pipeline_run_archive AS archive ON archive.pipeline_run_id = pipeline_run.id
 WHERE project_id = ?
@@ -812,6 +816,8 @@ func (q *Queries) ListPipelineRuns(ctx context.Context, arg ListPipelineRunsPara
 			&i.PipelineRun.EnvironmentId,
 			&i.PipelineRun.EnvironmentTargetType,
 			&i.PipelineRun.EnvironmentTargetRevision,
+			&i.PipelineRun.EnvironmentAccessId,
+			&i.PipelineRun.EnvironmentAccessRevision,
 			&i.PipelineRun.SSHCredentialId,
 			&i.PipelineRun.SshCredentialRevision,
 			&i.PipelineRun.StartedAt,
@@ -885,7 +891,7 @@ func (q *Queries) ListPipelineStageRuns(ctx context.Context, arg ListPipelineSta
 }
 
 const pipelineRunById = `-- name: PipelineRunById :one
-SELECT pipeline_run.id, pipeline_run.project_id, pipeline_run.repository_id, pipeline_run.repository_name, pipeline_run.snapshot_id, pipeline_run.pipeline_id, pipeline_run.pipeline_name, pipeline_run.pipeline_version, pipeline_run.` + "`" + `trigger` + "`" + `, pipeline_run.repository_ref, pipeline_run.variables_snapshot, pipeline_run.status, pipeline_run.retry_of, pipeline_run.environment_id, pipeline_run.environment_target_type, pipeline_run.environment_target_revision, pipeline_run.ssh_credential_id, pipeline_run.ssh_credential_revision, pipeline_run.started_at, pipeline_run.finished_at, pipeline_run.error_message, pipeline_run.created_at, archive.targets
+SELECT pipeline_run.id, pipeline_run.project_id, pipeline_run.repository_id, pipeline_run.repository_name, pipeline_run.snapshot_id, pipeline_run.pipeline_id, pipeline_run.pipeline_name, pipeline_run.pipeline_version, pipeline_run.` + "`" + `trigger` + "`" + `, pipeline_run.repository_ref, pipeline_run.variables_snapshot, pipeline_run.status, pipeline_run.retry_of, pipeline_run.environment_id, pipeline_run.environment_target_type, pipeline_run.environment_target_revision, pipeline_run.environment_access_id, pipeline_run.environment_access_revision, pipeline_run.ssh_credential_id, pipeline_run.ssh_credential_revision, pipeline_run.started_at, pipeline_run.finished_at, pipeline_run.error_message, pipeline_run.created_at, archive.targets
 FROM pipeline_run
 LEFT JOIN pipeline_run_archive AS archive ON archive.pipeline_run_id = pipeline_run.id
 WHERE id = ?
@@ -922,6 +928,8 @@ func (q *Queries) PipelineRunById(ctx context.Context, arg PipelineRunByIdParams
 		&i.PipelineRun.EnvironmentId,
 		&i.PipelineRun.EnvironmentTargetType,
 		&i.PipelineRun.EnvironmentTargetRevision,
+		&i.PipelineRun.EnvironmentAccessId,
+		&i.PipelineRun.EnvironmentAccessRevision,
 		&i.PipelineRun.SSHCredentialId,
 		&i.PipelineRun.SshCredentialRevision,
 		&i.PipelineRun.StartedAt,

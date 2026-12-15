@@ -56,7 +56,7 @@ func TestProbeAndRuntimeUseHostIdentityPolicyDuringHandshake(t *testing.T) {
 	for _, policy := range []string{model.EnvironmentHostIdentityPolicyNegotiated, model.EnvironmentHostIdentityPolicyStable} {
 		t.Run(policy, func(t *testing.T) {
 			target, _ := startSessionServerWithHostKey(t, renewed)
-			target.Environment.SSH.HostIdentityPolicy = policy
+			target.Access.SSH.HostIdentityPolicy = policy
 			expected := ssh.FingerprintSHA256(renewed.PublicKey())
 			previous := ssh.FingerprintSHA256(first.PublicKey())
 			if policy == model.EnvironmentHostIdentityPolicyStable {
@@ -69,11 +69,11 @@ func TestProbeAndRuntimeUseHostIdentityPolicyDuringHandshake(t *testing.T) {
 			prober := NewEnvironmentProber()
 			for _, entrypoint := range []string{"probe", "runtime strict", "runtime observation"} {
 				t.Run(entrypoint, func(t *testing.T) {
-					target.Environment.SSH.HostKeyFingerprint = previous
+					target.Access.SSH.HostKeyFingerprint = previous
 					var err error
 					var observed string
 					if entrypoint == "probe" {
-						observed, err = prober.Probe(ctx, target.Environment, *target.PrivateKey)
+						observed, err = prober.Probe(ctx, target.Environment, target.Access, *target.PrivateKey)
 					} else {
 						var observation *string
 						if entrypoint == "runtime observation" {
@@ -93,8 +93,8 @@ func TestProbeAndRuntimeUseHostIdentityPolicyDuringHandshake(t *testing.T) {
 					}
 				})
 			}
-			target.Environment.SSH.HostKeyFingerprint = ""
-			observed, err := prober.Probe(ctx, target.Environment, *target.PrivateKey)
+			target.Access.SSH.HostKeyFingerprint = ""
+			observed, err := prober.Probe(ctx, target.Environment, target.Access, *target.PrivateKey)
 			if err != nil || observed != expected {
 				t.Fatalf("probe first observation=%q err=%v", observed, err)
 			}

@@ -19,7 +19,7 @@ func TestCommandSSHStreamsEOFAndExitStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = session.Close() }()
-	if len(server.commands) != 0 || session.HostKeyFingerprint() != target.Environment.SSH.HostKeyFingerprint {
+	if len(server.commands) != 0 || session.HostKeyFingerprint() != target.Access.SSH.HostKeyFingerprint {
 		t.Fatal("Open sent a command or lost host key metadata")
 	}
 	var out, errOut bytes.Buffer

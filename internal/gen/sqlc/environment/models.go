@@ -36,6 +36,7 @@ type BackgroundTask struct {
 	Status       string         `db:"status"`
 	Attempts     int64          `db:"attempts"`
 	MaxAttempts  int64          `db:"max_attempts"`
+	TargetNodeId string         `db:"target_node_id"`
 	LockedBy     sql.NullString `db:"locked_by"`
 	LockedAt     sql.NullTime   `db:"locked_at"`
 	StartedAt    sql.NullTime   `db:"started_at"`
@@ -67,6 +68,8 @@ type Deployment struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
@@ -97,31 +100,49 @@ type Environment struct {
 	Id                   string         `db:"id"`
 	ProjectId            string         `db:"project_id"`
 	Code                 string         `db:"code"`
-	TargetType           string         `db:"target_type"`
-	Platform             sql.NullString `db:"platform"`
-	Host                 sql.NullString `db:"host"`
-	Port                 sql.NullInt64  `db:"port"`
-	Username             sql.NullString `db:"username"`
+	Platform             string         `db:"platform"`
 	WorkspaceRoot        sql.NullString `db:"workspace_root"`
-	HostKeyFingerprint   sql.NullString `db:"host_key_fingerprint"`
-	HostIdentityPolicy   string         `db:"host_identity_policy"`
 	TargetRevision       int64          `db:"target_revision"`
-	LastProbeRevision    sql.NullInt64  `db:"last_probe_revision"`
-	LastProbeStatus      sql.NullString `db:"last_probe_status"`
-	LastProbeAt          sql.NullTime   `db:"last_probe_at"`
-	LastProbeDiagnostic  sql.NullString `db:"last_probe_diagnostic"`
 	GatewayApplicationId sql.NullString `db:"gateway_application_id"`
 	CreatedAt            time.Time      `db:"created_at"`
 	UpdatedAt            time.Time      `db:"updated_at"`
 }
 
+type EnvironmentAccess struct {
+	Id                  string         `db:"id"`
+	EnvironmentId       string         `db:"environment_id"`
+	Name                string         `db:"name"`
+	TargetType          string         `db:"target_type"`
+	LocalSlot           sql.NullInt32  `db:"local_slot"`
+	LocalNodeId         sql.NullString `db:"local_node_id"`
+	Host                sql.NullString `db:"host"`
+	Port                sql.NullInt64  `db:"port"`
+	Username            sql.NullString `db:"username"`
+	HostKeyFingerprint  sql.NullString `db:"host_key_fingerprint"`
+	HostIdentityPolicy  string         `db:"host_identity_policy"`
+	Revision            int64          `db:"revision"`
+	LastProbeRevision   sql.NullInt64  `db:"last_probe_revision"`
+	LastProbeStatus     sql.NullString `db:"last_probe_status"`
+	LastProbeAt         sql.NullTime   `db:"last_probe_at"`
+	LastProbeDiagnostic sql.NullString `db:"last_probe_diagnostic"`
+	CreatedAt           time.Time      `db:"created_at"`
+	UpdatedAt           time.Time      `db:"updated_at"`
+}
+
 type EnvironmentCredential struct {
 	Id                  string    `db:"id"`
-	EnvironmentId       string    `db:"environment_id"`
+	AccessId            string    `db:"access_id"`
 	PublicKey           string    `db:"public_key"`
 	EncryptedPrivateKey string    `db:"encrypted_private_key"`
 	Revision            int64     `db:"revision"`
 	CreatedAt           time.Time `db:"created_at"`
+}
+
+type EnvironmentNodeAccess struct {
+	EnvironmentId string    `db:"environment_id"`
+	NodeId        string    `db:"node_id"`
+	AccessId      string    `db:"access_id"`
+	UpdatedAt     time.Time `db:"updated_at"`
 }
 
 type GatewayAcmeProfileVersion struct {
@@ -214,6 +235,8 @@ type PipelineRun struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	StartedAt                 sql.NullTime   `db:"started_at"`

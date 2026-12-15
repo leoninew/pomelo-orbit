@@ -14,8 +14,9 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-// TargetDefinitionForUser returns the stored target configuration without
-// probing or resolving a deployment target.
+// TargetDefinitionForUser returns the stored Environment and access
+// configuration without probing or resolving a deployment target. Local
+// node_id bindings are stripped on export.
 func (s Service) TargetDefinitionForUser(ctx context.Context, userId string, projectId string) (environmentdto.TargetDefinition, error) {
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return environmentdto.TargetDefinition{}, err
@@ -28,19 +29,23 @@ func (s Service) TargetDefinitionForUser(ctx context.Context, userId string, pro
 }
 
 // SaveTargetDefinitionForUser persists an already-known deployment target. It
-// performs model validation but deliberately does not
-// invoke the SSH reachability probe or any runtime integration.
+// performs model validation but deliberately does not invoke the SSH probe.
 func (s Service) SaveTargetDefinitionForUser(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
-	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input, false)
+	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input)
 }
 
-// SaveTargetDefinitionForHandover restores the package value exactly. Import
-// persists configuration only and allows a local workspace from another platform.
+// SaveTargetDefinitionForHandover restores the package value. Imported local
+// accesses land unbound (local_node_id = NULL) so the target host claims them explicitly.
 func (s Service) SaveTargetDefinitionForHandover(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
-	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input, true)
+	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input)
 }
 
-func (s Service) saveTargetDefinitionForUser(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition, allowLocalWorkspacePlatformMismatch bool) (environmentdto.TargetDefinition, error) {
+type preparedAccessDefinition struct {
+	access     model.EnvironmentAccess
+	credential *model.EnvironmentCredential
+}
+
+func (s Service) saveTargetDefinitionForUser(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return environmentdto.TargetDefinition{}, err
 	}
@@ -51,88 +56,223 @@ func (s Service) saveTargetDefinitionForUser(ctx context.Context, userId string,
 		}
 		return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
 	}
+	if input.TargetRevision < 1 {
+		return environmentdto.TargetDefinition{}, apperror.New(apperror.KindValidation, "Environment target_revision must be positive")
+	}
+
 	existing, err := s.environments.EnvironmentByProject(ctx, project.Id)
 	creating := errors.Is(err, repository.ErrNotFound)
 	if err != nil && !creating {
 		return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
 	}
-	credential, err := s.configurationCredential(input)
+	now := time.Now().UTC()
+	environment := model.Environment{
+		ProjectId:      project.Id,
+		Code:           project.Code,
+		Platform:       strings.TrimSpace(input.Platform),
+		WorkspaceRoot:  strings.TrimSpace(input.WorkspaceRoot),
+		TargetRevision: input.TargetRevision,
+		UpdatedAt:      now,
+	}
+	if creating {
+		environment.Id = idutil.NewId()
+		environment.CreatedAt = now
+	} else {
+		environment.Id = existing.Id
+		environment.CreatedAt = existing.CreatedAt
+		environment.GatewayApplicationId = existing.GatewayApplicationId
+	}
+	if err := validateEnvironment(environment, false); err != nil {
+		return environmentdto.TargetDefinition{}, err
+	}
+
+	prepared, err := s.prepareAccessDefinitions(environment.Id, input.Accesses, now)
 	if err != nil {
 		return environmentdto.TargetDefinition{}, err
 	}
-	environment, err := environmentFromConfiguration(project, existing, creating, input, credential)
-	if err != nil {
-		return environmentdto.TargetDefinition{}, err
-	}
-	if err := validateEnvironment(environment, s.localDisplay.Platform, false, allowLocalWorkspacePlatformMismatch); err != nil {
-		return environmentdto.TargetDefinition{}, err
-	}
+
 	if creating {
 		if err := s.environments.CreateEnvironment(ctx, environment); err != nil {
 			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create project environment", err)
 		}
-	} else if err := s.environments.UpdateEnvironment(ctx, environment); err != nil {
-		return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
-	}
-	if hasSSHCredentialBinding(existing) {
-		if err := s.deleteEnvironmentCredential(ctx, environment.Id); err != nil {
-			return environmentdto.TargetDefinition{}, err
+	} else {
+		oldAccesses, err := s.environments.ListEnvironmentAccesses(ctx, environment.Id)
+		if err != nil {
+			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list existing environment accesses", err)
+		}
+		for _, old := range oldAccesses {
+			if err := s.environments.DeleteEnvironmentNodeAccessByAccess(ctx, old.Id); err != nil {
+				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to clear environment node bindings", err)
+			}
+			if old.IsSSH() {
+				if err := s.deleteAccessCredential(ctx, old.Id); err != nil {
+					return environmentdto.TargetDefinition{}, err
+				}
+			}
+			if err := s.environments.DeleteEnvironmentAccess(ctx, environment.Id, old.Id); err != nil {
+				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to remove existing environment access", err)
+			}
+		}
+		if err := s.environments.UpdateEnvironment(ctx, environment); err != nil {
+			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
 		}
 	}
-	if credential != nil {
-		credential.EnvironmentId = environment.Id
-		if err := s.environmentCredentials.CreateEnvironmentCredential(ctx, *credential); err != nil {
-			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment credential", err)
+
+	for _, item := range prepared {
+		if err := s.environments.CreateEnvironmentAccess(ctx, item.access); err != nil {
+			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
+		}
+		if item.credential != nil {
+			if err := s.environmentCredentials.CreateEnvironmentCredential(ctx, *item.credential); err != nil {
+				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment credential", err)
+			}
 		}
 	}
+
 	return s.TargetDefinitionForUser(ctx, userId, project.Id)
 }
 
-func (s Service) configurationFromEnvironment(ctx context.Context, environment model.Environment) (environmentdto.TargetDefinition, error) {
-	configuration := environmentdto.TargetDefinition{
-		TargetType:          environment.TargetType,
-		WorkspaceRoot:       environment.WorkspaceRoot,
-		TargetRevision:      environment.TargetRevision,
-		LastProbeRevision:   environment.LastProbeRevision,
-		LastProbeStatus:     environment.LastProbeStatus,
-		LastProbeAt:         environment.LastProbeAt,
-		LastProbeDiagnostic: environment.LastProbeDiagnostic,
+func (s Service) prepareAccessDefinitions(environmentId string, inputs []environmentdto.AccessDefinition, now time.Time) ([]preparedAccessDefinition, error) {
+	seenNames := make(map[string]struct{}, len(inputs))
+	localCount := 0
+	prepared := make([]preparedAccessDefinition, 0, len(inputs))
+	for _, input := range inputs {
+		if input.Revision < 1 {
+			return nil, apperror.New(apperror.KindValidation, "Environment access revision must be positive")
+		}
+		if err := validateAccessProbeState(input); err != nil {
+			return nil, err
+		}
+		name := strings.TrimSpace(input.Name)
+		if err := validateAccessName(name); err != nil {
+			return nil, err
+		}
+		if _, dup := seenNames[name]; dup {
+			return nil, apperror.New(apperror.KindValidation, "Environment access names must be unique")
+		}
+		seenNames[name] = struct{}{}
+
+		targetType := strings.TrimSpace(input.TargetType)
+		access := model.EnvironmentAccess{
+			Id:                  idutil.NewId(),
+			EnvironmentId:       environmentId,
+			Name:                name,
+			TargetType:          targetType,
+			LocalNodeId:         nil, // Always unbound on import/restore.
+			Revision:            input.Revision,
+			LastProbeRevision:   input.LastProbeRevision,
+			LastProbeStatus:     input.LastProbeStatus,
+			LastProbeAt:         input.LastProbeAt,
+			LastProbeDiagnostic: input.LastProbeDiagnostic,
+			CreatedAt:           now,
+			UpdatedAt:           now,
+		}
+		var credential *model.EnvironmentCredential
+		switch targetType {
+		case model.EnvironmentTargetTypeLocal:
+			if input.SSH != nil || input.Credential != nil {
+				return nil, apperror.New(apperror.KindValidation, "Local access must not include SSH settings or credentials")
+			}
+			localCount++
+			if localCount > 1 {
+				return nil, apperror.New(apperror.KindValidation, "Environment may contain at most one local access")
+			}
+		case model.EnvironmentTargetTypeSSH:
+			if input.SSH == nil {
+				return nil, apperror.New(apperror.KindValidation, "SSH access settings are required")
+			}
+			var err error
+			credential, err = s.configurationCredential(access.Id, input)
+			if err != nil {
+				return nil, err
+			}
+			policy := strings.TrimSpace(input.SSH.HostIdentityPolicy)
+			if policy == "" {
+				policy = model.EnvironmentHostIdentityPolicyNegotiated
+			}
+			sshTarget := &model.EnvironmentSSHTarget{
+				Host:               strings.TrimSpace(input.SSH.Host),
+				Port:               input.SSH.Port,
+				Username:           strings.TrimSpace(input.SSH.Username),
+				HostKeyFingerprint: strings.TrimSpace(input.SSH.HostKeyFingerprint),
+				HostIdentityPolicy: policy,
+			}
+			if credential != nil {
+				sshTarget.CredentialId = credential.Id
+				sshTarget.CredentialRevision = credential.Revision
+			}
+			access.SSH = sshTarget
+		default:
+			return nil, apperror.New(apperror.KindValidation, "Environment access target_type must be local or ssh")
+		}
+		if err := validateEnvironmentAccess(access); err != nil {
+			return nil, err
+		}
+		prepared = append(prepared, preparedAccessDefinition{access: access, credential: credential})
 	}
-	if !environment.IsSSH() {
-		return configuration, nil
-	}
-	configuration.SSH = &environmentdto.SSHDefinition{
-		Platform: environment.SSH.Platform, Host: environment.SSH.Host, Port: environment.SSH.Port,
-		Username: environment.SSH.Username, CredentialRevision: environment.SSH.CredentialRevision,
-		HostKeyFingerprint: environment.SSH.HostKeyFingerprint,
-		HostIdentityPolicy: environment.SSH.HostIdentityPolicy,
-	}
-	credential, err := s.environmentCredential(ctx, environment.Id)
-	if err != nil {
-		return environmentdto.TargetDefinition{}, err
-	}
-	if !matchesEnvironmentCredential(environment, credential) {
-		return environmentdto.TargetDefinition{}, apperror.New(apperror.KindValidation, "Project environment deployment SSH credential binding is invalid")
-	}
-	privateKey, err := decryptEnvironmentPrivateKey(s.secretKey, credential)
-	if err != nil {
-		return environmentdto.TargetDefinition{}, err
-	}
-	configuration.Credential = &environmentdto.SSHCredentialDefinition{
-		PublicKey: credential.PublicKey, PrivateKey: privateKey.PrivateKey, Revision: credential.Revision,
-	}
-	return configuration, nil
+	return prepared, nil
 }
 
-func (s Service) configurationCredential(input environmentdto.TargetDefinition) (*model.EnvironmentCredential, error) {
-	if input.TargetType != model.EnvironmentTargetTypeSSH {
-		if input.Credential != nil {
-			return nil, apperror.New(apperror.KindValidation, "Local environment must not include an SSH credential")
+func (s Service) configurationFromEnvironment(ctx context.Context, environment model.Environment) (environmentdto.TargetDefinition, error) {
+	accesses, err := s.environments.ListEnvironmentAccesses(ctx, environment.Id)
+	if err != nil {
+		return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list environment accesses", err)
+	}
+	definitions := make([]environmentdto.AccessDefinition, 0, len(accesses))
+	for _, access := range accesses {
+		def := environmentdto.AccessDefinition{
+			Name:                access.Name,
+			TargetType:          access.TargetType,
+			Revision:            access.Revision,
+			LastProbeRevision:   access.LastProbeRevision,
+			LastProbeStatus:     access.LastProbeStatus,
+			LastProbeAt:         access.LastProbeAt,
+			LastProbeDiagnostic: access.LastProbeDiagnostic,
+		}
+		if access.IsSSH() {
+			def.SSH = &environmentdto.SSHDefinition{
+				Host:               access.SSH.Host,
+				Port:               access.SSH.Port,
+				Username:           access.SSH.Username,
+				CredentialRevision: access.SSH.CredentialRevision,
+				HostKeyFingerprint: access.SSH.HostKeyFingerprint,
+				HostIdentityPolicy: access.SSH.HostIdentityPolicy,
+			}
+			if access.HasSSHCredentialBinding() {
+				credential, err := s.accessCredential(ctx, access.Id)
+				if err != nil {
+					return environmentdto.TargetDefinition{}, err
+				}
+				if !matchesAccessCredential(access, credential) {
+					return environmentdto.TargetDefinition{}, apperror.New(apperror.KindValidation, "Project environment deployment SSH credential binding is invalid")
+				}
+				privateKey, err := decryptEnvironmentPrivateKey(s.secretKey, credential)
+				if err != nil {
+					return environmentdto.TargetDefinition{}, err
+				}
+				def.Credential = &environmentdto.SSHCredentialDefinition{
+					PublicKey:  credential.PublicKey,
+					PrivateKey: privateKey.PrivateKey,
+					Revision:   credential.Revision,
+				}
+			}
+		}
+		definitions = append(definitions, def)
+	}
+	return environmentdto.TargetDefinition{
+		Platform:       environment.Platform,
+		WorkspaceRoot:  environment.WorkspaceRoot,
+		TargetRevision: environment.TargetRevision,
+		Accesses:       definitions,
+	}, nil
+}
+
+func (s Service) configurationCredential(accessId string, input environmentdto.AccessDefinition) (*model.EnvironmentCredential, error) {
+	if input.Credential == nil {
+		if input.SSH.CredentialRevision != 0 {
+			return nil, apperror.New(apperror.KindValidation, "SSH environment credential is required")
 		}
 		return nil, nil
-	}
-	if input.SSH == nil || input.Credential == nil {
-		return nil, apperror.New(apperror.KindValidation, "SSH environment credential is required")
 	}
 	if s.environmentCredentials == nil {
 		return nil, apperror.New(apperror.KindInternal, "environment credential store is not configured")
@@ -146,59 +286,28 @@ func (s Service) configurationCredential(input environmentdto.TargetDefinition) 
 	if strings.TrimSpace(s.secretKey) == "" {
 		return nil, apperror.New(apperror.KindInternal, "credential encryption key is not configured")
 	}
-	item := model.EnvironmentCredential{Id: idutil.NewId(), CreatedAt: time.Now().UTC()}
 	encrypted, err := security.EncryptString(s.secretKey, input.Credential.PrivateKey)
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to encrypt deployment SSH private key", err)
 	}
-	item.PublicKey = input.Credential.PublicKey
-	item.EncryptedPrivateKey = encrypted
-	item.Revision = input.Credential.Revision
-	return &item, nil
+	return &model.EnvironmentCredential{
+		Id:                  idutil.NewId(),
+		AccessId:            accessId,
+		PublicKey:           input.Credential.PublicKey,
+		EncryptedPrivateKey: encrypted,
+		Revision:            input.Credential.Revision,
+		CreatedAt:           time.Now().UTC(),
+	}, nil
 }
 
-func environmentFromConfiguration(project model.Project, existing model.Environment, creating bool, input environmentdto.TargetDefinition, credential *model.EnvironmentCredential) (model.Environment, error) {
-	if input.TargetRevision < 1 {
-		return model.Environment{}, apperror.New(apperror.KindValidation, "Environment target_revision must be positive")
-	}
-	if err := validateProbeState(input); err != nil {
-		return model.Environment{}, err
-	}
-	environment := model.Environment{
-		ProjectId: project.Id, Code: project.Code, TargetType: strings.TrimSpace(input.TargetType), WorkspaceRoot: strings.TrimSpace(input.WorkspaceRoot),
-		TargetRevision: input.TargetRevision, LastProbeRevision: input.LastProbeRevision, LastProbeStatus: input.LastProbeStatus,
-		LastProbeAt: input.LastProbeAt, LastProbeDiagnostic: input.LastProbeDiagnostic,
-	}
-	if creating {
-		environment.Id = idutil.NewId()
-		environment.CreatedAt = time.Now().UTC()
-	} else {
-		environment.Id = existing.Id
-		environment.CreatedAt = existing.CreatedAt
-		environment.GatewayApplicationId = existing.GatewayApplicationId
-	}
-	if input.SSH != nil {
-		if credential == nil {
-			return model.Environment{}, apperror.New(apperror.KindValidation, "SSH environment credential is required")
-		}
-		environment.SSH = &model.EnvironmentSSHTarget{
-			Platform: strings.TrimSpace(input.SSH.Platform), Host: strings.TrimSpace(input.SSH.Host), Port: input.SSH.Port,
-			Username: strings.TrimSpace(input.SSH.Username), CredentialId: credential.Id,
-			CredentialRevision: input.SSH.CredentialRevision, HostKeyFingerprint: strings.TrimSpace(input.SSH.HostKeyFingerprint),
-			HostIdentityPolicy: input.SSH.HostIdentityPolicy,
-		}
-	}
-	return environment, nil
-}
-
-func validateProbeState(input environmentdto.TargetDefinition) error {
+func validateAccessProbeState(input environmentdto.AccessDefinition) error {
 	if input.LastProbeRevision == nil {
 		if input.LastProbeStatus != nil || input.LastProbeAt != nil || input.LastProbeDiagnostic != nil {
 			return apperror.New(apperror.KindValidation, "Environment probe state is invalid")
 		}
 		return nil
 	}
-	if *input.LastProbeRevision < 1 || *input.LastProbeRevision > input.TargetRevision || input.LastProbeStatus == nil || input.LastProbeAt == nil {
+	if *input.LastProbeRevision < 1 || *input.LastProbeRevision > input.Revision || input.LastProbeStatus == nil || input.LastProbeAt == nil {
 		return apperror.New(apperror.KindValidation, "Environment probe state is invalid")
 	}
 	if *input.LastProbeStatus != model.EnvironmentProbeStatusSucceeded && *input.LastProbeStatus != model.EnvironmentProbeStatusFailed {

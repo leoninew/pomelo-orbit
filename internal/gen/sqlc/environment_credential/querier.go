@@ -10,8 +10,8 @@ import (
 
 type Querier interface {
 	CreateEnvironmentCredential(ctx context.Context, arg CreateEnvironmentCredentialParams) error
-	DeleteEnvironmentCredential(ctx context.Context, environmentID string) error
-	EnvironmentCredentialByEnvironment(ctx context.Context, environmentID string) (EnvironmentCredential, error)
+	DeleteEnvironmentCredential(ctx context.Context, accessID string) error
+	EnvironmentCredentialByAccess(ctx context.Context, accessID string) (EnvironmentCredential, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -55,22 +55,29 @@ type e2eProjectResponse struct {
 }
 
 type e2eEnvironmentResponse struct {
-	ProjectId           string                   `json:"project_id"`
-	State               string                   `json:"state"`
+	ProjectId      string                     `json:"project_id"`
+	Platform       string                     `json:"platform"`
+	WorkspaceRoot  string                     `json:"workspace_root"`
+	TargetRevision int64                      `json:"target_revision,string"`
+	ActiveAccessId *string                    `json:"active_access_id"`
+	Accesses       []e2eEnvironmentAccessResp `json:"accesses"`
+}
+
+type e2eEnvironmentAccessResp struct {
+	Id                  string                   `json:"id"`
+	Name                string                   `json:"name"`
 	TargetType          string                   `json:"target_type"`
-	SSH                 *e2eEnvironmentSSHTarget `json:"ssh"`
-	TargetRevision      int64                    `json:"target_revision,string"`
+	Revision            int64                    `json:"revision,string"`
 	LastProbeRevision   *int64                   `json:"last_probe_revision,string"`
 	LastProbeStatus     *string                  `json:"last_probe_status"`
 	LastProbeDiagnostic *string                  `json:"last_probe_diagnostic"`
+	SSH                 *e2eEnvironmentSSHTarget `json:"ssh"`
 }
 
 type e2eEnvironmentSSHTarget struct {
-	Platform           string `json:"platform"`
 	Host               string `json:"host"`
 	Port               int    `json:"port"`
 	Username           string `json:"username"`
-	WorkspaceRoot      string `json:"workspace_root"`
 	HostKeyFingerprint string `json:"host_key_fingerprint"`
 }
 
@@ -112,7 +119,7 @@ func TestWindowsSSHEnvironmentHTTPIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sign admin token: %v", err)
 	}
-	handler := bootstrap.NewHTTPServer(cfg, logger, database, taskrepo.NewRepository(database)).Handler()
+	handler := bootstrap.NewHTTPServer(cfg, logger, database, taskrepo.NewRepository(database), "windows-ssh-e2e-node").Handler()
 
 	code := "windows-ssh-e2e-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	project := createE2EWindowsSSHProject(t, handler, token, code)
@@ -120,26 +127,34 @@ func TestWindowsSSHEnvironmentHTTPIntegration(t *testing.T) {
 	assertEnvironmentCredentialEncrypted(t, database, project.Id)
 
 	environment := getE2EEnvironment(t, handler, token, project.Id)
-	if environment.ProjectId != project.Id || environment.TargetType != model.EnvironmentTargetTypeSSH || environment.SSH == nil || environment.SSH.Platform != model.EnvironmentPlatformWindows {
+	if environment.ProjectId != project.Id || environment.Platform != model.EnvironmentPlatformWindows || environment.WorkspaceRoot != target.workspaceRoot || len(environment.Accesses) != 1 {
 		t.Fatalf("unexpected created environment: %+v", environment)
 	}
-	if environment.SSH.Host != target.host || environment.SSH.Port != target.port || environment.SSH.Username != target.username || environment.SSH.WorkspaceRoot != target.workspaceRoot {
-		t.Fatalf("environment target = %+v, want %+v", environment, target)
+	access := environment.Accesses[0]
+	if access.TargetType != model.EnvironmentTargetTypeSSH || access.SSH == nil {
+		t.Fatalf("unexpected created access: %+v", access)
 	}
-	if environment.TargetRevision != 2 || environment.LastProbeStatus != nil || environment.LastProbeRevision != nil {
-		t.Fatalf("unexpected initial environment probe state: %+v", environment)
+	if access.SSH.Host != target.host || access.SSH.Port != target.port || access.SSH.Username != target.username {
+		t.Fatalf("environment target = %+v, want %+v", access, target)
 	}
-	if environment.SSH.HostKeyFingerprint != "" {
-		t.Fatalf("expected empty host key fingerprint before probe, got %q", environment.SSH.HostKeyFingerprint)
+	if access.LastProbeStatus != nil || access.LastProbeRevision != nil {
+		t.Fatalf("unexpected initial environment probe state: %+v", access)
 	}
-	probed := probeE2EEnvironment(t, handler, token, project.Id)
-	if probed.LastProbeStatus == nil || *probed.LastProbeStatus != model.EnvironmentProbeStatusSucceeded ||
-		probed.LastProbeRevision == nil || *probed.LastProbeRevision != probed.TargetRevision ||
-		probed.LastProbeDiagnostic == nil || strings.TrimSpace(*probed.LastProbeDiagnostic) == "" {
-		t.Fatalf("unexpected probe result: %+v", probed)
+	if access.SSH.HostKeyFingerprint != "" {
+		t.Fatalf("expected empty host key fingerprint before probe, got %q", access.SSH.HostKeyFingerprint)
 	}
-	if probed.SSH == nil || probed.SSH.HostKeyFingerprint != target.hostKeyFingerprint {
-		t.Fatalf("probe fingerprint = %#v, want %q", probed.SSH, target.hostKeyFingerprint)
+	probed := probeE2EEnvironment(t, handler, token, project.Id, access.Id)
+	if len(probed.Accesses) != 1 {
+		t.Fatalf("unexpected probed environment: %+v", probed)
+	}
+	probedAccess := probed.Accesses[0]
+	if probedAccess.LastProbeStatus == nil || *probedAccess.LastProbeStatus != model.EnvironmentProbeStatusSucceeded ||
+		probedAccess.LastProbeRevision == nil || *probedAccess.LastProbeRevision != probedAccess.Revision ||
+		probedAccess.LastProbeDiagnostic == nil || strings.TrimSpace(*probedAccess.LastProbeDiagnostic) == "" {
+		t.Fatalf("unexpected probe result: %+v", probedAccess)
+	}
+	if probedAccess.SSH == nil || probedAccess.SSH.HostKeyFingerprint != target.hostKeyFingerprint {
+		t.Fatalf("probe fingerprint = %#v, want %q", probedAccess.SSH, target.hostKeyFingerprint)
 	}
 }
 
@@ -376,10 +391,14 @@ func (r windowsSSHTargetResolver) ResolveProjectTarget(_ context.Context, projec
 func windowsSSHRuntimeTarget(environmentId string, projectId string, target windowsSSHTarget) environmentport.Target {
 	return environmentport.Target{
 		Environment: model.Environment{
-			Id: environmentId, ProjectId: projectId, TargetType: model.EnvironmentTargetTypeSSH, WorkspaceRoot: target.workspaceRoot,
+			Id: environmentId, ProjectId: projectId, Platform: model.EnvironmentPlatformWindows,
+			WorkspaceRoot: target.workspaceRoot, TargetRevision: 1,
+		},
+		Access: model.EnvironmentAccess{
+			Id: "access-" + environmentId, EnvironmentId: environmentId, Name: "ssh-windows",
+			TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
 			SSH: &model.EnvironmentSSHTarget{
-				Platform: model.EnvironmentPlatformWindows, Host: target.host, Port: target.port,
-				Username:           target.username,
+				Host: target.host, Port: target.port, Username: target.username,
 				HostKeyFingerprint: target.hostKeyFingerprint,
 				HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated,
 			},
@@ -434,28 +453,34 @@ func createE2EWindowsSSHProject(t *testing.T, handler http.Handler, token, code 
 func updateE2EWindowsSSHEnvironment(t *testing.T, handler http.Handler, token, projectId string, target windowsSSHTarget) {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
-		"target_type": model.EnvironmentTargetTypeSSH,
+		"target_type":    model.EnvironmentTargetTypeSSH,
+		"platform":       model.EnvironmentPlatformWindows,
+		"workspace_root": target.workspaceRoot,
 		"ssh": map[string]any{
-			"platform":       model.EnvironmentPlatformWindows,
-			"host":           target.host,
-			"port":           target.port,
-			"username":       target.username,
-			"workspace_root": target.workspaceRoot,
+			"host":     target.host,
+			"port":     target.port,
+			"username": target.username,
 		},
 	})
 	if err != nil {
 		t.Fatalf("encode Windows SSH environment: %v", err)
 	}
-	status, body := doE2ERequest(t, handler, token, http.MethodPut, "/api/environment?project_id="+url.QueryEscape(projectId), payload)
+	status, body := doE2ERequest(t, handler, token, http.MethodPost, "/api/project-initialization/environment/ssh-command?project_id="+url.QueryEscape(projectId), payload)
 	if status != http.StatusOK {
-		t.Fatalf("update environment status=%d body=%s", status, body)
+		t.Fatalf("prepare environment status=%d body=%s", status, body)
 	}
 }
 
 func assertEnvironmentCredentialEncrypted(t *testing.T, database *sql.DB, projectId string) {
 	t.Helper()
 	var credentialId, publicKey, encryptedPrivateKey string
-	if err := database.QueryRowContext(context.Background(), `SELECT id, public_key, encrypted_private_key FROM environment_credential WHERE environment_id IN (SELECT id FROM environment WHERE project_id = ?)`, projectId).Scan(&credentialId, &publicKey, &encryptedPrivateKey); err != nil {
+	if err := database.QueryRowContext(context.Background(), `
+		SELECT c.id, c.public_key, c.encrypted_private_key
+		FROM environment_credential c
+		JOIN environment_access a ON a.id = c.access_id
+		JOIN environment e ON e.id = a.environment_id
+		WHERE e.project_id = ?
+	`, projectId).Scan(&credentialId, &publicKey, &encryptedPrivateKey); err != nil {
 		t.Fatalf("load environment credential: %v", err)
 	}
 	if credentialId == "" || publicKey == "" || encryptedPrivateKey == "" || strings.Contains(encryptedPrivateKey, "PRIVATE KEY") {
@@ -476,9 +501,9 @@ func getE2EEnvironment(t *testing.T, handler http.Handler, token, projectId stri
 	return environment
 }
 
-func probeE2EEnvironment(t *testing.T, handler http.Handler, token, projectId string) e2eEnvironmentResponse {
+func probeE2EEnvironment(t *testing.T, handler http.Handler, token, projectId, accessId string) e2eEnvironmentResponse {
 	t.Helper()
-	status, body := doE2ERequest(t, handler, token, http.MethodPost, "/api/environment/probe?project_id="+url.QueryEscape(projectId), nil)
+	status, body := doE2ERequest(t, handler, token, http.MethodPost, "/api/environment/access/"+url.PathEscape(accessId)+"/probe?project_id="+url.QueryEscape(projectId), nil)
 	if status != http.StatusOK {
 		t.Fatalf("probe environment status=%d body=%s", status, body)
 	}

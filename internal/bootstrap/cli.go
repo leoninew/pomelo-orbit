@@ -30,6 +30,10 @@ func (a App) OpenCLI(ctx context.Context) (deliverycli.Services, func(), error) 
 }
 
 func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProcesses) (deliverycli.Services, func(), error) {
+	nodeId, err := resolveCurrentNodeId(a.cfg, a.logger)
+	if err != nil {
+		return deliverycli.Services{}, nil, err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return deliverycli.Services{}, nil, err
@@ -45,7 +49,7 @@ func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProce
 	// These are the same application constructors used by WebAPI. No deployment
 	// runtime, worker, migrations, or browser transport is started for this entry.
 	environments := environmentsvc.New(stores.environment, stores.project, stores.environmentCredential,
-		a.cfg.Jwt.SecretKey, environmentrunner.NewProber(nil, sshrunner.NewEnvironmentProber()), a.logger).WithLocalDisplay(localEnvironmentDisplay())
+		a.cfg.Jwt.SecretKey, environmentrunner.NewProber(nil, sshrunner.NewEnvironmentProber()), a.logger).WithLocalDisplay(localEnvironmentDisplay(nodeId))
 	terminal := environmentsvc.NewTerminalService(environments)
 	access := environmentsvc.NewAccessService(environments, stores.project, terminal)
 	runtime := sshrunner.NewRuntime()

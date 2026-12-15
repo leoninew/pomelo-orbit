@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS background_task (
     status TEXT NOT NULL,
     attempts INTEGER NOT NULL,
     max_attempts INTEGER NOT NULL,
+    target_node_id TEXT NOT NULL DEFAULT '',
     locked_by TEXT,
     locked_at DATETIME,
     started_at DATETIME,
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS background_task (
 );
 
 CREATE INDEX IF NOT EXISTS idx_background_task_status_created ON background_task(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_background_task_node_status_created ON background_task(target_node_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_background_task_locked_at ON background_task(locked_at);
 CREATE INDEX IF NOT EXISTS idx_background_task_type ON background_task(task_type);
 
@@ -161,7 +163,7 @@ CREATE INDEX IF NOT EXISTS idx_artifact_registry_credential ON artifact_registry
 
 CREATE TABLE IF NOT EXISTS environment_credential (
     id TEXT PRIMARY KEY,
-    environment_id TEXT NOT NULL UNIQUE REFERENCES environment(id) ON DELETE RESTRICT,
+    access_id TEXT NOT NULL UNIQUE REFERENCES environment_access(id) ON DELETE RESTRICT,
     public_key TEXT NOT NULL,
     encrypted_private_key TEXT NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
@@ -304,6 +306,8 @@ CREATE TABLE IF NOT EXISTS pipeline_run (
     environment_id TEXT,
     environment_target_type TEXT,
     environment_target_revision INTEGER,
+    environment_access_id TEXT,
+    environment_access_revision BIGINT,
     ssh_credential_id TEXT,
     ssh_credential_revision INTEGER,
     started_at DATETIME,
@@ -739,6 +743,8 @@ CREATE TABLE IF NOT EXISTS deployment (
     environment_id TEXT,
     environment_target_type TEXT,
     environment_target_revision BIGINT,
+    environment_access_id TEXT,
+    environment_access_revision BIGINT,
     ssh_credential_id TEXT,
     ssh_credential_revision BIGINT,
     gateway_application_id TEXT,
@@ -813,20 +819,49 @@ CREATE TABLE IF NOT EXISTS environment (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL UNIQUE,
     code TEXT NOT NULL UNIQUE,
-    target_type TEXT NOT NULL CHECK (target_type IN ('local', 'ssh')),
-    platform TEXT CHECK (platform IS NULL OR platform IN ('linux', 'windows')),
-    host TEXT,
-    port INTEGER CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
-    username TEXT,
+    platform TEXT NOT NULL CHECK (platform IN ('linux', 'windows')),
     workspace_root TEXT,
-    host_key_fingerprint TEXT,
-    host_identity_policy TEXT NOT NULL DEFAULT 'negotiated' CHECK (host_identity_policy IN ('negotiated', 'stable')),
     target_revision INTEGER NOT NULL CHECK (target_revision >= 1),
-    last_probe_revision INTEGER,
-    last_probe_status TEXT,
-    last_probe_at DATETIME,
-    last_probe_diagnostic TEXT,
     gateway_application_id TEXT UNIQUE,
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS environment_access (
+    id TEXT PRIMARY KEY,
+    environment_id TEXT NOT NULL REFERENCES environment(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    target_type TEXT NOT NULL CHECK (target_type IN ('local', 'ssh')),
+    local_slot INTEGER,
+    local_node_id TEXT,
+    host TEXT,
+    port INTEGER CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
+    username TEXT,
+    host_key_fingerprint TEXT,
+    host_identity_policy TEXT NOT NULL DEFAULT 'negotiated' CHECK (host_identity_policy IN ('negotiated', 'stable')),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+    last_probe_revision INTEGER,
+    last_probe_status TEXT,
+    last_probe_at DATETIME,
+    last_probe_diagnostic TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (environment_id, name),
+    UNIQUE (environment_id, local_slot),
+    CHECK (
+        (target_type = 'local' AND local_slot = 1)
+        OR (target_type = 'ssh' AND local_slot IS NULL AND local_node_id IS NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_environment_access_environment ON environment_access(environment_id);
+
+CREATE TABLE IF NOT EXISTS environment_node_access (
+    environment_id TEXT NOT NULL REFERENCES environment(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL,
+    access_id TEXT NOT NULL REFERENCES environment_access(id) ON DELETE CASCADE,
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (environment_id, node_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_environment_node_access_access ON environment_node_access(access_id);

@@ -15,88 +15,119 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-func TestProbeForUserRecordsSuccessfulProbeForCurrentTargetRevision(t *testing.T) {
+func TestProbeForUserRecordsSuccessfulProbeForCurrentAccessRevision(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
-	store := &probeEnvironmentStore{environment: environment}
+	environment, access := testProbeEnvironment(projectId)
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	privateKey := environmentdto.DeploymentSSHPrivateKey{PrivateKey: "private-key"}
 	prober := &probeEnvironmentProber{}
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, privateKey.PrivateKey), testCredentialSecret, prober, nil)
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, privateKey.PrivateKey), testCredentialSecret, prober, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	result, err := service.ProbeForUser(context.Background(), "user-1", projectId)
+	result, err := service.ProbeForUser(context.Background(), "user-1", projectId, access.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !prober.called || prober.environment.Id != environment.Id || prober.privateKey.PrivateKey != privateKey.PrivateKey {
+	if !prober.called || prober.environment.Id != environment.Id || prober.access.Id != access.Id || prober.privateKey.PrivateKey != privateKey.PrivateKey {
 		t.Fatalf("probe invocation = %#v", prober)
 	}
-	if !store.recorded || store.targetRevision != environment.TargetRevision || store.status != model.EnvironmentProbeStatusSucceeded {
+	if !store.recorded || store.probeRevision != access.Revision || store.status != model.EnvironmentProbeStatusSucceeded {
 		t.Fatalf("recorded probe = %#v", store)
 	}
-	if result.LastProbeStatus == nil || *result.LastProbeStatus != model.EnvironmentProbeStatusSucceeded || result.LastProbeRevision == nil || *result.LastProbeRevision != environment.TargetRevision {
+	if len(result.Accesses) != 1 || result.Accesses[0].LastProbeStatus == nil || *result.Accesses[0].LastProbeStatus != model.EnvironmentProbeStatusSucceeded ||
+		result.Accesses[0].LastProbeRevision == nil || *result.Accesses[0].LastProbeRevision != access.Revision {
 		t.Fatalf("probe result = %#v", result)
 	}
-	if result.LastProbeDiagnostic == nil || *result.LastProbeDiagnostic != "Linux SSH and Docker Compose prerequisites are ready." {
-		t.Fatalf("probe diagnostic = %#v", result.LastProbeDiagnostic)
+	if result.Accesses[0].LastProbeDiagnostic == nil || *result.Accesses[0].LastProbeDiagnostic != "Linux SSH and Docker Compose prerequisites are ready." {
+		t.Fatalf("probe diagnostic = %#v", result.Accesses[0].LastProbeDiagnostic)
 	}
 }
 
 func TestProbeForUserRecordsSanitizedFailure(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
-	store := &probeEnvironmentStore{environment: environment}
+	environment, access := testProbeEnvironment(projectId)
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	secret := "private-key-must-not-appear"
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, secret), testCredentialSecret, &probeEnvironmentProber{err: errors.New(secret)}, nil)
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, secret), testCredentialSecret, &probeEnvironmentProber{err: errors.New(secret)}, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	result, err := service.ProbeForUser(context.Background(), "user-1", projectId)
+	result, err := service.ProbeForUser(context.Background(), "user-1", projectId, access.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !store.recorded || store.status != model.EnvironmentProbeStatusFailed || store.diagnostic != probeFailureDiagnostic {
 		t.Fatalf("recorded probe = %#v", store)
 	}
-	if result.LastProbeDiagnostic == nil || strings.Contains(*result.LastProbeDiagnostic, secret) {
-		t.Fatalf("probe diagnostic leaks secret: %#v", result.LastProbeDiagnostic)
+	if len(result.Accesses) != 1 || result.Accesses[0].LastProbeDiagnostic == nil || strings.Contains(*result.Accesses[0].LastProbeDiagnostic, secret) {
+		t.Fatalf("probe diagnostic leaks secret: %#v", result.Accesses)
 	}
 }
 
-func TestProbeForUserProbesLocalEnvironmentWithoutDeploymentCredential(t *testing.T) {
+func TestProbeForUserProbesLocalAccessWithoutDeploymentCredential(t *testing.T) {
 	projectId := "project-1"
+	nodeId := testNodeId
 	environment := model.Environment{
-		Id: "environment-local", ProjectId: projectId,
-		TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: "/srv/pomelo-orbit", TargetRevision: 1,
+		Id: "environment-local", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux,
+		WorkspaceRoot: "/srv/pomelo-orbit", TargetRevision: 1,
 	}
-	store := &probeEnvironmentStore{environment: environment}
+	access := model.EnvironmentAccess{
+		Id: "access-local", EnvironmentId: environment.Id, Name: "local",
+		TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &nodeId, Revision: 1,
+	}
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	prober := &localProbeEnvironmentProber{}
-	service := New(store, probeProjectReader{}, nil, "", prober, nil)
+	service := New(store, probeProjectReader{}, nil, "", prober, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	result, err := service.ProbeForUser(context.Background(), "user-1", projectId)
+	result, err := service.ProbeForUser(context.Background(), "user-1", projectId, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !prober.localCalled || store.status != model.EnvironmentProbeStatusSucceeded {
 		t.Fatalf("local probe = %#v store=%#v", prober, store)
 	}
-	if result.LastProbeDiagnostic == nil || *result.LastProbeDiagnostic != "Local Docker and Docker Compose prerequisites are ready." {
+	if len(result.Accesses) != 1 || result.Accesses[0].LastProbeDiagnostic == nil || *result.Accesses[0].LastProbeDiagnostic != "Local Docker and Docker Compose prerequisites are ready." {
 		t.Fatalf("local probe result = %#v", result)
+	}
+}
+
+func TestProbeForUserRejectsLocalAccessOwnedByAnotherNode(t *testing.T) {
+	otherNode := "node-b"
+	environment := model.Environment{
+		Id: "environment-local", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux,
+		WorkspaceRoot: "/srv/pomelo-orbit", TargetRevision: 1,
+	}
+	access := model.EnvironmentAccess{
+		Id: "access-local", EnvironmentId: environment.Id, Name: "local",
+		TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &otherNode, Revision: 1,
+	}
+	store := &probeEnvironmentStore{environment: environment, access: access}
+	prober := &localProbeEnvironmentProber{}
+	service := New(store, probeProjectReader{}, nil, "", prober, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
+
+	_, err := service.ProbeForUser(context.Background(), "user-1", "project-1", access.Id)
+	if !apperror.IsKind(err, apperror.KindValidation) || prober.localCalled {
+		t.Fatalf("probe other node local access = err:%v called:%t", err, prober.localCalled)
 	}
 }
 
 func TestProbeForUserRecordsAndLogsRunnerDiagnostic(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
-	store := &probeEnvironmentStore{environment: environment}
+	environment, access := testProbeEnvironment(projectId)
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	diagnostic := "SSH key authentication failed for the configured user: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"
 	var logBuffer bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logBuffer, nil))
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, "private-key"), testCredentialSecret, &probeEnvironmentProber{err: testProbeDiagnosticError(diagnostic)}, logger)
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, "private-key"), testCredentialSecret, &probeEnvironmentProber{err: testProbeDiagnosticError(diagnostic)}, logger).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	result, err := service.ProbeForUser(context.Background(), "user-1", projectId)
+	result, err := service.ProbeForUser(context.Background(), "user-1", projectId, access.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.LastProbeDiagnostic == nil || *result.LastProbeDiagnostic != diagnostic {
-		t.Fatalf("probe diagnostic = %#v", result.LastProbeDiagnostic)
+	if len(result.Accesses) != 1 || result.Accesses[0].LastProbeDiagnostic == nil || *result.Accesses[0].LastProbeDiagnostic != diagnostic {
+		t.Fatalf("probe diagnostic = %#v", result.Accesses)
 	}
 	logged := logBuffer.String()
 	if !strings.Contains(logged, "project environment probe failed") || !strings.Contains(logged, diagnostic) || !strings.Contains(logged, "project_id=project-1") || !strings.Contains(logged, "environment_id=environment-1") {
@@ -116,20 +147,21 @@ func (e testProbeDiagnosticError) ProbeDiagnostic() string {
 
 func TestProbeForUserRecordsHostKeyFingerprintOnFirstSuccess(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
-	environment.SSH.HostKeyFingerprint = ""
-	store := &probeEnvironmentStore{environment: environment}
+	environment, access := testProbeEnvironment(projectId)
+	access.SSH.HostKeyFingerprint = ""
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	fingerprint := "SHA256:recordedhostkeyfingerprintvalueabcdefghijk="
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, "private-key"), testCredentialSecret, &probeEnvironmentProber{fingerprint: fingerprint}, nil)
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, "private-key"), testCredentialSecret, &probeEnvironmentProber{fingerprint: fingerprint}, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	result, err := service.ProbeForUser(context.Background(), "user-1", projectId)
+	result, err := service.ProbeForUser(context.Background(), "user-1", projectId, access.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !store.updated || store.environment.SSH.HostKeyFingerprint != fingerprint {
+	if !store.updated || store.access.SSH.HostKeyFingerprint != fingerprint {
 		t.Fatalf("recorded fingerprint = %#v", store)
 	}
-	if result.SSH.HostKeyFingerprint != fingerprint || result.TargetRevision != environment.TargetRevision {
+	if len(result.Accesses) != 1 || result.Accesses[0].SSH.HostKeyFingerprint != fingerprint || result.Accesses[0].Revision != access.Revision {
 		t.Fatalf("probe result = %#v", result)
 	}
 	if !store.recorded || store.status != model.EnvironmentProbeStatusSucceeded {
@@ -137,20 +169,17 @@ func TestProbeForUserRecordsHostKeyFingerprintOnFirstSuccess(t *testing.T) {
 	}
 }
 
-func TestUpdateForUserWorkspaceChangeKeepsSSHIdentity(t *testing.T) {
+func TestUpdateEnvironmentForUserWorkspaceChangeKeepsSSHAccessIdentity(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
+	environment, access := testProbeEnvironment(projectId)
 	environment.Code = "demo"
-	store := &updateEnvironmentStore{environment: environment}
-	targetType := model.EnvironmentTargetTypeSSH
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, "private-key"), testCredentialSecret, nil, nil)
+	store := &updateEnvironmentStore{environment: environment, access: access}
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, "private-key"), testCredentialSecret, nil, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	updated, err := service.UpdateForUser(context.Background(), "user-1", projectId, environmentdto.UpdateInput{
-		TargetType: &targetType,
-		SSH: &environmentdto.SSHTargetInput{
-			Platform: model.EnvironmentPlatformLinux, Host: environment.SSH.Host, Port: environment.SSH.Port,
-			Username: environment.SSH.Username, WorkspaceRoot: "/srv/pomelo-orbit/next",
-		},
+	updated, err := service.UpdateEnvironmentForUser(context.Background(), "user-1", projectId, environmentdto.UpdateEnvironmentInput{
+		Platform:      model.EnvironmentPlatformLinux,
+		WorkspaceRoot: "/srv/pomelo-orbit/next",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -158,101 +187,70 @@ func TestUpdateForUserWorkspaceChangeKeepsSSHIdentity(t *testing.T) {
 	if !store.updated || store.environment.TargetRevision != environment.TargetRevision+1 || store.environment.WorkspaceRoot != "/srv/pomelo-orbit/next" {
 		t.Fatalf("stored environment = %#v", store.environment)
 	}
-	if store.environment.SSH == nil || store.environment.SSH.HostKeyFingerprint != environment.SSH.HostKeyFingerprint || store.environment.SSH.CredentialId != environment.SSH.CredentialId {
-		t.Fatalf("SSH identity was not preserved: %#v", store.environment.SSH)
-	}
-	if updated.SSH == nil || updated.SSH.HostKeyFingerprint != environment.SSH.HostKeyFingerprint {
-		t.Fatalf("updated view = %#v", updated)
+	if len(updated.Accesses) != 1 || updated.Accesses[0].SSH == nil || updated.Accesses[0].SSH.HostKeyFingerprint != access.SSH.HostKeyFingerprint {
+		t.Fatalf("SSH identity was not preserved: %#v", updated.Accesses)
 	}
 }
 
-func TestUpdateForUserKeepsDeploymentCredentialForSSHTargetChange(t *testing.T) {
+func TestUpdateAccessForUserKeepsDeploymentCredentialForSSHTargetChange(t *testing.T) {
 	projectId := "project-1"
-	environment := testProbeEnvironment(projectId)
+	environment, access := testProbeEnvironment(projectId)
 	environment.Code = "environment"
-	store := &updateEnvironmentStore{environment: environment}
-	targetType := model.EnvironmentTargetTypeSSH
+	store := &updateEnvironmentStore{environment: environment, access: access}
 	service := New(
 		store,
 		probeProjectReader{},
-		credentialsForEnvironment(t, environment, "private-key"),
+		credentialsForAccess(t, access, "private-key"),
 		testCredentialSecret,
 		nil,
 		nil,
-	)
+	).WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	updated, err := service.UpdateForUser(context.Background(), "user-1", projectId, environmentdto.UpdateInput{
-		TargetType: &targetType,
-		SSH: &environmentdto.SSHTargetInput{
-			Platform: model.EnvironmentPlatformLinux, Host: "198.51.100.10", Port: 22,
-			Username: "deploy", WorkspaceRoot: "/srv/pomelo-orbit",
+	updated, err := service.UpdateAccessForUser(context.Background(), "user-1", projectId, access.Id, environmentdto.UpdateAccessInput{
+		Name: access.Name,
+		SSH: &environmentdto.SSHAccessInput{
+			Host: "198.51.100.10", Port: 22, Username: "deploy",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !store.updated || updated.SSH == nil || updated.SSH.Host != "198.51.100.10" {
-		t.Fatalf("updated environment = %#v", updated)
+	if !store.accessUpdated || len(updated.Accesses) != 1 || updated.Accesses[0].SSH == nil || updated.Accesses[0].SSH.Host != "198.51.100.10" {
+		t.Fatalf("updated access = %#v", updated)
 	}
-	if store.environment.SSH == nil || store.environment.SSH.CredentialId != environment.SSH.CredentialId || store.environment.SSH.CredentialRevision != environment.SSH.CredentialRevision {
-		t.Fatalf("stored credential binding = %#v", store.environment.SSH)
+	if store.access.SSH == nil || store.access.SSH.CredentialId != access.SSH.CredentialId || store.access.SSH.CredentialRevision != access.SSH.CredentialRevision {
+		t.Fatalf("stored credential binding = %#v", store.access.SSH)
 	}
-	if store.environment.SSH.HostKeyFingerprint != "" {
-		t.Fatalf("SSH target change retained host key fingerprint: %#v", store.environment.SSH)
+	if store.access.SSH.HostKeyFingerprint != "" {
+		t.Fatalf("SSH target change retained host key fingerprint: %#v", store.access.SSH)
 	}
-}
-
-func TestUpdateForUserChangesLocalWorkspaceAndInvalidatesProbeFreshness(t *testing.T) {
-	projectId := "project-1"
-	revision := int64(5)
-	probeStatus := model.EnvironmentProbeStatusSucceeded
-	environment := model.Environment{
-		Id: "environment-local", ProjectId: projectId, Code: "project",
-		TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: "/srv/orbit/previous", TargetRevision: revision,
-		LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
-	}
-	store := &updateEnvironmentStore{environment: environment}
-	targetType := model.EnvironmentTargetTypeLocal
-	updated, err := New(store, probeProjectReader{}, nil, "", nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{Platform: model.EnvironmentPlatformLinux}).
-		UpdateForUser(context.Background(), "user-1", projectId, environmentdto.UpdateInput{
-			TargetType: &targetType,
-			Local:      &environmentdto.LocalTargetInput{WorkspaceRoot: "/srv/orbit/next"},
-		})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !store.updated || store.environment.WorkspaceRoot != "/srv/orbit/next" || store.environment.TargetRevision != revision+1 {
-		t.Fatalf("stored environment = %#v", store.environment)
-	}
-	if store.environment.LastProbeRevision == nil || *store.environment.LastProbeRevision != revision || store.environment.LastProbeStatus == nil || *store.environment.LastProbeStatus != probeStatus {
-		t.Fatalf("workspace update rewrote probe history: %#v", store.environment)
-	}
-	if updated.Local == nil || updated.Local.WorkspaceRoot != "/srv/orbit/next" {
-		t.Fatalf("updated view = %#v", updated)
+	if store.access.Revision != access.Revision+1 {
+		t.Fatalf("SSH target change did not bump access revision: %#v", store.access)
 	}
 }
 
 func TestProbeForUserRejectsStaleResult(t *testing.T) {
-	environment := testProbeEnvironment("project-1")
-	store := &probeEnvironmentStore{environment: environment, stale: true}
-	service := New(store, probeProjectReader{}, credentialsForEnvironment(t, environment, "private-key"), testCredentialSecret, &probeEnvironmentProber{}, nil)
+	environment, access := testProbeEnvironment("project-1")
+	store := &probeEnvironmentStore{environment: environment, access: access, stale: true}
+	service := New(store, probeProjectReader{}, credentialsForAccess(t, access, "private-key"), testCredentialSecret, &probeEnvironmentProber{}, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 
-	_, err := service.ProbeForUser(context.Background(), "user-1", environment.ProjectId)
+	_, err := service.ProbeForUser(context.Background(), "user-1", environment.ProjectId, access.Id)
 	if err == nil || !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("ProbeForUser error = %v", err)
 	}
 }
 
 func TestProbeForUserRecordsUninitializedSSHTargetWithoutCallingRunner(t *testing.T) {
-	environment := testProbeEnvironment("project-1")
-	environment.SSH.CredentialId = ""
-	environment.SSH.CredentialRevision = 0
-	store := &probeEnvironmentStore{environment: environment}
+	environment, access := testProbeEnvironment("project-1")
+	access.SSH.CredentialId = ""
+	access.SSH.CredentialRevision = 0
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	prober := &probeEnvironmentProber{}
 
 	result, err := New(store, probeProjectReader{}, &memoryEnvironmentCredentials{}, testCredentialSecret, prober, nil).
-		ProbeForUser(context.Background(), "user-1", environment.ProjectId)
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
+		ProbeForUser(context.Background(), "user-1", environment.ProjectId, access.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +261,10 @@ func TestProbeForUserRecordsUninitializedSSHTargetWithoutCallingRunner(t *testin
 
 type updateEnvironmentStore struct {
 	repository.EnvironmentStore
-	environment model.Environment
-	updated     bool
+	environment   model.Environment
+	access        model.EnvironmentAccess
+	updated       bool
+	accessUpdated bool
 }
 
 func (s *updateEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
@@ -277,15 +277,43 @@ func (s *updateEnvironmentStore) UpdateEnvironment(_ context.Context, environmen
 	return nil
 }
 
+func (s *updateEnvironmentStore) ListEnvironmentAccesses(context.Context, string) ([]model.EnvironmentAccess, error) {
+	if s.access.Id == "" {
+		return nil, nil
+	}
+	return []model.EnvironmentAccess{s.access}, nil
+}
+
+func (s *updateEnvironmentStore) EnvironmentAccess(_ context.Context, accessId string) (model.EnvironmentAccess, error) {
+	if s.access.Id == accessId {
+		return s.access, nil
+	}
+	return model.EnvironmentAccess{}, repository.ErrNotFound
+}
+
+func (s *updateEnvironmentStore) UpdateEnvironmentAccess(_ context.Context, access model.EnvironmentAccess) error {
+	s.accessUpdated = true
+	s.access = access
+	return nil
+}
+
+func (s *updateEnvironmentStore) EnvironmentNodeAccess(_ context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
+	if s.access.Id == "" {
+		return model.EnvironmentNodeAccess{}, repository.ErrNotFound
+	}
+	return model.EnvironmentNodeAccess{EnvironmentId: environmentId, NodeId: nodeId, AccessId: s.access.Id}, nil
+}
+
 type probeEnvironmentStore struct {
 	repository.EnvironmentStore
-	environment    model.Environment
-	recorded       bool
-	updated        bool
-	stale          bool
-	targetRevision int64
-	status         string
-	diagnostic     string
+	environment   model.Environment
+	access        model.EnvironmentAccess
+	recorded      bool
+	updated       bool
+	stale         bool
+	probeRevision int64
+	status        string
+	diagnostic    string
 }
 
 func (s *probeEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
@@ -298,21 +326,48 @@ func (s *probeEnvironmentStore) UpdateEnvironment(_ context.Context, environment
 	return nil
 }
 
-func (s *probeEnvironmentStore) RecordHostKey(_ context.Context, environment model.Environment, fingerprint string) (bool, error) {
-	if s.stale || !matchesTerminalTarget(terminalTargetIdentity(environment), s.environment) ||
-		(s.environment.SSH.HostKeyFingerprint != "" && s.environment.SSH.HostKeyFingerprint != fingerprint) {
+func (s *probeEnvironmentStore) ListEnvironmentAccesses(context.Context, string) ([]model.EnvironmentAccess, error) {
+	if s.access.Id == "" {
+		return nil, nil
+	}
+	return []model.EnvironmentAccess{s.access}, nil
+}
+
+func (s *probeEnvironmentStore) EnvironmentAccess(_ context.Context, accessId string) (model.EnvironmentAccess, error) {
+	if s.access.Id == accessId {
+		return s.access, nil
+	}
+	return model.EnvironmentAccess{}, repository.ErrNotFound
+}
+
+func (s *probeEnvironmentStore) EnvironmentNodeAccess(_ context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
+	if s.access.Id == "" {
+		return model.EnvironmentNodeAccess{}, repository.ErrNotFound
+	}
+	return model.EnvironmentNodeAccess{EnvironmentId: environmentId, NodeId: nodeId, AccessId: s.access.Id}, nil
+}
+
+func (s *probeEnvironmentStore) RecordAccessHostKey(_ context.Context, access model.EnvironmentAccess, fingerprint string) (bool, error) {
+	if s.stale || s.access.Id != access.Id || s.access.Revision != access.Revision || !s.access.IsSSH() ||
+		(s.access.SSH.HostKeyFingerprint != "" && s.access.SSH.HostKeyFingerprint != fingerprint) {
 		return false, nil
 	}
 	s.updated = true
-	s.environment.SSH.HostKeyFingerprint = fingerprint
+	s.access.SSH.HostKeyFingerprint = fingerprint
 	return true, nil
 }
 
-func (s *probeEnvironmentStore) RecordProbe(_ context.Context, _ string, targetRevision int64, status string, _ time.Time, diagnostic string) (bool, error) {
+func (s *probeEnvironmentStore) RecordAccessProbe(_ context.Context, _ string, revision int64, status string, probedAt time.Time, diagnostic string) (bool, error) {
 	s.recorded = true
-	s.targetRevision = targetRevision
+	s.probeRevision = revision
 	s.status = status
 	s.diagnostic = diagnostic
+	if !s.stale {
+		s.access.LastProbeRevision = &revision
+		s.access.LastProbeStatus = &status
+		s.access.LastProbeAt = &probedAt
+		s.access.LastProbeDiagnostic = &diagnostic
+	}
 	return !s.stale, nil
 }
 
@@ -329,6 +384,7 @@ func (probeProjectReader) IsProjectMember(context.Context, string, string) (bool
 type probeEnvironmentProber struct {
 	called      bool
 	environment model.Environment
+	access      model.EnvironmentAccess
 	privateKey  environmentdto.DeploymentSSHPrivateKey
 	fingerprint string
 	err         error
@@ -339,22 +395,23 @@ type localProbeEnvironmentProber struct {
 	err         error
 }
 
-func (p *localProbeEnvironmentProber) Probe(context.Context, model.Environment, environmentdto.DeploymentSSHPrivateKey) (string, error) {
+func (p *localProbeEnvironmentProber) Probe(context.Context, model.Environment, model.EnvironmentAccess, environmentdto.DeploymentSSHPrivateKey) (string, error) {
 	return "", p.err
 }
 
-func (p *localProbeEnvironmentProber) ProbeLocal(context.Context, model.Environment) error {
+func (p *localProbeEnvironmentProber) ProbeLocal(context.Context, model.Environment, model.EnvironmentAccess) error {
 	p.localCalled = true
 	return p.err
 }
 
-func (p *probeEnvironmentProber) ProbeLocal(context.Context, model.Environment) error {
+func (p *probeEnvironmentProber) ProbeLocal(context.Context, model.Environment, model.EnvironmentAccess) error {
 	return p.err
 }
 
-func (p *probeEnvironmentProber) Probe(_ context.Context, environment model.Environment, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
+func (p *probeEnvironmentProber) Probe(_ context.Context, environment model.Environment, access model.EnvironmentAccess, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
 	p.called = true
 	p.environment = environment
+	p.access = access
 	p.privateKey = privateKey
 	if p.err != nil {
 		return "", p.err
@@ -365,20 +422,30 @@ func (p *probeEnvironmentProber) Probe(_ context.Context, environment model.Envi
 	return "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde=", nil
 }
 
-func testProbeEnvironment(projectId string) model.Environment {
-	return model.Environment{
+func testProbeEnvironment(projectId string) (model.Environment, model.EnvironmentAccess) {
+	env := model.Environment{
 		Id:             "environment-1",
 		ProjectId:      projectId,
 		Code:           "environment",
-		TargetType:     model.EnvironmentTargetTypeSSH,
+		Platform:       model.EnvironmentPlatformLinux,
 		WorkspaceRoot:  "/srv/pomelo-orbit",
 		TargetRevision: 7,
+	}
+	access := model.EnvironmentAccess{
+		Id:            "access-ssh-1",
+		EnvironmentId: env.Id,
+		Name:          "ssh-primary",
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Revision:      5,
 		SSH: &model.EnvironmentSSHTarget{
-			Platform: model.EnvironmentPlatformLinux, Host: "192.0.2.10", Port: 22,
-			Username:     "deploy",
-			CredentialId: "credential-1", CredentialRevision: 3,
+			Host:               "192.0.2.10",
+			Port:               22,
+			Username:           "deploy",
+			CredentialId:       "credential-1",
+			CredentialRevision: 3,
 			HostKeyFingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde=",
 			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated,
 		},
 	}
+	return env, access
 }

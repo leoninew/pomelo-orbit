@@ -13,7 +13,99 @@ import (
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 )
+
+type accessServiceFake struct {
+	projects        []environmentdto.ProjectSummary
+	view            environmentdto.View
+	listedProject   string
+	activatedProj   string
+	activatedAccess string
+}
+
+func (f *accessServiceFake) List(context.Context, string) ([]environmentdto.ProjectSummary, error) {
+	return f.projects, nil
+}
+func (f *accessServiceFake) ListAccesses(_ context.Context, _, code string) (environmentdto.View, error) {
+	f.listedProject = code
+	return f.view, nil
+}
+func (f *accessServiceFake) ActivateAccess(_ context.Context, _, code, access string) (environmentdto.View, error) {
+	f.activatedProj, f.activatedAccess = code, access
+	return f.view, nil
+}
+func (f *accessServiceFake) AcquireTerminal(context.Context, string, string, string) (environmentsvc.TerminalGrant, func(), error) {
+	return environmentsvc.TerminalGrant{}, func() {}, nil
+}
+
+func TestEnvListAndAccessCommandsEmitNodeAndAccessMetadata(t *testing.T) {
+	activeId := "acc-ssh-1"
+	nodeId := "node-a"
+	access := &accessServiceFake{
+		projects: []environmentdto.ProjectSummary{{
+			Id: "p1", Name: "Prod", Code: "prod", IsActive: true,
+			NodeId: nodeId, EnvironmentId: "env-1", AccessId: activeId, AccessName: "ssh-lan",
+			TargetType: model.EnvironmentTargetTypeSSH, Platform: model.EnvironmentPlatformLinux,
+			Host: "10.0.0.10", Username: "orbit", Port: 22,
+		}},
+		view: environmentdto.View{
+			Id: "env-1", ProjectId: "p1", Code: "prod", Platform: model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit", CurrentNodeId: nodeId, ActiveAccessId: &activeId,
+			Accesses: []environmentdto.AccessView{{
+				Id: activeId, Name: "ssh-lan", TargetType: model.EnvironmentTargetTypeSSH,
+				IsActiveOnNode: true, CanActivateOnNode: true, Revision: 1,
+				SSH: &environmentdto.SSHAccessView{Host: "10.0.0.10", Port: 22, Username: "orbit", HasCredential: true},
+			}},
+		},
+	}
+	open := func(context.Context) (Services, func(), error) {
+		return Services{ActorId: "actor", Access: access}, func() {}, nil
+	}
+
+	// env list --json
+	cmd := NewCommand(Dependencies{Open: open})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"env", "list", "--json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var listResp struct {
+		Projects []environmentdto.ProjectSummary `json:"projects"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &listResp); err != nil || len(listResp.Projects) != 1 ||
+		listResp.Projects[0].NodeId != nodeId || listResp.Projects[0].AccessId != activeId || listResp.Projects[0].AccessName != "ssh-lan" {
+		t.Fatalf("env list json = %q err=%v", out.String(), err)
+	}
+
+	// env access list --project prod --json
+	out.Reset()
+	cmd = NewCommand(Dependencies{Open: open})
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"env", "access", "list", "--project", "prod", "--json"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var accessResp map[string]any
+	if err := json.Unmarshal(out.Bytes(), &accessResp); err != nil || access.listedProject != "prod" ||
+		accessResp["current_node_id"] != nodeId || accessResp["active_access_id"] != activeId {
+		t.Fatalf("env access list json = %q err=%v", out.String(), err)
+	}
+
+	// env access activate --project prod --access ssh-lan
+	out.Reset()
+	cmd = NewCommand(Dependencies{Open: open})
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"env", "access", "activate", "--project", "prod", "--access", "ssh-lan"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if access.activatedProj != "prod" || access.activatedAccess != "ssh-lan" || !strings.Contains(out.String(), activeId) {
+		t.Fatalf("env access activate = proj:%q access:%q out:%q", access.activatedProj, access.activatedAccess, out.String())
+	}
+}
 
 type commandExecutorFake struct {
 	input  environmentdto.CommandInput
@@ -38,13 +130,13 @@ func TestExecPreservesLiteralArgvBinaryStreamsAndRemoteExit(t *testing.T) {
 	command.SetErr(&stderr)
 	command.SetIn(bytes.NewReader([]byte{0, 254}))
 	argv := []string{"program", "--json", "a b", "$HOME", ""}
-	command.SetArgs(append([]string{"env", "exec", "--project", "prod", "--stdin", "--workdir", "/work", "--"}, argv...))
+	command.SetArgs(append([]string{"env", "exec", "--project", "prod", "--access", "ssh-lan", "--stdin", "--workdir", "/work", "--"}, argv...))
 	err := command.Execute()
 	var exit *ExitError
 	if !errors.As(err, &exit) || exit.Code != 17 || exit.Err != nil {
 		t.Fatalf("wrong exit: %v", err)
 	}
-	if !reflect.DeepEqual(executor.input.Argv, argv) || !bytes.Equal(executor.input.Stdin, []byte{0, 254}) || executor.input.Workdir != "/work" || executor.actor != "actor" || !closed {
+	if !reflect.DeepEqual(executor.input.Argv, argv) || !bytes.Equal(executor.input.Stdin, []byte{0, 254}) || executor.input.Access != "ssh-lan" || executor.input.Workdir != "/work" || executor.actor != "actor" || !closed {
 		t.Fatalf("request=%+v actor=%s closed=%v", executor.input, executor.actor, closed)
 	}
 	if !bytes.Equal(stdout.Bytes(), executor.result.Stdout) || stderr.String() != "remote stderr" {
@@ -122,11 +214,11 @@ func TestForwardStartPassesPortMappingToApplication(t *testing.T) {
 				return Services{ActorId: "actor", Forward: forward}, func() {}, nil
 			}})
 			command.SetOut(io.Discard)
-			command.SetArgs([]string{"env", "forward", "start", "--project", "prod", flag, "15432:5432"})
+			command.SetArgs([]string{"env", "forward", "start", "--project", "prod", "--access", "ssh-lan", flag, "15432:5432"})
 			if err := command.Execute(); err != nil {
 				t.Fatal(err)
 			}
-			if forward.actor != "actor" || forward.input != (environmentdto.ForwardInput{ProjectCode: "prod", LocalPort: 15432, RemotePort: 5432}) {
+			if forward.actor != "actor" || forward.input != (environmentdto.ForwardInput{ProjectCode: "prod", Access: "ssh-lan", LocalPort: 15432, RemotePort: 5432}) {
 				t.Fatalf("actor=%s input=%+v", forward.actor, forward.input)
 			}
 		})

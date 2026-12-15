@@ -250,11 +250,16 @@ func (r routeTargetResolver) ResolveProjectTarget(_ context.Context, projectId s
 	if targetType == "" {
 		targetType = model.EnvironmentTargetTypeLocal
 	}
-	environment := model.Environment{Id: "environment-1", ProjectId: projectId, TargetRevision: 1, TargetType: targetType, WorkspaceRoot: r.workspaceRoot}
-	if targetType == model.EnvironmentTargetTypeSSH {
-		environment.SSH = &model.EnvironmentSSHTarget{Platform: r.platform}
+	platform := r.platform
+	if platform == "" {
+		platform = model.EnvironmentPlatformLinux
 	}
-	return environmentport.Target{Environment: environment}, nil
+	environment := model.Environment{Id: "environment-1", ProjectId: projectId, Platform: platform, TargetRevision: 1, WorkspaceRoot: r.workspaceRoot}
+	access := model.EnvironmentAccess{Id: "access-1", EnvironmentId: environment.Id, TargetType: targetType, Revision: 1}
+	if targetType == model.EnvironmentTargetTypeSSH {
+		access.SSH = &model.EnvironmentSSHTarget{}
+	}
+	return environmentport.Target{Environment: environment, Access: access}, nil
 }
 
 type routeRuntimeCommand struct {

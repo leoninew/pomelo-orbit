@@ -5,6 +5,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	logport "github.com/leoninew/pomelo-orbit/internal/application/logstream/port"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
@@ -63,6 +64,7 @@ func trimIncompleteRune(page []byte) []byte {
 type stageLogSource struct {
 	stage       model.PipelineStageRun
 	environment model.Environment
+	target      environmentport.Target
 	reader      logport.Reader
 }
 
@@ -86,7 +88,7 @@ func (s Service) openStageLog(ctx context.Context, userId, projectId, runId, sta
 	if err != nil {
 		return stageLogSource{}, apperror.Wrap(apperror.KindUnavailable, "Failed to open pipeline logs", err)
 	}
-	return stageLogSource{stage: stage, environment: runtime.environment, reader: reader}, nil
+	return stageLogSource{stage: stage, environment: runtime.environment, target: runtime.target, reader: reader}, nil
 }
 
 func (s Service) stageForLog(ctx context.Context, projectId, runId, stageRunId string) (model.PipelineStageRun, error) {

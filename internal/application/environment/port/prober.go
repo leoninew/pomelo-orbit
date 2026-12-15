@@ -7,9 +7,9 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-// Prober verifies Docker Compose prerequisites for an Environment target.
+// Prober verifies Docker Compose prerequisites for an Environment access target.
 // Probe is SSH-only; ProbeLocal checks the control-plane Docker host.
 type Prober interface {
-	Probe(context.Context, model.Environment, environmentdto.DeploymentSSHPrivateKey) (string, error)
-	ProbeLocal(context.Context, model.Environment) error
+	Probe(context.Context, model.Environment, model.EnvironmentAccess, environmentdto.DeploymentSSHPrivateKey) (string, error)
+	ProbeLocal(context.Context, model.Environment, model.EnvironmentAccess) error
 }

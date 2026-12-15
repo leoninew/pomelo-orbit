@@ -66,7 +66,7 @@ func (s *directoryVersionSelector) SelectServiceDeploymentVersion(_ context.Cont
 }
 
 func TestDeploymentRequestFreezesVersionDirectoryAndRevision(t *testing.T) {
-	directory := filepath.ToSlash(filepath.Join(t.TempDir(), "api"))
+	directory := "/custom/api"
 	executor, store, _, _ := independentDeploymentTestService(t, false)
 	service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 	service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}}

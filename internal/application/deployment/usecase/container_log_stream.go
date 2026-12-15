@@ -79,14 +79,17 @@ func (s Service) validateLogComponent(ctx context.Context, projectId string, ser
 	return apperror.New(apperror.KindNotFound, "Log component not found")
 }
 
-func sameLogTarget(a, b model.Environment) bool {
-	if a.Id != b.Id || a.TargetType != b.TargetType || a.TargetRevision != b.TargetRevision || a.WorkspaceRoot != b.WorkspaceRoot {
+func sameLogTarget(a, b environmentport.Target) bool {
+	if a.Environment.Id != b.Environment.Id || a.Environment.TargetRevision != b.Environment.TargetRevision || a.Environment.WorkspaceRoot != b.Environment.WorkspaceRoot {
+		return false
+	}
+	if a.Access.Id != b.Access.Id || a.Access.TargetType != b.Access.TargetType || a.Access.Revision != b.Access.Revision {
 		return false
 	}
 	if a.IsLocal() {
 		return true
 	}
-	return a.IsSSH() && b.IsSSH() && a.SSH.CredentialId == b.SSH.CredentialId && a.SSH.CredentialRevision == b.SSH.CredentialRevision
+	return a.IsSSH() && b.IsSSH() && a.Access.SSH.CredentialId == b.Access.SSH.CredentialId && a.Access.SSH.CredentialRevision == b.Access.SSH.CredentialRevision
 }
 
 func (s Service) logContainerSource(ctx context.Context, target environmentport.Target, service model.Service, component, scope string) (string, error) {
@@ -122,10 +125,10 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 		deploymentId = deployment.Id
 	}
 	var credentialRevision int64
-	if target.Environment.IsSSH() {
-		credentialRevision = target.Environment.SSH.CredentialRevision
+	if target.IsSSH() {
+		credentialRevision = target.Access.SSH.CredentialRevision
 	}
-	scope := logstream.SourceId(fmt.Sprintf("container:%s:%s:%s:%s:%s:%d:%d:%s", projectId, service.ApplicationId, service.Id, component, target.Environment.Id, target.Environment.TargetRevision, credentialRevision, deploymentId))
+	scope := logstream.SourceId(fmt.Sprintf("container:%s:%s:%s:%s:%s:%s:%d:%d:%d:%s", projectId, service.ApplicationId, service.Id, component, target.Environment.Id, target.Access.Id, target.Environment.TargetRevision, target.Access.Revision, credentialRevision, deploymentId))
 	resume := containerCursor{Scope: scope}
 	if cursor != "" {
 		data, err := base64.RawURLEncoding.DecodeString(cursor)
@@ -175,7 +178,7 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 			if err != nil {
 				return err
 			}
-			if !sameLogTarget(target.Environment, currentTarget.Environment) {
+			if !sameLogTarget(target, currentTarget) {
 				return apperror.New(apperror.KindConflict, "Container log target changed")
 			}
 			service = currentService
@@ -317,7 +320,7 @@ func (s Service) followContainerLogs(ctx context.Context, target environmentport
 			if err != nil {
 				return false, err
 			}
-			if !sameLogTarget(target.Environment, current.Environment) {
+			if !sameLogTarget(target, current) {
 				return false, apperror.New(apperror.KindConflict, "Container log target changed")
 			}
 			observed, err := s.logContainerSource(ctx, target, service, component, scope)

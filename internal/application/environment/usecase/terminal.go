@@ -5,12 +5,15 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 const (
@@ -28,17 +31,20 @@ type terminalTicket struct {
 	actorId            string
 	projectId          string
 	environmentId      string
+	accessId           string
 	targetType         string
 	targetRevision     int64
+	accessRevision     int64
 	credentialId       string
 	credentialRevision int64
 	expiresAt          time.Time
 }
 
 type TerminalGrant struct {
-	ActorId   string
-	ProjectId string
-	Target    environmentport.Target
+	ActorId             string
+	ProjectId           string
+	Target              environmentport.Target
+	RequireActiveOnNode bool
 }
 
 type TerminalService struct {
@@ -50,15 +56,18 @@ type TerminalService struct {
 }
 
 func NewTerminalService(environments Service) *TerminalService {
-	return &TerminalService{environments: environments,
-		tickets: make(map[[32]byte]terminalTicket), active: make(map[string]int)}
+	return &TerminalService{
+		environments: environments,
+		tickets:      make(map[[32]byte]terminalTicket),
+		active:       make(map[string]int),
+	}
 }
 
 func (s *TerminalService) IssueTicket(ctx context.Context, actorId, projectId string) (string, error) {
 	if err := s.environments.ensureProjectMembership(ctx, projectId, actorId); err != nil {
 		return "", err
 	}
-	target, err := s.environments.resolveConnectionTarget(ctx, projectId)
+	target, err := s.environments.resolveConnectionTarget(ctx, projectId, "")
 	if err != nil {
 		return "", err
 	}
@@ -77,7 +86,7 @@ func (s *TerminalService) IssueTicket(ctx context.Context, actorId, projectId st
 	if len(s.tickets) >= maxTerminalTickets {
 		return "", apperror.New(apperror.KindUnavailable, "Terminal ticket capacity reached")
 	}
-	ticket := terminalTargetIdentity(target.Environment)
+	ticket := terminalTargetIdentity(target)
 	ticket.actorId, ticket.projectId, ticket.expiresAt = actorId, projectId, now.Add(TerminalTicketLifetime)
 	s.tickets[sha256.Sum256(secret[:])] = ticket
 	return base64.RawURLEncoding.EncodeToString(secret[:]), nil
@@ -99,28 +108,32 @@ func (s *TerminalService) RedeemTicket(ctx context.Context, projectId, token str
 	if err := s.environments.ensureProjectMembership(ctx, projectId, ticket.actorId); err != nil {
 		return TerminalGrant{}, nil, err
 	}
-	target, err := s.environments.resolveConnectionTarget(ctx, projectId)
+	target, err := s.environments.resolveConnectionTarget(ctx, projectId, "")
 	if err != nil {
 		return TerminalGrant{}, nil, err
 	}
-	if !matchesTerminalTarget(ticket, target.Environment) {
+	if !matchesTerminalTarget(ticket, target.Environment, target.Access) {
 		return TerminalGrant{}, nil, apperror.New(apperror.KindConflict, "Environment changed after terminal ticket was issued")
 	}
-	return s.acquire(ticket.actorId, projectId, target)
+	return s.acquire(ticket.actorId, projectId, target, true)
 }
 
 func (s *TerminalService) Acquire(ctx context.Context, actorId, projectId string) (TerminalGrant, func(), error) {
+	return s.AcquireByAccess(ctx, actorId, projectId, "")
+}
+
+func (s *TerminalService) AcquireByAccess(ctx context.Context, actorId, projectId, accessIdOrName string) (TerminalGrant, func(), error) {
 	if err := s.environments.ensureProjectMembership(ctx, projectId, actorId); err != nil {
 		return TerminalGrant{}, nil, err
 	}
-	target, err := s.environments.resolveConnectionTarget(ctx, projectId)
+	target, err := s.environments.resolveConnectionTarget(ctx, projectId, accessIdOrName)
 	if err != nil {
 		return TerminalGrant{}, nil, err
 	}
-	return s.acquire(actorId, projectId, target)
+	return s.acquire(actorId, projectId, target, strings.TrimSpace(accessIdOrName) == "")
 }
 
-func (s *TerminalService) acquire(actorId, projectId string, target environmentport.Target) (TerminalGrant, func(), error) {
+func (s *TerminalService) acquire(actorId, projectId string, target environmentport.Target, requireActiveOnNode bool) (TerminalGrant, func(), error) {
 	s.mu.Lock()
 	if s.activeTotal >= maxTerminalSessions || s.active[actorId] >= maxUserTerminals {
 		s.mu.Unlock()
@@ -141,7 +154,7 @@ func (s *TerminalService) acquire(actorId, projectId string, target environmentp
 			}
 		})
 	}
-	return TerminalGrant{ActorId: actorId, ProjectId: projectId, Target: target}, release, nil
+	return TerminalGrant{ActorId: actorId, ProjectId: projectId, Target: target, RequireActiveOnNode: requireActiveOnNode}, release, nil
 }
 
 func (s *TerminalService) ValidateSession(ctx context.Context, grant TerminalGrant) error {
@@ -152,56 +165,102 @@ func (s Service) validateConnection(ctx context.Context, grant TerminalGrant) er
 	if err := s.ensureProjectMembership(ctx, grant.ProjectId, grant.ActorId); err != nil {
 		return err
 	}
-	current, err := s.environmentForProject(ctx, grant.ProjectId)
+	currentEnv, err := s.environmentForProject(ctx, grant.ProjectId)
 	if err != nil {
 		return err
 	}
-	if !matchesTerminalTarget(terminalTargetIdentity(grant.Target.Environment), current) {
+	if grant.RequireActiveOnNode {
+		nodeId := s.currentNodeId()
+		if nodeId == "" {
+			return apperror.New(apperror.KindConflict, "Project environment access changed during connection")
+		}
+		binding, err := s.environments.EnvironmentNodeAccess(ctx, currentEnv.Id, nodeId)
+		if errors.Is(err, repository.ErrNotFound) || (err == nil && binding.AccessId != grant.Target.Access.Id) {
+			return apperror.New(apperror.KindConflict, "Project environment access changed during connection")
+		}
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to verify active environment access", err)
+		}
+	}
+	currentAccess, err := s.accessForEnvironment(ctx, currentEnv.Id, grant.Target.Access.Id)
+	if err != nil {
+		return apperror.New(apperror.KindConflict, "Project environment access changed during connection")
+	}
+	if !matchesTerminalTarget(terminalTargetIdentity(grant.Target), currentEnv, currentAccess) {
 		return apperror.New(apperror.KindConflict, "Project environment changed during connection")
 	}
-	if current.IsLocal() {
+	if currentAccess.IsLocal() {
+		nodeId := s.currentNodeId()
+		if nodeId == "" || currentAccess.LocalNodeId == nil || *currentAccess.LocalNodeId != nodeId {
+			return apperror.New(apperror.KindConflict, "Project local access node binding changed during connection")
+		}
 		return nil
 	}
-	if expected := grant.Target.Environment.SSH.HostKeyFingerprint; expected != "" && current.SSH.HostKeyFingerprint != expected {
+	if expected := grant.Target.Access.SSH.HostKeyFingerprint; expected != "" && currentAccess.SSH.HostKeyFingerprint != expected {
 		return apperror.New(apperror.KindConflict, "Project SSH host key changed during connection")
 	}
-	credential, err := s.environmentCredential(ctx, current.Id)
-	if err != nil || !matchesEnvironmentCredential(current, credential) {
+	credential, err := s.accessCredential(ctx, currentAccess.Id)
+	if err != nil || !matchesAccessCredential(currentAccess, credential) {
 		return apperror.New(apperror.KindConflict, "Project SSH credential changed during connection")
 	}
 	return nil
 }
 
-func matchesTerminalTarget(ticket terminalTicket, current model.Environment) bool {
-	if current.Id != ticket.environmentId || current.TargetType != ticket.targetType || current.TargetRevision != ticket.targetRevision {
+func matchesTerminalTarget(ticket terminalTicket, env model.Environment, access model.EnvironmentAccess) bool {
+	if env.Id != ticket.environmentId || env.TargetRevision != ticket.targetRevision {
 		return false
 	}
-	return current.IsLocal() || (current.IsSSH() && current.SSH.CredentialId == ticket.credentialId &&
-		current.SSH.CredentialRevision == ticket.credentialRevision)
+	if access.Id != ticket.accessId || access.TargetType != ticket.targetType || access.Revision != ticket.accessRevision {
+		return false
+	}
+	return access.IsLocal() || (access.IsSSH() && access.SSH.CredentialId == ticket.credentialId &&
+		access.SSH.CredentialRevision == ticket.credentialRevision)
 }
 
-func terminalTargetIdentity(environment model.Environment) terminalTicket {
-	ticket := terminalTicket{environmentId: environment.Id, targetType: environment.TargetType, targetRevision: environment.TargetRevision}
-	if environment.IsSSH() {
-		ticket.credentialId, ticket.credentialRevision = environment.SSH.CredentialId, environment.SSH.CredentialRevision
+func terminalTargetIdentity(target environmentport.Target) terminalTicket {
+	ticket := terminalTicket{
+		environmentId:  target.Environment.Id,
+		accessId:       target.Access.Id,
+		targetType:     target.Access.TargetType,
+		targetRevision: target.Environment.TargetRevision,
+		accessRevision: target.Access.Revision,
+	}
+	if target.IsSSH() {
+		ticket.credentialId, ticket.credentialRevision = target.Access.SSH.CredentialId, target.Access.SSH.CredentialRevision
 	}
 	return ticket
 }
 
-func (s Service) resolveConnectionTarget(ctx context.Context, projectId string) (environmentport.Target, error) {
-	item, err := s.environmentForProject(ctx, projectId)
+func (s Service) resolveConnectionTarget(ctx context.Context, projectId string, accessIdOrName string) (environmentport.Target, error) {
+	environment, err := s.environmentForProject(ctx, projectId)
 	if err != nil {
 		return environmentport.Target{}, err
 	}
-	if err := validateEnvironment(item, s.localDisplay.Platform, false, false); err != nil {
+	if err := validateEnvironment(environment, false); err != nil {
 		return environmentport.Target{}, err
 	}
-	target := environmentport.Target{Environment: item}
-	if item.IsLocal() {
+	var access model.EnvironmentAccess
+	if strings.TrimSpace(accessIdOrName) == "" {
+		access, err = s.activeAccessForEnvironment(ctx, environment.Id)
+	} else {
+		access, err = s.findAccessByIdOrName(ctx, environment.Id, accessIdOrName)
+	}
+	if err != nil {
+		return environmentport.Target{}, err
+	}
+	if err := validateEnvironmentAccess(access); err != nil {
+		return environmentport.Target{}, err
+	}
+	target := environmentport.Target{Environment: environment, Access: access}
+	if access.IsLocal() {
+		nodeId := s.currentNodeId()
+		if nodeId == "" || access.LocalNodeId == nil || *access.LocalNodeId != nodeId {
+			return environmentport.Target{}, apperror.New(apperror.KindValidation, "Local environment access is not bound to the current Orbit node")
+		}
 		return target, nil
 	}
-	credential, err := s.environmentCredential(ctx, item.Id)
-	if err != nil || !matchesEnvironmentCredential(item, credential) {
+	credential, err := s.accessCredential(ctx, access.Id)
+	if err != nil || !matchesAccessCredential(access, credential) {
 		return environmentport.Target{}, apperror.New(apperror.KindValidation, "Environment SSH credential binding is invalid")
 	}
 	privateKey, err := decryptEnvironmentPrivateKey(s.secretKey, credential)
@@ -222,15 +281,15 @@ func (s Service) confirmConnection(ctx context.Context, grant TerminalGrant, fin
 	if err := s.validateConnection(ctx, grant); err != nil {
 		return TerminalGrant{}, err
 	}
-	if grant.Target.Environment.IsLocal() {
+	if grant.Target.IsLocal() {
 		return grant, nil
 	}
-	if err := s.recordHostKey(ctx, grant.Target.Environment, fingerprint); err != nil {
+	if err := s.recordAccessHostKey(ctx, grant.Target.Access, fingerprint); err != nil {
 		return TerminalGrant{}, err
 	}
-	ssh := *grant.Target.Environment.SSH
+	ssh := *grant.Target.Access.SSH
 	ssh.HostKeyFingerprint = fingerprint
-	grant.Target.Environment.SSH = &ssh
+	grant.Target.Access.SSH = &ssh
 	if err := s.validateConnection(ctx, grant); err != nil {
 		return TerminalGrant{}, err
 	}
@@ -238,8 +297,8 @@ func (s Service) confirmConnection(ctx context.Context, grant TerminalGrant, fin
 }
 
 func (s *TerminalService) RuntimeUsername(grant TerminalGrant) string {
-	if grant.Target.Environment.IsLocal() {
+	if grant.Target.IsLocal() {
 		return s.environments.localDisplay.Username
 	}
-	return grant.Target.Environment.SSH.Username
+	return grant.Target.Access.SSH.Username
 }

@@ -5,7 +5,10 @@ type ProjectSummary struct {
 	Name          string `json:"name"`
 	Code          string `json:"code"`
 	IsActive      bool   `json:"is_active"`
+	NodeId        string `json:"node_id"`
 	EnvironmentId string `json:"environment_id"`
+	AccessId      string `json:"access_id"`
+	AccessName    string `json:"access_name"`
 	TargetType    string `json:"target_type"`
 	Platform      string `json:"platform"`
 	Host          string `json:"host"`
@@ -15,6 +18,7 @@ type ProjectSummary struct {
 
 type CommandInput struct {
 	ProjectCode    string
+	Access         string
 	Argv           []string
 	Workdir        string
 	Stdin          []byte
@@ -25,7 +29,9 @@ type CommandResult struct {
 	ProjectId       string `json:"project_id"`
 	ProjectCode     string `json:"project_code"`
 	EnvironmentId   string `json:"environment_id"`
+	AccessId        string `json:"access_id"`
 	TargetRevision  int64  `json:"target_revision"`
+	AccessRevision  int64  `json:"access_revision"`
 	State           string `json:"state"`
 	ExitCode        *int32 `json:"exit_code"`
 	Stdout          []byte `json:"stdout"`

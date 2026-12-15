@@ -294,7 +294,7 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 		if err != nil {
 			return err
 		}
-		if target.Environment.IsSSH() {
+		if target.IsSSH() {
 			if repo.RepositoryType == model.RepositoryTypeLocalDirectory {
 				return apperror.New(apperror.KindValidation, "Local directory repositories cannot run on SSH environments; use an HTTPS Git repository")
 			}
@@ -302,12 +302,12 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 			if repo.RepositoryType != model.RepositoryTypeRemoteGit || err != nil || remoteURL.Scheme != "https" || remoteURL.Hostname() == "" {
 				return apperror.New(apperror.KindValidation, "SSH pipeline runs require an HTTPS Git repository URL")
 			}
-			if (target.Environment.SSH.Platform != model.EnvironmentPlatformWindows && target.Environment.SSH.Platform != model.EnvironmentPlatformLinux) || s.remoteRuntime == nil {
+			if (target.Environment.Platform != model.EnvironmentPlatformWindows && target.Environment.Platform != model.EnvironmentPlatformLinux) || s.remoteRuntime == nil {
 				return apperror.New(apperror.KindValidation, "SSH pipeline execution is not installed for this environment")
 			}
 		}
-		if target.Environment.IsLocal() {
-			if err := s.ensureWorkspaceReady(txCtx, target.Environment); err != nil {
+		if target.IsLocal() {
+			if err := s.ensureWorkspaceReady(txCtx, target); err != nil {
 				return err
 			}
 		}
@@ -393,12 +393,12 @@ func (s Service) DeletePipelineRun(ctx context.Context, userId string, projectId
 	if !status.WorkStatusIsComplete(run.Status) {
 		return apperror.New(apperror.KindValidation, "Cannot delete pipeline run with status "+run.Status)
 	}
-	workspace, err := s.workspaceForRun(ctx, projectId, run)
+	files, err := s.runtimeForRun(ctx, projectId, run)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to resolve pipeline workspace", err)
 	}
-	if run.EnvironmentTargetType != nil && *run.EnvironmentTargetType == model.EnvironmentTargetTypeSSH {
-		if err := workspace.RemoveRunFiles(run.Id); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if files.target.IsSSH() {
+		if err := files.workspace.RemoveRunFiles(run.Id); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return apperror.Wrap(apperror.KindInternal, "Failed to delete remote pipeline run files", err)
 		}
 	}
@@ -407,8 +407,8 @@ func (s Service) DeletePipelineRun(ctx context.Context, userId string, projectId
 	}); err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline run", err)
 	}
-	if run.EnvironmentTargetType == nil || *run.EnvironmentTargetType != model.EnvironmentTargetTypeSSH {
-		if err := workspace.RemoveRunFiles(run.Id); err != nil {
+	if !files.target.IsSSH() {
+		if err := files.workspace.RemoveRunFiles(run.Id); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				s.warnPipelineRunFileCleanupSkipped(run.Id, "pipeline run file or directory does not exist")
 			} else {
@@ -419,8 +419,8 @@ func (s Service) DeletePipelineRun(ctx context.Context, userId string, projectId
 	return nil
 }
 
-func (s Service) ensureWorkspaceReady(ctx context.Context, environment model.Environment) error {
-	if _, err := workspaceForEnvironment(ctx, s.workspace, environment); err != nil {
+func (s Service) ensureWorkspaceReady(ctx context.Context, target environmentport.Target) error {
+	if _, err := workspaceForTarget(ctx, s.workspace, target); err != nil {
 		return apperror.New(apperror.KindValidation, err.Error())
 	}
 	return nil

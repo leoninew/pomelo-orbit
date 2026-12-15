@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
@@ -28,16 +29,17 @@ func (r Repository) q(ctx context.Context) *tasksqlc.Queries {
 	})
 }
 
-func (r Repository) Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int) error {
+func (r Repository) Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error {
 	now := time.Now().UTC()
 	err := r.q(ctx).EnqueueTask(ctx, tasksqlc.EnqueueTaskParams{
-		Id:          id,
-		TaskType:    taskType,
-		PayloadJson: payloadJSON,
-		Status:      status.TaskPending,
-		MaxAttempts: int64(maxAttempts),
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		Id:           id,
+		TaskType:     taskType,
+		PayloadJson:  payloadJSON,
+		Status:       status.TaskPending,
+		MaxAttempts:  int64(maxAttempts),
+		TargetNodeId: strings.ToLower(strings.TrimSpace(targetNodeId)),
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	})
 	if err != nil {
 		return fmt.Errorf("enqueue task: %w", err)
@@ -45,15 +47,17 @@ func (r Repository) Enqueue(ctx context.Context, id string, taskType string, pay
 	return nil
 }
 
-func (r Repository) ClaimNext(ctx context.Context, workerId string, lockTimeout time.Duration) (*tasksvc.Task, error) {
+func (r Repository) ClaimNext(ctx context.Context, workerId string, nodeId string, lockTimeout time.Duration) (*tasksvc.Task, error) {
+	normalizedNodeId := strings.ToLower(strings.TrimSpace(nodeId))
 	var claimedId string
 	err := tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		cutoff := time.Now().UTC().Add(-lockTimeout)
 		task, err := q.TaskToClaim(txCtx, tasksqlc.TaskToClaimParams{
-			Status:   status.TaskPending,
-			Status_2: status.TaskRunning,
-			LockedAt: sql.NullTime{Time: cutoff, Valid: true},
+			NodeId:        normalizedNodeId,
+			PendingStatus: status.TaskPending,
+			RunningStatus: status.TaskRunning,
+			LockCutoff:    sql.NullTime{Time: cutoff, Valid: true},
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -63,15 +67,15 @@ func (r Repository) ClaimNext(ctx context.Context, workerId string, lockTimeout 
 		}
 		now := time.Now().UTC()
 		rows, err := q.ClaimTask(txCtx, tasksqlc.ClaimTaskParams{
-			Status:     status.TaskRunning,
-			LockedBy:   sql.NullString{String: workerId, Valid: true},
-			LockedAt:   sql.NullTime{Time: now, Valid: true},
-			StartedAt:  sql.NullTime{Time: now, Valid: true},
-			UpdatedAt:  now,
-			Id:         task.Id,
-			Status_2:   status.TaskPending,
-			Status_3:   status.TaskRunning,
-			LockedAt_2: sql.NullTime{Time: cutoff, Valid: true},
+			RunningStatus: status.TaskRunning,
+			LockedBy:      sql.NullString{String: workerId, Valid: true},
+			LockedAt:      sql.NullTime{Time: now, Valid: true},
+			StartedAt:     sql.NullTime{Time: now, Valid: true},
+			UpdatedAt:     now,
+			Id:            task.Id,
+			NodeId:        normalizedNodeId,
+			PendingStatus: status.TaskPending,
+			LockCutoff:    sql.NullTime{Time: cutoff, Valid: true},
 		})
 		if err != nil {
 			return fmt.Errorf("claim task %s: %w", task.Id, err)
@@ -94,11 +98,11 @@ func (r Repository) ClaimNext(ctx context.Context, workerId string, lockTimeout 
 func (r Repository) Complete(ctx context.Context, taskId string) error {
 	now := time.Now().UTC()
 	err := r.q(ctx).CompleteTask(ctx, tasksqlc.CompleteTaskParams{
-		Status:     status.TaskSucceeded,
-		FinishedAt: sql.NullTime{Time: now, Valid: true},
-		UpdatedAt:  now,
-		Id:         taskId,
-		Status_2:   status.TaskRunning,
+		SucceededStatus: status.TaskSucceeded,
+		FinishedAt:      sql.NullTime{Time: now, Valid: true},
+		UpdatedAt:       now,
+		Id:              taskId,
+		RunningStatus:   status.TaskRunning,
 	})
 	if err != nil {
 		return fmt.Errorf("complete task %s: %w", taskId, err)
@@ -109,13 +113,13 @@ func (r Repository) Complete(ctx context.Context, taskId string) error {
 func (r Repository) Fail(ctx context.Context, taskId string, message string) error {
 	now := time.Now().UTC()
 	err := r.q(ctx).FailTask(ctx, tasksqlc.FailTaskParams{
-		Status:       status.TaskFailed,
-		Status_2:     status.TaskPending,
-		FinishedAt:   sql.NullTime{Time: now, Valid: true},
-		UpdatedAt:    now,
-		ErrorMessage: sql.NullString{String: message, Valid: true},
-		Id:           taskId,
-		Status_3:     status.TaskRunning,
+		FailedStatus:  status.TaskFailed,
+		PendingStatus: status.TaskPending,
+		FinishedAt:    sql.NullTime{Time: now, Valid: true},
+		UpdatedAt:     now,
+		ErrorMessage:  sql.NullString{String: message, Valid: true},
+		Id:            taskId,
+		RunningStatus: status.TaskRunning,
 	})
 	if err != nil {
 		return fmt.Errorf("fail task %s: %w", taskId, err)
@@ -140,6 +144,7 @@ func taskFromSQLC(task tasksqlc.BackgroundTask) tasksvc.Task {
 		Status:       task.Status,
 		Attempts:     int(task.Attempts),
 		MaxAttempts:  int(task.MaxAttempts),
+		TargetNodeId: task.TargetNodeId,
 		LockedBy:     dbmodel.StringPtr(task.LockedBy),
 		LockedAt:     dbmodel.TimePtr(task.LockedAt),
 		StartedAt:    dbmodel.TimePtr(task.StartedAt),

@@ -4,6 +4,7 @@ import "time"
 
 type ForwardInput struct {
 	ProjectCode string `json:"project_code"`
+	Access      string `json:"access,omitempty"`
 	LocalPort   int    `json:"local_port"`
 	RemotePort  int    `json:"remote_port"`
 }
@@ -14,7 +15,9 @@ type ForwardSpec struct {
 	ActorId            string `json:"actor_id"`
 	ProjectId          string `json:"project_id"`
 	EnvironmentId      string `json:"environment_id"`
+	AccessId           string `json:"access_id"`
 	TargetRevision     int64  `json:"target_revision"`
+	AccessRevision     int64  `json:"access_revision"`
 	CredentialRevision int64  `json:"credential_revision"`
 }
 

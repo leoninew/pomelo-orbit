@@ -42,7 +42,7 @@ func (r *Router) Handle(ctx context.Context, item tasksvc.Task) error {
 }
 
 type Repository interface {
-	ClaimNext(ctx context.Context, workerId string, lockTimeout time.Duration) (*tasksvc.Task, error)
+	ClaimNext(ctx context.Context, workerId string, nodeId string, lockTimeout time.Duration) (*tasksvc.Task, error)
 	Complete(ctx context.Context, taskId string) error
 	Fail(ctx context.Context, taskId string, message string) error
 }
@@ -52,6 +52,7 @@ type Worker struct {
 	router        Handler
 	logger        *slog.Logger
 	workerId      string
+	nodeId        string
 	pollInterval  time.Duration
 	leaseDuration time.Duration
 	concurrency   int
@@ -59,6 +60,7 @@ type Worker struct {
 
 type Config struct {
 	WorkerId      string
+	NodeId        string
 	PollInterval  time.Duration
 	LeaseDuration time.Duration
 	Concurrency   int
@@ -75,6 +77,7 @@ func New(repo Repository, router Handler, logger *slog.Logger, cfg Config) *Work
 		router:        router,
 		logger:        logger,
 		workerId:      cfg.WorkerId,
+		nodeId:        cfg.NodeId,
 		pollInterval:  cfg.PollInterval,
 		leaseDuration: cfg.LeaseDuration,
 		concurrency:   cfg.Concurrency,
@@ -86,7 +89,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		return errors.New("worker concurrency must be at least 1")
 	}
 
-	w.logger.Info("background worker started", "worker_id", w.workerId, "concurrency", w.concurrency)
+	w.logger.Info("background worker started", "worker_id", w.workerId, "node_id", w.nodeId, "concurrency", w.concurrency)
 	var wg sync.WaitGroup
 	for i := range w.concurrency {
 		wg.Add(1)
@@ -98,7 +101,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 	<-ctx.Done()
 	wg.Wait()
-	w.logger.Info("background worker stopped", "worker_id", w.workerId)
+	w.logger.Info("background worker stopped", "worker_id", w.workerId, "node_id", w.nodeId)
 	return ctx.Err()
 }
 
@@ -120,7 +123,7 @@ func (w *Worker) runSlot(ctx context.Context, slot int) {
 }
 
 func (w *Worker) runOnce(ctx context.Context, slot int) error {
-	taskItem, err := w.repo.ClaimNext(ctx, w.workerId, w.leaseDuration)
+	taskItem, err := w.repo.ClaimNext(ctx, w.workerId, w.nodeId, w.leaseDuration)
 	if err != nil {
 		return err
 	}

@@ -10,14 +10,25 @@ import (
 
 type Querier interface {
 	BindGatewayApplication(ctx context.Context, arg BindGatewayApplicationParams) (int64, error)
+	CountActiveDeploymentsByEnvironmentAccess(ctx context.Context, arg CountActiveDeploymentsByEnvironmentAccessParams) (int64, error)
+	CountActivePipelineRunsByEnvironmentAccess(ctx context.Context, arg CountActivePipelineRunsByEnvironmentAccessParams) (int64, error)
 	CreateEnvironment(ctx context.Context, arg CreateEnvironmentParams) error
-	EnvironmentById(ctx context.Context, id string) (EnvironmentByIdRow, error)
-	EnvironmentByProjectId(ctx context.Context, projectID string) (EnvironmentByProjectIdRow, error)
-	EnvironmentByTarget(ctx context.Context, arg EnvironmentByTargetParams) (EnvironmentByTargetRow, error)
-	RecordEnvironmentHostKey(ctx context.Context, arg RecordEnvironmentHostKeyParams) (int64, error)
-	RecordEnvironmentProbe(ctx context.Context, arg RecordEnvironmentProbeParams) (int64, error)
+	CreateEnvironmentAccess(ctx context.Context, arg CreateEnvironmentAccessParams) error
+	DeleteEnvironmentAccess(ctx context.Context, arg DeleteEnvironmentAccessParams) error
+	DeleteEnvironmentNodeAccessByAccess(ctx context.Context, accessID string) error
+	EnvironmentAccessById(ctx context.Context, id string) (EnvironmentAccessByIdRow, error)
+	EnvironmentAccessByTarget(ctx context.Context, arg EnvironmentAccessByTargetParams) (EnvironmentAccessByTargetRow, error)
+	EnvironmentById(ctx context.Context, id string) (Environment, error)
+	EnvironmentByProjectId(ctx context.Context, projectID string) (Environment, error)
+	EnvironmentNodeAccessByKey(ctx context.Context, arg EnvironmentNodeAccessByKeyParams) (EnvironmentNodeAccess, error)
+	InsertEnvironmentNodeAccess(ctx context.Context, arg InsertEnvironmentNodeAccessParams) error
+	ListEnvironmentAccessesByEnvironment(ctx context.Context, environmentID string) ([]ListEnvironmentAccessesByEnvironmentRow, error)
+	RecordEnvironmentAccessHostKey(ctx context.Context, arg RecordEnvironmentAccessHostKeyParams) (int64, error)
+	RecordEnvironmentAccessProbe(ctx context.Context, arg RecordEnvironmentAccessProbeParams) (int64, error)
 	UnbindGatewayApplication(ctx context.Context, arg UnbindGatewayApplicationParams) (int64, error)
 	UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) error
+	UpdateEnvironmentAccess(ctx context.Context, arg UpdateEnvironmentAccessParams) error
+	UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) error
 }
 
 var _ Querier = (*Queries)(nil)

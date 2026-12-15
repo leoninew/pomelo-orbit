@@ -15,9 +15,13 @@ func TestSaveEnvironmentInputPreservesPolicyPresence(t *testing.T) {
 	stable, empty := model.EnvironmentHostIdentityPolicyStable, ""
 	for _, policy := range []*string{nil, &stable, &empty} {
 		input := saveEnvironmentInput(&initv1.ProjectInitializationEnvironmentReq{
-			Ssh: &environmentv1.EnvironmentSSHTargetReq{HostIdentityPolicy: policy},
+			TargetType:    model.EnvironmentTargetTypeSSH,
+			Platform:      model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit",
+			AccessName:    "ssh-primary",
+			Ssh:           &environmentv1.EnvironmentSSHAccessReq{Host: "10.0.0.1", Port: 22, Username: "orbit", HostIdentityPolicy: policy},
 		})
-		if input.SSH == nil || input.SSH.HostIdentityPolicy != policy {
+		if input.SSH == nil || input.SSH.HostIdentityPolicy != policy || input.Platform != model.EnvironmentPlatformLinux || input.WorkspaceRoot != "/srv/orbit" || input.AccessName != "ssh-primary" {
 			t.Fatalf("policy presence lost: %+v", input)
 		}
 	}
@@ -26,35 +30,34 @@ func TestSaveEnvironmentInputPreservesPolicyPresence(t *testing.T) {
 func TestInitializationResponseMapsLocalWorkspaceAndDefaults(t *testing.T) {
 	revision := int64(1)
 	probeStatus := model.EnvironmentProbeStatusSucceeded
+	nodeId := "node-a"
+	activeId := "acc-local"
 	view := initdto.StatusView{
 		Status: initdto.StatusNeedsGateway,
 		Defaults: initdto.Defaults{
 			LocalWorkspaceRoot: "/srv/orbit", Image: "traefik:3.6", RestApiUrl: model.GatewayRestApiContainerUrl, RestApiHostUrl: model.GatewayRestApiHostUrl,
 			RestReadyTimeoutSeconds: 20, InternalDomain: "lvh.me", DefaultEntrypoint: "web", TLSMode: "none",
-			LocalPlatform: "windows", LocalHost: "orbit-host", LocalUsername: "orbit",
+			LocalNodeId: nodeId, LocalPlatform: "windows", LocalHost: "orbit-host", LocalUsername: "orbit",
 		},
 		Environment: &environmentdto.View{
-			Id: "environment-1", TargetType: model.EnvironmentTargetTypeLocal,
-			TargetMayBeShared: true,
-			TargetRevision:    1, LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
-			Local: &environmentdto.LocalTargetView{WorkspaceRoot: "/srv/orbit"},
+			Id: "environment-1", Platform: model.EnvironmentPlatformWindows, WorkspaceRoot: "/srv/orbit",
+			TargetRevision: 1, CurrentNodeId: nodeId, ActiveAccessId: &activeId,
+			Accesses: []environmentdto.AccessView{{
+				Id: activeId, EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal,
+				LocalNodeId: &nodeId, TargetMayBeShared: true, IsActiveOnNode: true, CanActivateOnNode: true,
+				Revision: 1, LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
+			}},
 		},
 	}
 	resp := initializationResponse(view)
 	if resp.Status != initdto.StatusNeedsGateway || resp.Defaults == nil || resp.Defaults.LocalWorkspaceRoot != "/srv/orbit" || resp.Defaults.Image != "traefik:3.6" {
 		t.Fatalf("defaults response = %#v", resp)
 	}
-	if resp.Defaults.LocalPlatform != "windows" || resp.Defaults.LocalHost != "orbit-host" || resp.Defaults.LocalUsername != "orbit" {
+	if resp.Defaults.LocalNodeId != nodeId || resp.Defaults.LocalPlatform != "windows" || resp.Defaults.LocalHost != "orbit-host" || resp.Defaults.LocalUsername != "orbit" {
 		t.Fatalf("local display defaults = %#v", resp.Defaults)
 	}
-	if resp.Environment == nil || resp.Environment.WorkspaceRoot != "/srv/orbit" || resp.Environment.TargetType != model.EnvironmentTargetTypeLocal {
+	if resp.Environment == nil || resp.Environment.WorkspaceRoot != "/srv/orbit" || len(resp.Environment.Accesses) != 1 || !resp.Environment.Accesses[0].TargetMayBeShared {
 		t.Fatalf("environment snapshot = %#v", resp.Environment)
-	}
-	if resp.Environment.Local == nil || resp.Environment.Local.WorkspaceRoot != "/srv/orbit" || resp.Environment.Ssh != nil {
-		t.Fatalf("local snapshot = %#v", resp.Environment.Local)
-	}
-	if !resp.Environment.TargetMayBeShared {
-		t.Fatal("environment snapshot omitted the target warning")
 	}
 	if resp.Gateway != nil {
 		t.Fatalf("gateway snapshot = %#v", resp.Gateway)
@@ -62,24 +65,29 @@ func TestInitializationResponseMapsLocalWorkspaceAndDefaults(t *testing.T) {
 }
 
 func TestInitializationResponseMapsSSHTarget(t *testing.T) {
+	activeId := "acc-ssh"
 	view := initdto.StatusView{
 		Status: initdto.StatusNeedsGateway,
 		Environment: &environmentdto.View{
-			Id: "environment-1", TargetType: model.EnvironmentTargetTypeSSH,
-			TargetRevision: 1,
-			SSH: &environmentdto.SSHTargetView{
-				Platform: model.EnvironmentPlatformLinux, Host: "192.0.2.10", Port: 22,
-				Username: "deploy", WorkspaceRoot: "/srv/orbit",
-				HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable,
-			},
+			Id: "environment-1", Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit",
+			TargetRevision: 1, ActiveAccessId: &activeId,
+			Accesses: []environmentdto.AccessView{{
+				Id: activeId, EnvironmentId: "environment-1", Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH,
+				IsActiveOnNode: true, CanActivateOnNode: true, Revision: 1,
+				SSH: &environmentdto.SSHAccessView{
+					Host: "192.0.2.10", Port: 22, Username: "deploy",
+					HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable,
+				},
+			}},
 		},
 	}
 	resp := initializationResponse(view)
-	if resp.Environment == nil || resp.Environment.TargetType != model.EnvironmentTargetTypeSSH || resp.Environment.WorkspaceRoot != "/srv/orbit" {
+	if resp.Environment == nil || resp.Environment.WorkspaceRoot != "/srv/orbit" || len(resp.Environment.Accesses) != 1 {
 		t.Fatalf("ssh snapshot = %#v", resp.Environment)
 	}
-	if resp.Environment.Ssh == nil || resp.Environment.Ssh.Host != "192.0.2.10" || resp.Environment.Local != nil || resp.Environment.Ssh.HostIdentityPolicy != model.EnvironmentHostIdentityPolicyStable {
-		t.Fatalf("ssh target = %#v", resp.Environment.Ssh)
+	access := resp.Environment.Accesses[0]
+	if access.Ssh == nil || access.Ssh.Host != "192.0.2.10" || access.Ssh.HostIdentityPolicy != model.EnvironmentHostIdentityPolicyStable {
+		t.Fatalf("ssh access = %#v", access)
 	}
 }
 

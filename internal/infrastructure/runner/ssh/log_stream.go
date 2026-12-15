@@ -12,14 +12,14 @@ import (
 )
 
 func (r *Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmentport.Target, output io.Writer, name string, args ...string) error {
-	if !target.Environment.IsSSH() {
+	if !target.IsSSH() {
 		return errors.New("SSH deployment runtime received a non-SSH environment")
 	}
 	directory := normalizeRemotePath(target.Environment.WorkspaceRoot)
 	if directory == "" {
 		return errors.New("environment workspace root is required")
 	}
-	command, _, err := remoteCommand(target.Environment.SSH.Platform, directory, name, args...)
+	command, _, err := remoteCommand(target.Environment.Platform, directory, name, args...)
 	if err != nil {
 		return err
 	}

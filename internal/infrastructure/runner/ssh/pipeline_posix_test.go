@@ -47,9 +47,10 @@ func TestLinuxPipelineWorkspacePathsAndSafety(t *testing.T) {
 }
 
 func TestLinuxPipelineDockerArgsUsePosixPathsAndSSHStdin(t *testing.T) {
-	runner := &pipelineDockerRunner{root: "/srv/orbit workspace/pipeline", target: environmentport.Target{Environment: model.Environment{
-		SSH: &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformLinux},
-	}}}
+	runner := &pipelineDockerRunner{root: "/srv/orbit workspace/pipeline", target: environmentport.Target{
+		Environment: model.Environment{Platform: model.EnvironmentPlatformLinux},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeSSH, SSH: &model.EnvironmentSSHTarget{}},
+	}}
 	options := pipelinerunport.RunOptions{
 		ContainerName: "pomelo-orbit-stage-stage-1", Image: "docker:29.4", Script: "echo secret value",
 		Volumes: []pipelinerunport.VolumeMount{

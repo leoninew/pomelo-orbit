@@ -39,6 +39,7 @@ type ProjectInitializationDefaults struct {
 	LocalUsername           string                 `protobuf:"bytes,13,opt,name=local_username,json=localUsername,proto3" json:"local_username,omitempty"`
 	RestApiHostUrl          string                 `protobuf:"bytes,14,opt,name=rest_api_host_url,json=restApiHostUrl,proto3" json:"rest_api_host_url,omitempty"`
 	ExternalDomain          string                 `protobuf:"bytes,15,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
+	LocalNodeId             string                 `protobuf:"bytes,16,opt,name=local_node_id,json=localNodeId,proto3" json:"local_node_id,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -178,128 +179,11 @@ func (x *ProjectInitializationDefaults) GetExternalDomain() string {
 	return ""
 }
 
-type ProjectInitializationEnvironmentSnapshot struct {
-	state               protoimpl.MessageState                  `protogen:"open.v1"`
-	Id                  string                                  `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	TargetType          string                                  `protobuf:"bytes,2,opt,name=target_type,json=targetType,proto3" json:"target_type,omitempty"`
-	WorkspaceRoot       string                                  `protobuf:"bytes,3,opt,name=workspace_root,json=workspaceRoot,proto3" json:"workspace_root,omitempty"`
-	TargetRevision      int64                                   `protobuf:"varint,5,opt,name=target_revision,json=targetRevision,proto3" json:"target_revision,omitempty"`
-	LastProbeRevision   *int64                                  `protobuf:"varint,6,opt,name=last_probe_revision,json=lastProbeRevision,proto3,oneof" json:"last_probe_revision,omitempty"`
-	LastProbeStatus     *string                                 `protobuf:"bytes,7,opt,name=last_probe_status,json=lastProbeStatus,proto3,oneof" json:"last_probe_status,omitempty"`
-	LastProbeAt         *string                                 `protobuf:"bytes,8,opt,name=last_probe_at,json=lastProbeAt,proto3,oneof" json:"last_probe_at,omitempty"`
-	LastProbeDiagnostic *string                                 `protobuf:"bytes,9,opt,name=last_probe_diagnostic,json=lastProbeDiagnostic,proto3,oneof" json:"last_probe_diagnostic,omitempty"`
-	Local               *environment.EnvironmentLocalTargetResp `protobuf:"bytes,10,opt,name=local,proto3" json:"local,omitempty"`
-	Ssh                 *environment.EnvironmentSSHTargetResp   `protobuf:"bytes,11,opt,name=ssh,proto3" json:"ssh,omitempty"`
-	TargetMayBeShared   bool                                    `protobuf:"varint,12,opt,name=target_may_be_shared,json=targetMayBeShared,proto3" json:"target_may_be_shared,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) Reset() {
-	*x = ProjectInitializationEnvironmentSnapshot{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProjectInitializationEnvironmentSnapshot) ProtoMessage() {}
-
-func (x *ProjectInitializationEnvironmentSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[1]
+func (x *ProjectInitializationDefaults) GetLocalNodeId() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProjectInitializationEnvironmentSnapshot.ProtoReflect.Descriptor instead.
-func (*ProjectInitializationEnvironmentSnapshot) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetId() string {
-	if x != nil {
-		return x.Id
+		return x.LocalNodeId
 	}
 	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetTargetType() string {
-	if x != nil {
-		return x.TargetType
-	}
-	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetWorkspaceRoot() string {
-	if x != nil {
-		return x.WorkspaceRoot
-	}
-	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetTargetRevision() int64 {
-	if x != nil {
-		return x.TargetRevision
-	}
-	return 0
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetLastProbeRevision() int64 {
-	if x != nil && x.LastProbeRevision != nil {
-		return *x.LastProbeRevision
-	}
-	return 0
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetLastProbeStatus() string {
-	if x != nil && x.LastProbeStatus != nil {
-		return *x.LastProbeStatus
-	}
-	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetLastProbeAt() string {
-	if x != nil && x.LastProbeAt != nil {
-		return *x.LastProbeAt
-	}
-	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetLastProbeDiagnostic() string {
-	if x != nil && x.LastProbeDiagnostic != nil {
-		return *x.LastProbeDiagnostic
-	}
-	return ""
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetLocal() *environment.EnvironmentLocalTargetResp {
-	if x != nil {
-		return x.Local
-	}
-	return nil
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetSsh() *environment.EnvironmentSSHTargetResp {
-	if x != nil {
-		return x.Ssh
-	}
-	return nil
-}
-
-func (x *ProjectInitializationEnvironmentSnapshot) GetTargetMayBeShared() bool {
-	if x != nil {
-		return x.TargetMayBeShared
-	}
-	return false
 }
 
 type ProjectInitializationGatewaySnapshot struct {
@@ -318,7 +202,7 @@ type ProjectInitializationGatewaySnapshot struct {
 
 func (x *ProjectInitializationGatewaySnapshot) Reset() {
 	*x = ProjectInitializationGatewaySnapshot{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[2]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -330,7 +214,7 @@ func (x *ProjectInitializationGatewaySnapshot) String() string {
 func (*ProjectInitializationGatewaySnapshot) ProtoMessage() {}
 
 func (x *ProjectInitializationGatewaySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[2]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -343,7 +227,7 @@ func (x *ProjectInitializationGatewaySnapshot) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ProjectInitializationGatewaySnapshot.ProtoReflect.Descriptor instead.
 func (*ProjectInitializationGatewaySnapshot) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{2}
+	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ProjectInitializationGatewaySnapshot) GetId() string {
@@ -403,18 +287,18 @@ func (x *ProjectInitializationGatewaySnapshot) GetExternalDomain() string {
 }
 
 type ProjectInitializationStatusResp struct {
-	state         protoimpl.MessageState                    `protogen:"open.v1"`
-	Status        string                                    `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Defaults      *ProjectInitializationDefaults            `protobuf:"bytes,2,opt,name=defaults,proto3" json:"defaults,omitempty"`
-	Environment   *ProjectInitializationEnvironmentSnapshot `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
-	Gateway       *ProjectInitializationGatewaySnapshot     `protobuf:"bytes,4,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	state         protoimpl.MessageState                `protogen:"open.v1"`
+	Status        string                                `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Defaults      *ProjectInitializationDefaults        `protobuf:"bytes,2,opt,name=defaults,proto3" json:"defaults,omitempty"`
+	Environment   *environment.EnvironmentResp          `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	Gateway       *ProjectInitializationGatewaySnapshot `protobuf:"bytes,4,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectInitializationStatusResp) Reset() {
 	*x = ProjectInitializationStatusResp{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[3]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +310,7 @@ func (x *ProjectInitializationStatusResp) String() string {
 func (*ProjectInitializationStatusResp) ProtoMessage() {}
 
 func (x *ProjectInitializationStatusResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[3]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +323,7 @@ func (x *ProjectInitializationStatusResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectInitializationStatusResp.ProtoReflect.Descriptor instead.
 func (*ProjectInitializationStatusResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{3}
+	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ProjectInitializationStatusResp) GetStatus() string {
@@ -456,7 +340,7 @@ func (x *ProjectInitializationStatusResp) GetDefaults() *ProjectInitializationDe
 	return nil
 }
 
-func (x *ProjectInitializationStatusResp) GetEnvironment() *ProjectInitializationEnvironmentSnapshot {
+func (x *ProjectInitializationStatusResp) GetEnvironment() *environment.EnvironmentResp {
 	if x != nil {
 		return x.Environment
 	}
@@ -471,17 +355,19 @@ func (x *ProjectInitializationStatusResp) GetGateway() *ProjectInitializationGat
 }
 
 type ProjectInitializationEnvironmentReq struct {
-	state         protoimpl.MessageState                 `protogen:"open.v1"`
-	TargetType    string                                 `protobuf:"bytes,1,opt,name=target_type,json=targetType,proto3" json:"target_type,omitempty"`
-	Local         *environment.EnvironmentLocalTargetReq `protobuf:"bytes,2,opt,name=local,proto3,oneof" json:"local,omitempty"`
-	Ssh           *environment.EnvironmentSSHTargetReq   `protobuf:"bytes,3,opt,name=ssh,proto3,oneof" json:"ssh,omitempty"`
+	state         protoimpl.MessageState               `protogen:"open.v1"`
+	TargetType    string                               `protobuf:"bytes,1,opt,name=target_type,json=targetType,proto3" json:"target_type,omitempty"`
+	Platform      string                               `protobuf:"bytes,2,opt,name=platform,proto3" json:"platform,omitempty"`
+	WorkspaceRoot string                               `protobuf:"bytes,3,opt,name=workspace_root,json=workspaceRoot,proto3" json:"workspace_root,omitempty"`
+	AccessName    string                               `protobuf:"bytes,4,opt,name=access_name,json=accessName,proto3" json:"access_name,omitempty"`
+	Ssh           *environment.EnvironmentSSHAccessReq `protobuf:"bytes,5,opt,name=ssh,proto3,oneof" json:"ssh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectInitializationEnvironmentReq) Reset() {
 	*x = ProjectInitializationEnvironmentReq{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[4]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +379,7 @@ func (x *ProjectInitializationEnvironmentReq) String() string {
 func (*ProjectInitializationEnvironmentReq) ProtoMessage() {}
 
 func (x *ProjectInitializationEnvironmentReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[4]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +392,7 @@ func (x *ProjectInitializationEnvironmentReq) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ProjectInitializationEnvironmentReq.ProtoReflect.Descriptor instead.
 func (*ProjectInitializationEnvironmentReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{4}
+	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ProjectInitializationEnvironmentReq) GetTargetType() string {
@@ -516,14 +402,28 @@ func (x *ProjectInitializationEnvironmentReq) GetTargetType() string {
 	return ""
 }
 
-func (x *ProjectInitializationEnvironmentReq) GetLocal() *environment.EnvironmentLocalTargetReq {
+func (x *ProjectInitializationEnvironmentReq) GetPlatform() string {
 	if x != nil {
-		return x.Local
+		return x.Platform
 	}
-	return nil
+	return ""
 }
 
-func (x *ProjectInitializationEnvironmentReq) GetSsh() *environment.EnvironmentSSHTargetReq {
+func (x *ProjectInitializationEnvironmentReq) GetWorkspaceRoot() string {
+	if x != nil {
+		return x.WorkspaceRoot
+	}
+	return ""
+}
+
+func (x *ProjectInitializationEnvironmentReq) GetAccessName() string {
+	if x != nil {
+		return x.AccessName
+	}
+	return ""
+}
+
+func (x *ProjectInitializationEnvironmentReq) GetSsh() *environment.EnvironmentSSHAccessReq {
 	if x != nil {
 		return x.Ssh
 	}
@@ -542,7 +442,7 @@ type ProjectInitializationSSHCommandResp struct {
 
 func (x *ProjectInitializationSSHCommandResp) Reset() {
 	*x = ProjectInitializationSSHCommandResp{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[5]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +454,7 @@ func (x *ProjectInitializationSSHCommandResp) String() string {
 func (*ProjectInitializationSSHCommandResp) ProtoMessage() {}
 
 func (x *ProjectInitializationSSHCommandResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[5]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +467,7 @@ func (x *ProjectInitializationSSHCommandResp) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ProjectInitializationSSHCommandResp.ProtoReflect.Descriptor instead.
 func (*ProjectInitializationSSHCommandResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{5}
+	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ProjectInitializationSSHCommandResp) GetStatus() *ProjectInitializationStatusResp {
@@ -617,7 +517,7 @@ type ProjectInitializationGatewayReq struct {
 
 func (x *ProjectInitializationGatewayReq) Reset() {
 	*x = ProjectInitializationGatewayReq{}
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[6]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -629,7 +529,7 @@ func (x *ProjectInitializationGatewayReq) String() string {
 func (*ProjectInitializationGatewayReq) ProtoMessage() {}
 
 func (x *ProjectInitializationGatewayReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[6]
+	mi := &file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -642,7 +542,7 @@ func (x *ProjectInitializationGatewayReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectInitializationGatewayReq.ProtoReflect.Descriptor instead.
 func (*ProjectInitializationGatewayReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{6}
+	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ProjectInitializationGatewayReq) GetImage() string {
@@ -726,7 +626,7 @@ var File_orbit_v1_project_initialization_project_initialization_proto protorefle
 
 const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc = "" +
 	"\n" +
-	"<orbit/v1/project_initialization/project_initialization.proto\x12\x1forbit.v1.project_initialization\x1a&orbit/v1/environment/environment.proto\"\xe0\x04\n" +
+	"<orbit/v1/project_initialization/project_initialization.proto\x12\x1forbit.v1.project_initialization\x1a&orbit/v1/environment/environment.proto\"\x84\x05\n" +
 	"\x1dProjectInitializationDefaults\x120\n" +
 	"\x14local_workspace_root\x18\x01 \x01(\tR\x12localWorkspaceRoot\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12 \n" +
@@ -746,25 +646,8 @@ const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc 
 	"local_host\x18\f \x01(\tR\tlocalHost\x12%\n" +
 	"\x0elocal_username\x18\r \x01(\tR\rlocalUsername\x12)\n" +
 	"\x11rest_api_host_url\x18\x0e \x01(\tR\x0erestApiHostUrl\x12'\n" +
-	"\x0fexternal_domain\x18\x0f \x01(\tR\x0eexternalDomain\"\x88\x05\n" +
-	"(ProjectInitializationEnvironmentSnapshot\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
-	"\vtarget_type\x18\x02 \x01(\tR\n" +
-	"targetType\x12%\n" +
-	"\x0eworkspace_root\x18\x03 \x01(\tR\rworkspaceRoot\x12'\n" +
-	"\x0ftarget_revision\x18\x05 \x01(\x03R\x0etargetRevision\x123\n" +
-	"\x13last_probe_revision\x18\x06 \x01(\x03H\x00R\x11lastProbeRevision\x88\x01\x01\x12/\n" +
-	"\x11last_probe_status\x18\a \x01(\tH\x01R\x0flastProbeStatus\x88\x01\x01\x12'\n" +
-	"\rlast_probe_at\x18\b \x01(\tH\x02R\vlastProbeAt\x88\x01\x01\x127\n" +
-	"\x15last_probe_diagnostic\x18\t \x01(\tH\x03R\x13lastProbeDiagnostic\x88\x01\x01\x12F\n" +
-	"\x05local\x18\n" +
-	" \x01(\v20.orbit.v1.environment.EnvironmentLocalTargetRespR\x05local\x12@\n" +
-	"\x03ssh\x18\v \x01(\v2..orbit.v1.environment.EnvironmentSSHTargetRespR\x03ssh\x12/\n" +
-	"\x14target_may_be_shared\x18\f \x01(\bR\x11targetMayBeSharedB\x16\n" +
-	"\x14_last_probe_revisionB\x14\n" +
-	"\x12_last_probe_statusB\x10\n" +
-	"\x0e_last_probe_atB\x18\n" +
-	"\x16_last_probe_diagnostic\"\xa4\x02\n" +
+	"\x0fexternal_domain\x18\x0f \x01(\tR\x0eexternalDomain\x12\"\n" +
+	"\rlocal_node_id\x18\x10 \x01(\tR\vlocalNodeId\"\xa4\x02\n" +
 	"$ProjectInitializationGatewaySnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
@@ -774,18 +657,20 @@ const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc 
 	"\x0finternal_domain\x18\x05 \x01(\tR\x0einternalDomain\x12%\n" +
 	"\x0eservice_status\x18\x06 \x01(\tR\rserviceStatus\x12)\n" +
 	"\x11rest_api_host_url\x18\a \x01(\tR\x0erestApiHostUrl\x12'\n" +
-	"\x0fexternal_domain\x18\b \x01(\tR\x0eexternalDomain\"\xe3\x02\n" +
+	"\x0fexternal_domain\x18\b \x01(\tR\x0eexternalDomain\"\xbf\x02\n" +
 	"\x1fProjectInitializationStatusResp\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12Z\n" +
-	"\bdefaults\x18\x02 \x01(\v2>.orbit.v1.project_initialization.ProjectInitializationDefaultsR\bdefaults\x12k\n" +
-	"\venvironment\x18\x03 \x01(\v2I.orbit.v1.project_initialization.ProjectInitializationEnvironmentSnapshotR\venvironment\x12_\n" +
-	"\agateway\x18\x04 \x01(\v2E.orbit.v1.project_initialization.ProjectInitializationGatewaySnapshotR\agateway\"\xea\x01\n" +
+	"\bdefaults\x18\x02 \x01(\v2>.orbit.v1.project_initialization.ProjectInitializationDefaultsR\bdefaults\x12G\n" +
+	"\venvironment\x18\x03 \x01(\v2%.orbit.v1.environment.EnvironmentRespR\venvironment\x12_\n" +
+	"\agateway\x18\x04 \x01(\v2E.orbit.v1.project_initialization.ProjectInitializationGatewaySnapshotR\agateway\"\xf8\x01\n" +
 	"#ProjectInitializationEnvironmentReq\x12\x1f\n" +
 	"\vtarget_type\x18\x01 \x01(\tR\n" +
-	"targetType\x12J\n" +
-	"\x05local\x18\x02 \x01(\v2/.orbit.v1.environment.EnvironmentLocalTargetReqH\x00R\x05local\x88\x01\x01\x12D\n" +
-	"\x03ssh\x18\x03 \x01(\v2-.orbit.v1.environment.EnvironmentSSHTargetReqH\x01R\x03ssh\x88\x01\x01B\b\n" +
-	"\x06_localB\x06\n" +
+	"targetType\x12\x1a\n" +
+	"\bplatform\x18\x02 \x01(\tR\bplatform\x12%\n" +
+	"\x0eworkspace_root\x18\x03 \x01(\tR\rworkspaceRoot\x12\x1f\n" +
+	"\vaccess_name\x18\x04 \x01(\tR\n" +
+	"accessName\x12D\n" +
+	"\x03ssh\x18\x05 \x01(\v2-.orbit.v1.environment.EnvironmentSSHAccessReqH\x00R\x03ssh\x88\x01\x01B\x06\n" +
 	"\x04_ssh\"\xe5\x01\n" +
 	"#ProjectInitializationSSHCommandResp\x12X\n" +
 	"\x06status\x18\x01 \x01(\v2@.orbit.v1.project_initialization.ProjectInitializationStatusRespR\x06status\x12\x1d\n" +
@@ -823,34 +708,28 @@ func file_orbit_v1_project_initialization_project_initialization_proto_rawDescGZ
 	return file_orbit_v1_project_initialization_project_initialization_proto_rawDescData
 }
 
-var file_orbit_v1_project_initialization_project_initialization_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_orbit_v1_project_initialization_project_initialization_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_orbit_v1_project_initialization_project_initialization_proto_goTypes = []any{
-	(*ProjectInitializationDefaults)(nil),            // 0: orbit.v1.project_initialization.ProjectInitializationDefaults
-	(*ProjectInitializationEnvironmentSnapshot)(nil), // 1: orbit.v1.project_initialization.ProjectInitializationEnvironmentSnapshot
-	(*ProjectInitializationGatewaySnapshot)(nil),     // 2: orbit.v1.project_initialization.ProjectInitializationGatewaySnapshot
-	(*ProjectInitializationStatusResp)(nil),          // 3: orbit.v1.project_initialization.ProjectInitializationStatusResp
-	(*ProjectInitializationEnvironmentReq)(nil),      // 4: orbit.v1.project_initialization.ProjectInitializationEnvironmentReq
-	(*ProjectInitializationSSHCommandResp)(nil),      // 5: orbit.v1.project_initialization.ProjectInitializationSSHCommandResp
-	(*ProjectInitializationGatewayReq)(nil),          // 6: orbit.v1.project_initialization.ProjectInitializationGatewayReq
-	(*environment.EnvironmentLocalTargetResp)(nil),   // 7: orbit.v1.environment.EnvironmentLocalTargetResp
-	(*environment.EnvironmentSSHTargetResp)(nil),     // 8: orbit.v1.environment.EnvironmentSSHTargetResp
-	(*environment.EnvironmentLocalTargetReq)(nil),    // 9: orbit.v1.environment.EnvironmentLocalTargetReq
-	(*environment.EnvironmentSSHTargetReq)(nil),      // 10: orbit.v1.environment.EnvironmentSSHTargetReq
+	(*ProjectInitializationDefaults)(nil),        // 0: orbit.v1.project_initialization.ProjectInitializationDefaults
+	(*ProjectInitializationGatewaySnapshot)(nil), // 1: orbit.v1.project_initialization.ProjectInitializationGatewaySnapshot
+	(*ProjectInitializationStatusResp)(nil),      // 2: orbit.v1.project_initialization.ProjectInitializationStatusResp
+	(*ProjectInitializationEnvironmentReq)(nil),  // 3: orbit.v1.project_initialization.ProjectInitializationEnvironmentReq
+	(*ProjectInitializationSSHCommandResp)(nil),  // 4: orbit.v1.project_initialization.ProjectInitializationSSHCommandResp
+	(*ProjectInitializationGatewayReq)(nil),      // 5: orbit.v1.project_initialization.ProjectInitializationGatewayReq
+	(*environment.EnvironmentResp)(nil),          // 6: orbit.v1.environment.EnvironmentResp
+	(*environment.EnvironmentSSHAccessReq)(nil),  // 7: orbit.v1.environment.EnvironmentSSHAccessReq
 }
 var file_orbit_v1_project_initialization_project_initialization_proto_depIdxs = []int32{
-	7,  // 0: orbit.v1.project_initialization.ProjectInitializationEnvironmentSnapshot.local:type_name -> orbit.v1.environment.EnvironmentLocalTargetResp
-	8,  // 1: orbit.v1.project_initialization.ProjectInitializationEnvironmentSnapshot.ssh:type_name -> orbit.v1.environment.EnvironmentSSHTargetResp
-	0,  // 2: orbit.v1.project_initialization.ProjectInitializationStatusResp.defaults:type_name -> orbit.v1.project_initialization.ProjectInitializationDefaults
-	1,  // 3: orbit.v1.project_initialization.ProjectInitializationStatusResp.environment:type_name -> orbit.v1.project_initialization.ProjectInitializationEnvironmentSnapshot
-	2,  // 4: orbit.v1.project_initialization.ProjectInitializationStatusResp.gateway:type_name -> orbit.v1.project_initialization.ProjectInitializationGatewaySnapshot
-	9,  // 5: orbit.v1.project_initialization.ProjectInitializationEnvironmentReq.local:type_name -> orbit.v1.environment.EnvironmentLocalTargetReq
-	10, // 6: orbit.v1.project_initialization.ProjectInitializationEnvironmentReq.ssh:type_name -> orbit.v1.environment.EnvironmentSSHTargetReq
-	3,  // 7: orbit.v1.project_initialization.ProjectInitializationSSHCommandResp.status:type_name -> orbit.v1.project_initialization.ProjectInitializationStatusResp
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	0, // 0: orbit.v1.project_initialization.ProjectInitializationStatusResp.defaults:type_name -> orbit.v1.project_initialization.ProjectInitializationDefaults
+	6, // 1: orbit.v1.project_initialization.ProjectInitializationStatusResp.environment:type_name -> orbit.v1.environment.EnvironmentResp
+	1, // 2: orbit.v1.project_initialization.ProjectInitializationStatusResp.gateway:type_name -> orbit.v1.project_initialization.ProjectInitializationGatewaySnapshot
+	7, // 3: orbit.v1.project_initialization.ProjectInitializationEnvironmentReq.ssh:type_name -> orbit.v1.environment.EnvironmentSSHAccessReq
+	2, // 4: orbit.v1.project_initialization.ProjectInitializationSSHCommandResp.status:type_name -> orbit.v1.project_initialization.ProjectInitializationStatusResp
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_project_initialization_project_initialization_proto_init() }
@@ -858,15 +737,14 @@ func file_orbit_v1_project_initialization_project_initialization_proto_init() {
 	if File_orbit_v1_project_initialization_project_initialization_proto != nil {
 		return
 	}
-	file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[1].OneofWrappers = []any{}
-	file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[4].OneofWrappers = []any{}
+	file_orbit_v1_project_initialization_project_initialization_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_project_initialization_project_initialization_proto_rawDesc), len(file_orbit_v1_project_initialization_project_initialization_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

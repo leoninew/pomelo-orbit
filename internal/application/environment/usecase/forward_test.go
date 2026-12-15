@@ -44,16 +44,17 @@ func (r *forwardRunnerFake) Close() error {
 
 func newForwardTest(t *testing.T) (*ForwardService, *probeEnvironmentStore, *terminalProjectReader, *forwardRunnerFake) {
 	t.Helper()
-	environment := readyTargetEnvironment()
+	environment, access := readyTargetEnvironment()
 	environment.Code = "project"
-	environment.SSH.HostKeyFingerprint = ""
-	environment.LastProbeStatus = nil
-	store := &probeEnvironmentStore{environment: environment}
+	access.SSH.HostKeyFingerprint = ""
+	access.LastProbeStatus = nil
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	projects := &terminalProjectReader{member: true}
-	environments := New(store, projects, credentialsForEnvironment(t, environment, "managed-key"), testCredentialSecret, nil, nil)
-	access := NewAccessService(environments, cliProjects{projects, []model.Project{{Id: environment.ProjectId, Code: "production"}}}, NewTerminalService(environments))
+	environments := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
+	accessService := NewAccessService(environments, cliProjects{projects, []model.Project{{Id: environment.ProjectId, Code: "production"}}}, NewTerminalService(environments))
 	runner := &forwardRunnerFake{done: make(chan struct{})}
-	return NewForwardService(access, runner, nil), store, projects, runner
+	return NewForwardService(accessService, runner, nil), store, projects, runner
 }
 
 func TestForwardConfirmsSameConnectionBeforeListeningAndCleansUp(t *testing.T) {
@@ -64,7 +65,7 @@ func TestForwardConfirmsSameConnectionBeforeListeningAndCleansUp(t *testing.T) {
 		}
 	}
 	runner.listen = func() error {
-		if !store.updated || store.environment.SSH.HostKeyFingerprint != runner.HostKeyFingerprint() {
+		if !store.updated || store.access.SSH.HostKeyFingerprint != runner.HostKeyFingerprint() {
 			t.Error("local listener exposed before host-key confirmation")
 		}
 		return nil
@@ -74,7 +75,7 @@ func TestForwardConfirmsSameConnectionBeforeListeningAndCleansUp(t *testing.T) {
 	ready := false
 	err := service.Run(ctx, "actor", environmentdto.ForwardInput{ProjectCode: "production", LocalPort: 15432, RemotePort: 5432}, func(spec environmentdto.ForwardSpec) error {
 		ready = true
-		if spec.ActorId != "actor" || spec.EnvironmentId != store.environment.Id || spec.CredentialRevision != store.environment.SSH.CredentialRevision {
+		if spec.ActorId != "actor" || spec.EnvironmentId != store.environment.Id || spec.AccessId != store.access.Id || spec.CredentialRevision != store.access.SSH.CredentialRevision {
 			t.Errorf("wrong forward identity: %+v", spec)
 		}
 		cancel()
@@ -130,7 +131,8 @@ func TestForwardRejectsLocalAndRevokedAccessBeforeConnecting(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			service, store, projects, runner := newForwardTest(t)
 			if scenario == "local" {
-				store.environment.TargetType, store.environment.SSH = "local", nil
+				nodeId := testNodeId
+				store.access.TargetType, store.access.LocalNodeId, store.access.SSH = model.EnvironmentTargetTypeLocal, &nodeId, nil
 			} else {
 				projects.member = false
 			}

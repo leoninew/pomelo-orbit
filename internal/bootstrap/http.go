@@ -56,8 +56,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func NewHTTPServer(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository) transporthttp.Server {
-	deps := newHTTPServerDependencies(cfg, logger, database, taskRepo)
+func NewHTTPServer(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) transporthttp.Server {
+	deps := newHTTPServerDependencies(cfg, logger, database, taskRepo, nodeId)
 	return transporthttp.New(cfg, logger, deps)
 }
 
@@ -127,10 +127,10 @@ func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies
 	}
 }
 
-func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository) applicationServices {
+func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) applicationServices {
 	stores := newDomainStores(database)
 	tokenService := jwt.NewTokenService(cfg.Jwt.SecretKey)
-	taskService := tasksvc.New(taskRepo, cfg.Worker.MaxAttempts)
+	taskService := tasksvc.New(taskRepo, cfg.Worker.MaxAttempts, nodeId)
 	pipelineRunDispatcher := queuedispatch.NewPipelineRunDispatcher(taskService)
 	deploymentDispatcher := queuedispatch.NewDeploymentDispatcher(taskService)
 	authService := authsvc.New(stores.user, stores.auth, tokenService, logger, cfg.Jwt.SecretKey)
@@ -145,12 +145,12 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	deploymentLogStore := executionlog.NewDeploymentStore(cfg.Logging.DeploymentRoot)
 	dockerPathResolver := dockerDaemonPathResolver()
 	localRuntime, runtime := newDeploymentRuntime(dockerPathResolver)
-	localDisplay := localEnvironmentDisplay()
+	localDisplay := localEnvironmentDisplay(nodeId)
 	environmentService := environmentsvc.New(stores.environment, stores.project, stores.environmentCredential, cfg.Jwt.SecretKey, environmentrunner.NewProber(localRuntime, sshrunner.NewEnvironmentProber()), logger).WithLocalDisplay(localDisplay)
 	projectService := projectsvc.New(stores.project, stores.user)
-	pipelineWorkspace := newPipelineWorkspace(cfg, stores, dockerPathResolver)
+	pipelineWorkspace := newPipelineWorkspace(cfg, stores, dockerPathResolver, nodeId)
 	localSource := repositorysource.New(dockerPathResolver)
-	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey)
+	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey, nodeId)
 	routeManager := traefik.NewRouteManager(targetResolver, runtime, routeSyncTimeouts(cfg.Route))
 	applicationService := applicationsvc.New(stores.project, stores.application, stores.service)
 	serviceService := servicesvc.New(stores.project, stores.application, stores.service, stores.deployment)
@@ -265,8 +265,8 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	return services
 }
 
-func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository) routes.Dependencies {
-	services := newApplicationServices(cfg, logger, database, taskRepo)
+func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) routes.Dependencies {
+	services := newApplicationServices(cfg, logger, database, taskRepo, nodeId)
 	return routes.Dependencies{
 		MutatingUnitOfWork: transportmiddleware.Transaction(
 			database,
@@ -276,7 +276,7 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 			"/api/route/sync/preview",
 			"/api/route/sync/confirm",
 			"/api/setting/config",
-			"/api/environment/probe",
+			"/api/environment/access/:access_id/probe",
 			"/api/environment/terminal/ticket",
 			"/api/project-initialization/probe",
 			"/api/auth/login",

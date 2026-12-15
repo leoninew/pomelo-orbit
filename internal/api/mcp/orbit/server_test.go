@@ -63,17 +63,24 @@ func TestServerReportsPomeloMCPImplementation(t *testing.T) {
 func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(t *testing.T) {
 	revision := int64(3)
 	probeStatus := model.EnvironmentProbeStatusSucceeded
+	activeId := "access-ssh-1"
 	environment := &environmentToolService{environment: environmentdto.View{
 		Id: "environment-1", ProjectId: "project-1", Code: "project",
-		TargetType: model.EnvironmentTargetTypeSSH, TargetRevision: 3,
-		LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
-		SSH: &environmentdto.SSHTargetView{
-			Platform: model.EnvironmentPlatformLinux, Host: "host.example.test", Port: 22, Username: "orbit", WorkspaceRoot: "/srv/orbit",
-			HostKeyFingerprint: "SHA256:abc",
-			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable,
-		},
+		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit",
+		TargetRevision: 3, CurrentNodeId: "node-a", ActiveAccessId: &activeId,
+		LocalDisplay: environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: model.EnvironmentPlatformLinux, Host: "orbit-host", Username: "orbit"},
+		Accesses: []environmentdto.AccessView{{
+			Id: activeId, EnvironmentId: "environment-1", Name: "ssh-primary",
+			TargetType: model.EnvironmentTargetTypeSSH, IsActiveOnNode: true, CanActivateOnNode: true,
+			Revision: 3, LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
+			SSH: &environmentdto.SSHAccessView{
+				Host: "host.example.test", Port: 22, Username: "orbit", HasCredential: true,
+				HostKeyFingerprint: "SHA256:abc",
+				HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable,
+			},
+		}},
 	}}
-	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}), SessionOptions{})
+	server, err := NewServer(withReadyScope(Dependencies{Environment: environment, TransactionRunner: markedTransaction{}}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -87,29 +94,70 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 	if getOutput["project_id"] != "project-1" || environment.userId != "actor" || environment.projectId != "project-1" {
 		t.Fatalf("get environment scope = output %#v service %#v", getOutput, environment)
 	}
-	sshOutput := getOutput["environment"].(map[string]any)["ssh"].(map[string]any)
+	envMap := getOutput["environment"].(map[string]any)
+	accesses := envMap["accesses"].([]any)
+	sshOutput := accesses[0].(map[string]any)["ssh"].(map[string]any)
 	if sshOutput["host_identity_policy"] != model.EnvironmentHostIdentityPolicyStable {
 		t.Fatalf("SSH policy output = %#v", sshOutput)
 	}
 
-	workspaceRoot := "/srv/orbit-next"
-	updateResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_update_project_environment", Arguments: map[string]any{"ssh": map[string]any{"platform": "linux", "host": "host.example.test", "port": 22, "username": "orbit", "workspace_root": workspaceRoot}}})
+	updateResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "orbit_update_project_environment",
+		Arguments: map[string]any{"platform": "linux", "workspace_root": "/srv/orbit-next"},
+	})
 	if err != nil || updateResult.IsError {
 		t.Fatalf("CallTool(update environment) result=%#v err=%v", updateResult, err)
 	}
-	if environment.update.SSH == nil || environment.update.SSH.WorkspaceRoot != workspaceRoot || environment.update.SSH.HostIdentityPolicy != nil {
-		t.Fatalf("update input = %#v", environment.update)
+	if !environment.lastInTx || environment.updateEnv.Platform != "linux" || environment.updateEnv.WorkspaceRoot != "/srv/orbit-next" {
+		t.Fatalf("update env input = %#v inTx=%v", environment.updateEnv, environment.lastInTx)
 	}
-	policyResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "orbit_update_project_environment",
-		Arguments: map[string]any{"ssh": map[string]any{
-			"platform": "linux", "host": "host.example.test", "port": 22, "username": "orbit", "workspace_root": workspaceRoot,
-			"host_identity_policy": model.EnvironmentHostIdentityPolicyStable,
-		}},
+
+	createResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "orbit_create_environment_access",
+		Arguments: map[string]any{
+			"name": "ssh-backup", "target_type": "ssh", "activate": true,
+			"ssh": map[string]any{"host": "backup.example.test", "port": 2222, "username": "orbit", "host_identity_policy": model.EnvironmentHostIdentityPolicyStable},
+		},
 	})
-	if err != nil || policyResult.IsError || environment.update.SSH.HostIdentityPolicy == nil || *environment.update.SSH.HostIdentityPolicy != model.EnvironmentHostIdentityPolicyStable {
-		t.Fatalf("policy update input=%+v result=%+v err=%v", environment.update, policyResult, err)
+	if err != nil || createResult.IsError {
+		t.Fatalf("CallTool(create access) result=%#v err=%v", createResult, err)
 	}
+	if !environment.lastInTx || environment.createAccess.Name != "ssh-backup" || environment.createAccess.SSH == nil ||
+		environment.createAccess.SSH.HostIdentityPolicy == nil || *environment.createAccess.SSH.HostIdentityPolicy != model.EnvironmentHostIdentityPolicyStable ||
+		environment.createAccess.Activate == nil || !*environment.createAccess.Activate {
+		t.Fatalf("create access input = %#v inTx=%v", environment.createAccess, environment.lastInTx)
+	}
+
+	updateAccessResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "orbit_update_environment_access",
+		Arguments: map[string]any{
+			"access_id": activeId, "name": "ssh-renamed", "bind_to_node": true,
+			"ssh": map[string]any{"host": "host.example.test", "port": 22, "username": "orbit"},
+		},
+	})
+	if err != nil || updateAccessResult.IsError {
+		t.Fatalf("CallTool(update access) result=%#v err=%v", updateAccessResult, err)
+	}
+	if !environment.lastInTx || environment.accessId != activeId || environment.updateAccess.Name != "ssh-renamed" || !environment.updateAccess.BindToNode || environment.updateAccess.SSH.HostIdentityPolicy != nil {
+		t.Fatalf("update access input = %#v accessId=%q inTx=%v", environment.updateAccess, environment.accessId, environment.lastInTx)
+	}
+
+	activateResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "orbit_activate_environment_access",
+		Arguments: map[string]any{"access_id": activeId},
+	})
+	if err != nil || activateResult.IsError || !environment.lastInTx || environment.accessId != activeId {
+		t.Fatalf("CallTool(activate access) result=%#v err=%v inTx=%v", activateResult, err, environment.lastInTx)
+	}
+
+	deleteResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "orbit_delete_environment_access",
+		Arguments: map[string]any{"access_id": activeId},
+	})
+	if err != nil || deleteResult.IsError || !environment.lastInTx || environment.accessId != activeId {
+		t.Fatalf("CallTool(delete access) result=%#v err=%v inTx=%v", deleteResult, err, environment.lastInTx)
+	}
+
 	encodedUpdate, err := json.Marshal(structuredOutput(t, updateResult))
 	if err != nil {
 		t.Fatalf("marshal update output: %v", err)
@@ -125,24 +173,20 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 		t.Fatalf("get output exposed initialization credentials: %s", getEncoded)
 	}
 
-	probeResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_probe_project_environment"})
+	probeResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "orbit_probe_project_environment",
+		Arguments: map[string]any{"access_id": activeId},
+	})
 	if err != nil || probeResult.IsError {
 		t.Fatalf("CallTool(probe environment) result=%#v err=%v", probeResult, err)
 	}
-	if environment.probeCalls != 1 || environment.projectId != "project-1" || environment.userId != "actor" {
+	if environment.probeCalls != 1 || environment.lastInTx || environment.probeAccessId != activeId || environment.projectId != "project-1" || environment.userId != "actor" {
 		t.Fatalf("probe scope = service %#v", environment)
 	}
 }
 
-func TestProjectEnvironmentToolsReturnLocalWorkspaceWithoutSSHFields(t *testing.T) {
-	revision := int64(1)
-	probeStatus := model.EnvironmentProbeStatusSucceeded
-	environment := &environmentToolService{environment: environmentdto.View{
-		Id: "environment-1", ProjectId: "project-1", Code: "project",
-		TargetType: model.EnvironmentTargetTypeLocal, TargetRevision: 1,
-		LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
-		Local: &environmentdto.LocalTargetView{WorkspaceRoot: "/srv/orbit/deployment", Platform: "linux", Host: "orbit-host", Username: "orbit"},
-	}}
+func TestProjectEnvironmentToolsReturnLocalAccessWithoutSSHFields(t *testing.T) {
+	environment := &environmentToolService{environment: readyEnvironmentView("project-1")}
 	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}), SessionOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -154,28 +198,17 @@ func TestProjectEnvironmentToolsReturnLocalWorkspaceWithoutSSHFields(t *testing.
 		t.Fatalf("CallTool(get local environment) result=%#v err=%v", result, err)
 	}
 	output := structuredOutput(t, result)
-	environmentOutput, ok := output["environment"].(map[string]any)
-	if !ok {
+	envMap, ok := output["environment"].(map[string]any)
+	if !ok || envMap["workspace_root"] != "/srv/orbit" {
 		t.Fatalf("environment output = %#v", output["environment"])
 	}
-	local, ok := environmentOutput["local"].(map[string]any)
-	if !ok || local["workspace_root"] != "/srv/orbit/deployment" {
-		t.Fatalf("local output = %#v", environmentOutput["local"])
+	accesses := envMap["accesses"].([]any)
+	localAccess := accesses[0].(map[string]any)
+	if localAccess["target_type"] != model.EnvironmentTargetTypeLocal {
+		t.Fatalf("local access = %#v", localAccess)
 	}
-	if _, found := environmentOutput["ssh"]; found {
-		t.Fatalf("local environment exposed SSH fields: %#v", environmentOutput)
-	}
-	updateResult, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{
-		Name: "orbit_update_project_environment",
-		Arguments: map[string]any{
-			"local": map[string]any{"workspace_root": "/srv/orbit/next"},
-		},
-	})
-	if err != nil || updateResult.IsError {
-		t.Fatalf("CallTool(update local environment) result=%#v err=%v", updateResult, err)
-	}
-	if environment.update.Local == nil || environment.update.Local.WorkspaceRoot != "/srv/orbit/next" || environment.update.SSH != nil {
-		t.Fatalf("local update input = %#v", environment.update)
+	if _, found := localAccess["ssh"]; found {
+		t.Fatalf("local access exposed SSH fields: %#v", localAccess)
 	}
 }
 
@@ -521,11 +554,16 @@ func TestActorAuthenticatorRejectsActorChangesWithinOneSession(t *testing.T) {
 
 type environmentToolService struct {
 	EnvironmentService
-	environment environmentdto.View
-	userId      string
-	projectId   string
-	update      environmentdto.UpdateInput
-	probeCalls  int
+	environment   environmentdto.View
+	userId        string
+	projectId     string
+	accessId      string
+	probeAccessId string
+	updateEnv     environmentdto.UpdateEnvironmentInput
+	createAccess  environmentdto.CreateAccessInput
+	updateAccess  environmentdto.UpdateAccessInput
+	probeCalls    int
+	lastInTx      bool
 }
 
 func (s *environmentToolService) EnvironmentForUser(_ context.Context, userId, projectId string) (environmentdto.View, error) {
@@ -533,13 +571,33 @@ func (s *environmentToolService) EnvironmentForUser(_ context.Context, userId, p
 	return s.environment, nil
 }
 
-func (s *environmentToolService) UpdateForUser(_ context.Context, userId, projectId string, input environmentdto.UpdateInput) (environmentdto.View, error) {
-	s.userId, s.projectId, s.update = userId, projectId, input
+func (s *environmentToolService) UpdateEnvironmentForUser(ctx context.Context, userId, projectId string, input environmentdto.UpdateEnvironmentInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.updateEnv, s.lastInTx = userId, projectId, input, ctx.Value(markedTransaction{}) == true
 	return s.environment, nil
 }
 
-func (s *environmentToolService) ProbeForUser(_ context.Context, userId, projectId string) (environmentdto.View, error) {
-	s.userId, s.projectId, s.probeCalls = userId, projectId, s.probeCalls+1
+func (s *environmentToolService) CreateAccessForUser(ctx context.Context, userId, projectId string, input environmentdto.CreateAccessInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.createAccess, s.lastInTx = userId, projectId, input, ctx.Value(markedTransaction{}) == true
+	return s.environment, nil
+}
+
+func (s *environmentToolService) UpdateAccessForUser(ctx context.Context, userId, projectId, accessId string, input environmentdto.UpdateAccessInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId, s.updateAccess, s.lastInTx = userId, projectId, accessId, input, ctx.Value(markedTransaction{}) == true
+	return s.environment, nil
+}
+
+func (s *environmentToolService) DeleteAccessForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId, s.lastInTx = userId, projectId, accessId, ctx.Value(markedTransaction{}) == true
+	return s.environment, nil
+}
+
+func (s *environmentToolService) ActivateAccessForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId, s.lastInTx = userId, projectId, accessId, ctx.Value(markedTransaction{}) == true
+	return s.environment, nil
+}
+
+func (s *environmentToolService) ProbeForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.probeAccessId, s.probeCalls, s.lastInTx = userId, projectId, accessId, s.probeCalls+1, ctx.Value(markedTransaction{}) == true
 	return s.environment, nil
 }
 

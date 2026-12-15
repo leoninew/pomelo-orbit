@@ -209,7 +209,7 @@ func (m *RouteManager) resolveTarget(ctx context.Context, projectId string) (env
 	}
 	target, err := m.targetResolver.ResolveProjectTarget(ctx, projectId)
 	if err == nil {
-		if session := m.session(ctx); session != nil && (session.target.Environment.Id != target.Environment.Id || session.target.Environment.TargetRevision != target.Environment.TargetRevision) {
+		if session := m.session(ctx); session != nil && (session.target.Environment.Id != target.Environment.Id || session.target.Environment.TargetRevision != target.Environment.TargetRevision || session.target.Access.Id != target.Access.Id || session.target.Access.Revision != target.Access.Revision) {
 			return target, apperror.NewWithCode(apperror.KindConflict, "route_sync_preview_expired", "Route target changed during synchronization. Preview again.")
 		}
 	}
@@ -225,14 +225,14 @@ func (m *RouteManager) TraefikUnavailableMessage(err error) (string, bool) {
 }
 
 func (m *RouteManager) traefikBaseUrl(target environmentport.Target, gateway model.GatewayConfig) (string, error) {
-	if target.Environment.TargetType == model.EnvironmentTargetTypeLocal && m.runningInContainer != nil && m.runningInContainer() {
+	if target.IsLocal() && m.runningInContainer != nil && m.runningInContainer() {
 		return normalizeTraefikBaseUrl(gateway.RestApiUrl, "rest_api_url")
 	}
 	return normalizeTraefikBaseUrl(gateway.RestApiHostUrl, "rest_api_host_url")
 }
 
 func (m *RouteManager) traefikExecutionLocation(target environmentport.Target) string {
-	if target.Environment.TargetType != model.EnvironmentTargetTypeLocal {
+	if !target.IsLocal() {
 		return "on the remote host"
 	}
 	if m.runningInContainer != nil && m.runningInContainer() {

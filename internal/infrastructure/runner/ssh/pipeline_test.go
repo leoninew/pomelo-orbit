@@ -131,7 +131,10 @@ func TestWindowsPipelineWorkspacePathsAndSafety(t *testing.T) {
 }
 
 func TestWindowsPipelineDockerArgsKeepScriptOutOfShellCommand(t *testing.T) {
-	runner := &pipelineDockerRunner{root: "D:/Orbit Workspace/pipeline", target: environmentport.Target{Environment: model.Environment{SSH: &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformWindows}}}}
+	runner := &pipelineDockerRunner{root: "D:/Orbit Workspace/pipeline", target: environmentport.Target{
+		Environment: model.Environment{Platform: model.EnvironmentPlatformWindows},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeSSH, SSH: &model.EnvironmentSSHTarget{}},
+	}}
 	options := pipelinerunport.RunOptions{
 		ContainerName: "pomelo-orbit-stage-stage-1", Image: "alpine:latest", Script: "echo secret value",
 		Volumes: []pipelinerunport.VolumeMount{

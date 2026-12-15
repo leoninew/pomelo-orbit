@@ -27,7 +27,7 @@ func (logs *pipelineLogs) OpenReader(ctx context.Context, logPath string) (logpo
 	if err != nil {
 		return nil, err
 	}
-	return &stageLogReader{client: client, path: logPath, platform: logs.workspace.target.Environment.SSH.Platform, cleanup: cleanup}, nil
+	return &stageLogReader{client: client, path: logPath, platform: logs.workspace.target.Environment.Platform, cleanup: cleanup}, nil
 }
 
 func (r *stageLogReader) Read(ctx context.Context, offset int64, limit int) ([]byte, bool, error) {

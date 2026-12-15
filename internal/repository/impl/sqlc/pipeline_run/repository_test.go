@@ -208,12 +208,13 @@ func TestPipelineRunDerivedQueriesRequireMatchingProject(t *testing.T) {
 
 func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 	database := openRepositoryTestDatabase(t)
-	projectId, environmentId, targetType, credentialId := "project-1", "environment-1", model.EnvironmentTargetTypeSSH, "credential-1"
-	targetRevision, credentialRevision := int64(3), int64(5)
+	projectId, environmentId, targetType, accessId, credentialId := "project-1", "environment-1", model.EnvironmentTargetTypeSSH, "access-1", "credential-1"
+	targetRevision, accessRevision, credentialRevision := int64(3), int64(4), int64(5)
 	run := model.PipelineRun{Id: "run-1", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "repo",
 		SnapshotId: "snapshot-1", PipelineId: "pipeline-1", PipelineName: "pipeline", PipelineVersion: 1,
 		Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusWaitingToRun,
 		EnvironmentId: &environmentId, EnvironmentTargetType: &targetType, EnvironmentTargetRevision: &targetRevision,
+		EnvironmentAccessId: &accessId, EnvironmentAccessRevision: &accessRevision,
 		SSHCredentialId: &credentialId, SSHCredentialRevision: &credentialRevision}
 	run.ArchiveTargets = []model.RunArchiveTarget{{StageId: "build", ArtifactName: "app", RegistryId: "registry", RegistryName: "Builds", Host: "registry.example.test", ImageName: "api", Tag: "run-1", CredentialId: "private"}}
 	store := NewRepository(database)
@@ -227,6 +228,8 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 	if !slices.Equal(loaded.ArchiveTargets, run.ArchiveTargets) || loaded.EnvironmentId == nil || *loaded.EnvironmentId != environmentId ||
 		loaded.EnvironmentTargetType == nil || *loaded.EnvironmentTargetType != targetType ||
 		loaded.EnvironmentTargetRevision == nil || *loaded.EnvironmentTargetRevision != targetRevision ||
+		loaded.EnvironmentAccessId == nil || *loaded.EnvironmentAccessId != accessId ||
+		loaded.EnvironmentAccessRevision == nil || *loaded.EnvironmentAccessRevision != accessRevision ||
 		loaded.SSHCredentialId == nil || *loaded.SSHCredentialId != credentialId ||
 		loaded.SSHCredentialRevision == nil || *loaded.SSHCredentialRevision != credentialRevision {
 		t.Fatalf("persisted run target = %+v", loaded)

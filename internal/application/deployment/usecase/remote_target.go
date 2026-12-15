@@ -22,16 +22,20 @@ func resolveProjectTarget(ctx context.Context, resolver environmentport.TargetRe
 
 func applyDeploymentTargetSnapshot(deployment *model.Deployment, target environmentport.Target, gateway *model.GatewayConfig) {
 	environmentId := target.Environment.Id
-	targetType := target.Environment.TargetType
+	targetType := target.Access.TargetType
 	targetRevision := target.Environment.TargetRevision
+	accessId := target.Access.Id
+	accessRevision := target.Access.Revision
 	deployment.EnvironmentId = &environmentId
 	deployment.EnvironmentTargetType = &targetType
 	deployment.EnvironmentTargetRevision = &targetRevision
+	deployment.EnvironmentAccessId = &accessId
+	deployment.EnvironmentAccessRevision = &accessRevision
 	deployment.SSHCredentialId = nil
 	deployment.SSHCredentialRevision = nil
-	if target.Environment.IsSSH() {
-		credentialId := target.Environment.SSH.CredentialId
-		credentialRevision := target.Environment.SSH.CredentialRevision
+	if target.IsSSH() {
+		credentialId := target.Access.SSH.CredentialId
+		credentialRevision := target.Access.SSH.CredentialRevision
 		deployment.SSHCredentialId = &credentialId
 		deployment.SSHCredentialRevision = &credentialRevision
 	}
@@ -46,15 +50,20 @@ func verifyDeploymentTargetSnapshot(deployment model.Deployment, options deploym
 	if deployment.EnvironmentId == nil || *deployment.EnvironmentId == "" ||
 		deployment.EnvironmentTargetType == nil || strings.TrimSpace(*deployment.EnvironmentTargetType) == "" ||
 		deployment.EnvironmentTargetRevision == nil || *deployment.EnvironmentTargetRevision < 1 ||
+		deployment.EnvironmentAccessId == nil || *deployment.EnvironmentAccessId == "" ||
+		deployment.EnvironmentAccessRevision == nil || *deployment.EnvironmentAccessRevision < 1 ||
 		(*deployment.EnvironmentTargetType != model.EnvironmentTargetTypeLocal && *deployment.EnvironmentTargetType != model.EnvironmentTargetTypeSSH) {
 		return fmt.Errorf("deployment %s is missing environment target snapshot", deployment.Id)
 	}
 	environment := target.Environment
+	access := target.Access
 	if *deployment.EnvironmentId != environment.Id ||
-		*deployment.EnvironmentTargetType != environment.TargetType ||
 		*deployment.EnvironmentTargetRevision != environment.TargetRevision ||
-		(environment.IsSSH() && (deployment.SSHCredentialId == nil || *deployment.SSHCredentialId == "" || deployment.SSHCredentialRevision == nil || *deployment.SSHCredentialRevision < 1 || *deployment.SSHCredentialId != environment.SSH.CredentialId || *deployment.SSHCredentialRevision != environment.SSH.CredentialRevision)) ||
-		(environment.IsLocal() && (deployment.SSHCredentialId != nil || deployment.SSHCredentialRevision != nil)) {
+		*deployment.EnvironmentAccessId != access.Id ||
+		*deployment.EnvironmentTargetType != access.TargetType ||
+		*deployment.EnvironmentAccessRevision != access.Revision ||
+		(access.IsSSH() && (deployment.SSHCredentialId == nil || *deployment.SSHCredentialId == "" || deployment.SSHCredentialRevision == nil || *deployment.SSHCredentialRevision < 1 || *deployment.SSHCredentialId != access.SSH.CredentialId || *deployment.SSHCredentialRevision != access.SSH.CredentialRevision)) ||
+		(access.IsLocal() && (deployment.SSHCredentialId != nil || deployment.SSHCredentialRevision != nil)) {
 		return fmt.Errorf("project environment changed after deployment was queued; deploy again")
 	}
 	if deployment.GatewayApplicationId != nil && *deployment.GatewayApplicationId != "" &&

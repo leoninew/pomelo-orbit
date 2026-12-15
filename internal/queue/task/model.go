@@ -9,6 +9,7 @@ type Task struct {
 	Status       string
 	Attempts     int
 	MaxAttempts  int
+	TargetNodeId string
 	LockedBy     *string
 	LockedAt     *time.Time
 	StartedAt    *time.Time

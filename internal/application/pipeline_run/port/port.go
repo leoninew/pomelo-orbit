@@ -8,7 +8,6 @@ import (
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
-	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 type PipelineRunDispatcher interface {
@@ -59,7 +58,7 @@ type ProjectWorkspaceResolver interface {
 }
 
 type TargetWorkspaceResolver interface {
-	WorkspaceForTarget(ctx context.Context, environment model.Environment) (Workspace, error)
+	WorkspaceForTarget(ctx context.Context, target environmentport.Target) (Workspace, error)
 }
 type RunOptions struct {
 	ContainerName string

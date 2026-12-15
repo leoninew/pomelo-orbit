@@ -18,11 +18,23 @@ import (
 
 type runTargetEnvironmentStore struct {
 	repository.EnvironmentStore
-	environment model.Environment
+	target environmentport.Target
 }
 
 func (store *runTargetEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
-	return store.environment, nil
+	return store.target.Environment, nil
+}
+
+func (store *runTargetEnvironmentStore) EnvironmentNodeAccess(context.Context, string, string) (model.EnvironmentNodeAccess, error) {
+	return model.EnvironmentNodeAccess{
+		EnvironmentId: store.target.Environment.Id,
+		NodeId:        "node-a",
+		AccessId:      store.target.Access.Id,
+	}, nil
+}
+
+func (store *runTargetEnvironmentStore) EnvironmentAccess(context.Context, string) (model.EnvironmentAccess, error) {
+	return store.target.Access, nil
 }
 
 type runTargetPipelineStore struct {
@@ -43,20 +55,42 @@ func (store *directTriggerPipelineRunStore) PipelineRunVersionBinding(context.Co
 	return model.PipelineRunVersionBinding{}, repository.ErrNotFound
 }
 
-func readyLocalTarget() model.Environment {
+func readyLocalTarget() environmentport.Target {
 	revision := int64(1)
 	probeStatus := model.EnvironmentProbeStatusSucceeded
-	return model.Environment{Id: "env-1", ProjectId: "project-1", TargetType: model.EnvironmentTargetTypeLocal,
-		WorkspaceRoot: "/srv/orbit", TargetRevision: revision, LastProbeRevision: &revision, LastProbeStatus: &probeStatus}
+	nodeId := "node-a"
+	return environmentport.Target{
+		Environment: model.Environment{
+			Id: "env-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
+		},
+		Access: model.EnvironmentAccess{
+			Id: "access-local", EnvironmentId: "env-1", Name: "local",
+			TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &nodeId,
+			Revision: revision, LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
+		},
+	}
 }
 
-func readySSHTarget() model.Environment {
-	environment := readyLocalTarget()
-	environment.TargetType = model.EnvironmentTargetTypeSSH
-	environment.SSH = &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformWindows, Host: "example.test", Port: 22,
-		Username: "orbit", CredentialId: "credential-1", CredentialRevision: 1,
-		HostKeyFingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde="}
-	return environment
+func readySSHTarget() environmentport.Target {
+	revision := int64(1)
+	probeStatus := model.EnvironmentProbeStatusSucceeded
+	return environmentport.Target{
+		Environment: model.Environment{
+			Id: "env-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformWindows,
+			WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
+		},
+		Access: model.EnvironmentAccess{
+			Id: "access-ssh", EnvironmentId: "env-1", Name: "ssh-primary",
+			TargetType: model.EnvironmentTargetTypeSSH,
+			Revision:   revision, LastProbeRevision: &revision, LastProbeStatus: &probeStatus,
+			SSH: &model.EnvironmentSSHTarget{
+				Host: "example.test", Port: 22, Username: "orbit",
+				CredentialId: "credential-1", CredentialRevision: 1,
+				HostKeyFingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde=",
+			},
+		},
+	}
 }
 
 func targetTestService(environment *runTargetEnvironmentStore, repo model.Repository) (Service, *directTriggerPipelineRunStore) {
@@ -68,14 +102,14 @@ func targetTestService(environment *runTargetEnvironmentStore, repo model.Reposi
 	runStore := &directTriggerPipelineRunStore{}
 	service := Service{store: stores{project: directTriggerProjectStore{}, repository: directTriggerRepositoryStore{repository: repo},
 		pipeline: pipelineStore, pipelineRun: runStore}, environments: environment,
-		targetResolver: environmentsvc.NewTargetResolver(environment, nil, ""),
+		targetResolver: environmentsvc.NewTargetResolver(environment, nil, "", "node-a"),
 		workspace:      directTriggerWorkspace{}}
 	return service, runStore
 }
 
 type directTriggerWorkspace struct{ pipelinerunport.Workspace }
 
-func (directTriggerWorkspace) WorkspaceForTarget(context.Context, model.Environment) (pipelinerunport.Workspace, error) {
+func (directTriggerWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
 	return directTriggerWorkspace{}, nil
 }
 
@@ -83,17 +117,17 @@ func TestTriggerAndRetryUseCurrentEnvironmentWithoutRequiringProbe(t *testing.T)
 	for _, action := range []string{"trigger", "retry"} {
 		for _, scenario := range []string{"stale local", "failed local", "unbound ssh"} {
 			t.Run(action+"/"+scenario, func(t *testing.T) {
-				environment := readyLocalTarget()
+				target := readyLocalTarget()
 				switch scenario {
 				case "stale local":
-					environment.TargetRevision++
+					target.Environment.TargetRevision++
 				case "failed local":
 					probeStatus := model.EnvironmentProbeStatusFailed
-					environment.LastProbeStatus = &probeStatus
+					target.Access.LastProbeStatus = &probeStatus
 				case "unbound ssh":
-					environment = readySSHTarget()
+					target = readySSHTarget()
 				}
-				store := &runTargetEnvironmentStore{environment: environment}
+				store := &runTargetEnvironmentStore{target: target}
 				repo := model.Repository{Id: "repo-1", Code: "repo", RepositoryType: model.RepositoryTypeRemoteGit,
 					RepositoryUrl: "https://git.example.test/repo.git", DefaultBranch: "main"}
 				service, runStore := targetTestService(store, repo)
@@ -111,7 +145,7 @@ func TestTriggerAndRetryUseCurrentEnvironmentWithoutRequiringProbe(t *testing.T)
 					}
 					return
 				}
-				if err != nil || runStore.createdRun == nil || runStore.createdRun.EnvironmentTargetRevision == nil || *runStore.createdRun.EnvironmentTargetRevision != environment.TargetRevision {
+				if err != nil || runStore.createdRun == nil || runStore.createdRun.EnvironmentTargetRevision == nil || *runStore.createdRun.EnvironmentTargetRevision != target.Environment.TargetRevision {
 					t.Fatalf("%s error=%v, created=%v", action, err, runStore.createdRun)
 				}
 			})
@@ -128,11 +162,11 @@ func TestSSHTriggerRejectsUnusableRepositoryBeforeSnapshot(t *testing.T) {
 		{"valid https runner unavailable", model.RepositoryTypeRemoteGit, "https://example.test/repo.git", "not installed"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			store := &runTargetEnvironmentStore{environment: readySSHTarget()}
+			store := &runTargetEnvironmentStore{target: readySSHTarget()}
 			repo := model.Repository{Id: "repo-1", Code: "repo", RepositoryType: testCase.repositoryType,
 				RepositoryUrl: testCase.url, DefaultBranch: "main"}
 			service, runStore := targetTestService(store, repo)
-			service.targetResolver = directTriggerTargetResolver{environment: store.environment}
+			service.targetResolver = directTriggerTargetResolver{target: store.target}
 			_, err := service.TriggerPipeline(context.Background(), "user-1", "project-1", "pipeline-1", "")
 			if err == nil || !strings.Contains(err.Error(), testCase.want) || runStore.createdRun != nil ||
 				service.store.pipeline.(*runTargetPipelineStore).snapshotRequested {
@@ -143,7 +177,7 @@ func TestSSHTriggerRejectsUnusableRepositoryBeforeSnapshot(t *testing.T) {
 }
 
 func TestRunTargetSnapshotAndRetryBindsCurrentEnvironment(t *testing.T) {
-	environment := &runTargetEnvironmentStore{environment: readyLocalTarget()}
+	environment := &runTargetEnvironmentStore{target: readyLocalTarget()}
 	repo := model.Repository{Id: "repo-1", Code: "repo", RepositoryType: model.RepositoryTypeLocalDirectory,
 		RepositoryUrl: "/srv/source", DefaultBranch: "main"}
 	service, runStore := targetTestService(environment, repo)
@@ -151,19 +185,24 @@ func TestRunTargetSnapshotAndRetryBindsCurrentEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Run.EnvironmentId == nil || *first.Run.EnvironmentId != environment.environment.Id ||
-		first.Run.EnvironmentTargetRevision == nil || *first.Run.EnvironmentTargetRevision != 1 || first.Run.SSHCredentialId != nil {
+	if first.Run.EnvironmentId == nil || *first.Run.EnvironmentId != environment.target.Environment.Id ||
+		first.Run.EnvironmentTargetRevision == nil || *first.Run.EnvironmentTargetRevision != 1 ||
+		first.Run.EnvironmentAccessId == nil || *first.Run.EnvironmentAccessId != environment.target.Access.Id ||
+		first.Run.EnvironmentAccessRevision == nil || *first.Run.EnvironmentAccessRevision != 1 ||
+		first.Run.SSHCredentialId != nil {
 		t.Fatalf("first run target: %+v", first.Run)
 	}
 	runStore.run = first.Run
-	environment.environment.TargetRevision = 2
-	environment.environment.LastProbeRevision = &environment.environment.TargetRevision
+	environment.target.Environment.TargetRevision = 2
+	environment.target.Access.Revision = 2
+	environment.target.Access.LastProbeRevision = &environment.target.Access.Revision
 	second, err := service.RetryPipelineRun(context.Background(), "user-1", "project-1", first.Run.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if second.Run.RetryOf == nil || *second.Run.RetryOf != first.Run.Id ||
-		second.Run.EnvironmentTargetRevision == nil || *second.Run.EnvironmentTargetRevision != 2 {
+		second.Run.EnvironmentTargetRevision == nil || *second.Run.EnvironmentTargetRevision != 2 ||
+		second.Run.EnvironmentAccessRevision == nil || *second.Run.EnvironmentAccessRevision != 2 {
 		t.Fatalf("retry target: %+v", second.Run)
 	}
 }
@@ -171,21 +210,23 @@ func TestRunTargetSnapshotAndRetryBindsCurrentEnvironment(t *testing.T) {
 func TestQueuedRunRejectsChangedTargetBeforeLocalSideEffects(t *testing.T) {
 	for _, testCase := range []struct {
 		name   string
-		mutate func(*model.Environment)
+		mutate func(*environmentport.Target)
 	}{
-		{"environment revision", func(environment *model.Environment) { environment.TargetRevision++ }},
-		{"environment identity", func(environment *model.Environment) { environment.Id = "replacement" }},
-		{"credential revision", func(environment *model.Environment) { environment.SSH.CredentialRevision++ }},
+		{"environment revision", func(target *environmentport.Target) { target.Environment.TargetRevision++ }},
+		{"environment identity", func(target *environmentport.Target) { target.Environment.Id = "replacement" }},
+		{"access identity", func(target *environmentport.Target) { target.Access.Id = "access-other" }},
+		{"access revision", func(target *environmentport.Target) { target.Access.Revision++ }},
+		{"credential revision", func(target *environmentport.Target) { target.Access.SSH.CredentialRevision++ }},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			environment := readySSHTarget()
+			target := readySSHTarget()
 			run := model.PipelineRun{Id: "run-1", CreatedAt: time.Now()}
-			applyRunTargetSnapshot(&run, structTarget(environment))
-			ssh := *environment.SSH
-			environment.SSH = &ssh
-			testCase.mutate(&environment)
-			store := &runTargetEnvironmentStore{environment: environment}
-			service := ExecutionService{environments: store, targetResolver: directTriggerTargetResolver{environment: environment}}
+			applyRunTargetSnapshot(&run, target)
+			ssh := *target.Access.SSH
+			target.Access.SSH = &ssh
+			testCase.mutate(&target)
+			store := &runTargetEnvironmentStore{target: target}
+			service := ExecutionService{environments: store, targetResolver: directTriggerTargetResolver{target: target}}
 			_, err := service.resolveQueuedTarget(context.Background(), "project-1", run)
 			if err == nil || !strings.Contains(err.Error(), "retry run") {
 				t.Fatalf("changed target error = %v", err)
@@ -194,41 +235,33 @@ func TestQueuedRunRejectsChangedTargetBeforeLocalSideEffects(t *testing.T) {
 	}
 }
 
-func structTarget(environment model.Environment) environmentport.Target {
-	return environmentport.Target{Environment: environment}
-}
-
 func TestHistoricalRunOnlyReadsUnchangedLocalTarget(t *testing.T) {
 	now := time.Now()
-	environment := readyLocalTarget()
-	environment.CreatedAt = now.Add(-time.Hour)
-	environment.UpdatedAt = now.Add(-time.Minute)
-	store := &runTargetEnvironmentStore{environment: environment}
-	service := Service{environments: store, workspace: directTriggerWorkspace{}}
+	target := readyLocalTarget()
+	target.Environment.CreatedAt = now.Add(-time.Hour)
+	target.Environment.UpdatedAt = now.Add(-time.Minute)
+	store := &runTargetEnvironmentStore{target: target}
+	service := Service{environments: store, targetResolver: directTriggerTargetResolver{target: target}, workspace: directTriggerWorkspace{}}
 	run := model.PipelineRun{CreatedAt: now, Id: "historical"}
-	if _, err := service.workspaceForRun(context.Background(), "project-1", run); err != nil {
+	if _, err := service.runtimeForRun(context.Background(), "project-1", run); err != nil {
 		t.Fatal(err)
 	}
-	store.environment.UpdatedAt = now.Add(-time.Millisecond)
-	if _, err := service.workspaceForRun(context.Background(), "project-1", run); err == nil {
+	store.target.Environment.UpdatedAt = now.Add(-time.Millisecond)
+	if _, err := service.runtimeForRun(context.Background(), "project-1", run); err == nil {
 		t.Fatal("same-second timestamps cannot prove a historical local target is unchanged")
 	}
-	store.environment.UpdatedAt = now.Add(time.Second)
-	if _, err := service.workspaceForRun(context.Background(), "project-1", run); err == nil {
+	store.target.Environment.UpdatedAt = now.Add(time.Second)
+	if _, err := service.runtimeForRun(context.Background(), "project-1", run); err == nil {
 		t.Fatal("changed local environment cannot locate historical run")
-	}
-	store.environment = readySSHTarget()
-	if _, err := service.workspaceForRun(context.Background(), "project-1", run); err == nil {
-		t.Fatal("historical run must never read remote or control-plane files after SSH switch")
 	}
 }
 
 func TestSSHRunNeverSelectsControlPlaneResources(t *testing.T) {
-	environment := readySSHTarget()
-	service := Service{environments: &runTargetEnvironmentStore{environment: environment}, workspace: directTriggerWorkspace{}}
+	target := readySSHTarget()
+	service := Service{environments: &runTargetEnvironmentStore{target: target}, workspace: directTriggerWorkspace{}}
 	run := model.PipelineRun{Id: "run-1"}
-	applyRunTargetSnapshot(&run, structTarget(environment))
-	_, err := service.workspaceForRun(context.Background(), "project-1", run)
+	applyRunTargetSnapshot(&run, target)
+	_, err := service.runtimeForRun(context.Background(), "project-1", run)
 	if err == nil || !strings.Contains(err.Error(), "resolver is not configured") {
 		t.Fatalf("SSH workspace error = %v", err)
 	}
@@ -261,13 +294,13 @@ func (store *queuedRunStore) CompletePipelineRun(_ context.Context, _, _ string,
 }
 
 func TestQueuedRunFailsBeforeRepositoryAccessOnTargetChange(t *testing.T) {
-	environment := readyLocalTarget()
+	target := readyLocalTarget()
 	run := model.PipelineRun{Id: "run-1", RepositoryId: "repo-1"}
-	applyRunTargetSnapshot(&run, structTarget(environment))
-	environment.TargetRevision++
+	applyRunTargetSnapshot(&run, target)
+	target.Environment.TargetRevision++
 	store := &queuedRunStore{run: run}
-	service := ExecutionService{environments: &runTargetEnvironmentStore{environment: environment},
-		targetResolver: directTriggerTargetResolver{environment: environment}, executionStore: store, executionTimeout: time.Minute,
+	service := ExecutionService{environments: &runTargetEnvironmentStore{target: target},
+		targetResolver: directTriggerTargetResolver{target: target}, executionStore: store, executionTimeout: time.Minute,
 		workspace: directTriggerWorkspace{}}
 	if err := service.ExecutePipelineRun(context.Background(), pipelinerundto.ExecutePipelineRunInput{
 		ProjectId: "project-1", PipelineRunId: run.Id,
@@ -282,12 +315,12 @@ func TestQueuedRunFailsBeforeRepositoryAccessOnTargetChange(t *testing.T) {
 }
 
 func TestQueuedSSHRunCannotFallBackToLocalRunner(t *testing.T) {
-	environment := readySSHTarget()
+	target := readySSHTarget()
 	run := model.PipelineRun{Id: "run-1", RepositoryId: "repo-1"}
-	applyRunTargetSnapshot(&run, structTarget(environment))
+	applyRunTargetSnapshot(&run, target)
 	store := &queuedRunStore{run: run}
-	service := ExecutionService{environments: &runTargetEnvironmentStore{environment: environment},
-		targetResolver: directTriggerTargetResolver{environment: environment}, executionStore: store, executionTimeout: time.Minute,
+	service := ExecutionService{environments: &runTargetEnvironmentStore{target: target},
+		targetResolver: directTriggerTargetResolver{target: target}, executionStore: store, executionTimeout: time.Minute,
 		workspace: directTriggerWorkspace{}}
 	if err := service.ExecutePipelineRun(context.Background(), pipelinerundto.ExecutePipelineRunInput{
 		ProjectId: "project-1", PipelineRunId: run.Id,
@@ -310,14 +343,14 @@ func (store runTargetLogStore) PipelineStageRun(context.Context, string, string)
 }
 
 func TestChangedRunTargetCannotReadControlPlaneStageLog(t *testing.T) {
-	environment := readyLocalTarget()
+	target := readyLocalTarget()
 	run := model.PipelineRun{Id: "run-1"}
-	applyRunTargetSnapshot(&run, structTarget(environment))
-	environment.TargetRevision++
+	applyRunTargetSnapshot(&run, target)
+	target.Environment.TargetRevision++
 	store := runTargetLogStore{directTriggerPipelineRunStore: &directTriggerPipelineRunStore{run: run},
 		stageRun: model.PipelineStageRun{Id: "stage-run-1", PipelineRunId: run.Id}}
 	service := Service{store: stores{project: directTriggerProjectStore{}, pipelineRun: store},
-		environments: &runTargetEnvironmentStore{environment: environment}, workspace: directTriggerWorkspace{}}
+		environments: &runTargetEnvironmentStore{target: target}, targetResolver: directTriggerTargetResolver{target: target}, workspace: directTriggerWorkspace{}}
 	_, err := service.OpenStageLogStream(context.Background(), "user-1", "project-1", run.Id, store.stageRun.Id, "")
 	if err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Fatalf("log read after target change error = %v", err)

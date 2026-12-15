@@ -97,16 +97,20 @@ func (r staticTargetResolver) ResolveProjectTarget(context.Context, string) (env
 func testSSHTarget(projectId string) environmentport.Target {
 	revision := int64(1)
 	status := "succeeded"
-	return environmentport.Target{Environment: model.Environment{
-		Id: "environment-1", ProjectId: projectId,
-		TargetType: model.EnvironmentTargetTypeSSH, TargetRevision: revision,
-		WorkspaceRoot:     "/srv/orbit",
-		LastProbeRevision: &revision, LastProbeStatus: &status,
-		SSH: &model.EnvironmentSSHTarget{
-			Platform: model.EnvironmentPlatformLinux, Host: "host.example.test", Port: 22, Username: "orbit",
-			CredentialId: "credential-1", CredentialRevision: revision, HostKeyFingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde=",
+	return environmentport.Target{
+		Environment: model.Environment{
+			Id: "environment-1", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
 		},
-	}}
+		Access: model.EnvironmentAccess{
+			Id: "access-1", EnvironmentId: "environment-1", Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH,
+			Revision: revision, LastProbeRevision: &revision, LastProbeStatus: &status,
+			SSH: &model.EnvironmentSSHTarget{
+				Host: "host.example.test", Port: 22, Username: "orbit",
+				CredentialId: "credential-1", CredentialRevision: revision, HostKeyFingerprint: "SHA256:abcdefghijklmnopqrstuvwxyz0123456789abcde=",
+			},
+		},
+	}
 }
 
 func (w *workspaceFake) ResolveDirectory(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation) (string, error) {

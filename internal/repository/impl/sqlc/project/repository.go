@@ -204,7 +204,9 @@ func (r Repository) DeleteProject(ctx context.Context, projectId string) error {
 			{"routes", func() error { return q.DeleteProjectRoutes(txCtx, scopedProjectId) }},
 			{"repositories", func() error { return q.DeleteProjectRepositories(txCtx, scopedProjectId) }},
 			{"repository credentials", func() error { return q.DeleteProjectRepositoryCredentials(txCtx, scopedProjectId) }},
+			{"environment node accesses", func() error { return q.DeleteProjectEnvironmentNodeAccesses(txCtx, projectId) }},
 			{"environment credentials", func() error { return q.DeleteProjectEnvironmentCredentials(txCtx, projectId) }},
+			{"environment accesses", func() error { return q.DeleteProjectEnvironmentAccesses(txCtx, projectId) }},
 			{"environments", func() error { return q.DeleteProjectEnvironments(txCtx, projectId) }},
 			{"project", func() error { return q.DeleteProject(txCtx, projectId) }},
 		}

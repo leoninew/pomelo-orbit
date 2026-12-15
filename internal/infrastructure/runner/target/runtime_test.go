@@ -13,7 +13,9 @@ func TestRuntimeDispatchesOnlyByExplicitTargetType(t *testing.T) {
 	ssh := &runtimeFake{serviceDir: "ssh"}
 	runtime := New(local, ssh)
 
-	localDir, err := runtime.ServiceDir(environmentport.Target{Environment: model.Environment{TargetType: model.EnvironmentTargetTypeLocal}}, deploymentport.ServiceLocation{Code: "service", Directory: "/custom/service"})
+	localDir, err := runtime.ServiceDir(environmentport.Target{
+		Access: model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeLocal},
+	}, deploymentport.ServiceLocation{Code: "service", Directory: "/custom/service"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,10 +23,12 @@ func TestRuntimeDispatchesOnlyByExplicitTargetType(t *testing.T) {
 		t.Fatalf("local dispatch: dir=%q local=%d ssh=%d", localDir, local.calls, ssh.calls)
 	}
 
-	sshDir, err := runtime.ServiceDir(environmentport.Target{Environment: model.Environment{
-		TargetType: model.EnvironmentTargetTypeSSH,
-		SSH:        &model.EnvironmentSSHTarget{Host: "127.0.0.1"},
-	}}, deploymentport.ServiceLocation{Code: "service", Directory: "/custom/service"})
+	sshDir, err := runtime.ServiceDir(environmentport.Target{
+		Access: model.EnvironmentAccess{
+			TargetType: model.EnvironmentTargetTypeSSH,
+			SSH:        &model.EnvironmentSSHTarget{Host: "127.0.0.1"},
+		},
+	}, deploymentport.ServiceLocation{Code: "service", Directory: "/custom/service"})
 	if err != nil {
 		t.Fatal(err)
 	}

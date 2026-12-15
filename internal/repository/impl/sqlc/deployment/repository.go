@@ -78,6 +78,8 @@ func (r Repository) CreateDeployment(ctx context.Context, projectId string, depl
 		EnvironmentId:             dbmodel.NullString(deployment.EnvironmentId),
 		EnvironmentTargetType:     dbmodel.NullString(deployment.EnvironmentTargetType),
 		EnvironmentTargetRevision: optionalInt64(deployment.EnvironmentTargetRevision),
+		EnvironmentAccessId:       dbmodel.NullString(deployment.EnvironmentAccessId),
+		EnvironmentAccessRevision: optionalInt64(deployment.EnvironmentAccessRevision),
 		SSHCredentialId:           dbmodel.NullString(deployment.SSHCredentialId),
 		SshCredentialRevision:     optionalInt64(deployment.SSHCredentialRevision),
 		GatewayApplicationId:      dbmodel.NullString(deployment.GatewayApplicationId),
@@ -158,7 +160,8 @@ func (r Repository) ListDeployments(ctx context.Context, projectId string, appli
 	for _, row := range rows {
 		items = append(items, deploymentFrom(
 			row.Id, row.ProjectId, row.ApplicationId, row.ApplicationName, row.VersionId, row.ServiceId,
-			row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
+			row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.EnvironmentAccessId, row.EnvironmentAccessRevision,
+			row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
 			row.OptionsJson, row.EffectivePlanHash, row.OperationType, row.TriggerType, row.CommandText, row.Status, row.StartedAt, row.FinishedAt,
 			row.DurationMs, row.LogText, row.ErrorMessage, row.IsRollback, row.RollbackFromDeploymentId,
 		))
@@ -173,7 +176,8 @@ func (r Repository) Deployment(ctx context.Context, projectId string, id string)
 	}
 	return deploymentFrom(
 		row.Id, row.ProjectId, row.ApplicationId, row.ApplicationName, row.VersionId, row.ServiceId,
-		row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
+		row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.EnvironmentAccessId, row.EnvironmentAccessRevision,
+		row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
 		row.OptionsJson, row.EffectivePlanHash, row.OperationType, row.TriggerType, row.CommandText, row.Status, row.StartedAt, row.FinishedAt,
 		row.DurationMs, row.LogText, row.ErrorMessage, row.IsRollback, row.RollbackFromDeploymentId,
 	), nil
@@ -303,7 +307,8 @@ func (r Repository) LatestSuccessfulDeploymentPlanHash(ctx context.Context, proj
 func deploymentFrom(
 	id string, projectId, applicationId sql.NullString, applicationName string,
 	versionId, serviceId, environmentId, environmentTargetType sql.NullString,
-	environmentTargetRevision sql.NullInt64, sshCredentialId sql.NullString, sshCredentialRevision sql.NullInt64,
+	environmentTargetRevision sql.NullInt64, environmentAccessId sql.NullString, environmentAccessRevision sql.NullInt64,
+	sshCredentialId sql.NullString, sshCredentialRevision sql.NullInt64,
 	gatewayApplicationId, workingDirectory, optionsJSON, effectivePlanHash sql.NullString,
 	operationType, triggerType, commandText, deployStatus string,
 	startedAt time.Time, finishedAt sql.NullTime, durationMs sql.NullInt64,
@@ -320,6 +325,8 @@ func deploymentFrom(
 		EnvironmentId:             dbmodel.StringPtr(environmentId),
 		EnvironmentTargetType:     dbmodel.StringPtr(environmentTargetType),
 		EnvironmentTargetRevision: int64Pointer(environmentTargetRevision),
+		EnvironmentAccessId:       dbmodel.StringPtr(environmentAccessId),
+		EnvironmentAccessRevision: int64Pointer(environmentAccessRevision),
 		SSHCredentialId:           dbmodel.StringPtr(sshCredentialId),
 		SSHCredentialRevision:     int64Pointer(sshCredentialRevision),
 		GatewayApplicationId:      dbmodel.StringPtr(gatewayApplicationId),

@@ -14,7 +14,7 @@ func (r *Runtime) workspaceFilePath(ctx context.Context, target environmentport.
 		return "", err
 	}
 	root := target.FileScope
-	if !target.Environment.IsLocal() || root == "" {
+	if !target.IsLocal() || root == "" {
 		return "", errors.New("explicit service file scope is required")
 	}
 	value = filepath.Clean(value)

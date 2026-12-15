@@ -2,6 +2,7 @@ package orbit
 
 import (
 	"context"
+	"strings"
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -31,8 +32,27 @@ func (c *core) registerCoreTools(reg toolRegistry) {
 	})
 }
 
+type environmentSSHAccessToolInput struct {
+	Host               string  `json:"host"`
+	Port               int     `json:"port"`
+	Username           string  `json:"username"`
+	HostIdentityPolicy *string `json:"host_identity_policy,omitempty"`
+}
+
+func (i *environmentSSHAccessToolInput) toDTO() *environmentdto.SSHAccessInput {
+	if i == nil {
+		return nil
+	}
+	return &environmentdto.SSHAccessInput{
+		Host:               i.Host,
+		Port:               i.Port,
+		Username:           i.Username,
+		HostIdentityPolicy: i.HostIdentityPolicy,
+	}
+}
+
 func (c *core) registerEnvironmentTools(reg toolRegistry) {
-	addReadTool(reg, "orbit_get_project_environment", "Read the unique local or SSH deployment Environment for the selected Project. SSH responses never include private keys or initialization credentials.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
+	addReadTool(reg, "orbit_get_project_environment", "Read the deployment Environment body, current Orbit node status, and all configured local/SSH accesses for the selected Project. Responses never include SSH private keys.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
 		projectId, environment, err := c.requireReadyEnvironment(ctx)
 		if err != nil {
 			return nil, err
@@ -40,37 +60,17 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		return map[string]any{"environment": environmentOutput(environment), "project_id": projectId}, nil
 	})
 
-	addWriteTool(reg, "orbit_update_project_environment", "Update the explicit local or SSH target of the selected Project's unique deployment Environment. Local requires the nested local object; SSH requires the nested ssh object.", func(ctx context.Context, input struct {
-		TargetType *string `json:"target_type,omitempty"`
-		Local      *struct {
-			WorkspaceRoot string `json:"workspace_root"`
-		} `json:"local,omitempty"`
-		SSH *struct {
-			Platform           string  `json:"platform"`
-			Host               string  `json:"host"`
-			Port               int     `json:"port"`
-			Username           string  `json:"username"`
-			WorkspaceRoot      string  `json:"workspace_root"`
-			HostIdentityPolicy *string `json:"host_identity_policy,omitempty"`
-		} `json:"ssh,omitempty"`
+	addWriteTool(reg, "orbit_update_project_environment", "Update the physical Environment platform (linux or windows) and workspace_root of the selected Project.", func(ctx context.Context, input struct {
+		Platform      string `json:"platform"`
+		WorkspaceRoot string `json:"workspace_root"`
 	}) (map[string]any, error) {
-		if input.TargetType == nil && input.Local == nil && input.SSH == nil {
-			return nil, apperror.New(apperror.KindValidation, "at least one Environment field must be supplied")
-		}
-		var ssh *environmentdto.SSHTargetInput
-		var local *environmentdto.LocalTargetInput
-		if input.Local != nil {
-			local = &environmentdto.LocalTargetInput{WorkspaceRoot: input.Local.WorkspaceRoot}
-		}
-		if input.SSH != nil {
-			ssh = &environmentdto.SSHTargetInput{Platform: input.SSH.Platform, Host: input.SSH.Host, Port: input.SSH.Port, Username: input.SSH.Username, WorkspaceRoot: input.SSH.WorkspaceRoot, HostIdentityPolicy: input.SSH.HostIdentityPolicy}
-		}
 		projectId, _, err := c.requireReadyEnvironment(ctx)
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.UpdateForUser(ctx, c.deps.ActorUserId, projectId, environmentdto.UpdateInput{
-			TargetType: input.TargetType, Local: local, SSH: ssh,
+		environment, err := c.deps.Environment.UpdateEnvironmentForUser(ctx, c.deps.ActorUserId, projectId, environmentdto.UpdateEnvironmentInput{
+			Platform:      input.Platform,
+			WorkspaceRoot: input.WorkspaceRoot,
 		})
 		if err != nil {
 			return nil, err
@@ -78,15 +78,109 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		return writeResult("update_project_environment", map[string]string{"project_id": projectId, "environment_id": environment.Id}, map[string]any{"environment": environmentOutput(environment)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_probe_project_environment", "Probe Docker Compose prerequisites for the selected Project's local or SSH Environment. SSH also verifies key authentication and host-key pinning.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
+	addWriteTool(reg, "orbit_create_environment_access", "Create a new local or SSH access path for the selected Project's Environment. At most one local access is allowed per Environment; optionally activate it on the current Orbit node.", func(ctx context.Context, input struct {
+		Name       string                         `json:"name"`
+		TargetType string                         `json:"target_type"`
+		SSH        *environmentSSHAccessToolInput `json:"ssh,omitempty"`
+		Activate   *bool                          `json:"activate,omitempty"`
+	}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyEnvironment(ctx)
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.ProbeForUser(ctx, c.deps.ActorUserId, projectId)
+		environment, err := c.deps.Environment.CreateAccessForUser(ctx, c.deps.ActorUserId, projectId, environmentdto.CreateAccessInput{
+			Name:       input.Name,
+			TargetType: input.TargetType,
+			SSH:        input.SSH.toDTO(),
+			Activate:   input.Activate,
+		})
 		if err != nil {
 			return nil, err
 		}
-		return writeResult("probe_project_environment", map[string]string{"project_id": projectId, "environment_id": environment.Id}, map[string]any{"environment": environmentOutput(environment)}), nil
+		return writeResult("create_environment_access", map[string]string{"project_id": projectId, "environment_id": environment.Id}, map[string]any{"environment": environmentOutput(environment)}), nil
+	})
+
+	addWriteTool(reg, "orbit_update_environment_access", "Update an existing Environment access path by access_id (name, SSH connection fields, or binding an unbound local access to the current Orbit node).", func(ctx context.Context, input struct {
+		AccessId   string                         `json:"access_id"`
+		Name       string                         `json:"name"`
+		BindToNode *bool                          `json:"bind_to_node,omitempty"`
+		SSH        *environmentSSHAccessToolInput `json:"ssh,omitempty"`
+	}) (map[string]any, error) {
+		accessId := strings.TrimSpace(input.AccessId)
+		if accessId == "" {
+			return nil, apperror.New(apperror.KindValidation, "access_id is required")
+		}
+		projectId, _, err := c.requireReadyEnvironment(ctx)
+		if err != nil {
+			return nil, err
+		}
+		bindToNode := input.BindToNode != nil && *input.BindToNode
+		environment, err := c.deps.Environment.UpdateAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId, environmentdto.UpdateAccessInput{
+			Name:       input.Name,
+			BindToNode: bindToNode,
+			SSH:        input.SSH.toDTO(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return writeResult("update_environment_access", map[string]string{"project_id": projectId, "environment_id": environment.Id, "access_id": accessId}, map[string]any{"environment": environmentOutput(environment)}), nil
+	})
+
+	addWriteTool(reg, "orbit_delete_environment_access", "Delete an Environment access path by access_id when no deployments or pipeline runs are active on it.", func(ctx context.Context, input struct {
+		AccessId string `json:"access_id"`
+	}) (map[string]any, error) {
+		accessId := strings.TrimSpace(input.AccessId)
+		if accessId == "" {
+			return nil, apperror.New(apperror.KindValidation, "access_id is required")
+		}
+		projectId, _, err := c.requireReadyEnvironment(ctx)
+		if err != nil {
+			return nil, err
+		}
+		environment, err := c.deps.Environment.DeleteAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		if err != nil {
+			return nil, err
+		}
+		return writeResult("delete_environment_access", map[string]string{"project_id": projectId, "environment_id": environment.Id, "access_id": accessId}, map[string]any{"environment": environmentOutput(environment)}), nil
+	})
+
+	addWriteTool(reg, "orbit_activate_environment_access", "Activate an Environment access path by access_id on the current Orbit node. Activating an unbound local access claims it for this node.", func(ctx context.Context, input struct {
+		AccessId string `json:"access_id"`
+	}) (map[string]any, error) {
+		accessId := strings.TrimSpace(input.AccessId)
+		if accessId == "" {
+			return nil, apperror.New(apperror.KindValidation, "access_id is required")
+		}
+		projectId, _, err := c.requireReadyEnvironment(ctx)
+		if err != nil {
+			return nil, err
+		}
+		environment, err := c.deps.Environment.ActivateAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		if err != nil {
+			return nil, err
+		}
+		return writeResult("activate_environment_access", map[string]string{"project_id": projectId, "environment_id": environment.Id, "access_id": accessId}, map[string]any{"environment": environmentOutput(environment)}), nil
+	})
+
+	addExternalWriteTool(reg, "orbit_probe_project_environment", "Probe Docker Compose prerequisites for an Environment access path (defaults to the active access on the current Orbit node when access_id is omitted). SSH also verifies key authentication and host-key pinning.", func(ctx context.Context, input struct {
+		AccessId *string `json:"access_id,omitempty"`
+	}) (map[string]any, error) {
+		projectId, _, err := c.requireReadyEnvironment(ctx)
+		if err != nil {
+			return nil, err
+		}
+		accessId := ""
+		if input.AccessId != nil {
+			accessId = strings.TrimSpace(*input.AccessId)
+		}
+		environment, err := c.deps.Environment.ProbeForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		if err != nil {
+			return nil, err
+		}
+		resourceIds := map[string]string{"project_id": projectId, "environment_id": environment.Id}
+		if accessId != "" {
+			resourceIds["access_id"] = accessId
+		}
+		return writeResult("probe_project_environment", resourceIds, map[string]any{"environment": environmentOutput(environment)}), nil
 	})
 }

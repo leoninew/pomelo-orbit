@@ -2,65 +2,91 @@ syntax = "proto3";
 
 package orbit.v1.environment;
 
-message EnvironmentSSHTargetResp {
-  string platform = 1;
-  string host = 2;
-  int32 port = 3;
-  string username = 4;
-  string workspace_root = 5;
-  string host_key_fingerprint = 6;
-  string host_identity_policy = 7;
-}
-
-message EnvironmentSSHTargetReq {
-  string platform = 1;
-  string host = 2;
-  int32 port = 3;
-  string username = 4;
-  string workspace_root = 5;
-  optional string host_identity_policy = 6;
-}
-
-message EnvironmentLocalTargetResp {
-  string workspace_root = 1;
+message EnvironmentLocalDisplayResp {
+  string node_id = 1;
   string platform = 2;
   string host = 3;
   string username = 4;
+}
+
+message EnvironmentSSHAccessResp {
+  string host = 1;
+  int32 port = 2;
+  string username = 3;
+  bool has_credential = 4;
+  string host_key_fingerprint = 5;
+  string host_identity_policy = 6;
+}
+
+message EnvironmentSSHAccessReq {
+  string host = 1;
+  int32 port = 2;
+  string username = 3;
+  optional string host_identity_policy = 4;
+}
+
+message EnvironmentAccessResp {
+  string id = 1;
+  string environment_id = 2;
+  string name = 3;
+  string target_type = 4;
+  optional string local_node_id = 5;
+  EnvironmentSSHAccessResp ssh = 6;
+  bool target_may_be_shared = 7;
+  bool is_active_on_node = 8;
+  bool can_activate_on_node = 9;
+  bool needs_local_claim = 10;
+  int64 revision = 11;
+  optional int64 last_probe_revision = 12;
+  optional string last_probe_status = 13;
+  optional string last_probe_at = 14;
+  optional string last_probe_diagnostic = 15;
+  string created_at = 16;
+  string updated_at = 17;
 }
 
 message EnvironmentResp {
   string id = 1;
   string project_id = 2;
   string code = 3;
-  string target_type = 5;
-  EnvironmentSSHTargetResp ssh = 6;
-  int64 target_revision = 7;
-  optional int64 last_probe_revision = 8;
-  optional string last_probe_status = 9;
-  optional string last_probe_at = 10;
-  optional string last_probe_diagnostic = 11;
-  optional string gateway_application_id = 12;
-  string created_at = 13;
-  string updated_at = 14;
-  EnvironmentLocalTargetResp local = 15;
-  bool target_may_be_shared = 16;
+  string platform = 4;
+  string workspace_root = 5;
+  int64 target_revision = 6;
+  optional string gateway_application_id = 7;
+  string current_node_id = 8;
+  EnvironmentLocalDisplayResp local_display = 9;
+  optional string active_access_id = 10;
+  repeated EnvironmentAccessResp accesses = 11;
+  string created_at = 12;
+  string updated_at = 13;
 }
 
 message ProjectEnvironmentUpdateReq {
-  optional string target_type = 2;
-  optional EnvironmentSSHTargetReq ssh = 3;
-  optional EnvironmentLocalTargetReq local = 4;
+  string platform = 1;
+  string workspace_root = 2;
 }
 
-message EnvironmentLocalTargetReq {
-  string workspace_root = 1;
+message EnvironmentAccessCreateReq {
+  string name = 1;
+  string target_type = 2;
+  optional EnvironmentSSHAccessReq ssh = 3;
+  optional bool activate = 4;
 }
 
-message ProjectEnvironmentSSHCommandResp {
+message EnvironmentAccessUpdateReq {
+  string name = 1;
+  bool bind_to_node = 2;
+  optional EnvironmentSSHAccessReq ssh = 3;
+}
+
+message EnvironmentAccessActivateReq {}
+
+message EnvironmentAccessSSHCommandResp {
   EnvironmentResp environment = 1;
-  string public_key = 2;
-  string key_created_at = 3;
-  string source_host = 4;
+  EnvironmentAccessResp access = 2;
+  string public_key = 3;
+  string key_created_at = 4;
+  string source_host = 5;
 }
 
 message EnvironmentTerminalTicketResp {

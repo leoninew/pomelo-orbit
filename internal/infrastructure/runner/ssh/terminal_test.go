@@ -132,7 +132,8 @@ func terminalSSHServer(t *testing.T) (environmentport.Target, <-chan testTermina
 		t.Fatal(err)
 	}
 	target := environmentport.Target{
-		Environment: model.Environment{TargetType: model.EnvironmentTargetTypeSSH,
+		Environment: model.Environment{Platform: model.EnvironmentPlatformLinux},
+		Access: model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeSSH,
 			SSH: &model.EnvironmentSSHTarget{Host: host, Port: portNumber, Username: "managed-user",
 				HostKeyFingerprint: ssh.FingerprintSHA256(signer.PublicKey()), HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated}},
 		PrivateKey: &environmentdto.DeploymentSSHPrivateKey{PrivateKey: string(pem.EncodeToMemory(keyBlock))},
@@ -189,9 +190,9 @@ func TestSSHTerminalUsesPinnedManagedIdentityAndPTY(t *testing.T) {
 		t.Fatal("SSH shell did not exit")
 	}
 	untrusted := target
-	sshTarget := *target.Environment.SSH
-	untrusted.Environment.SSH = &sshTarget
-	untrusted.Environment.SSH.HostKeyFingerprint = "SHA256:untrusted"
+	sshTarget := *target.Access.SSH
+	untrusted.Access.SSH = &sshTarget
+	untrusted.Access.SSH.HostKeyFingerprint = "SHA256:untrusted"
 	if _, err := NewRuntime().StartTerminal(ctx, untrusted, 80, 24); err == nil || !strings.Contains(err.Error(), "host key fingerprint mismatch") {
 		t.Fatalf("untrusted host key error = %v", err)
 	}
@@ -223,8 +224,8 @@ func TestSSHTerminalClosesWithUnreadOutput(t *testing.T) {
 
 func TestSSHTerminalObservesFirstHostKeyOnAuthenticatedConnection(t *testing.T) {
 	target, _, _ := terminalSSHServer(t)
-	expected := target.Environment.SSH.HostKeyFingerprint
-	target.Environment.SSH.HostKeyFingerprint = ""
+	expected := target.Access.SSH.HostKeyFingerprint
+	target.Access.SSH.HostKeyFingerprint = ""
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	session, err := NewRuntime().StartTerminal(ctx, target, 80, 24)
@@ -235,7 +236,7 @@ func TestSSHTerminalObservesFirstHostKeyOnAuthenticatedConnection(t *testing.T) 
 		t.Fatal("terminal did not report the key from its SSH connection")
 	}
 	_ = session.Close()
-	target.Environment.SSH.Username = "unauthorized-user"
+	target.Access.SSH.Username = "unauthorized-user"
 	if _, err := NewRuntime().StartTerminal(ctx, target, 80, 24); err == nil {
 		t.Fatal("terminal accepted first host key without managed key authentication")
 	}

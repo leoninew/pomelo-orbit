@@ -60,14 +60,14 @@ func testSSHPipelineApplicationRemoteEndToEnd(t *testing.T, targetName string, p
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	target, err := environmentsvc.NewTargetResolver(environmentrepo.NewRepository(database),
-		environmentcredentialrepo.NewRepository(database), cfg.Jwt.SecretKey).ResolveProjectTarget(ctx, projectId)
+		environmentcredentialrepo.NewRepository(database), cfg.Jwt.SecretKey, cfg.Orbit.NodeId).ResolveProjectTarget(ctx, projectId)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if override := os.Getenv("POMELO_ORBIT_" + targetName + "_PIPELINE_E2E_WORKSPACE_ROOT"); override != "" {
 		target.Environment.WorkspaceRoot = override
 	}
-	if !target.Environment.IsSSH() || target.Environment.SSH.Platform != platform {
+	if !target.IsSSH() || target.Environment.Platform != platform {
 		t.Fatal("selected Project is not the expected SSH target")
 	}
 	workspace, container, logs, err := sshrunner.NewPipelineRuntime().RuntimeForTarget(ctx, target)

@@ -15,9 +15,9 @@ type ProjectService interface {
 
 type EnvironmentService interface {
 	EnvironmentForUser(ctx context.Context, userId string, projectId string) (environmentdto.View, error)
-	SaveInitialization(ctx context.Context, userId string, projectId string, input environmentdto.UpdateInput) (environmentdto.View, error)
-	PrepareSSHEnvironment(ctx context.Context, userId string, projectId string, input environmentdto.UpdateInput) (environmentdto.SSHCommandView, error)
-	ProbeForUser(ctx context.Context, userId string, projectId string) (environmentdto.View, error)
+	SaveInitialization(ctx context.Context, userId string, projectId string, input environmentdto.InitializationInput) (environmentdto.View, error)
+	PrepareSSHInitialization(ctx context.Context, userId string, projectId string, input environmentdto.InitializationInput) (environmentdto.SSHCommandView, error)
+	ProbeForUser(ctx context.Context, userId string, projectId string, accessId string) (environmentdto.View, error)
 }
 
 type GatewayService interface {

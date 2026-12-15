@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	logport "github.com/leoninew/pomelo-orbit/internal/application/logstream/port"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
@@ -19,8 +20,8 @@ type stageLogWorkspace struct {
 	root string
 }
 
-func (workspace stageLogWorkspace) WorkspaceForTarget(_ context.Context, environment model.Environment) (pipelinerunport.Workspace, error) {
-	workspace.root = environment.WorkspaceRoot
+func (workspace stageLogWorkspace) WorkspaceForTarget(_ context.Context, target environmentport.Target) (pipelinerunport.Workspace, error) {
+	workspace.root = target.Environment.WorkspaceRoot
 	return workspace, nil
 }
 
@@ -48,25 +49,26 @@ func (reader trackedStageReader) Close() error {
 	return reader.Reader.Close()
 }
 
-func stageLogTestService(environment model.Environment, stageStatus string) Service {
+func stageLogTestService(target environmentport.Target, stageStatus string) Service {
 	run := model.PipelineRun{Id: "run-1"}
-	applyRunTargetSnapshot(&run, structTarget(environment))
+	applyRunTargetSnapshot(&run, target)
 	store := runTargetLogStore{
 		directTriggerPipelineRunStore: &directTriggerPipelineRunStore{run: run},
 		stageRun:                      model.PipelineStageRun{Id: "stage-1", PipelineRunId: run.Id, Status: stageStatus},
 	}
 	return Service{
-		store:        stores{project: directTriggerProjectStore{}, pipelineRun: store},
-		environments: &runTargetEnvironmentStore{environment: environment},
-		workspace:    stageLogWorkspace{}, targetResolver: directTriggerTargetResolver{environment: environment},
+		store:          stores{project: directTriggerProjectStore{}, pipelineRun: store},
+		environments:   &runTargetEnvironmentStore{target: target},
+		workspace:      stageLogWorkspace{},
+		targetResolver: directTriggerTargetResolver{target: target},
 	}
 }
 
 func TestStageLogReadsBoundedUTF8Pages(t *testing.T) {
-	environment := readyLocalTarget()
-	service := stageLogTestService(environment, status.WorkStatusRanToCompletion)
+	target := readyLocalTarget()
+	service := stageLogTestService(target, status.WorkStatusRanToCompletion)
 	logs := &stageLogReaderStore{remoteLogStub: remoteLogStub{content: map[string]*bytes.Buffer{
-		environment.WorkspaceRoot + "/run-1/stage-1": bytes.NewBufferString("ab🍊界"),
+		target.Environment.WorkspaceRoot + "/run-1/stage-1": bytes.NewBufferString("ab🍊界"),
 	}}}
 	service.logStore = logs
 	var offset int64
@@ -111,11 +113,11 @@ func TestStageLogReadsSSHFileWhenItAppears(t *testing.T) {
 }
 
 func TestStageLogResumesCharacterSplitAcrossAppends(t *testing.T) {
-	environment := readyLocalTarget()
-	service := stageLogTestService(environment, status.WorkStatusRunning)
+	target := readyLocalTarget()
+	service := stageLogTestService(target, status.WorkStatusRunning)
 	const output = "A界"
 	content := bytes.NewBufferString(output[:2])
-	service.logStore = &remoteLogStub{content: map[string]*bytes.Buffer{environment.WorkspaceRoot + "/run-1/stage-1": content}}
+	service.logStore = &remoteLogStub{content: map[string]*bytes.Buffer{target.Environment.WorkspaceRoot + "/run-1/stage-1": content}}
 	first, err := service.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0)
 	if err != nil || first.Logs != "A" || first.Offset != 1 || !first.Truncated {
 		t.Fatalf("partial write = %+v, err = %v", first, err)
@@ -139,20 +141,26 @@ func TestStageLogRejectsInvalidBounds(t *testing.T) {
 	}
 }
 
-func TestStageLogRejectsChangedTarget(t *testing.T) {
+func TestStageLogRejectsChangedEnvironmentAndAllowsCrossAccessRead(t *testing.T) {
 	local := stageLogTestService(readyLocalTarget(), status.WorkStatusRunning)
-	local.environments.(*runTargetEnvironmentStore).environment.TargetRevision++
-	ssh := stageLogTestService(readySSHTarget(), status.WorkStatusRunning)
-	resolved := readySSHTarget()
-	resolved.SSH.CredentialRevision++
-	ssh.targetResolver = directTriggerTargetResolver{environment: resolved}
-	for name, service := range map[string]Service{"local target revision": local, "resolved SSH credential revision": ssh} {
-		t.Run(name, func(t *testing.T) {
-			_, err := service.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0)
-			if !apperror.IsKind(err, apperror.KindConflict) {
-				t.Fatalf("StageLog error = %v", err)
-			}
-		})
+	local.environments.(*runTargetEnvironmentStore).target.Environment.TargetRevision++
+	if _, err := local.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("StageLog after target_revision change = %v", err)
+	}
+
+	// Historical run created via local access on node A can be read via SSH access on node B
+	// when environment_id and target_revision remain unchanged.
+	crossNode := stageLogTestService(readyLocalTarget(), status.WorkStatusRanToCompletion)
+	sshTarget := readySSHTarget()
+	workspace := &remoteWorkspaceStub{}
+	logs := &remoteLogStub{content: map[string]*bytes.Buffer{
+		workspace.StageLogPath("run-1", "stage-1"): bytes.NewBufferString("cross-node-log"),
+	}}
+	crossNode.targetResolver = directTriggerTargetResolver{target: sshTarget}
+	crossNode.remoteRuntime = remoteResourcesStub{workspace: workspace, logs: logs}
+	got, err := crossNode.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0)
+	if err != nil || got.Logs != "cross-node-log" {
+		t.Fatalf("cross-node StageLog = %+v, err = %v", got, err)
 	}
 }
 

@@ -45,11 +45,11 @@ func NewEnvironmentProber() EnvironmentProber {
 // Probe opens one strictly pinned SSH session and runs the fixed prerequisite
 // command for the configured platform. It does not allocate a PTY, forward
 // ports, invoke the system SSH client, or accept arbitrary commands.
-func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environment, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
-	if !environment.IsSSH() {
-		return "", errors.New("SSH environment probe received a non-SSH environment")
+func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environment, access model.EnvironmentAccess, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
+	if !access.IsSSH() {
+		return "", errors.New("SSH environment probe received a non-SSH access")
 	}
-	command, err := probeCommand(environment.SSH.Platform)
+	command, err := probeCommand(environment.Platform)
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +66,7 @@ func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environm
 	if err != nil {
 		return "", err
 	}
-	address := net.JoinHostPort(strings.TrimSpace(environment.SSH.Host), strconv.Itoa(environment.SSH.Port))
+	address := net.JoinHostPort(strings.TrimSpace(access.SSH.Host), strconv.Itoa(access.SSH.Port))
 	connection, err := p.dialContext(ctx, "tcp", address)
 	if err != nil {
 		return "", probeError{diagnostic: sshDialDiagnostic(err)}
@@ -77,9 +77,9 @@ func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environm
 
 	var observedFingerprint string
 	clientConfig := &ssh.ClientConfig{
-		User:            environment.SSH.Username,
+		User:            access.SSH.Username,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: probeHostKeyCallback(environment.SSH.HostKeyFingerprint, environment.SSH.HostIdentityPolicy, &observedFingerprint),
+		HostKeyCallback: probeHostKeyCallback(access.SSH.HostKeyFingerprint, access.SSH.HostIdentityPolicy, &observedFingerprint),
 	}
 	clientConnection, channels, requests, err := ssh.NewClientConn(connection, address, clientConfig)
 	if err != nil {
@@ -100,7 +100,7 @@ func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environm
 	var stderr bytes.Buffer
 	session.Stderr = &stderr
 	if err := session.Run(command); err != nil {
-		return observedFingerprint, probeError{diagnostic: probePrerequisiteFailureDiagnostic(environment.SSH.Platform, stderr.String())}
+		return observedFingerprint, probeError{diagnostic: probePrerequisiteFailureDiagnostic(environment.Platform, stderr.String())}
 	}
 	return observedFingerprint, nil
 }

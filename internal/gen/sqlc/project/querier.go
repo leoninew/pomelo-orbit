@@ -18,7 +18,9 @@ type Querier interface {
 	CreateProject(ctx context.Context, arg CreateProjectParams) error
 	DeleteProject(ctx context.Context, id string) error
 	DeleteProjectDeployments(ctx context.Context, projectID sql.NullString) error
+	DeleteProjectEnvironmentAccesses(ctx context.Context, projectID string) error
 	DeleteProjectEnvironmentCredentials(ctx context.Context, projectID string) error
+	DeleteProjectEnvironmentNodeAccesses(ctx context.Context, projectID string) error
 	DeleteProjectEnvironments(ctx context.Context, projectID string) error
 	DeleteProjectPipelineRunOutputs(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelineRunVersionBindings(ctx context.Context, projectID sql.NullString) error

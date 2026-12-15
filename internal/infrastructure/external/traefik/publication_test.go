@@ -58,7 +58,7 @@ func TestFileProviderReloadUsesTargetFilesystem(t *testing.T) {
 				if command.args[0] == "kill" && strings.Join(command.args, " ") != "kill --signal=HUP project-gateway-id" {
 					t.Fatalf("unexpected signal command: %+v", command)
 				}
-				if tc.targetType == model.EnvironmentTargetTypeSSH && command.target.Environment.SSH.Platform != tc.platform {
+				if tc.targetType == model.EnvironmentTargetTypeSSH && command.target.Environment.Platform != tc.platform {
 					t.Fatal("reload ignored the SSH target platform")
 				}
 			}
@@ -401,7 +401,7 @@ func TestRoutePublicationUpdatesAndWithdrawsOnlyOwnedFiles(t *testing.T) {
 			t.Fatalf("managed file mode=%o", write.Mode)
 		}
 	}
-	if runtime.lastTarget.Environment.TargetType != model.EnvironmentTargetTypeSSH {
+	if runtime.lastTarget.Access.TargetType != model.EnvironmentTargetTypeSSH {
 		t.Fatal("publication ignored SSH target")
 	}
 }

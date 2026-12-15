@@ -202,8 +202,12 @@ type DeploymentService interface {
 
 type EnvironmentService interface {
 	EnvironmentForUser(context.Context, string, string) (environmentdto.View, error)
-	UpdateForUser(context.Context, string, string, environmentdto.UpdateInput) (environmentdto.View, error)
-	ProbeForUser(context.Context, string, string) (environmentdto.View, error)
+	UpdateEnvironmentForUser(context.Context, string, string, environmentdto.UpdateEnvironmentInput) (environmentdto.View, error)
+	CreateAccessForUser(context.Context, string, string, environmentdto.CreateAccessInput) (environmentdto.View, error)
+	UpdateAccessForUser(context.Context, string, string, string, environmentdto.UpdateAccessInput) (environmentdto.View, error)
+	DeleteAccessForUser(context.Context, string, string, string) (environmentdto.View, error)
+	ActivateAccessForUser(context.Context, string, string, string) (environmentdto.View, error)
+	ProbeForUser(context.Context, string, string, string) (environmentdto.View, error)
 }
 
 type GatewayService interface {

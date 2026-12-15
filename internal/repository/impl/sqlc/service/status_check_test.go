@@ -26,7 +26,7 @@ func TestObservedStatusRequiresUnchangedBaselineAndNoActiveDeployment(t *testing
  INSERT INTO project (id,name,code) VALUES ('project-1','Project','project');
  INSERT INTO application (id,project_id,name,code,kind) VALUES ('app-1','project-1','App','app','standard');
  INSERT INTO version (id,application_id,label,status) VALUES ('version-1','app-1','v1','unpublished'),('version-2','app-1','v2','unpublished');
- INSERT INTO environment (id,project_id,code,target_type,workspace_root,target_revision) VALUES ('environment-1','project-1','project','local','/workspace',1);
+ INSERT INTO environment (id,project_id,code,platform,workspace_root,target_revision) VALUES ('environment-1','project-1','project','linux','/workspace',1);
  INSERT INTO service (id,project_id,application_id,code,version_id,status,deployment_directory,directory_target_revision) VALUES ('service-1','project-1','app-1','example','version-1','stopped','/custom/example',1);
  `); err != nil {
 		t.Fatal(err)

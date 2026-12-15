@@ -3,9 +3,11 @@ package environmentrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
+	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	environmentsqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/environment"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -43,17 +45,7 @@ func (r Repository) EnvironmentByProject(ctx context.Context, projectId string) 
 	if err != nil {
 		return model.Environment{}, fmt.Errorf("load environment for project %s: %w", projectId, sqlcommon.TranslateError(err))
 	}
-	return environmentFrom(environmentsqlc.EnvironmentByIdRow(row)), nil
-}
-
-// EnvironmentByTarget finds another active Project with matching target
-// configuration. This does not establish Docker daemon identity.
-func (r Repository) EnvironmentByTarget(ctx context.Context, projectId, targetType, host string, port int) (model.Environment, error) {
-	row, err := r.q(ctx).EnvironmentByTarget(ctx, environmentsqlc.EnvironmentByTargetParams{ProjectId: projectId, TargetType: targetType, Host: sql.NullString{String: host, Valid: host != ""}, Port: sql.NullInt64{Int64: int64(port), Valid: port > 0}})
-	if err != nil {
-		return model.Environment{}, fmt.Errorf("load environment by target: %w", sqlcommon.TranslateError(err))
-	}
-	return environmentFrom(environmentsqlc.EnvironmentByIdRow(row)), nil
+	return environmentFrom(row), nil
 }
 
 func (r Repository) CreateEnvironment(ctx context.Context, environment model.Environment) error {
@@ -69,24 +61,14 @@ func (r Repository) CreateEnvironment(ctx context.Context, environment model.Env
 		Id:                   environment.Id,
 		ProjectId:            environment.ProjectId,
 		Code:                 environment.Code,
-		TargetType:           environment.TargetType,
-		Platform:             environmentSSHPlatform(environment),
-		Host:                 environmentSSHHost(environment),
-		Port:                 environmentSSHPort(environment),
-		Username:             environmentSSHUsername(environment),
+		Platform:             environment.Platform,
 		WorkspaceRoot:        environmentWorkspaceRoot(environment),
-		HostKeyFingerprint:   environmentSSHHostKeyFingerprint(environment),
-		HostIdentityPolicy:   environmentSSHHostIdentityPolicy(environment),
 		TargetRevision:       environment.TargetRevision,
-		LastProbeRevision:    nullableInt64(environment.LastProbeRevision),
-		LastProbeStatus:      dbmodel.NullString(environment.LastProbeStatus),
-		LastProbeAt:          dbmodel.NullTime(environment.LastProbeAt),
-		LastProbeDiagnostic:  dbmodel.NullString(environment.LastProbeDiagnostic),
 		GatewayApplicationId: dbmodel.NullString(environment.GatewayApplicationId),
 		CreatedAt:            createdAt,
 		UpdatedAt:            updatedAt,
 	}); err != nil {
-		return fmt.Errorf("create environment for project %s: %w", environment.ProjectId, err)
+		return fmt.Errorf("create environment for project %s: %w", environment.ProjectId, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -94,68 +76,18 @@ func (r Repository) CreateEnvironment(ctx context.Context, environment model.Env
 func (r Repository) UpdateEnvironment(ctx context.Context, environment model.Environment) error {
 	if err := r.q(ctx).UpdateEnvironment(ctx, environmentsqlc.UpdateEnvironmentParams{
 		Code:                 environment.Code,
-		TargetType:           environment.TargetType,
-		Platform:             environmentSSHPlatform(environment),
-		Host:                 environmentSSHHost(environment),
-		Port:                 environmentSSHPort(environment),
-		Username:             environmentSSHUsername(environment),
+		Platform:             environment.Platform,
 		WorkspaceRoot:        environmentWorkspaceRoot(environment),
-		HostKeyFingerprint:   environmentSSHHostKeyFingerprint(environment),
-		HostIdentityPolicy:   environmentSSHHostIdentityPolicy(environment),
 		TargetRevision:       environment.TargetRevision,
-		LastProbeRevision:    nullableInt64(environment.LastProbeRevision),
-		LastProbeStatus:      dbmodel.NullString(environment.LastProbeStatus),
-		LastProbeAt:          dbmodel.NullTime(environment.LastProbeAt),
-		LastProbeDiagnostic:  dbmodel.NullString(environment.LastProbeDiagnostic),
 		GatewayApplicationId: dbmodel.NullString(environment.GatewayApplicationId),
 		UpdatedAt:            time.Now().UTC(),
 		Id:                   environment.Id,
 	}); err != nil {
-		return fmt.Errorf("update environment %s: %w", environment.Id, err)
+		return fmt.Errorf("update environment %s: %w", environment.Id, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
 
-func (r Repository) RecordProbe(ctx context.Context, environmentId string, targetRevision int64, status string, probedAt time.Time, diagnostic string) (bool, error) {
-	rows, err := r.q(ctx).RecordEnvironmentProbe(ctx, environmentsqlc.RecordEnvironmentProbeParams{
-		LastProbeRevision:   sql.NullInt64{Int64: targetRevision, Valid: true},
-		LastProbeStatus:     sql.NullString{String: status, Valid: true},
-		LastProbeAt:         sql.NullTime{Time: probedAt, Valid: true},
-		LastProbeDiagnostic: sql.NullString{String: diagnostic, Valid: diagnostic != ""},
-		UpdatedAt:           time.Now().UTC(),
-		Id:                  environmentId,
-		TargetRevision:      targetRevision,
-	})
-	if err != nil {
-		return false, fmt.Errorf("record environment probe %s: %w", environmentId, err)
-	}
-	return rows == 1, nil
-}
-
-func (r Repository) RecordHostKey(ctx context.Context, environment model.Environment, fingerprint string) (bool, error) {
-	if !environment.IsSSH() {
-		return false, nil
-	}
-	rows, err := r.q(ctx).RecordEnvironmentHostKey(ctx, environmentsqlc.RecordEnvironmentHostKeyParams{
-		Id: environment.Id, TargetRevision: environment.TargetRevision,
-		SSHCredentialId: environment.SSH.CredentialId, SshCredentialRevision: environment.SSH.CredentialRevision,
-		Fingerprint: sql.NullString{String: fingerprint, Valid: true}, UpdatedAt: time.Now().UTC(),
-	})
-	if err != nil {
-		return false, fmt.Errorf("record environment host key %s: %w", environment.Id, err)
-	}
-	if rows == 1 {
-		return true, nil
-	}
-	// MySQL can report zero affected rows for an identical pin and timestamp.
-	current, err := r.Environment(ctx, environment.Id)
-	if err != nil {
-		return false, err
-	}
-	return current.IsSSH() && current.TargetRevision == environment.TargetRevision &&
-		current.SSH.CredentialId == environment.SSH.CredentialId && current.SSH.CredentialRevision == environment.SSH.CredentialRevision &&
-		current.SSH.HostKeyFingerprint == fingerprint, nil
-}
 func (r Repository) BindGatewayApplication(ctx context.Context, environmentId string, gatewayApplicationId string) (bool, error) {
 	rows, err := r.q(ctx).BindGatewayApplication(ctx, environmentsqlc.BindGatewayApplicationParams{
 		GatewayApplicationId: sql.NullString{String: gatewayApplicationId, Valid: true},
@@ -163,7 +95,7 @@ func (r Repository) BindGatewayApplication(ctx context.Context, environmentId st
 		Id:                   environmentId,
 	})
 	if err != nil {
-		return false, fmt.Errorf("bind gateway application %s to environment %s: %w", gatewayApplicationId, environmentId, err)
+		return false, fmt.Errorf("bind gateway application %s to environment %s: %w", gatewayApplicationId, environmentId, sqlcommon.TranslateError(err))
 	}
 	return rows == 1, nil
 }
@@ -175,24 +107,277 @@ func (r Repository) UnbindGatewayApplication(ctx context.Context, environmentId 
 		GatewayApplicationId: sql.NullString{String: gatewayApplicationId, Valid: true},
 	})
 	if err != nil {
-		return false, fmt.Errorf("unbind gateway application %s from environment %s: %w", gatewayApplicationId, environmentId, err)
+		return false, fmt.Errorf("unbind gateway application %s from environment %s: %w", gatewayApplicationId, environmentId, sqlcommon.TranslateError(err))
 	}
 	return rows == 1, nil
 }
 
-func environmentFrom(row environmentsqlc.EnvironmentByIdRow) model.Environment {
-	item := model.Environment{
-		Id: row.Id, ProjectId: row.ProjectId, Code: row.Code, TargetType: row.TargetType,
-		WorkspaceRoot: row.WorkspaceRoot.String, TargetRevision: row.TargetRevision, LastProbeRevision: int64Ptr(row.LastProbeRevision),
-		LastProbeStatus: dbmodel.StringPtr(row.LastProbeStatus), LastProbeAt: dbmodel.TimePtr(row.LastProbeAt),
-		LastProbeDiagnostic: dbmodel.StringPtr(row.LastProbeDiagnostic), GatewayApplicationId: dbmodel.StringPtr(row.GatewayApplicationId),
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+func (r Repository) EnvironmentAccess(ctx context.Context, accessId string) (model.EnvironmentAccess, error) {
+	row, err := r.q(ctx).EnvironmentAccessById(ctx, accessId)
+	if err != nil {
+		return model.EnvironmentAccess{}, fmt.Errorf("load environment access %s: %w", accessId, sqlcommon.TranslateError(err))
+	}
+	return accessFrom(row), nil
+}
+
+func (r Repository) ListEnvironmentAccesses(ctx context.Context, environmentId string) ([]model.EnvironmentAccess, error) {
+	rows, err := r.q(ctx).ListEnvironmentAccessesByEnvironment(ctx, environmentId)
+	if err != nil {
+		return nil, fmt.Errorf("list environment accesses for %s: %w", environmentId, sqlcommon.TranslateError(err))
+	}
+	items := make([]model.EnvironmentAccess, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, accessFrom(environmentsqlc.EnvironmentAccessByIdRow(row)))
+	}
+	return items, nil
+}
+
+// EnvironmentAccessByTarget finds another active Project with matching access
+// configuration. This does not establish Docker daemon identity.
+func (r Repository) EnvironmentAccessByTarget(ctx context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error) {
+	row, err := r.q(ctx).EnvironmentAccessByTarget(ctx, environmentsqlc.EnvironmentAccessByTargetParams{
+		ProjectId:   projectId,
+		TargetType:  targetType,
+		LocalNodeId: sql.NullString{String: localNodeId, Valid: localNodeId != ""},
+		Host:        sql.NullString{String: host, Valid: host != ""},
+		Port:        sql.NullInt64{Int64: int64(port), Valid: port > 0},
+	})
+	if err != nil {
+		return model.EnvironmentAccess{}, fmt.Errorf("load environment access by target: %w", sqlcommon.TranslateError(err))
+	}
+	return accessFrom(environmentsqlc.EnvironmentAccessByIdRow(row)), nil
+}
+
+func (r Repository) CreateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error {
+	now := time.Now().UTC()
+	createdAt, updatedAt := access.CreatedAt, access.UpdatedAt
+	if createdAt.IsZero() {
+		createdAt = now
+	}
+	if updatedAt.IsZero() {
+		updatedAt = now
+	}
+	if err := r.q(ctx).CreateEnvironmentAccess(ctx, environmentsqlc.CreateEnvironmentAccessParams{
+		Id:                  access.Id,
+		EnvironmentId:       access.EnvironmentId,
+		Name:                access.Name,
+		TargetType:          access.TargetType,
+		LocalSlot:           accessLocalSlot(access),
+		LocalNodeId:         dbmodel.NullString(access.LocalNodeId),
+		Host:                accessSSHHost(access),
+		Port:                accessSSHPort(access),
+		Username:            accessSSHUsername(access),
+		HostKeyFingerprint:  accessSSHHostKeyFingerprint(access),
+		HostIdentityPolicy:  accessSSHHostIdentityPolicy(access),
+		Revision:            access.Revision,
+		LastProbeRevision:   nullableInt64(access.LastProbeRevision),
+		LastProbeStatus:     dbmodel.NullString(access.LastProbeStatus),
+		LastProbeAt:         dbmodel.NullTime(access.LastProbeAt),
+		LastProbeDiagnostic: dbmodel.NullString(access.LastProbeDiagnostic),
+		CreatedAt:           createdAt,
+		UpdatedAt:           updatedAt,
+	}); err != nil {
+		return fmt.Errorf("create environment access %s: %w", access.Id, sqlcommon.TranslateError(err))
+	}
+	return nil
+}
+
+func (r Repository) UpdateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error {
+	if err := r.q(ctx).UpdateEnvironmentAccess(ctx, environmentsqlc.UpdateEnvironmentAccessParams{
+		Name:                access.Name,
+		LocalNodeId:         dbmodel.NullString(access.LocalNodeId),
+		Host:                accessSSHHost(access),
+		Port:                accessSSHPort(access),
+		Username:            accessSSHUsername(access),
+		HostKeyFingerprint:  accessSSHHostKeyFingerprint(access),
+		HostIdentityPolicy:  accessSSHHostIdentityPolicy(access),
+		Revision:            access.Revision,
+		LastProbeRevision:   nullableInt64(access.LastProbeRevision),
+		LastProbeStatus:     dbmodel.NullString(access.LastProbeStatus),
+		LastProbeAt:         dbmodel.NullTime(access.LastProbeAt),
+		LastProbeDiagnostic: dbmodel.NullString(access.LastProbeDiagnostic),
+		UpdatedAt:           time.Now().UTC(),
+		Id:                  access.Id,
+		EnvironmentId:       access.EnvironmentId,
+	}); err != nil {
+		return fmt.Errorf("update environment access %s: %w", access.Id, sqlcommon.TranslateError(err))
+	}
+	return nil
+}
+
+func (r Repository) DeleteEnvironmentAccess(ctx context.Context, environmentId string, accessId string) error {
+	if err := r.q(ctx).DeleteEnvironmentAccess(ctx, environmentsqlc.DeleteEnvironmentAccessParams{
+		Id:            accessId,
+		EnvironmentId: environmentId,
+	}); err != nil {
+		return fmt.Errorf("delete environment access %s: %w", accessId, sqlcommon.TranslateError(err))
+	}
+	return nil
+}
+
+func (r Repository) RecordAccessProbe(ctx context.Context, accessId string, revision int64, statusValue string, probedAt time.Time, diagnostic string) (bool, error) {
+	rows, err := r.q(ctx).RecordEnvironmentAccessProbe(ctx, environmentsqlc.RecordEnvironmentAccessProbeParams{
+		LastProbeRevision:   sql.NullInt64{Int64: revision, Valid: true},
+		LastProbeStatus:     sql.NullString{String: statusValue, Valid: true},
+		LastProbeAt:         sql.NullTime{Time: probedAt, Valid: true},
+		LastProbeDiagnostic: sql.NullString{String: diagnostic, Valid: diagnostic != ""},
+		UpdatedAt:           time.Now().UTC(),
+		Id:                  accessId,
+		Revision:            revision,
+	})
+	if err != nil {
+		return false, fmt.Errorf("record environment access probe %s: %w", accessId, err)
+	}
+	return rows == 1, nil
+}
+
+func (r Repository) RecordAccessHostKey(ctx context.Context, access model.EnvironmentAccess, fingerprint string) (bool, error) {
+	if !access.IsSSH() {
+		return false, nil
+	}
+	rows, err := r.q(ctx).RecordEnvironmentAccessHostKey(ctx, environmentsqlc.RecordEnvironmentAccessHostKeyParams{
+		Id:                    access.Id,
+		Revision:              access.Revision,
+		SSHCredentialId:       access.SSH.CredentialId,
+		SshCredentialRevision: access.SSH.CredentialRevision,
+		Fingerprint:           sql.NullString{String: fingerprint, Valid: true},
+		UpdatedAt:             time.Now().UTC(),
+	})
+	if err != nil {
+		return false, fmt.Errorf("record environment access host key %s: %w", access.Id, err)
+	}
+	if rows == 1 {
+		return true, nil
+	}
+	// MySQL can report zero affected rows for an identical pin and timestamp.
+	current, err := r.EnvironmentAccess(ctx, access.Id)
+	if err != nil {
+		return false, err
+	}
+	return current.IsSSH() && current.Revision == access.Revision &&
+		current.SSH.CredentialId == access.SSH.CredentialId && current.SSH.CredentialRevision == access.SSH.CredentialRevision &&
+		current.SSH.HostKeyFingerprint == fingerprint, nil
+}
+
+func (r Repository) HasActiveWorkForAccess(ctx context.Context, accessId string) (bool, error) {
+	q := r.q(ctx)
+	accessParam := sql.NullString{String: accessId, Valid: accessId != ""}
+	deployments, err := q.CountActiveDeploymentsByEnvironmentAccess(ctx, environmentsqlc.CountActiveDeploymentsByEnvironmentAccessParams{
+		AccessId:      accessParam,
+		WaitingStatus: status.WorkStatusWaitingToRun,
+		RunningStatus: status.WorkStatusRunning,
+	})
+	if err != nil {
+		return false, fmt.Errorf("count active deployments for access %s: %w", accessId, err)
+	}
+	if deployments > 0 {
+		return true, nil
+	}
+	runs, err := q.CountActivePipelineRunsByEnvironmentAccess(ctx, environmentsqlc.CountActivePipelineRunsByEnvironmentAccessParams{
+		AccessId:      accessParam,
+		WaitingStatus: status.WorkStatusWaitingToRun,
+		RunningStatus: status.WorkStatusRunning,
+	})
+	if err != nil {
+		return false, fmt.Errorf("count active pipeline runs for access %s: %w", accessId, err)
+	}
+	return runs > 0, nil
+}
+
+func (r Repository) EnvironmentNodeAccess(ctx context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
+	row, err := r.q(ctx).EnvironmentNodeAccessByKey(ctx, environmentsqlc.EnvironmentNodeAccessByKeyParams{
+		EnvironmentId: environmentId,
+		NodeId:        nodeId,
+	})
+	if err != nil {
+		return model.EnvironmentNodeAccess{}, fmt.Errorf("load environment node access %s/%s: %w", environmentId, nodeId, sqlcommon.TranslateError(err))
+	}
+	return model.EnvironmentNodeAccess{
+		EnvironmentId: row.EnvironmentId,
+		NodeId:        row.NodeId,
+		AccessId:      row.AccessId,
+		UpdatedAt:     row.UpdatedAt,
+	}, nil
+}
+
+func (r Repository) SetEnvironmentNodeAccess(ctx context.Context, binding model.EnvironmentNodeAccess) error {
+	now := binding.UpdatedAt
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	q := r.q(ctx)
+	_, err := q.EnvironmentNodeAccessByKey(ctx, environmentsqlc.EnvironmentNodeAccessByKeyParams{
+		EnvironmentId: binding.EnvironmentId,
+		NodeId:        binding.NodeId,
+	})
+	if err == nil {
+		if err := q.UpdateEnvironmentNodeAccess(ctx, environmentsqlc.UpdateEnvironmentNodeAccessParams{
+			AccessId:      binding.AccessId,
+			UpdatedAt:     now,
+			EnvironmentId: binding.EnvironmentId,
+			NodeId:        binding.NodeId,
+		}); err != nil {
+			return fmt.Errorf("update environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+		}
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("check environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+	}
+	if err := q.InsertEnvironmentNodeAccess(ctx, environmentsqlc.InsertEnvironmentNodeAccessParams{
+		EnvironmentId: binding.EnvironmentId,
+		NodeId:        binding.NodeId,
+		AccessId:      binding.AccessId,
+		UpdatedAt:     now,
+	}); err != nil {
+		return fmt.Errorf("insert environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+	}
+	return nil
+}
+
+func (r Repository) DeleteEnvironmentNodeAccessByAccess(ctx context.Context, accessId string) error {
+	if err := r.q(ctx).DeleteEnvironmentNodeAccessByAccess(ctx, accessId); err != nil {
+		return fmt.Errorf("delete environment node access for %s: %w", accessId, sqlcommon.TranslateError(err))
+	}
+	return nil
+}
+
+func environmentFrom(row environmentsqlc.Environment) model.Environment {
+	return model.Environment{
+		Id:                   row.Id,
+		ProjectId:            row.ProjectId,
+		Code:                 row.Code,
+		Platform:             row.Platform,
+		WorkspaceRoot:        row.WorkspaceRoot.String,
+		TargetRevision:       row.TargetRevision,
+		GatewayApplicationId: dbmodel.StringPtr(row.GatewayApplicationId),
+		CreatedAt:            row.CreatedAt,
+		UpdatedAt:            row.UpdatedAt,
+	}
+}
+
+func accessFrom(row environmentsqlc.EnvironmentAccessByIdRow) model.EnvironmentAccess {
+	item := model.EnvironmentAccess{
+		Id:                  row.Id,
+		EnvironmentId:       row.EnvironmentId,
+		Name:                row.Name,
+		TargetType:          row.TargetType,
+		LocalNodeId:         dbmodel.StringPtr(row.LocalNodeId),
+		Revision:            row.Revision,
+		LastProbeRevision:   int64Ptr(row.LastProbeRevision),
+		LastProbeStatus:     dbmodel.StringPtr(row.LastProbeStatus),
+		LastProbeAt:         dbmodel.TimePtr(row.LastProbeAt),
+		LastProbeDiagnostic: dbmodel.StringPtr(row.LastProbeDiagnostic),
+		CreatedAt:           row.CreatedAt,
+		UpdatedAt:           row.UpdatedAt,
 	}
 	if item.TargetType == model.EnvironmentTargetTypeSSH {
 		item.SSH = &model.EnvironmentSSHTarget{
-			Platform: row.Platform.String, Host: row.Host.String, Port: int(row.Port.Int64),
-			Username:     row.Username.String,
-			CredentialId: row.SSHCredentialId.String, CredentialRevision: row.SshCredentialRevision.Int64,
+			Host:               row.Host.String,
+			Port:               int(row.Port.Int64),
+			Username:           row.Username.String,
+			CredentialId:       row.SSHCredentialId.String,
+			CredentialRevision: row.SshCredentialRevision.Int64,
 			HostKeyFingerprint: row.HostKeyFingerprint.String,
 			HostIdentityPolicy: row.HostIdentityPolicy,
 		}
@@ -200,28 +385,28 @@ func environmentFrom(row environmentsqlc.EnvironmentByIdRow) model.Environment {
 	return item
 }
 
-func environmentSSHPlatform(value model.Environment) sql.NullString {
-	if value.SSH == nil {
-		return sql.NullString{}
+func accessLocalSlot(value model.EnvironmentAccess) sql.NullInt32 {
+	if value.TargetType == model.EnvironmentTargetTypeLocal {
+		return sql.NullInt32{Int32: 1, Valid: true}
 	}
-	return sql.NullString{String: value.SSH.Platform, Valid: true}
+	return sql.NullInt32{}
 }
 
-func environmentSSHHost(value model.Environment) sql.NullString {
+func accessSSHHost(value model.EnvironmentAccess) sql.NullString {
 	if value.SSH == nil {
 		return sql.NullString{}
 	}
 	return sql.NullString{String: value.SSH.Host, Valid: true}
 }
 
-func environmentSSHPort(value model.Environment) sql.NullInt64 {
+func accessSSHPort(value model.EnvironmentAccess) sql.NullInt64 {
 	if value.SSH == nil {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(value.SSH.Port), Valid: true}
 }
 
-func environmentSSHUsername(value model.Environment) sql.NullString {
+func accessSSHUsername(value model.EnvironmentAccess) sql.NullString {
 	if value.SSH == nil {
 		return sql.NullString{}
 	}
@@ -235,15 +420,15 @@ func environmentWorkspaceRoot(value model.Environment) sql.NullString {
 	return sql.NullString{String: value.WorkspaceRoot, Valid: true}
 }
 
-func environmentSSHHostKeyFingerprint(value model.Environment) sql.NullString {
+func accessSSHHostKeyFingerprint(value model.EnvironmentAccess) sql.NullString {
 	if value.SSH == nil {
 		return sql.NullString{}
 	}
 	return sql.NullString{String: value.SSH.HostKeyFingerprint, Valid: value.SSH.HostKeyFingerprint != ""}
 }
 
-func environmentSSHHostIdentityPolicy(value model.Environment) string {
-	if value.SSH == nil {
+func accessSSHHostIdentityPolicy(value model.EnvironmentAccess) string {
+	if value.SSH == nil || value.SSH.HostIdentityPolicy == "" {
 		return model.EnvironmentHostIdentityPolicyNegotiated
 	}
 	return value.SSH.HostIdentityPolicy

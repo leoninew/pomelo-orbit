@@ -99,14 +99,14 @@ func (s *CommandService) Execute(ctx context.Context, actorId string, input envi
 	defer deadlineCancel()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	p, target, err := s.access.target(ctx, actorId, input.ProjectCode)
+	p, target, err := s.access.target(ctx, actorId, input.ProjectCode, input.Access)
 	if err != nil {
 		return environmentdto.CommandResult{}, err
 	}
 	if input.Workdir == "" {
 		input.Workdir = target.Environment.WorkspaceRoot
 	}
-	if err := validateCommandWorkdir(input.Workdir, target.Environment.SSH.Platform); err != nil {
+	if err := validateCommandWorkdir(input.Workdir, target.Environment.Platform); err != nil {
 		return environmentdto.CommandResult{}, err
 	}
 	release, err := s.acquire(actorId)
@@ -139,7 +139,7 @@ func (s *CommandService) Execute(ctx context.Context, actorId string, input envi
 		case <-timer.C:
 		}
 	}()
-	grant := TerminalGrant{ActorId: actorId, ProjectId: p.Id, Target: target}
+	grant := TerminalGrant{ActorId: actorId, ProjectId: p.Id, Target: target, RequireActiveOnNode: strings.TrimSpace(input.Access) == ""}
 	grant, err = s.access.environments.confirmConnection(ctx, grant, session.HostKeyFingerprint())
 	if err != nil {
 		return environmentdto.CommandResult{}, err
@@ -176,7 +176,16 @@ func (s *CommandService) Execute(ctx context.Context, actorId string, input envi
 	if !completed.outcome.Sent {
 		return environmentdto.CommandResult{}, apperror.New(apperror.KindUnavailable, "SSH command could not be started")
 	}
-	result := environmentdto.CommandResult{ProjectId: p.Id, ProjectCode: p.Code, EnvironmentId: target.Environment.Id, TargetRevision: target.Environment.TargetRevision, State: "transport_lost", DurationMs: time.Since(started).Milliseconds()}
+	result := environmentdto.CommandResult{
+		ProjectId:      p.Id,
+		ProjectCode:    p.Code,
+		EnvironmentId:  target.Environment.Id,
+		AccessId:       target.Access.Id,
+		TargetRevision: target.Environment.TargetRevision,
+		AccessRevision: target.Access.Revision,
+		State:          "transport_lost",
+		DurationMs:     time.Since(started).Milliseconds(),
+	}
 	result.Stdout, result.Stderr, result.OutputTruncated = output.snapshot()
 	switch {
 	case errors.Is(context.Cause(ctx), errOutputLimit):
@@ -191,7 +200,11 @@ func (s *CommandService) Execute(ctx context.Context, actorId string, input envi
 		result.ExitCode = completed.outcome.ExitCode
 	}
 	if logger := s.access.environments.logger; logger != nil {
-		logger.Info("environment command completed", "actor_id", actorId, "project_id", p.Id, "environment_id", result.EnvironmentId, "target_revision", result.TargetRevision, "credential_revision", target.Environment.SSH.CredentialRevision, "duration_ms", result.DurationMs, "state", result.State, "exit_code", result.ExitCode)
+		logger.Info("environment command completed",
+			"actor_id", actorId, "project_id", p.Id, "environment_id", result.EnvironmentId,
+			"access_id", result.AccessId, "target_revision", result.TargetRevision,
+			"access_revision", result.AccessRevision, "credential_revision", target.Access.SSH.CredentialRevision,
+			"duration_ms", result.DurationMs, "state", result.State, "exit_code", result.ExitCode)
 	}
 	return result, nil
 }

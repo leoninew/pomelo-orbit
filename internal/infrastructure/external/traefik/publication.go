@@ -334,8 +334,8 @@ func (m *RouteManager) gatewayContainer(ctx context.Context, target environmentp
 func (m *RouteManager) reloadFileProvider(ctx context.Context, target environmentport.Target, gateway model.GatewayConfig) (resultErr error) {
 	ctx, finish := operation.StartStage(ctx, "Route sync", "reload", m.timeouts.Reload)
 	defer func() { resultErr = finish(resultErr) }()
-	required := target.Environment.IsSSH() && target.Environment.SSH.Platform == model.EnvironmentPlatformWindows
-	if target.Environment.IsLocal() {
+	required := target.IsSSH() && target.Environment.Platform == model.EnvironmentPlatformWindows
+	if target.IsLocal() {
 		physical, err := m.runtime.ComposeMountSourceDir(ctx, target, gatewayLocation(gateway))
 		if err != nil {
 			return apperror.WrapWithCode(apperror.KindInternal, "route_sync_reload_failed", "Failed to resolve the Gateway mount source for configuration reload", err)

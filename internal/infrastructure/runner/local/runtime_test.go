@@ -173,10 +173,13 @@ func TestWorkspaceFilePreserveAndExplicitZeroMode(t *testing.T) {
 }
 
 func TestRuntimeRejectsNonLocalTargetsAndMissingResolver(t *testing.T) {
-	sshTarget := environmentport.Target{Environment: model.Environment{
-		TargetType: model.EnvironmentTargetTypeSSH,
-		SSH:        &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformLinux},
-	}}
+	sshTarget := environmentport.Target{
+		Environment: model.Environment{Platform: model.EnvironmentPlatformLinux},
+		Access: model.EnvironmentAccess{
+			TargetType: model.EnvironmentTargetTypeSSH,
+			SSH:        &model.EnvironmentSSHTarget{},
+		},
+	}
 	runtime := NewRuntime(nil)
 	if _, err := runtime.ServiceDir(sshTarget, deploymentport.ServiceLocation{Code: "api-default", Directory: "/custom/api-default"}); err == nil {
 		t.Fatal("expected non-local target to be rejected")
@@ -241,5 +244,9 @@ func TestCustomWorkspaceRejectsSymlinkEscapes(t *testing.T) {
 }
 
 func localTarget(root string) environmentport.Target {
-	return environmentport.Target{FileScope: filepath.Join(root, "deployment", "traefik-default"), Environment: model.Environment{TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: root}}
+	return environmentport.Target{
+		FileScope:   filepath.Join(root, "deployment", "traefik-default"),
+		Environment: model.Environment{Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: root},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeLocal},
+	}
 }

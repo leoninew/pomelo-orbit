@@ -32,32 +32,63 @@ func (q *Queries) BindGatewayApplication(ctx context.Context, arg BindGatewayApp
 	return result.RowsAffected()
 }
 
+const countActiveDeploymentsByEnvironmentAccess = `-- name: CountActiveDeploymentsByEnvironmentAccess :one
+SELECT COUNT(*)
+FROM deployment
+WHERE environment_access_id = ?
+  AND status IN (?, ?)
+`
+
+type CountActiveDeploymentsByEnvironmentAccessParams struct {
+	AccessId      sql.NullString `db:"access_id"`
+	WaitingStatus string         `db:"waiting_status"`
+	RunningStatus string         `db:"running_status"`
+}
+
+func (q *Queries) CountActiveDeploymentsByEnvironmentAccess(ctx context.Context, arg CountActiveDeploymentsByEnvironmentAccessParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActiveDeploymentsByEnvironmentAccess, arg.AccessId, arg.WaitingStatus, arg.RunningStatus)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countActivePipelineRunsByEnvironmentAccess = `-- name: CountActivePipelineRunsByEnvironmentAccess :one
+SELECT COUNT(*)
+FROM pipeline_run
+WHERE environment_access_id = ?
+  AND status IN (?, ?)
+`
+
+type CountActivePipelineRunsByEnvironmentAccessParams struct {
+	AccessId      sql.NullString `db:"access_id"`
+	WaitingStatus string         `db:"waiting_status"`
+	RunningStatus string         `db:"running_status"`
+}
+
+func (q *Queries) CountActivePipelineRunsByEnvironmentAccess(ctx context.Context, arg CountActivePipelineRunsByEnvironmentAccessParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActivePipelineRunsByEnvironmentAccess, arg.AccessId, arg.WaitingStatus, arg.RunningStatus)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createEnvironment = `-- name: CreateEnvironment :exec
 INSERT INTO environment (
-  id, project_id, code, target_type, platform, host, port, username, workspace_root,
-  host_key_fingerprint, host_identity_policy, target_revision,
-  last_probe_revision, last_probe_status, last_probe_at, last_probe_diagnostic,
+  id, project_id, code, platform, workspace_root, target_revision,
   gateway_application_id, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (
+  ?, ?, ?, ?, ?, ?,
+  ?, ?, ?
+)
 `
 
 type CreateEnvironmentParams struct {
 	Id                   string         `db:"id"`
 	ProjectId            string         `db:"project_id"`
 	Code                 string         `db:"code"`
-	TargetType           string         `db:"target_type"`
-	Platform             sql.NullString `db:"platform"`
-	Host                 sql.NullString `db:"host"`
-	Port                 sql.NullInt64  `db:"port"`
-	Username             sql.NullString `db:"username"`
+	Platform             string         `db:"platform"`
 	WorkspaceRoot        sql.NullString `db:"workspace_root"`
-	HostKeyFingerprint   sql.NullString `db:"host_key_fingerprint"`
-	HostIdentityPolicy   string         `db:"host_identity_policy"`
 	TargetRevision       int64          `db:"target_revision"`
-	LastProbeRevision    sql.NullInt64  `db:"last_probe_revision"`
-	LastProbeStatus      sql.NullString `db:"last_probe_status"`
-	LastProbeAt          sql.NullTime   `db:"last_probe_at"`
-	LastProbeDiagnostic  sql.NullString `db:"last_probe_diagnostic"`
 	GatewayApplicationId sql.NullString `db:"gateway_application_id"`
 	CreatedAt            time.Time      `db:"created_at"`
 	UpdatedAt            time.Time      `db:"updated_at"`
@@ -68,19 +99,9 @@ func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentPa
 		arg.Id,
 		arg.ProjectId,
 		arg.Code,
-		arg.TargetType,
 		arg.Platform,
-		arg.Host,
-		arg.Port,
-		arg.Username,
 		arg.WorkspaceRoot,
-		arg.HostKeyFingerprint,
-		arg.HostIdentityPolicy,
 		arg.TargetRevision,
-		arg.LastProbeRevision,
-		arg.LastProbeStatus,
-		arg.LastProbeAt,
-		arg.LastProbeDiagnostic,
 		arg.GatewayApplicationId,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -88,62 +109,257 @@ func (q *Queries) CreateEnvironment(ctx context.Context, arg CreateEnvironmentPa
 	return err
 }
 
-const environmentById = `-- name: EnvironmentById :one
-SELECT e.id, e.project_id, e.code, e.target_type, e.platform, e.host, e.port, e.username, e.workspace_root,
-       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision, e.host_key_fingerprint, e.host_identity_policy, e.target_revision,
-       e.last_probe_revision, e.last_probe_status, e.last_probe_at, e.last_probe_diagnostic,
-       e.gateway_application_id, e.created_at, e.updated_at
-FROM environment e
-LEFT JOIN environment_credential c ON c.environment_id = e.id AND e.target_type = 'ssh'
-WHERE e.id = ?
+const createEnvironmentAccess = `-- name: CreateEnvironmentAccess :exec
+INSERT INTO environment_access (
+  id, environment_id, name, target_type, local_slot, local_node_id,
+  host, port, username, host_key_fingerprint, host_identity_policy,
+  revision, last_probe_revision, last_probe_status, last_probe_at, last_probe_diagnostic,
+  created_at, updated_at
+) VALUES (
+  ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?
+)
 `
 
-type EnvironmentByIdRow struct {
+type CreateEnvironmentAccessParams struct {
+	Id                  string         `db:"id"`
+	EnvironmentId       string         `db:"environment_id"`
+	Name                string         `db:"name"`
+	TargetType          string         `db:"target_type"`
+	LocalSlot           sql.NullInt32  `db:"local_slot"`
+	LocalNodeId         sql.NullString `db:"local_node_id"`
+	Host                sql.NullString `db:"host"`
+	Port                sql.NullInt64  `db:"port"`
+	Username            sql.NullString `db:"username"`
+	HostKeyFingerprint  sql.NullString `db:"host_key_fingerprint"`
+	HostIdentityPolicy  string         `db:"host_identity_policy"`
+	Revision            int64          `db:"revision"`
+	LastProbeRevision   sql.NullInt64  `db:"last_probe_revision"`
+	LastProbeStatus     sql.NullString `db:"last_probe_status"`
+	LastProbeAt         sql.NullTime   `db:"last_probe_at"`
+	LastProbeDiagnostic sql.NullString `db:"last_probe_diagnostic"`
+	CreatedAt           time.Time      `db:"created_at"`
+	UpdatedAt           time.Time      `db:"updated_at"`
+}
+
+func (q *Queries) CreateEnvironmentAccess(ctx context.Context, arg CreateEnvironmentAccessParams) error {
+	_, err := q.db.ExecContext(ctx, createEnvironmentAccess,
+		arg.Id,
+		arg.EnvironmentId,
+		arg.Name,
+		arg.TargetType,
+		arg.LocalSlot,
+		arg.LocalNodeId,
+		arg.Host,
+		arg.Port,
+		arg.Username,
+		arg.HostKeyFingerprint,
+		arg.HostIdentityPolicy,
+		arg.Revision,
+		arg.LastProbeRevision,
+		arg.LastProbeStatus,
+		arg.LastProbeAt,
+		arg.LastProbeDiagnostic,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const deleteEnvironmentAccess = `-- name: DeleteEnvironmentAccess :exec
+DELETE FROM environment_access
+WHERE id = ?
+  AND environment_id = ?
+`
+
+type DeleteEnvironmentAccessParams struct {
+	Id            string `db:"id"`
+	EnvironmentId string `db:"environment_id"`
+}
+
+func (q *Queries) DeleteEnvironmentAccess(ctx context.Context, arg DeleteEnvironmentAccessParams) error {
+	_, err := q.db.ExecContext(ctx, deleteEnvironmentAccess, arg.Id, arg.EnvironmentId)
+	return err
+}
+
+const deleteEnvironmentNodeAccessByAccess = `-- name: DeleteEnvironmentNodeAccessByAccess :exec
+DELETE FROM environment_node_access
+WHERE access_id = ?
+`
+
+func (q *Queries) DeleteEnvironmentNodeAccessByAccess(ctx context.Context, accessID string) error {
+	_, err := q.db.ExecContext(ctx, deleteEnvironmentNodeAccessByAccess, accessID)
+	return err
+}
+
+const environmentAccessById = `-- name: EnvironmentAccessById :one
+SELECT a.id, a.environment_id, a.name, a.target_type, a.local_slot, a.local_node_id,
+       a.host, a.port, a.username,
+       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision,
+       a.host_key_fingerprint, a.host_identity_policy, a.revision,
+       a.last_probe_revision, a.last_probe_status, a.last_probe_at, a.last_probe_diagnostic,
+       a.created_at, a.updated_at
+FROM environment_access a
+LEFT JOIN environment_credential c ON c.access_id = a.id AND a.target_type = 'ssh'
+WHERE a.id = ?
+`
+
+type EnvironmentAccessByIdRow struct {
 	Id                    string         `db:"id"`
-	ProjectId             string         `db:"project_id"`
-	Code                  string         `db:"code"`
+	EnvironmentId         string         `db:"environment_id"`
+	Name                  string         `db:"name"`
 	TargetType            string         `db:"target_type"`
-	Platform              sql.NullString `db:"platform"`
+	LocalSlot             sql.NullInt32  `db:"local_slot"`
+	LocalNodeId           sql.NullString `db:"local_node_id"`
 	Host                  sql.NullString `db:"host"`
 	Port                  sql.NullInt64  `db:"port"`
 	Username              sql.NullString `db:"username"`
-	WorkspaceRoot         sql.NullString `db:"workspace_root"`
 	SSHCredentialId       sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision sql.NullInt64  `db:"ssh_credential_revision"`
 	HostKeyFingerprint    sql.NullString `db:"host_key_fingerprint"`
 	HostIdentityPolicy    string         `db:"host_identity_policy"`
-	TargetRevision        int64          `db:"target_revision"`
+	Revision              int64          `db:"revision"`
 	LastProbeRevision     sql.NullInt64  `db:"last_probe_revision"`
 	LastProbeStatus       sql.NullString `db:"last_probe_status"`
 	LastProbeAt           sql.NullTime   `db:"last_probe_at"`
 	LastProbeDiagnostic   sql.NullString `db:"last_probe_diagnostic"`
-	GatewayApplicationId  sql.NullString `db:"gateway_application_id"`
 	CreatedAt             time.Time      `db:"created_at"`
 	UpdatedAt             time.Time      `db:"updated_at"`
 }
 
-func (q *Queries) EnvironmentById(ctx context.Context, id string) (EnvironmentByIdRow, error) {
-	row := q.db.QueryRowContext(ctx, environmentById, id)
-	var i EnvironmentByIdRow
+func (q *Queries) EnvironmentAccessById(ctx context.Context, id string) (EnvironmentAccessByIdRow, error) {
+	row := q.db.QueryRowContext(ctx, environmentAccessById, id)
+	var i EnvironmentAccessByIdRow
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
-		&i.Code,
+		&i.EnvironmentId,
+		&i.Name,
 		&i.TargetType,
-		&i.Platform,
+		&i.LocalSlot,
+		&i.LocalNodeId,
 		&i.Host,
 		&i.Port,
 		&i.Username,
-		&i.WorkspaceRoot,
 		&i.SSHCredentialId,
 		&i.SshCredentialRevision,
 		&i.HostKeyFingerprint,
 		&i.HostIdentityPolicy,
-		&i.TargetRevision,
+		&i.Revision,
 		&i.LastProbeRevision,
 		&i.LastProbeStatus,
 		&i.LastProbeAt,
 		&i.LastProbeDiagnostic,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const environmentAccessByTarget = `-- name: EnvironmentAccessByTarget :one
+SELECT a.id, a.environment_id, a.name, a.target_type, a.local_slot, a.local_node_id,
+       a.host, a.port, a.username,
+       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision,
+       a.host_key_fingerprint, a.host_identity_policy, a.revision,
+       a.last_probe_revision, a.last_probe_status, a.last_probe_at, a.last_probe_diagnostic,
+       a.created_at, a.updated_at
+FROM environment_access a
+JOIN environment e ON e.id = a.environment_id
+JOIN project p ON p.id = e.project_id
+LEFT JOIN environment_credential c ON c.access_id = a.id AND a.target_type = 'ssh'
+WHERE e.project_id <> ?
+  AND p.is_active = TRUE
+  AND a.target_type = ?
+  AND (
+    (a.target_type = 'local' AND a.local_node_id IS NOT NULL AND a.local_node_id = ?)
+    OR (a.target_type = 'ssh' AND a.host = ? AND a.port = ?)
+  )
+LIMIT 1
+`
+
+type EnvironmentAccessByTargetParams struct {
+	ProjectId   string         `db:"project_id"`
+	TargetType  string         `db:"target_type"`
+	LocalNodeId sql.NullString `db:"local_node_id"`
+	Host        sql.NullString `db:"host"`
+	Port        sql.NullInt64  `db:"port"`
+}
+
+type EnvironmentAccessByTargetRow struct {
+	Id                    string         `db:"id"`
+	EnvironmentId         string         `db:"environment_id"`
+	Name                  string         `db:"name"`
+	TargetType            string         `db:"target_type"`
+	LocalSlot             sql.NullInt32  `db:"local_slot"`
+	LocalNodeId           sql.NullString `db:"local_node_id"`
+	Host                  sql.NullString `db:"host"`
+	Port                  sql.NullInt64  `db:"port"`
+	Username              sql.NullString `db:"username"`
+	SSHCredentialId       sql.NullString `db:"ssh_credential_id"`
+	SshCredentialRevision sql.NullInt64  `db:"ssh_credential_revision"`
+	HostKeyFingerprint    sql.NullString `db:"host_key_fingerprint"`
+	HostIdentityPolicy    string         `db:"host_identity_policy"`
+	Revision              int64          `db:"revision"`
+	LastProbeRevision     sql.NullInt64  `db:"last_probe_revision"`
+	LastProbeStatus       sql.NullString `db:"last_probe_status"`
+	LastProbeAt           sql.NullTime   `db:"last_probe_at"`
+	LastProbeDiagnostic   sql.NullString `db:"last_probe_diagnostic"`
+	CreatedAt             time.Time      `db:"created_at"`
+	UpdatedAt             time.Time      `db:"updated_at"`
+}
+
+func (q *Queries) EnvironmentAccessByTarget(ctx context.Context, arg EnvironmentAccessByTargetParams) (EnvironmentAccessByTargetRow, error) {
+	row := q.db.QueryRowContext(ctx, environmentAccessByTarget,
+		arg.ProjectId,
+		arg.TargetType,
+		arg.LocalNodeId,
+		arg.Host,
+		arg.Port,
+	)
+	var i EnvironmentAccessByTargetRow
+	err := row.Scan(
+		&i.Id,
+		&i.EnvironmentId,
+		&i.Name,
+		&i.TargetType,
+		&i.LocalSlot,
+		&i.LocalNodeId,
+		&i.Host,
+		&i.Port,
+		&i.Username,
+		&i.SSHCredentialId,
+		&i.SshCredentialRevision,
+		&i.HostKeyFingerprint,
+		&i.HostIdentityPolicy,
+		&i.Revision,
+		&i.LastProbeRevision,
+		&i.LastProbeStatus,
+		&i.LastProbeAt,
+		&i.LastProbeDiagnostic,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const environmentById = `-- name: EnvironmentById :one
+SELECT id, project_id, code, platform, workspace_root, target_revision,
+       gateway_application_id, created_at, updated_at
+FROM environment
+WHERE id = ?
+`
+
+func (q *Queries) EnvironmentById(ctx context.Context, id string) (Environment, error) {
+	row := q.db.QueryRowContext(ctx, environmentById, id)
+	var i Environment
+	err := row.Scan(
+		&i.Id,
+		&i.ProjectId,
+		&i.Code,
+		&i.Platform,
+		&i.WorkspaceRoot,
+		&i.TargetRevision,
 		&i.GatewayApplicationId,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -152,61 +368,22 @@ func (q *Queries) EnvironmentById(ctx context.Context, id string) (EnvironmentBy
 }
 
 const environmentByProjectId = `-- name: EnvironmentByProjectId :one
-SELECT e.id, e.project_id, e.code, e.target_type, e.platform, e.host, e.port, e.username, e.workspace_root,
-       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision, e.host_key_fingerprint, e.host_identity_policy, e.target_revision,
-       e.last_probe_revision, e.last_probe_status, e.last_probe_at, e.last_probe_diagnostic,
-       e.gateway_application_id, e.created_at, e.updated_at
-FROM environment e
-LEFT JOIN environment_credential c ON c.environment_id = e.id AND e.target_type = 'ssh'
-WHERE e.project_id = ?
+SELECT id, project_id, code, platform, workspace_root, target_revision,
+       gateway_application_id, created_at, updated_at
+FROM environment
+WHERE project_id = ?
 `
 
-type EnvironmentByProjectIdRow struct {
-	Id                    string         `db:"id"`
-	ProjectId             string         `db:"project_id"`
-	Code                  string         `db:"code"`
-	TargetType            string         `db:"target_type"`
-	Platform              sql.NullString `db:"platform"`
-	Host                  sql.NullString `db:"host"`
-	Port                  sql.NullInt64  `db:"port"`
-	Username              sql.NullString `db:"username"`
-	WorkspaceRoot         sql.NullString `db:"workspace_root"`
-	SSHCredentialId       sql.NullString `db:"ssh_credential_id"`
-	SshCredentialRevision sql.NullInt64  `db:"ssh_credential_revision"`
-	HostKeyFingerprint    sql.NullString `db:"host_key_fingerprint"`
-	HostIdentityPolicy    string         `db:"host_identity_policy"`
-	TargetRevision        int64          `db:"target_revision"`
-	LastProbeRevision     sql.NullInt64  `db:"last_probe_revision"`
-	LastProbeStatus       sql.NullString `db:"last_probe_status"`
-	LastProbeAt           sql.NullTime   `db:"last_probe_at"`
-	LastProbeDiagnostic   sql.NullString `db:"last_probe_diagnostic"`
-	GatewayApplicationId  sql.NullString `db:"gateway_application_id"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) EnvironmentByProjectId(ctx context.Context, projectID string) (EnvironmentByProjectIdRow, error) {
+func (q *Queries) EnvironmentByProjectId(ctx context.Context, projectID string) (Environment, error) {
 	row := q.db.QueryRowContext(ctx, environmentByProjectId, projectID)
-	var i EnvironmentByProjectIdRow
+	var i Environment
 	err := row.Scan(
 		&i.Id,
 		&i.ProjectId,
 		&i.Code,
-		&i.TargetType,
 		&i.Platform,
-		&i.Host,
-		&i.Port,
-		&i.Username,
 		&i.WorkspaceRoot,
-		&i.SSHCredentialId,
-		&i.SshCredentialRevision,
-		&i.HostKeyFingerprint,
-		&i.HostIdentityPolicy,
 		&i.TargetRevision,
-		&i.LastProbeRevision,
-		&i.LastProbeStatus,
-		&i.LastProbeAt,
-		&i.LastProbeDiagnostic,
 		&i.GatewayApplicationId,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -214,116 +391,162 @@ func (q *Queries) EnvironmentByProjectId(ctx context.Context, projectID string) 
 	return i, err
 }
 
-const environmentByTarget = `-- name: EnvironmentByTarget :one
-SELECT e.id, e.project_id, e.code, e.target_type, e.platform, e.host, e.port, e.username, e.workspace_root,
-       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision, e.host_key_fingerprint, e.host_identity_policy, e.target_revision,
-       e.last_probe_revision, e.last_probe_status, e.last_probe_at, e.last_probe_diagnostic,
-       e.gateway_application_id, e.created_at, e.updated_at
-FROM environment e
-LEFT JOIN environment_credential c ON c.environment_id = e.id AND e.target_type = 'ssh'
-JOIN project p ON p.id = e.project_id
-WHERE e.project_id <> ?
-  AND p.is_active = TRUE
-  AND e.target_type = ?
-  AND (? = 'local' OR (e.host = ? AND e.port = ?))
+const environmentNodeAccessByKey = `-- name: EnvironmentNodeAccessByKey :one
+SELECT environment_id, node_id, access_id, updated_at
+FROM environment_node_access
+WHERE environment_id = ?
+  AND node_id = ?
 `
 
-type EnvironmentByTargetParams struct {
-	ProjectId  string         `db:"project_id"`
-	TargetType string         `db:"target_type"`
-	Host       sql.NullString `db:"host"`
-	Port       sql.NullInt64  `db:"port"`
+type EnvironmentNodeAccessByKeyParams struct {
+	EnvironmentId string `db:"environment_id"`
+	NodeId        string `db:"node_id"`
 }
 
-type EnvironmentByTargetRow struct {
+func (q *Queries) EnvironmentNodeAccessByKey(ctx context.Context, arg EnvironmentNodeAccessByKeyParams) (EnvironmentNodeAccess, error) {
+	row := q.db.QueryRowContext(ctx, environmentNodeAccessByKey, arg.EnvironmentId, arg.NodeId)
+	var i EnvironmentNodeAccess
+	err := row.Scan(
+		&i.EnvironmentId,
+		&i.NodeId,
+		&i.AccessId,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertEnvironmentNodeAccess = `-- name: InsertEnvironmentNodeAccess :exec
+INSERT INTO environment_node_access (environment_id, node_id, access_id, updated_at)
+VALUES (?, ?, ?, ?)
+`
+
+type InsertEnvironmentNodeAccessParams struct {
+	EnvironmentId string    `db:"environment_id"`
+	NodeId        string    `db:"node_id"`
+	AccessId      string    `db:"access_id"`
+	UpdatedAt     time.Time `db:"updated_at"`
+}
+
+func (q *Queries) InsertEnvironmentNodeAccess(ctx context.Context, arg InsertEnvironmentNodeAccessParams) error {
+	_, err := q.db.ExecContext(ctx, insertEnvironmentNodeAccess,
+		arg.EnvironmentId,
+		arg.NodeId,
+		arg.AccessId,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const listEnvironmentAccessesByEnvironment = `-- name: ListEnvironmentAccessesByEnvironment :many
+SELECT a.id, a.environment_id, a.name, a.target_type, a.local_slot, a.local_node_id,
+       a.host, a.port, a.username,
+       c.id AS ssh_credential_id, c.revision AS ssh_credential_revision,
+       a.host_key_fingerprint, a.host_identity_policy, a.revision,
+       a.last_probe_revision, a.last_probe_status, a.last_probe_at, a.last_probe_diagnostic,
+       a.created_at, a.updated_at
+FROM environment_access a
+LEFT JOIN environment_credential c ON c.access_id = a.id AND a.target_type = 'ssh'
+WHERE a.environment_id = ?
+ORDER BY CASE WHEN a.target_type = 'local' THEN 0 ELSE 1 END, a.created_at ASC, a.id ASC
+`
+
+type ListEnvironmentAccessesByEnvironmentRow struct {
 	Id                    string         `db:"id"`
-	ProjectId             string         `db:"project_id"`
-	Code                  string         `db:"code"`
+	EnvironmentId         string         `db:"environment_id"`
+	Name                  string         `db:"name"`
 	TargetType            string         `db:"target_type"`
-	Platform              sql.NullString `db:"platform"`
+	LocalSlot             sql.NullInt32  `db:"local_slot"`
+	LocalNodeId           sql.NullString `db:"local_node_id"`
 	Host                  sql.NullString `db:"host"`
 	Port                  sql.NullInt64  `db:"port"`
 	Username              sql.NullString `db:"username"`
-	WorkspaceRoot         sql.NullString `db:"workspace_root"`
 	SSHCredentialId       sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision sql.NullInt64  `db:"ssh_credential_revision"`
 	HostKeyFingerprint    sql.NullString `db:"host_key_fingerprint"`
 	HostIdentityPolicy    string         `db:"host_identity_policy"`
-	TargetRevision        int64          `db:"target_revision"`
+	Revision              int64          `db:"revision"`
 	LastProbeRevision     sql.NullInt64  `db:"last_probe_revision"`
 	LastProbeStatus       sql.NullString `db:"last_probe_status"`
 	LastProbeAt           sql.NullTime   `db:"last_probe_at"`
 	LastProbeDiagnostic   sql.NullString `db:"last_probe_diagnostic"`
-	GatewayApplicationId  sql.NullString `db:"gateway_application_id"`
 	CreatedAt             time.Time      `db:"created_at"`
 	UpdatedAt             time.Time      `db:"updated_at"`
 }
 
-func (q *Queries) EnvironmentByTarget(ctx context.Context, arg EnvironmentByTargetParams) (EnvironmentByTargetRow, error) {
-	row := q.db.QueryRowContext(ctx, environmentByTarget,
-		arg.ProjectId,
-		arg.TargetType,
-		arg.TargetType,
-		arg.Host,
-		arg.Port,
-	)
-	var i EnvironmentByTargetRow
-	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.Code,
-		&i.TargetType,
-		&i.Platform,
-		&i.Host,
-		&i.Port,
-		&i.Username,
-		&i.WorkspaceRoot,
-		&i.SSHCredentialId,
-		&i.SshCredentialRevision,
-		&i.HostKeyFingerprint,
-		&i.HostIdentityPolicy,
-		&i.TargetRevision,
-		&i.LastProbeRevision,
-		&i.LastProbeStatus,
-		&i.LastProbeAt,
-		&i.LastProbeDiagnostic,
-		&i.GatewayApplicationId,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) ListEnvironmentAccessesByEnvironment(ctx context.Context, environmentID string) ([]ListEnvironmentAccessesByEnvironmentRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEnvironmentAccessesByEnvironment, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvironmentAccessesByEnvironmentRow
+	for rows.Next() {
+		var i ListEnvironmentAccessesByEnvironmentRow
+		if err := rows.Scan(
+			&i.Id,
+			&i.EnvironmentId,
+			&i.Name,
+			&i.TargetType,
+			&i.LocalSlot,
+			&i.LocalNodeId,
+			&i.Host,
+			&i.Port,
+			&i.Username,
+			&i.SSHCredentialId,
+			&i.SshCredentialRevision,
+			&i.HostKeyFingerprint,
+			&i.HostIdentityPolicy,
+			&i.Revision,
+			&i.LastProbeRevision,
+			&i.LastProbeStatus,
+			&i.LastProbeAt,
+			&i.LastProbeDiagnostic,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const recordEnvironmentHostKey = `-- name: RecordEnvironmentHostKey :execrows
-UPDATE environment
+const recordEnvironmentAccessHostKey = `-- name: RecordEnvironmentAccessHostKey :execrows
+UPDATE environment_access
 SET host_key_fingerprint = ?, updated_at = ?
-WHERE environment.id = ?
-  AND target_type = 'ssh'
-  AND target_revision = ?
+WHERE environment_access.id = ?
+  AND environment_access.target_type = 'ssh'
+  AND environment_access.revision = ?
   AND EXISTS (
       SELECT 1 FROM environment_credential c
-      WHERE c.environment_id = environment.id
+      WHERE c.access_id = environment_access.id
         AND c.id = ?
         AND c.revision = ?
   )
-  AND (host_key_fingerprint IS NULL OR host_key_fingerprint = '' OR host_key_fingerprint = ?)
+  AND (environment_access.host_key_fingerprint IS NULL OR environment_access.host_key_fingerprint = '' OR environment_access.host_key_fingerprint = ?)
 `
 
-type RecordEnvironmentHostKeyParams struct {
+type RecordEnvironmentAccessHostKeyParams struct {
 	Fingerprint           sql.NullString `db:"fingerprint"`
 	UpdatedAt             time.Time      `db:"updated_at"`
 	Id                    string         `db:"id"`
-	TargetRevision        int64          `db:"target_revision"`
+	Revision              int64          `db:"revision"`
 	SSHCredentialId       string         `db:"ssh_credential_id"`
 	SshCredentialRevision int64          `db:"ssh_credential_revision"`
 }
 
-func (q *Queries) RecordEnvironmentHostKey(ctx context.Context, arg RecordEnvironmentHostKeyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, recordEnvironmentHostKey,
+func (q *Queries) RecordEnvironmentAccessHostKey(ctx context.Context, arg RecordEnvironmentAccessHostKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, recordEnvironmentAccessHostKey,
 		arg.Fingerprint,
 		arg.UpdatedAt,
 		arg.Id,
-		arg.TargetRevision,
+		arg.Revision,
 		arg.SSHCredentialId,
 		arg.SshCredentialRevision,
 		arg.Fingerprint,
@@ -334,33 +557,36 @@ func (q *Queries) RecordEnvironmentHostKey(ctx context.Context, arg RecordEnviro
 	return result.RowsAffected()
 }
 
-const recordEnvironmentProbe = `-- name: RecordEnvironmentProbe :execrows
-UPDATE environment
-SET last_probe_revision = ?, last_probe_status = ?, last_probe_at = ?, last_probe_diagnostic = ?,
+const recordEnvironmentAccessProbe = `-- name: RecordEnvironmentAccessProbe :execrows
+UPDATE environment_access
+SET last_probe_revision = ?,
+    last_probe_status = ?,
+    last_probe_at = ?,
+    last_probe_diagnostic = ?,
     updated_at = ?
 WHERE id = ?
-  AND target_revision = ?
+  AND revision = ?
 `
 
-type RecordEnvironmentProbeParams struct {
+type RecordEnvironmentAccessProbeParams struct {
 	LastProbeRevision   sql.NullInt64  `db:"last_probe_revision"`
 	LastProbeStatus     sql.NullString `db:"last_probe_status"`
 	LastProbeAt         sql.NullTime   `db:"last_probe_at"`
 	LastProbeDiagnostic sql.NullString `db:"last_probe_diagnostic"`
 	UpdatedAt           time.Time      `db:"updated_at"`
 	Id                  string         `db:"id"`
-	TargetRevision      int64          `db:"target_revision"`
+	Revision            int64          `db:"revision"`
 }
 
-func (q *Queries) RecordEnvironmentProbe(ctx context.Context, arg RecordEnvironmentProbeParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, recordEnvironmentProbe,
+func (q *Queries) RecordEnvironmentAccessProbe(ctx context.Context, arg RecordEnvironmentAccessProbeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, recordEnvironmentAccessProbe,
 		arg.LastProbeRevision,
 		arg.LastProbeStatus,
 		arg.LastProbeAt,
 		arg.LastProbeDiagnostic,
 		arg.UpdatedAt,
 		arg.Id,
-		arg.TargetRevision,
+		arg.Revision,
 	)
 	if err != nil {
 		return 0, err
@@ -391,28 +617,20 @@ func (q *Queries) UnbindGatewayApplication(ctx context.Context, arg UnbindGatewa
 
 const updateEnvironment = `-- name: UpdateEnvironment :exec
 UPDATE environment
-SET code = ?, target_type = ?, platform = ?, host = ?, port = ?, username = ?, workspace_root = ?,
-    host_key_fingerprint = ?, host_identity_policy = ?,
-    target_revision = ?, last_probe_revision = ?, last_probe_status = ?, last_probe_at = ?, last_probe_diagnostic = ?,
-    gateway_application_id = ?, updated_at = ?
+SET code = ?,
+    platform = ?,
+    workspace_root = ?,
+    target_revision = ?,
+    gateway_application_id = ?,
+    updated_at = ?
 WHERE id = ?
 `
 
 type UpdateEnvironmentParams struct {
 	Code                 string         `db:"code"`
-	TargetType           string         `db:"target_type"`
-	Platform             sql.NullString `db:"platform"`
-	Host                 sql.NullString `db:"host"`
-	Port                 sql.NullInt64  `db:"port"`
-	Username             sql.NullString `db:"username"`
+	Platform             string         `db:"platform"`
 	WorkspaceRoot        sql.NullString `db:"workspace_root"`
-	HostKeyFingerprint   sql.NullString `db:"host_key_fingerprint"`
-	HostIdentityPolicy   string         `db:"host_identity_policy"`
 	TargetRevision       int64          `db:"target_revision"`
-	LastProbeRevision    sql.NullInt64  `db:"last_probe_revision"`
-	LastProbeStatus      sql.NullString `db:"last_probe_status"`
-	LastProbeAt          sql.NullTime   `db:"last_probe_at"`
-	LastProbeDiagnostic  sql.NullString `db:"last_probe_diagnostic"`
 	GatewayApplicationId sql.NullString `db:"gateway_application_id"`
 	UpdatedAt            time.Time      `db:"updated_at"`
 	Id                   string         `db:"id"`
@@ -421,22 +639,94 @@ type UpdateEnvironmentParams struct {
 func (q *Queries) UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) error {
 	_, err := q.db.ExecContext(ctx, updateEnvironment,
 		arg.Code,
-		arg.TargetType,
 		arg.Platform,
+		arg.WorkspaceRoot,
+		arg.TargetRevision,
+		arg.GatewayApplicationId,
+		arg.UpdatedAt,
+		arg.Id,
+	)
+	return err
+}
+
+const updateEnvironmentAccess = `-- name: UpdateEnvironmentAccess :exec
+UPDATE environment_access
+SET name = ?,
+    local_node_id = ?,
+    host = ?,
+    port = ?,
+    username = ?,
+    host_key_fingerprint = ?,
+    host_identity_policy = ?,
+    revision = ?,
+    last_probe_revision = ?,
+    last_probe_status = ?,
+    last_probe_at = ?,
+    last_probe_diagnostic = ?,
+    updated_at = ?
+WHERE id = ?
+  AND environment_id = ?
+`
+
+type UpdateEnvironmentAccessParams struct {
+	Name                string         `db:"name"`
+	LocalNodeId         sql.NullString `db:"local_node_id"`
+	Host                sql.NullString `db:"host"`
+	Port                sql.NullInt64  `db:"port"`
+	Username            sql.NullString `db:"username"`
+	HostKeyFingerprint  sql.NullString `db:"host_key_fingerprint"`
+	HostIdentityPolicy  string         `db:"host_identity_policy"`
+	Revision            int64          `db:"revision"`
+	LastProbeRevision   sql.NullInt64  `db:"last_probe_revision"`
+	LastProbeStatus     sql.NullString `db:"last_probe_status"`
+	LastProbeAt         sql.NullTime   `db:"last_probe_at"`
+	LastProbeDiagnostic sql.NullString `db:"last_probe_diagnostic"`
+	UpdatedAt           time.Time      `db:"updated_at"`
+	Id                  string         `db:"id"`
+	EnvironmentId       string         `db:"environment_id"`
+}
+
+func (q *Queries) UpdateEnvironmentAccess(ctx context.Context, arg UpdateEnvironmentAccessParams) error {
+	_, err := q.db.ExecContext(ctx, updateEnvironmentAccess,
+		arg.Name,
+		arg.LocalNodeId,
 		arg.Host,
 		arg.Port,
 		arg.Username,
-		arg.WorkspaceRoot,
 		arg.HostKeyFingerprint,
 		arg.HostIdentityPolicy,
-		arg.TargetRevision,
+		arg.Revision,
 		arg.LastProbeRevision,
 		arg.LastProbeStatus,
 		arg.LastProbeAt,
 		arg.LastProbeDiagnostic,
-		arg.GatewayApplicationId,
 		arg.UpdatedAt,
 		arg.Id,
+		arg.EnvironmentId,
+	)
+	return err
+}
+
+const updateEnvironmentNodeAccess = `-- name: UpdateEnvironmentNodeAccess :exec
+UPDATE environment_node_access
+SET access_id = ?, updated_at = ?
+WHERE environment_id = ?
+  AND node_id = ?
+`
+
+type UpdateEnvironmentNodeAccessParams struct {
+	AccessId      string    `db:"access_id"`
+	UpdatedAt     time.Time `db:"updated_at"`
+	EnvironmentId string    `db:"environment_id"`
+	NodeId        string    `db:"node_id"`
+}
+
+func (q *Queries) UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) error {
+	_, err := q.db.ExecContext(ctx, updateEnvironmentNodeAccess,
+		arg.AccessId,
+		arg.UpdatedAt,
+		arg.EnvironmentId,
+		arg.NodeId,
 	)
 	return err
 }

@@ -13,6 +13,8 @@ type Deployment struct {
 	EnvironmentId             *string    `db:"environment_id"`
 	EnvironmentTargetType     *string    `db:"environment_target_type"`
 	EnvironmentTargetRevision *int64     `db:"environment_target_revision"`
+	EnvironmentAccessId       *string    `db:"environment_access_id"`
+	EnvironmentAccessRevision *int64     `db:"environment_access_revision"`
 	SSHCredentialId           *string    `db:"ssh_credential_id"`
 	SSHCredentialRevision     *int64     `db:"ssh_credential_revision"`
 	GatewayApplicationId      *string    `db:"gateway_application_id"`

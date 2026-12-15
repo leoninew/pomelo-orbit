@@ -28,7 +28,7 @@ func TestForwardStreamsMultipleConnectionsAndClosesWhenSSHLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = session.Close() }()
-	if session.HostKeyFingerprint() != target.Environment.SSH.HostKeyFingerprint {
+	if session.HostKeyFingerprint() != target.Access.SSH.HostKeyFingerprint {
 		t.Fatal("forward lost authenticated host identity")
 	}
 	if err := session.Listen(); err != nil {

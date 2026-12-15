@@ -38,7 +38,7 @@ type localTerminal struct {
 }
 
 func (r *Runtime) StartTerminal(ctx context.Context, target environmentport.Target, columns, rows int) (environmentport.TerminalSession, error) {
-	if !target.Environment.IsLocal() {
+	if !target.IsLocal() {
 		return nil, errors.New("local terminal received a non-local environment")
 	}
 	if err := ctx.Err(); err != nil {

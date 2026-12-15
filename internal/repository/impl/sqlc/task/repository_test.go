@@ -31,11 +31,11 @@ func TestRepositoryClaimComplete(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{"pipeline_run_id":"run-1"}`, 1); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{"pipeline_run_id":"run-1"}`, 1, "node-a"); err != nil {
 		t.Fatal(err)
 	}
 
-	claimed, err := repo.ClaimNext(ctx, "worker-1", time.Minute)
+	claimed, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,11 +66,11 @@ func TestRepositoryFailTerminatesTask(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1, "node-a"); err != nil {
 		t.Fatal(err)
 	}
 
-	claimed, err := repo.ClaimNext(ctx, "worker-1", time.Minute)
+	claimed, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +92,11 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 2); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 2, "node-a"); err != nil {
 		t.Fatal(err)
 	}
 
-	firstAttempt, err := repo.ClaimNext(ctx, "worker-1", time.Minute)
+	firstAttempt, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 		t.Fatalf("unexpected requeued task: %+v", requeued)
 	}
 
-	secondAttempt, err := repo.ClaimNext(ctx, "worker-1", time.Minute)
+	secondAttempt, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +132,40 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 	}
 	if failed.Status != status.TaskFailed || failed.Attempts != 2 || failed.MaxAttempts != 2 || failed.FinishedAt == nil {
 		t.Fatalf("unexpected terminal task: %+v", failed)
+	}
+}
+
+func TestRepositoryClaimRespectsTargetNodeId(t *testing.T) {
+	database := openTestDb(t)
+	defer func() { _ = database.Close() }()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+	if err := repo.Enqueue(ctx, "task-a", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Enqueue(ctx, "task-any", status.TaskTypeDeploymentDeploy, `{}`, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Node B must skip task-a and only claim task-any.
+	claimedB, err := repo.ClaimNext(ctx, "worker-b", "node-b", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claimedB == nil || claimedB.Id != "task-any" {
+		t.Fatalf("node-b claimed %+v, want task-any", claimedB)
+	}
+	if nextB, err := repo.ClaimNext(ctx, "worker-b", "node-b", time.Minute); err != nil || nextB != nil {
+		t.Fatalf("node-b must not claim node-a task: %+v, err=%v", nextB, err)
+	}
+
+	// Node A claims task-a.
+	claimedA, err := repo.ClaimNext(ctx, "worker-a", "node-a", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claimedA == nil || claimedA.Id != "task-a" || claimedA.TargetNodeId != "node-a" {
+		t.Fatalf("node-a claimed %+v, want task-a", claimedA)
 	}
 }

@@ -52,9 +52,8 @@ func copyDatabase(t *testing.T) *sql.DB {
 	}
 	ctx := context.Background()
 	if err := environmentrepo.NewRepository(database).CreateEnvironment(ctx, model.Environment{
-		Id: "target-environment", ProjectId: "target", Code: "target", TargetType: "ssh",
-		WorkspaceRoot: "/srv/orbit", TargetRevision: 2,
-		SSH: &model.EnvironmentSSHTarget{Platform: "linux", Host: "example.test", Port: 22, Username: "orbit", HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated},
+		Id: "target-environment", ProjectId: "target", Code: "target",
+		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 2,
 	}); err != nil {
 		t.Fatal(err)
 	}

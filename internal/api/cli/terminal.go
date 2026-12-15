@@ -20,9 +20,10 @@ import (
 )
 
 func sshCommand(deps Dependencies) *cobra.Command {
-	var project string
+	var project, access string
 	command := &cobra.Command{Use: "ssh", Short: "Open a remote shell (Ctrl+] detaches locally)", Args: cobra.NoArgs}
 	command.Flags().StringVar(&project, "project", "", "Exact project code; omit to select interactively")
+	command.Flags().StringVar(&access, "access", "", "Optional SSH access ID or name; default: active access on this node")
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		input, inOK := command.InOrStdin().(*os.File)
 		output, outOK := command.OutOrStdout().(*os.File)
@@ -40,7 +41,7 @@ func sshCommand(deps Dependencies) *cobra.Command {
 				return failure(command, err, false)
 			}
 		}
-		return runTerminal(command.Context(), services, project, input, output)
+		return runTerminal(command.Context(), services, project, access, input, output)
 	}
 	return command
 }
@@ -87,8 +88,8 @@ func selectProject(ctx context.Context, services Services, input io.Reader, outp
 	return projects[selected-1].Code, nil
 }
 
-func runTerminal(ctx context.Context, services Services, project string, input, output *os.File) error {
-	grant, release, err := services.Access.AcquireTerminal(ctx, services.ActorId, project)
+func runTerminal(ctx context.Context, services Services, project string, access string, input, output *os.File) error {
+	grant, release, err := services.Access.AcquireTerminal(ctx, services.ActorId, project, access)
 	if err != nil {
 		return &ExitError{Code: 255, Err: err}
 	}

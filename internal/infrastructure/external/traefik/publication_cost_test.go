@@ -240,7 +240,7 @@ func TestHistoricalTargetRevisionAllowsExplicitRepublish(t *testing.T) {
 	route := publicationTestRoute("a")
 	publishTestRoute(t, m, route)
 	oldRecord := string(runtime.files[publicationRecordPath(route.Id)])
-	resolver.target.Environment.TargetType, resolver.target.Environment.SSH = model.EnvironmentTargetTypeLocal, nil
+	resolver.target.Access.TargetType, resolver.target.Access.SSH = model.EnvironmentTargetTypeLocal, nil
 	resolver.target.Environment.TargetRevision = 2
 	gateway := testGateway()
 	runtime.writes = nil

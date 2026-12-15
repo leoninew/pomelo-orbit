@@ -17,9 +17,9 @@ func (s ExecutionService) checkDirectoryOwnership(ctx context.Context, target en
 	if err != nil {
 		return err
 	}
-	platform := runtime.GOOS
-	if target.Environment.IsSSH() {
-		platform = target.Environment.SSH.Platform
+	platform := target.Environment.Platform
+	if platform == "" {
+		platform = runtime.GOOS
 	}
 	physical, err := s.runtime.ComposeMountSourceDir(ctx, target, deploymentport.ServiceLocation{Code: service.Code, Directory: directory})
 	if err != nil {

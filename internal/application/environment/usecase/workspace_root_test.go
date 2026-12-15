@@ -36,10 +36,10 @@ func TestValidateEnvironmentHandoverAllowsSourceLocalWorkspacePlatform(t *testin
 	item := model.Environment{
 		ProjectId:     "project-1",
 		Code:          "project-1",
-		TargetType:    model.EnvironmentTargetTypeLocal,
+		Platform:      model.EnvironmentPlatformLinux,
 		WorkspaceRoot: "/app/data",
 	}
-	if err := validateEnvironment(item, model.EnvironmentPlatformWindows, false, true); err != nil {
+	if err := validateEnvironment(item, true); err != nil {
 		t.Fatalf("handover environment rejected source workspace root: %v", err)
 	}
 }

@@ -70,8 +70,10 @@ func startTestLocalTerminal(t *testing.T, directory string) environmentport.Term
 		t.Error("terminal invoked Docker path resolution")
 		return "", fmt.Errorf("Docker unavailable")
 	})
-	session, err := runner.StartTerminal(ctx, environmentport.Target{Environment: model.Environment{
-		TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: directory}}, 80, 24)
+	session, err := runner.StartTerminal(ctx, environmentport.Target{
+		Environment: model.Environment{WorkspaceRoot: directory},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeLocal},
+	}, 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}

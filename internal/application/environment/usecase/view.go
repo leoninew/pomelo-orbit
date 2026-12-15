@@ -10,45 +10,101 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-func (s Service) viewWithTargetWarning(ctx context.Context, item model.Environment) (environmentdto.View, error) {
-	view := s.toView(item)
-	reader, ok := s.environments.(environmentTargetReader)
-	if !ok {
-		return view, nil
+func (s Service) viewWithTargetWarnings(ctx context.Context, item model.Environment) (environmentdto.View, error) {
+	accesses, err := s.environments.ListEnvironmentAccesses(ctx, item.Id)
+	if err != nil {
+		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to list environment accesses", err)
 	}
-	host, port := "", 0
-	if item.SSH != nil {
-		host, port = item.SSH.Host, item.SSH.Port
-	}
-	// Matching configuration suggests overlap; it does not identify a Docker daemon.
-	_, err := reader.EnvironmentByTarget(ctx, item.ProjectId, item.TargetType, host, port)
-	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment target", err)
-	}
-	view.TargetMayBeShared = err == nil
-	return view, nil
-}
-
-func (s Service) toView(item model.Environment) environmentdto.View {
-	view := environmentdto.View{
-		Id: item.Id, ProjectId: item.ProjectId, Code: item.Code,
-		TargetType: item.TargetType, TargetRevision: item.TargetRevision,
-		LastProbeRevision: item.LastProbeRevision, LastProbeStatus: item.LastProbeStatus,
-		LastProbeAt: item.LastProbeAt, LastProbeDiagnostic: item.LastProbeDiagnostic,
-		GatewayApplicationId: item.GatewayApplicationId, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
-	}
-	if item.IsLocal() {
-		view.Local = &environmentdto.LocalTargetView{
-			WorkspaceRoot: item.WorkspaceRoot,
-			Platform:      s.localDisplay.Platform, Host: s.localDisplay.Host, Username: s.localDisplay.Username,
+	nodeId := s.currentNodeId()
+	var activeAccessId *string
+	if nodeId != "" {
+		binding, err := s.environments.EnvironmentNodeAccess(ctx, item.Id, nodeId)
+		if err == nil {
+			id := binding.AccessId
+			activeAccessId = &id
+		} else if !errors.Is(err, repository.ErrNotFound) {
+			return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to load active environment access", err)
 		}
 	}
-	if item.SSH != nil {
-		view.SSH = &environmentdto.SSHTargetView{
-			Platform: item.SSH.Platform, Host: item.SSH.Host, Port: item.SSH.Port,
-			Username: item.SSH.Username, WorkspaceRoot: item.WorkspaceRoot,
-			HostKeyFingerprint: item.SSH.HostKeyFingerprint,
-			HostIdentityPolicy: item.SSH.HostIdentityPolicy,
+
+	reader, hasTargetReader := s.environments.(environmentAccessTargetReader)
+	accessViews := make([]environmentdto.AccessView, 0, len(accesses))
+	for _, access := range accesses {
+		shared := false
+		if hasTargetReader {
+			if access.IsLocal() && access.LocalNodeId != nil && *access.LocalNodeId != "" {
+				_, err := reader.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, *access.LocalNodeId, "", 0)
+				if err != nil && !errors.Is(err, repository.ErrNotFound) {
+					return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
+				}
+				shared = err == nil
+			} else if access.IsSSH() {
+				_, err := reader.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, "", access.SSH.Host, access.SSH.Port)
+				if err != nil && !errors.Is(err, repository.ErrNotFound) {
+					return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
+				}
+				shared = err == nil
+			}
+		}
+		accessViews = append(accessViews, s.toAccessView(item.Platform, access, activeAccessId, shared))
+	}
+
+	return environmentdto.View{
+		Id:                   item.Id,
+		ProjectId:            item.ProjectId,
+		Code:                 item.Code,
+		Platform:             item.Platform,
+		WorkspaceRoot:        item.WorkspaceRoot,
+		TargetRevision:       item.TargetRevision,
+		GatewayApplicationId: item.GatewayApplicationId,
+		CurrentNodeId:        nodeId,
+		LocalDisplay:         s.localDisplay,
+		ActiveAccessId:       activeAccessId,
+		Accesses:             accessViews,
+		CreatedAt:            item.CreatedAt,
+		UpdatedAt:            item.UpdatedAt,
+	}, nil
+}
+
+func (s Service) toAccessView(environmentPlatform string, access model.EnvironmentAccess, activeAccessId *string, targetMayBeShared bool) environmentdto.AccessView {
+	nodeId := s.currentNodeId()
+	isActive := activeAccessId != nil && *activeAccessId == access.Id
+	needsLocalClaim := access.IsLocal() && access.LocalNodeId == nil
+	canActivate := false
+	if nodeId != "" {
+		if access.IsSSH() {
+			canActivate = true
+		} else if access.IsLocal() {
+			platformMatches := s.localDisplay.Platform == "" || environmentPlatform == "" || environmentPlatform == s.localDisplay.Platform
+			canActivate = (access.LocalNodeId == nil && platformMatches) || (access.LocalNodeId != nil && *access.LocalNodeId == nodeId)
+		}
+	}
+	view := environmentdto.AccessView{
+		Id:                  access.Id,
+		EnvironmentId:       access.EnvironmentId,
+		Name:                access.Name,
+		TargetType:          access.TargetType,
+		LocalNodeId:         access.LocalNodeId,
+		TargetMayBeShared:   targetMayBeShared,
+		IsActiveOnNode:      isActive,
+		CanActivateOnNode:   canActivate,
+		NeedsLocalClaim:     needsLocalClaim,
+		Revision:            access.Revision,
+		LastProbeRevision:   access.LastProbeRevision,
+		LastProbeStatus:     access.LastProbeStatus,
+		LastProbeAt:         access.LastProbeAt,
+		LastProbeDiagnostic: access.LastProbeDiagnostic,
+		CreatedAt:           access.CreatedAt,
+		UpdatedAt:           access.UpdatedAt,
+	}
+	if access.SSH != nil {
+		view.SSH = &environmentdto.SSHAccessView{
+			Host:               access.SSH.Host,
+			Port:               access.SSH.Port,
+			Username:           access.SSH.Username,
+			HasCredential:      access.HasSSHCredentialBinding(),
+			HostKeyFingerprint: access.SSH.HostKeyFingerprint,
+			HostIdentityPolicy: access.SSH.HostIdentityPolicy,
 		}
 	}
 	return view

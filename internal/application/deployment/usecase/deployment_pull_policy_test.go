@@ -2,7 +2,6 @@ package deploymentsvc
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,7 +32,7 @@ func TestDeploymentPullPolicyIsSavedAndExecuted(t *testing.T) {
 				restartPolicy := "unless-stopped"
 				store.components[0].RestartPolicy = &restartPolicy
 				input := deploymentdto.DeployServiceInput{
-					DeploymentDirectory: filepath.ToSlash(t.TempDir()), EnvironmentTargetRevision: 1,
+					DeploymentDirectory: "/custom/pull-policy", EnvironmentTargetRevision: 1,
 				}
 				want := policy
 				if policy == "" {

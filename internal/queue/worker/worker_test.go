@@ -50,7 +50,7 @@ func testWorkerDelivery(t *testing.T, handlerErr, storeErr error) {
 		}
 		return handlerErr
 	}))
-	worker := New(repo, router, slog.New(slog.NewTextHandler(io.Discard, nil)), Config{WorkerId: "worker-1", PollInterval: time.Second, LeaseDuration: time.Minute, Concurrency: 1})
+	worker := New(repo, router, slog.New(slog.NewTextHandler(io.Discard, nil)), Config{WorkerId: "worker-1", NodeId: "node-a", PollInterval: time.Second, LeaseDuration: time.Minute, Concurrency: 1})
 	err := worker.runOnce(ctx, 0)
 	if storeErr == nil {
 		if err != nil {
@@ -59,8 +59,8 @@ func testWorkerDelivery(t *testing.T, handlerErr, storeErr error) {
 	} else if !errors.Is(err, storeErr) || (handlerErr != nil && !errors.Is(err, handlerErr)) {
 		t.Fatalf("delivery error=%v, want storage error and original handler failure", err)
 	}
-	if calls != 1 || repo.workerId != "worker-1" || repo.lease != time.Minute || repo.claimCtx != ctx {
-		t.Fatalf("claim worker=%s lease=%v handler calls=%d", repo.workerId, repo.lease, calls)
+	if calls != 1 || repo.workerId != "worker-1" || repo.nodeId != "node-a" || repo.lease != time.Minute || repo.claimCtx != ctx {
+		t.Fatalf("claim worker=%s node=%s lease=%v handler calls=%d", repo.workerId, repo.nodeId, repo.lease, calls)
 	}
 	if handlerErr == nil {
 		if repo.completed != claimed.Id || repo.failed != "" {
@@ -75,6 +75,7 @@ type deliveryStore struct {
 	task        tasksvc.Task
 	claimCtx    context.Context
 	workerId    string
+	nodeId      string
 	lease       time.Duration
 	completed   string
 	failed      string
@@ -82,8 +83,8 @@ type deliveryStore struct {
 	resultError error
 }
 
-func (s *deliveryStore) ClaimNext(ctx context.Context, workerId string, lease time.Duration) (*tasksvc.Task, error) {
-	s.claimCtx, s.workerId, s.lease = ctx, workerId, lease
+func (s *deliveryStore) ClaimNext(ctx context.Context, workerId string, nodeId string, lease time.Duration) (*tasksvc.Task, error) {
+	s.claimCtx, s.workerId, s.nodeId, s.lease = ctx, workerId, nodeId, lease
 	return &s.task, nil
 }
 func (s *deliveryStore) Complete(_ context.Context, id string) error {

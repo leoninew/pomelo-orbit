@@ -53,7 +53,8 @@ func takeoverTestService(t *testing.T) (Service, *stores, *sql.DB) {
 		"INSERT INTO application (id,project_id,name,code,kind) VALUES ('app-1','project-1','App','app','standard')",
 		"INSERT INTO version (id,application_id,label,status) VALUES ('version-1','app-1','v1','unpublished')",
 		"INSERT INTO version (id,application_id,label,status) VALUES ('version-2','app-1','v2','unpublished')",
-		"INSERT INTO environment (id,project_id,code,target_type,workspace_root,target_revision) VALUES ('environment-1','project-1','project','local','/workspace',1)",
+		"INSERT INTO environment (id,project_id,code,platform,workspace_root,target_revision) VALUES ('environment-1','project-1','project','linux','/workspace',1)",
+		"INSERT INTO environment_access (id,environment_id,name,target_type,local_slot,local_node_id,revision) VALUES ('access-1','environment-1','local','local',1,'node-a',1)",
 		"INSERT INTO service (id,project_id,application_id,code,version_id,status,deployment_directory,directory_target_revision) VALUES ('service-1','project-1','app-1','example','version-1','stopped','/custom/example',1)",
 		"INSERT INTO service (id,project_id,application_id,code,version_id,status,deployment_directory,directory_target_revision) VALUES ('service-2','project-1','app-1','other','version-1','running','/custom/other',1)",
 	} {
@@ -62,8 +63,11 @@ func takeoverTestService(t *testing.T) (Service, *stores, *sql.DB) {
 		}
 	}
 	store := &stores{ProjectReader: takeoverProjectReader{}, ApplicationStore: applicationrepo.NewRepository(database), ServiceStore: servicerepo.NewRepository(database), DeploymentStore: deploymentrepo.NewRepository(database)}
-	target := environmentport.Target{Environment: model.Environment{Id: "environment-1", ProjectId: "project-1", TargetType: model.EnvironmentTargetTypeLocal, TargetRevision: 1}}
-	service := NewCommandService(store, store, store, store, dispatch.NewDeploymentDispatcher(tasksvc.New(taskrepo.NewRepository(database), 1)), nil, staticTargetResolver{target: target}, nil, nil, nil, nil, nil, tx.NewTransactionRunner(database), nil, lifecycleCommandsFake{})
+	target := environmentport.Target{
+		Environment: model.Environment{Id: "environment-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux, TargetRevision: 1},
+		Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
+	}
+	service := NewCommandService(store, store, store, store, dispatch.NewDeploymentDispatcher(tasksvc.New(taskrepo.NewRepository(database), 1, "node-a")), nil, staticTargetResolver{target: target}, nil, nil, nil, nil, nil, tx.NewTransactionRunner(database), nil, lifecycleCommandsFake{})
 	return service, store, database
 }
 

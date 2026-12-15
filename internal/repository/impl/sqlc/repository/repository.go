@@ -52,7 +52,7 @@ func (r Repository) ListRepositories(ctx context.Context, page int, perPage int,
 	}
 	items := make([]model.Repository, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt))
+		items = append(items, repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.GitCredentialName, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt))
 	}
 	return repository.Page[model.Repository]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
@@ -62,7 +62,7 @@ func (r Repository) Repository(ctx context.Context, id string) (model.Repository
 	if err != nil {
 		return model.Repository{}, fmt.Errorf("load repository %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt), nil
+	return repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.GitCredentialName, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt), nil
 }
 
 func (r Repository) RepositoryByCode(ctx context.Context, code string) (model.Repository, error) {
@@ -70,7 +70,7 @@ func (r Repository) RepositoryByCode(ctx context.Context, code string) (model.Re
 	if err != nil {
 		return model.Repository{}, fmt.Errorf("load repository by code %s: %w", code, sqlcommon.TranslateError(err))
 	}
-	return repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt), nil
+	return repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.GitCredentialName, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt), nil
 }
 
 func (r Repository) CreateRepository(ctx context.Context, repo model.Repository) error {
@@ -135,7 +135,7 @@ func (r Repository) RepositoryHasBoundPipelines(ctx context.Context, id string) 
 func repositoryFrom(
 	id string,
 	name, code, repositoryType, repositoryUrl string,
-	gitCredentialId sql.NullString,
+	gitCredentialId, gitCredentialName sql.NullString,
 	variableOverrides, defaultBranch string,
 	createdAt, updatedAt time.Time,
 ) model.Repository {
@@ -146,6 +146,7 @@ func repositoryFrom(
 		RepositoryType:    repositoryType,
 		RepositoryUrl:     repositoryUrl,
 		GitCredentialId:   dbmodel.StringPtr(gitCredentialId),
+		GitCredentialName: dbmodel.StringPtr(gitCredentialName),
 		VariableOverrides: variableOverrides,
 		DefaultBranch:     defaultBranch,
 		CreatedAt:         createdAt,

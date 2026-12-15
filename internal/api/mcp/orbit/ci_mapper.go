@@ -53,7 +53,7 @@ func credentialMetadata(value model.Credential) map[string]any {
 func repositoryOutput(value model.Repository) map[string]any {
 	return map[string]any{
 		"id": value.Id, "name": value.Name, "code": value.Code, "repository_type": value.RepositoryType, "repository_url": value.RepositoryUrl,
-		"git_credential_id": value.GitCredentialId, "default_branch": value.DefaultBranch, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
+		"git_credential_id": value.GitCredentialId, "git_credential_name": value.GitCredentialName, "default_branch": value.DefaultBranch, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
 	}
 }
 

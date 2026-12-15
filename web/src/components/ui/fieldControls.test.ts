@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import AppInput from './AppInput.vue';
 import AppTextarea from './AppTextarea.vue';
+import ComboboxSelect, { type ComboboxOption } from './ComboboxSelect.vue';
 import SearchControl from './SearchControl.vue';
 
 let app: App | undefined;
@@ -208,5 +209,43 @@ describe('shared field interactions', () => {
     await nextTick();
     expect(value.value).toBe('');
     expect(onInput).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs combobox displayed label without emitting search until user types', async () => {
+    const value = ref('cred-1');
+    const options = ref<ComboboxOption[]>([]);
+    const onSearch = vi.fn();
+    const root = await mount(() =>
+      h(ComboboxSelect, {
+        modelValue: value.value,
+        options: options.value,
+        placeholder: '不使用凭据',
+        portal: false,
+        onSearch,
+        'onUpdate:modelValue': (next: string | number) => {
+          value.value = String(next);
+        },
+      })
+    );
+    const input = element<HTMLInputElement>(root, 'input');
+    expect(input.value).toBe('');
+    expect(onSearch).not.toHaveBeenCalled();
+
+    options.value = [{ value: 'cred-1', label: 'Gitea Token' }];
+    await nextTick();
+    expect(input.value).toBe('Gitea Token');
+    expect(onSearch).not.toHaveBeenCalled();
+
+    input.value = 'github';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(onSearch).toHaveBeenCalledWith('github');
+
+    clearButton(root, 'common.clearSelection').click();
+    await nextTick();
+    expect(value.value).toBe('');
+    expect(input.value).toBe('');
+    expect(onSearch).toHaveBeenLastCalledWith('');
   });
 });

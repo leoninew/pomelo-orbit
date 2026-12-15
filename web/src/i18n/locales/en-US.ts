@@ -459,7 +459,6 @@ export default {
         namePlaceholder: 'e.g. LAN SSH, Public SSH, or Local',
         localNode: 'Bound Node',
         localNodeUnbound: 'Unbound',
-        probeStale: 'Config changed',
         activate: 'Activate',
         claimAndActivate: 'Bind & Activate',
         activateOnCreate: 'Activate immediately on current node ({nodeId})',

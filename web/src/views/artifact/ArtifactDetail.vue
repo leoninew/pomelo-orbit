@@ -17,7 +17,7 @@
         <dl class="app-detail-info-grid">
           <div class="flex gap-2 sm:col-span-2">
             <dt>ID</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">{{ artifact.id }}</dd>
+            <dd class="min-w-0 break-all text-sm text-foreground">{{ artifact.id }}</dd>
           </div>
           <div class="flex gap-2">
             <dt>名称</dt>
@@ -45,23 +45,23 @@
           </div>
           <div class="flex gap-2">
             <dt>Tag</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">{{ artifact.tag }}</dd>
+            <dd class="min-w-0 break-all text-sm text-foreground">{{ artifact.tag }}</dd>
           </div>
           <div class="flex gap-2 sm:col-span-2">
             <dt>镜像引用</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+            <dd class="min-w-0 break-all text-sm text-foreground">
               {{ artifact.image_ref }}
             </dd>
           </div>
           <div v-if="artifact.remote_digest" class="flex gap-2 sm:col-span-2">
             <dt>远端 Digest</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+            <dd class="min-w-0 break-all text-sm text-foreground">
               {{ artifact.remote_digest }}
             </dd>
           </div>
           <div class="flex gap-2 sm:col-span-2">
             <dt>本地镜像 SHA256</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">
+            <dd class="min-w-0 break-all text-sm text-foreground">
               {{ artifact.local_image_sha256 }}
             </dd>
           </div>
@@ -80,12 +80,12 @@
               <router-link
                 v-if="artifact.pipeline_run_exists"
                 :to="`/pipeline-run/${artifact.pipeline_run_id}`"
-                class="app-link break-all font-mono text-sm"
+                class="app-link break-all text-sm"
               >
                 {{ artifact.pipeline_run_id }}
               </router-link>
               <span v-else class="inline-flex flex-wrap items-center gap-1.5">
-                <span class="break-all font-mono text-sm text-muted-foreground">
+                <span class="break-all text-sm text-muted-foreground">
                   {{ artifact.pipeline_run_id }}
                 </span>
                 <AppBadge>已删除</AppBadge>
@@ -124,10 +124,7 @@
           </div>
           <div class="flex gap-2 sm:col-span-2">
             <dt>源码提交 SHA</dt>
-            <dd
-              v-if="artifact.source_commit_sha"
-              class="min-w-0 break-all font-mono text-sm text-foreground"
-            >
+            <dd v-if="artifact.source_commit_sha" class="min-w-0 break-all text-sm text-foreground">
               {{ artifact.source_commit_sha }}
             </dd>
             <dd v-else class="text-muted-foreground">—</dd>

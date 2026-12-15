@@ -61,7 +61,7 @@
         <dl class="app-detail-info-grid">
           <div class="flex gap-2">
             <dt>{{ t('pipelineRun.fields.runId') }}</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">{{ run.id }}</dd>
+            <dd class="min-w-0 break-all text-sm text-foreground">{{ run.id }}</dd>
           </div>
           <div class="flex gap-2">
             <dt>流水线</dt>
@@ -321,7 +321,7 @@
             </thead>
             <tbody>
               <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
-                <td class="break-all font-mono text-sm">
+                <td class="break-all text-sm">
                   <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                     {{ artifact.id }}
                   </router-link>

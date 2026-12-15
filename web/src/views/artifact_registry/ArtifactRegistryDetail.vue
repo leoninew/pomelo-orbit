@@ -108,7 +108,7 @@
           </thead>
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
-              <td class="break-all font-mono text-sm">
+              <td class="break-all text-sm">
                 <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                   {{ artifact.id }}
                 </router-link>
@@ -125,17 +125,14 @@
                   :text="artifact.pipeline_run_id"
                   as-child
                 >
-                  <router-link
-                    :to="`/pipeline-run/${artifact.pipeline_run_id}`"
-                    class="app-link font-mono"
-                  >
+                  <router-link :to="`/pipeline-run/${artifact.pipeline_run_id}`" class="app-link">
                     {{ artifact.pipeline_run_id }}
                   </router-link>
                 </AppTruncatedText>
                 <div v-else class="flex items-center gap-1.5 min-w-0">
                   <AppTruncatedText
                     :text="artifact.pipeline_run_id"
-                    class="min-w-0 font-mono text-muted-foreground"
+                    class="min-w-0 text-muted-foreground"
                   />
                   <AppBadge class="shrink-0">已删除</AppBadge>
                 </div>

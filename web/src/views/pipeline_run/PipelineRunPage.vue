@@ -40,7 +40,7 @@
           </thead>
           <tbody>
             <tr v-for="run in filteredRuns" :key="run.id">
-              <td class="break-all font-mono text-sm">
+              <td class="break-all text-sm">
                 <router-link :to="`/pipeline-run/${run.id}`" class="app-link">
                   {{ run.id }}
                 </router-link>

@@ -451,7 +451,6 @@ export default {
         namePlaceholder: '例如 内网 SSH、公网 SSH 或本机',
         localNode: '归属节点',
         localNodeUnbound: '未绑定',
-        probeStale: '配置已变更',
         activate: '启用',
         claimAndActivate: '绑定启用',
         activateOnCreate: '创建后立即在当前节点（{nodeId}）启用',

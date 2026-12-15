@@ -105,7 +105,7 @@
       <img src="/logo-128.png" alt="Pomelo Orbit Logo" class="size-14" width="56" height="56" />
       <div>
         <p class="text-base font-normal text-foreground">Pomelo Orbit</p>
-        <p class="mt-1 font-mono text-sm text-muted-foreground">
+        <p class="mt-1 text-sm text-muted-foreground">
           {{ t('app.versionLabel', { version: runtimeConfig.appVersion }) }}
         </p>
       </div>

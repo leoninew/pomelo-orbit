@@ -3,11 +3,16 @@
     <div class="app-toolbar-simple">
       <DetailPageHeader :items="[]" :title="t('project.environment.title')" />
       <div
-        v-if="!loading && !loadError && projectStore.activeProjectId && environment"
+        v-if="
+          !loading &&
+          !loadError &&
+          projectStore.activeProjectId &&
+          environment &&
+          activeAccess?.target_type === 'ssh'
+        "
         class="flex flex-wrap items-center gap-3"
       >
         <button
-          v-if="activeAccess?.target_type === 'ssh'"
           type="button"
           class="app-button px-4"
           :disabled="operating"
@@ -16,23 +21,6 @@
           <KeyRound class="size-4" aria-hidden="true" />
           {{ t('project.initialization.sshCommand') }}
         </button>
-        <AppTooltip
-          :content="
-            !activeAccess ? t('project.environment.terminalRequiresActiveAccess') : undefined
-          "
-        >
-          <span :tabindex="!activeAccess ? 0 : undefined">
-            <button
-              type="button"
-              class="app-button-primary px-5"
-              :disabled="!activeAccess"
-              @click="showTerminal = true"
-            >
-              <SquareTerminal class="size-4" aria-hidden="true" />
-              {{ t('project.environment.terminal.title') }}
-            </button>
-          </span>
-        </AppTooltip>
       </div>
     </div>
 
@@ -110,8 +98,9 @@
       </DetailInfoCard>
 
       <DetailInfoCard :title="t('project.environment.sections.readiness')">
-        <template v-if="activeAccess" #actions>
+        <template #actions>
           <button
+            v-if="activeAccess"
             type="button"
             class="app-button h-9 px-3"
             :disabled="operating || !canProbeActiveAccess"
@@ -129,6 +118,23 @@
                 : t('project.environment.probe')
             }}
           </button>
+          <AppTooltip
+            :content="
+              !activeAccess ? t('project.environment.terminalRequiresActiveAccess') : undefined
+            "
+          >
+            <span :tabindex="!activeAccess ? 0 : undefined">
+              <button
+                type="button"
+                class="app-button-primary h-9 px-3"
+                :disabled="!activeAccess"
+                @click="showTerminal = true"
+              >
+                <SquareTerminal class="size-4" aria-hidden="true" />
+                {{ t('project.environment.terminal.title') }}
+              </button>
+            </span>
+          </AppTooltip>
         </template>
         <AppEmptyState
           v-if="!activeAccess"
@@ -139,13 +145,12 @@
           <div class="flex gap-2">
             <dt>{{ t('project.environment.activeAccess') }}</dt>
             <dd class="min-w-0 break-all text-foreground">
-              {{ activeAccess.name }} ·
-              {{ t(`project.environment.targetTypes.${activeAccess.target_type}`) }}
+              {{ activeAccess.name }}
             </dd>
           </div>
           <div class="flex gap-2">
             <dt>{{ t('project.environment.lastProbeStatus') }}</dt>
-            <dd class="flex flex-wrap items-center gap-2">
+            <dd>
               <AppBadge
                 v-if="activeAccess.last_probe_status"
                 variant="status"
@@ -153,16 +158,7 @@
               >
                 {{ t(`project.environment.probeStates.${activeAccess.last_probe_status}`) }}
               </AppBadge>
-              <span
-                v-if="
-                  activeAccess.last_probe_status &&
-                  activeAccess.last_probe_revision !== activeAccess.revision
-                "
-                class="text-muted-foreground"
-              >
-                ({{ t('project.environment.access.probeStale') }})
-              </span>
-              <span v-else-if="!activeAccess.last_probe_status" class="text-muted-foreground">
+              <span v-else class="text-muted-foreground">
                 {{ t('common.notSet') }}
               </span>
             </dd>
@@ -175,12 +171,6 @@
                   ? formatTime(activeAccess.last_probe_at)
                   : t('common.notSet')
               }}
-            </dd>
-          </div>
-          <div v-if="activeAccess.target_type === 'local'" class="flex gap-2">
-            <dt>{{ t('project.environment.access.localNode') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
-              {{ activeAccess.local_node_id || t('common.notSet') }}
             </dd>
           </div>
           <div v-if="activeAccess.target_type === 'ssh' && activeAccess.ssh" class="flex gap-2">

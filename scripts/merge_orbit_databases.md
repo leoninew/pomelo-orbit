@@ -7,7 +7,7 @@
 - **不搬运非数据库资源**：仅同步 PostgreSQL 业务数据，不搬运磁盘工作区或 Docker 镜像。
 - **按库保留环境配置**：`environment` 本体、`environment_access`、`environment_node_access` 与 `environment_credential` 各自原样保留，不在两库间同步（当同名项目两侧 `environment.id` 需要对齐时，仅就地更新本侧保留记录的 `environment_id` 引用）。
 - **不合并账号与权限表**：`user`、`user_role`、`role`、`role_permission`、`permission`、`login_history`、`mcp_access_token`、`schema_migrations` 排除在外。
-- **按最后操作时间裁决**：不依赖部署、流水线运行或后台任务的当前状态；每条记录依次取 `updated_at`、`finished_at`、`started_at`、`created_at` 中首个非空时间。时间相同且内容不同则阻断。`version`、`service`、`gateway_config`、`pipeline`、`pipeline_run` 的关联子配置随胜出父记录整体选取。
+- **按最后操作时间裁决**：不依赖部署、流水线运行或后台任务的当前状态；每条记录依次取 `updated_at`、`finished_at`、`started_at`、`created_at` 中首个非空时间。时间相同且内容不同则阻断。`version`、`service`、`gateway_config`、`pipeline`、`pipeline_run` 的关联子配置（如 `pipeline_run_output`）随胜出父记录整体选取；仓库制品记录 `registry_artifact` 生命周期独立于 `pipeline_run`，按自身主键合并并保留已删除运行的历史溯源快照。
 - **Schema 一致性检查**：仅比对 `public.schema_migrations`（要求两边版本一致且无 `dirty` 标记），不做完整索引/DDL 比对。
 - **凭据按库重加密**：两库可共用或各自使用独立的 `POMELO_ORBIT_JWT__SECRET_KEY`（Fernet 密钥）。合并时仅在内存用胜出方密钥解密 `repository_credential.encrypted_data` 并按对端密钥重加密写回，明文不写入终端输出、日志或 JSON 报告。
 

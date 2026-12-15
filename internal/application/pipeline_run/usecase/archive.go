@@ -60,7 +60,7 @@ func ArchiveImageRef(target model.RunArchiveTarget) string {
 	return archiveImageAddress(target.Host, target.Namespace, target.ImageName) + ":" + target.Tag
 }
 
-func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, runId string, stages []model.PipelineStage) ([]model.RunArchiveTarget, error) {
+func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, tag string, stages []model.PipelineStage) ([]model.RunArchiveTarget, error) {
 	var targets []model.RunArchiveTarget
 	cache := map[string]model.ArtifactRegistry{}
 	destinations := map[string]bool{}
@@ -97,7 +97,7 @@ func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactReg
 				return nil, apperror.New(apperror.KindValidation, "Duplicate archive image address: "+address)
 			}
 			destinations[address] = true
-			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, RegistryName: registry.Name, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: registry.CredentialId, Tag: "run-" + runId})
+			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, RegistryName: registry.Name, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: registry.CredentialId, Tag: tag})
 		}
 	}
 	return targets, nil

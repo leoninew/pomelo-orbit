@@ -55,7 +55,8 @@ ALL_TABLES = [
     'pipeline_stage_run',
     'pipeline_run_archive',
     'pipeline_run_version_binding',
-    'artifact',
+    'registry_artifact',
+    'pipeline_run_output',
     'background_task',
 ]
 
@@ -80,7 +81,7 @@ def fixture():
 
 def full_metadata():
     columns = []
-    project_scoped = {'project_member', 'environment', 'application', 'service', 'deployment', 'route', 'deployment_dialogue_conversation', 'pipeline_snapshot', 'pipeline_run', 'artifact'}
+    project_scoped = {'project_member', 'environment', 'application', 'service', 'deployment', 'route', 'deployment_dialogue_conversation', 'pipeline_snapshot', 'pipeline_run', 'registry_artifact', 'pipeline_run_output'}
     for table in ALL_TABLES:
         if table == 'environment_node_access':
             columns.extend([
@@ -118,8 +119,8 @@ def full_metadata():
         {'table_name': 'pipeline_stage_registry', 'kind': 'f', 'columns': ['stage_id'], 'target': 'pipeline_stage', 'definition': ''},
         {'table_name': 'pipeline_stage_registry', 'kind': 'f', 'columns': ['registry_id'], 'target': 'artifact_registry', 'definition': ''},
         {'table_name': 'pipeline_run_archive', 'kind': 'f', 'columns': ['pipeline_run_id'], 'target': 'pipeline_run', 'definition': ''},
-        {'table_name': 'artifact', 'kind': 'f', 'columns': ['artifact_registry_id'], 'target': 'artifact_registry', 'definition': ''},
-        {'table_name': 'artifact', 'kind': 'f', 'columns': ['source_artifact_id'], 'target': 'artifact', 'definition': ''},
+        {'table_name': 'registry_artifact', 'kind': 'f', 'columns': ['artifact_registry_id'], 'target': 'artifact_registry', 'definition': ''},
+        {'table_name': 'pipeline_run_output', 'kind': 'f', 'columns': ['source_output_id'], 'target': 'pipeline_run_output', 'definition': ''},
     ])
     return {'columns': columns, 'constraints': constraints}
 
@@ -148,6 +149,8 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         self.assertIn('pipeline_stage_registry', conditions)
         self.assertIn('stage_id IN', conditions['pipeline_stage_registry'])
         self.assertIn('pipeline_run_id IN', conditions['pipeline_run_archive'])
+        self.assertIn('project_id IN', conditions['registry_artifact'])
+        self.assertIn('pipeline_run_id IN', conditions['pipeline_run_output'])
         self.assertIn('environment_id IN (SELECT id FROM public.environment WHERE', conditions['environment_access'])
         self.assertIn('environment_id IN (SELECT id FROM public.environment WHERE', conditions['environment_node_access'])
         self.assertIn('access_id IN (SELECT id FROM public.environment_access WHERE environment_id IN', conditions['environment_credential'])
@@ -211,10 +214,15 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
             'pipeline_run_id': 'run-L',
             'targets': json.dumps([{'stage_id': 'stage-left', 'registry_id': 'reg-L', 'credential_id': 'cred-L'}]),
         }]
-        data['left']['artifact'] = [{
+        data['left']['registry_artifact'] = [{
             'id': 'art-L', 'project_id': 'proj-1', 'pipeline_run_id': 'run-L', 'repository_id': 'repo-L',
-            'pipeline_id': 'pipe-left', 'pipeline_stage_id': 'stage-left', 'collector': 'docker_image',
-            'name': 'img', 'artifact_registry_id': 'reg-L', 'source_artifact_id': None, 'created_at': OLDER,
+            'pipeline_id': 'pipe-left', 'pipeline_stage_id': 'stage-left',
+            'name': 'img', 'artifact_registry_id': 'reg-L', 'created_at': OLDER,
+        }]
+        data['left']['pipeline_run_output'] = [{
+            'id': 'out-L', 'project_id': 'proj-1', 'pipeline_run_id': 'run-L', 'repository_id': 'repo-L',
+            'pipeline_id': 'pipe-left', 'pipeline_stage_id': 'stage-left', 'collector': 'command',
+            'name': 'commit', 'source_output_id': None, 'created_at': OLDER,
         }]
 
         merged, mapping, decisions, cred_winners = merge.merge_project(data, keys, codecs)
@@ -224,7 +232,8 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         self.assertEqual(mapping['cred-L'], 'cred-R')
         self.assertEqual(mapping['repo-L'], 'repo-R')
         self.assertEqual(merged['artifact_registry'][0]['host'], 'new.registry.local')
-        self.assertEqual(merged['artifact'][0]['artifact_registry_id'], 'reg-R')
+        self.assertEqual(merged['registry_artifact'][0]['artifact_registry_id'], 'reg-R')
+        self.assertEqual(merged['pipeline_run_output'][0]['repository_id'], 'repo-R')
         archive_targets = json.loads(merged['pipeline_run_archive'][0]['targets'])
         self.assertEqual(archive_targets[0]['registry_id'], 'reg-R')
         self.assertEqual(archive_targets[0]['credential_id'], 'cred-R')
@@ -362,14 +371,39 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in merged['pipeline_snapshot']], ['snap-R'])
         self.assertTrue(all(row['snapshot_id'] == 'snap-R' for row in merged['pipeline_run']))
 
-    def test_self_referenced_artifact_rows_are_ordered_parent_before_child(self):
+    def test_self_referenced_pipeline_run_output_rows_are_ordered_parent_before_child(self):
         metadata = full_metadata()
         rows = [
-            {'id': 'art-image', 'source_artifact_id': 'art-commit'},
-            {'id': 'art-commit', 'source_artifact_id': None},
+            {'id': 'out-image', 'source_output_id': 'out-commit'},
+            {'id': 'out-commit', 'source_output_id': None},
         ]
-        ordered = merge.order_self_referenced_rows('artifact', rows, metadata)
-        self.assertEqual([row['id'] for row in ordered], ['art-commit', 'art-image'])
+        ordered = merge.order_self_referenced_rows('pipeline_run_output', rows, metadata)
+        self.assertEqual([row['id'] for row in ordered], ['out-commit', 'out-image'])
+
+    def test_registry_artifact_surviving_deleted_pipeline_run_passes_audit(self):
+        data, keys = fixture()
+        data['left']['registry_artifact'] = [{
+            'id': 'art-orphan-run', 'project_id': 'proj-1', 'artifact_registry_id': None,
+            'pipeline_run_id': 'run-deleted', 'repository_id': 'repo-deleted',
+            'pipeline_id': 'pipe-deleted', 'pipeline_stage_id': 'stage-deleted',
+            'name': 'api', 'created_at': OLDER,
+        }]
+        merged, mapping, _, cred_winners = merge.merge_project(data, keys)
+        by_side = merge.merged_rows_by_side(data, merged, cred_winners, mapping, {})
+        conditions = {'project': 'true', 'registry_artifact': 'true'}
+
+        class AuditDB:
+            def __init__(self, side):
+                self.side = side
+
+            def query(self, sql):
+                if 'HAVING count(*)>0' in sql:
+                    return []
+                return [{'table_name': table, 'id': row['id']} for table, rows in data[self.side].items() for row in rows if 'id' in row]
+
+        missing, _, _ = merge.audit({'left': AuditDB('left'), 'right': AuditDB('right')}, data, by_side, mapping, conditions)
+        self.assertEqual(missing, [])
+        self.assertEqual([row['id'] for row in by_side['right']['registry_artifact']], ['art-orphan-run'])
 
     def test_transaction_sql_safely_renames_upserts_and_deletes_global_rows(self):
         metadata = full_metadata()
@@ -600,13 +634,17 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         self.assertEqual(mapping, {})
         self.assertEqual(len(merged['route']), 2)
 
-        # Cross-project version_component -> artifact reference is valid in Orbit.
+        # Cross-project version_component -> registry_artifact reference is valid in Orbit.
         merge.semantic_audit({
             'application': [{'id': 'a1', 'project_id': 'p1'}],
             'version': [{'id': 'v1', 'application_id': 'a1'}],
             'version_component': [{'id': 'vc1', 'version_id': 'v1', 'artifact_id': 'art1'}],
             'pipeline_run': [{'id': 'run1', 'project_id': 'p2', 'pipeline_id': 'pl1', 'snapshot_id': 'snap1'}],
-            'artifact': [{'id': 'art1', 'project_id': 'p2', 'pipeline_run_id': 'run1', 'source_artifact_id': None}],
+            'registry_artifact': [{'id': 'art1', 'project_id': 'p2', 'pipeline_run_id': 'run1'}],
+            'pipeline_run_output': [
+                {'id': 'out1', 'project_id': 'p2', 'pipeline_run_id': 'run1', 'source_output_id': None},
+                {'id': 'out2', 'project_id': 'p2', 'pipeline_run_id': 'run1', 'source_output_id': 'out1'},
+            ],
         })
 
     def test_preflight_check_key_env_file_and_run_pipeline(self):
@@ -621,7 +659,7 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         }]
         metadata = full_metadata()
         states = copy.deepcopy(data)
-        versions = {'left': 63, 'right': 64}
+        versions = {'left': 65, 'right': 67}
         events = []
 
         class PipelineDB:
@@ -642,6 +680,11 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
 
             def query(self, sql):
                 if 'AS tbl, COUNT(*)' in sql:
+                    if versions[self.side] < 67:
+                        for new_table in ('registry_artifact', 'pipeline_run_output', 'environment_access', 'environment_node_access'):
+                            if f'public."{new_table}"' in sql:
+                                raise merge.MergeError(f'relation "{new_table}" does not exist')
+                        return [{'tbl': table, 'cnt': len(states[self.side].get(table, []))} for table in merge.PREFLIGHT_CORE_COUNT_TABLES]
                     return [{'tbl': table, 'cnt': len(states[self.side].get(table, []))} for table in merge.PREFLIGHT_COUNT_TABLES]
                 if 'SELECT id, name, encrypted_data FROM public.repository_credential' in sql:
                     return copy.deepcopy(states[self.side].get('repository_credential', []))
@@ -673,8 +716,8 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
 
         def fake_migrate(side, dsn_env, cwd, key_source):
             events.append(('migrate', side))
-            versions[side] = 64
-            return {'before': 'version=63 state=clean', 'after': 'version=64 state=clean'}
+            versions[side] = 67
+            return {'before': 'version=65 state=clean', 'after': 'version=67 state=clean'}
 
         with tempfile.TemporaryDirectory() as directory:
             cwd = Path(directory)
@@ -687,7 +730,7 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
             key_file.write_text(f'POMELO_ORBIT_JWT__SECRET_KEY={shared_key}\n', encoding='utf-8')
             mig_dir = cwd / 'sql' / 'migration' / 'postgres'
             mig_dir.mkdir(parents=True)
-            (mig_dir / '000064_artifact_registry_timestamps.up.sql').write_text('-- stub\n', encoding='utf-8')
+            (mig_dir / '000067_environment_multi_access.up.sql').write_text('-- stub\n', encoding='utf-8')
             work_dir = cwd / 'work'
 
             with (
@@ -729,7 +772,7 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 # 3. run --no-dry-run --backup backs up before writes when explicitly requested
                 events.clear()
                 states['right']['project'] = [row for row in states['right']['project'] if row['id'] != 'proj-2']
-                versions['left'] = 63
+                versions['left'] = 65
                 run_with_backup_args = merge.options_parser().parse_args([
                     'run', '--cwd', str(cwd),
                     '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
@@ -777,23 +820,23 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         sample_check = {
             'command': 'check',
             'status': 'ready',
-            'repo_latest_migration': 64,
+            'repo_latest_migration': 67,
             'needs_migration': [],
             'sides': {
                 'left': {
                     'dsn_env': 'DBTALK_DSN_L',
                     'status': 'ok',
                     'target': {'host': '127.0.0.1', 'port': 15432, 'database': 'pomelo_orbit'},
-                    'migration': {'version': 64, 'dirty': False, 'count': 1},
-                    'counts': {'project': 10, 'pipeline_run': 154, 'artifact': 240},
+                    'migration': {'version': 67, 'dirty': False, 'count': 1},
+                    'counts': {'project': 10, 'pipeline_run': 154, 'registry_artifact': 42, 'pipeline_run_output': 240},
                     'credentials': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0},
                 },
                 'right': {
                     'dsn_env': 'DBTALK_DSN_R',
                     'status': 'ok',
                     'target': {'host': '10.126.126.2', 'port': 5432, 'database': 'pomelo_orbit'},
-                    'migration': {'version': 64, 'dirty': False, 'count': 1},
-                    'counts': {'project': 10, 'pipeline_run': 154, 'artifact': 240},
+                    'migration': {'version': 67, 'dirty': False, 'count': 1},
+                    'counts': {'project': 10, 'pipeline_run': 154, 'registry_artifact': 42, 'pipeline_run_output': 240},
                     'credentials': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0},
                 },
             },

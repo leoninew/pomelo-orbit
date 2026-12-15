@@ -315,7 +315,7 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 		if err != nil {
 			return err
 		}
-		variables, ref, err := buildPipelineRunVariables(repo, pipeline, snapshot, overrides)
+		variables, ref, runtimeDatetime, err := buildPipelineRunVariables(repo, pipeline, snapshot, overrides)
 		if err != nil {
 			return err
 		}
@@ -325,7 +325,7 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 		}
 		run = model.PipelineRun{Id: idutil.NewId(), ProjectId: pipeline.ProjectId, RepositoryId: repo.Id, RepositoryName: repo.Name, SnapshotId: snapshot.Id, PipelineId: pipeline.Id, PipelineName: pipeline.Name, PipelineVersion: pipeline.Version, Trigger: "manual", RepositoryRef: ref, VariablesSnapshot: variables, Status: status.WorkStatusWaitingToRun, RetryOf: retryOf}
 		applyRunTargetSnapshot(&run, target)
-		run.ArchiveTargets, err = freezeArchiveTargets(txCtx, s.registries, run.Id, stages)
+		run.ArchiveTargets, err = freezeArchiveTargets(txCtx, s.registries, runtimeDatetime, stages)
 		if err != nil {
 			return err
 		}
@@ -688,21 +688,22 @@ func parseOptionalRunTime(value, name string) (*time.Time, error) {
 	}
 	return &parsed, nil
 }
-func buildPipelineRunVariables(repo model.Repository, pipeline model.Pipeline, snapshot model.PipelineSnapshot, overrides pipelinevariable.RuntimeVariableOverrides) (string, string, error) {
+func buildPipelineRunVariables(repo model.Repository, pipeline model.Pipeline, snapshot model.PipelineSnapshot, overrides pipelinevariable.RuntimeVariableOverrides) (string, string, string, error) {
 	var stages []model.StageDefinition
 	if err := json.Unmarshal([]byte(snapshot.StagesSnapshot), &stages); err != nil {
-		return "", "", apperror.New(apperror.KindInternal, "Invalid pipeline snapshot stages")
+		return "", "", "", apperror.New(apperror.KindInternal, "Invalid pipeline snapshot stages")
 	}
 	declarations, variables, err := pipelinevariable.ResolveRuntimeVariables(repo, pipeline, stages, overrides)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	data, err := pipelinevariable.MarshalRuntimeVariableSnapshot(variables, declarations)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	ref := fmt.Sprint(variables.Global["repository_ref"])
-	return data, ref, nil
+	runtimeDatetime := fmt.Sprint(variables.Global["runtime_datetime"])
+	return data, ref, runtimeDatetime, nil
 }
 
 func versionContainsComponent(components []model.VersionComponent, name string) bool {

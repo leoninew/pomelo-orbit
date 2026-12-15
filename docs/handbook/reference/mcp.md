@@ -36,11 +36,11 @@
 
 | 调用前提 | 可用操作 |
 | --- | --- |
-| 项目成员 | CI 配置、运行与制品查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件）。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
+| 项目成员 | CI 配置、运行、仓库制品与运行输出查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件，且保留已推送仓库制品）。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
 | 项目已配置环境且当前节点已启用接入 | CI 触发、重试、取消、等待与阶段日志，有环境且当前节点启用接入即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
 | 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
 
-后两级缺少所需配置时返回 `project_not_ready`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
+缺少环境本体或网关记录时返回 `project_not_ready`；环境本体已存在但当前节点尚未启用接入时，`orbit_get_current_project` 返回 `environment_ready: false`，仍可调用 `orbit_get_project_environment`、`orbit_create_environment_access`、`orbit_activate_environment_access` 完成当前节点配置与启用，而执行类工具会返回 `environment_access_not_selected`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
 
 ## 工具集与调用契约
 
@@ -81,7 +81,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web AI 助手每轮对同一流水线最多发起一次触发或重试 |
 | `orbit_wait_pipeline_run` | 每次触发或重试后，把新 `run_id` 传给等待工具。可选 `timeout_seconds` 默认 300，范围 1–1800。核对 `run_id`、`timed_out` 和 `status`。`ran_to_completion` 表示成功，`faulted` 或 `canceled` 是其他终态，超时则报告当前状态并保留原 ID 继续查询 |
 | `orbit_pipeline_stage_log` | 传 `run_id`、`stage_run_id` 和可选字节 `offset`、`max_bytes`（默认 65536，上限 262144）。用返回的 `offset` 续读。`truncated` 表示有剩余字节，`is_complete` 表示阶段终态。阶段终结且剩余日志读完后停止 |
-| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | 按 `run_id` 列出当次制品，或按项目分页检索（可选 `repository_id`、`pipeline_id`、`search`、`page`、`per_page`）。用 `artifact_id` 回读制品，核对镜像引用和生成版本后再决定部署 |
+| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | `orbit_list_pipeline_run_artifacts` 按 `run_id` 同时返回本次推送的仓库制品 `artifacts` 与运行输出 `outputs`（`command`/`file`/未推送本地镜像）；`orbit_list_artifacts` 分页检索当前项目的仓库制品（可选 `artifact_registry_id`、`repository_id`、`pipeline_id`、`image_name`、`search`、`page`、`per_page`）；`orbit_get_artifact` 用 `artifact_id` 回读单条仓库制品（含仓库坐标、远端 digest、源码提交与生成版本血缘）后再决定部署 |
 | `orbit_cancel_pipeline_run`、`orbit_delete_pipeline_run` | 两者均传 `run_id`。取消用于等待中或运行中的记录，删除会移除终态记录及关联的本地或 SSH 运行文件 |
 
 ## 部署结果

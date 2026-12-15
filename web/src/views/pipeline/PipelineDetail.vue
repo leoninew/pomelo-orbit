@@ -687,7 +687,7 @@
   const editingImageOutput = ref<ImageOutput>();
   const archiveForm = reactive({ registry_id: '', image_name: '' });
   const archiveErrors = reactive({ registry_id: '', image_name: '' });
-  const archivePreviewTag = 'run-<runId>';
+  const archivePreviewTag = '<runtime_datetime>';
   const archiveRegistries = ref<ArtifactRegistryResp[]>([]);
   const registriesLoading = ref(false);
   const registryLoadError = ref('');

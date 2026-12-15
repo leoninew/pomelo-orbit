@@ -44,7 +44,7 @@
           @click="emit('select', conversation.id)"
         >
           <AppTruncatedText :text="conversation.title" as-child>
-            <span>{{ conversation.title }}</span>
+            <span class="dialogue-history-title">{{ conversation.title }}</span>
           </AppTruncatedText>
           <span class="mt-0.5 block text-sm text-muted-foreground">
             {{ formatRelativeTime(conversation.updated_at) }}

@@ -66,7 +66,7 @@
                 <div class="text-foreground">{{ item.observed_rule || '-' }}</div>
                 <ul
                   v-if="item.differences.length"
-                  class="mt-1 space-y-0.5 text-sm text-amber-700 dark:text-amber-400"
+                  class="mt-1 space-y-0.5 text-sm text-[var(--orbit-signal-warning-ink)]"
                 >
                   <li v-for="(diff, idx) in item.differences" :key="idx">{{ diff }}</li>
                 </ul>
@@ -78,7 +78,7 @@
                   <AppBadge
                     variant="status"
                     :tone="routeRuntimeStatusTone(item.runtime_status)"
-                    :class="item.differences.length ? 'cursor-help gap-1' : undefined"
+                    :class="item.differences.length ? 'cursor-help' : undefined"
                     :tabindex="item.differences.length ? 0 : undefined"
                   >
                     {{ t(`route.statusCheck.results.${item.runtime_status}`) }}

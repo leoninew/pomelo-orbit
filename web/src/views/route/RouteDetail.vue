@@ -115,7 +115,6 @@
             <dt>{{ t('common.status') }}</dt>
             <dd>
               <AppBadge variant="status" :tone="routeData.enabled ? 'success' : 'default'">
-                <CircleMinus v-if="!routeData.enabled" class="size-4 shrink-0" aria-hidden="true" />
                 {{ routeData.enabled ? t('route.status.enabled') : t('route.status.disabled') }}
               </AppBadge>
             </dd>
@@ -253,7 +252,6 @@
 <script setup lang="ts">
   import {
     ArrowLeft,
-    CircleMinus,
     ExternalLink,
     Play,
     PowerOff,

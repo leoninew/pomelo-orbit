@@ -33,7 +33,7 @@
         />
         <Plug
           v-else-if="status === 'connected'"
-          class="size-4 text-green-600 dark:text-green-400"
+          class="size-4 text-[var(--orbit-signal-success)]"
           aria-hidden="true"
         />
         <Unplug
@@ -69,7 +69,7 @@
       </p>
       <div
         ref="terminalElement"
-        class="min-h-0 flex-1 overflow-hidden rounded-md border border-border/50 bg-white p-2 dark:bg-[#1e1e1e]"
+        class="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-background p-2"
         :aria-label="t('project.environment.terminal.title')"
       />
     </div>
@@ -107,7 +107,7 @@
   const terminalTheme = computed(() =>
     effectiveTheme.value === 'dark'
       ? {
-          background: '#1e1e1e',
+          background: '#0a0a0d',
           foreground: '#d4d4d4',
           cursor: '#d4d4d4',
           selectionBackground: '#264f78',

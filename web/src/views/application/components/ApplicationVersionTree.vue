@@ -19,8 +19,9 @@
       @keydown.stop="handleKeydown($event, version.id)"
     >
       <div
-        class="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-accent"
-        :class="isSelected(version.id) ? 'bg-accent text-accent-foreground' : 'text-foreground'"
+        class="app-selectable-item flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2"
+        :data-selected="isSelected(version.id) ? '' : undefined"
+        :class="isSelected(version.id) ? '' : 'text-foreground'"
         @click="selectVersion(version.id)"
       >
         <button
@@ -39,7 +40,12 @@
             :class="expandedId === version.id ? 'rotate-90' : ''"
           />
         </button>
-        <Layers class="size-4 shrink-0 text-muted-foreground" />
+        <Layers
+          class="size-4 shrink-0"
+          :class="
+            isSelected(version.id) ? 'text-[var(--workspace-brand)]' : 'text-muted-foreground'
+          "
+        />
         <span class="min-w-0 flex-1 break-all">{{ version.label }}</span>
       </div>
       <ul
@@ -65,17 +71,21 @@
             :tabindex="focusKey === componentKey(version.id, component.id) ? 0 : -1"
             :aria-label="component.name"
             :aria-selected="isSelected(version.id, component.id)"
-            class="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            :class="
-              isSelected(version.id, component.id)
-                ? 'bg-accent text-accent-foreground'
-                : 'text-foreground'
-            "
+            class="app-selectable-item flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            :data-selected="isSelected(version.id, component.id) ? '' : undefined"
+            :class="isSelected(version.id, component.id) ? '' : 'text-foreground'"
             @click.stop="selectComponent(version.id, component.id)"
             @focus.stop="focusedKey = componentKey(version.id, component.id)"
             @keydown.stop="handleKeydown($event, version.id, component.id)"
           >
-            <Box class="size-4 shrink-0 text-muted-foreground" />
+            <Box
+              class="size-4 shrink-0"
+              :class="
+                isSelected(version.id, component.id)
+                  ? 'text-[var(--workspace-brand)]'
+                  : 'text-muted-foreground'
+              "
+            />
             <span class="min-w-0 flex-1 break-all">{{ component.name }}</span>
           </li>
           <li

@@ -92,7 +92,7 @@
               >
                 <MessageSquareText class="size-6" />
               </div>
-              <h1 class="text-base font-normal text-foreground">
+              <h1 class="text-base font-medium text-foreground">
                 {{ t('assistant.emptyTitle') }}
               </h1>
               <p class="text-sm text-muted-foreground">{{ t('assistant.empty') }}</p>

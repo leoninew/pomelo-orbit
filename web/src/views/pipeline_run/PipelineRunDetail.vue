@@ -32,8 +32,9 @@
         </button>
         <button
           v-if="run && !isComplete(run.status)"
-          class="app-button inline-flex h-9 items-center gap-2 px-3"
-          :class="isPolling ? 'text-primary' : ''"
+          type="button"
+          class="app-button h-9 px-3"
+          :aria-pressed="isPolling"
           @click="togglePolling"
         >
           <Loader2 class="h-4 w-4" :class="isPolling ? 'animate-spin' : ''" />

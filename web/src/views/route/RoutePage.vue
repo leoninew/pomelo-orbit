@@ -45,7 +45,7 @@
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="app-button h-10 px-3"
+          class="app-button px-3"
           :disabled="routeOperating || isSyncDialogOpen || !projectStore.activeProjectId"
           @click="isStatusCheckDialogOpen = true"
         >
@@ -54,7 +54,7 @@
         </button>
         <button
           type="button"
-          class="app-button-primary h-10 px-3"
+          class="app-button-primary px-3"
           :disabled="routeOperating"
           @click="openCreateModal"
         >
@@ -141,7 +141,6 @@
               </td>
               <td>
                 <AppBadge variant="status" :tone="route.enabled ? 'success' : 'default'">
-                  <CircleMinus v-if="!route.enabled" class="size-4 shrink-0" aria-hidden="true" />
                   {{ route.enabled ? t('route.status.enabled') : t('route.status.disabled') }}
                 </AppBadge>
               </td>
@@ -230,7 +229,7 @@
 </template>
 
 <script setup lang="ts">
-  import { Activity, CircleMinus, ExternalLink, Plus } from '@lucide/vue';
+  import { Activity, ExternalLink, Plus } from '@lucide/vue';
   import { computed, onMounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';

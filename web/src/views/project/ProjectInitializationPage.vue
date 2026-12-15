@@ -45,7 +45,7 @@
                   state === 'active'
                     ? 'border-primary bg-primary text-primary-foreground'
                     : state === 'completed'
-                      ? 'border-primary bg-primary/10 text-primary'
+                      ? 'border-[var(--workspace-brand-border)] bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]'
                       : 'border-border bg-background text-muted-foreground',
                   item.step > progressStep || (item.step === 3 && environmentHasUnsavedChanges)
                     ? 'opacity-60'
@@ -747,10 +747,10 @@
   function probeCheckIconClass(index: number) {
     const state = probeCheckState(index);
     if (state === 'success') {
-      return 'bg-green-500/10 text-green-600 dark:text-green-400';
+      return 'bg-[var(--orbit-signal-success-soft)] text-[var(--orbit-signal-success-ink)]';
     }
     if (state === 'checking') {
-      return 'bg-primary/10 text-primary';
+      return 'bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]';
     }
     return 'bg-muted text-muted-foreground';
   }

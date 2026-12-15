@@ -7,7 +7,6 @@
           v-if="deployment && !isCompleteDeployment"
           type="button"
           class="app-icon-button size-9"
-          :class="isAutoRefreshing ? 'text-primary' : ''"
           :title="t(isAutoRefreshing ? 'logs.pauseDetailRefresh' : 'logs.resumeDetailRefresh')"
           :aria-label="t(isAutoRefreshing ? 'logs.pauseDetailRefresh' : 'logs.resumeDetailRefresh')"
           :aria-pressed="isAutoRefreshing"
@@ -95,7 +94,7 @@
           <div v-if="deployment.error_message" class="flex gap-2 sm:col-span-2">
             <dt>错误信息</dt>
             <dd class="min-w-0 text-destructive">
-              <pre class="app-code-content whitespace-pre-wrap break-words font-sans">{{
+              <pre class="app-code-content whitespace-pre-wrap break-words">{{
                 deployment.error_message
               }}</pre>
             </dd>

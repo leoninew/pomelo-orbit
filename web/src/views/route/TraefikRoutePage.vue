@@ -77,11 +77,6 @@
                   variant="status"
                   :tone="traefikRoute.status === 'enabled' ? 'success' : 'default'"
                 >
-                  <CircleMinus
-                    v-if="traefikRoute.status === 'disabled'"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
                   {{ traefikRoute.status }}
                 </AppBadge>
               </td>
@@ -133,7 +128,7 @@
 </template>
 
 <script setup lang="ts">
-  import { CircleMinus, ExternalLink } from '@lucide/vue';
+  import { ExternalLink } from '@lucide/vue';
   import { computed, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { projectInitializationApi } from '@/api/project/initialization';

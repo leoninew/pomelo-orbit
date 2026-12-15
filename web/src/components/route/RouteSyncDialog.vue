@@ -71,7 +71,7 @@
                 <AppBadge
                   variant="status"
                   :tone="syncStatusTone(syncRow.status)"
-                  :class="syncRow.status === 'failed' ? 'cursor-help gap-1' : undefined"
+                  :class="syncRow.status === 'failed' ? 'cursor-help' : undefined"
                   :tabindex="syncRow.status === 'failed' ? 0 : undefined"
                 >
                   {{ t(`route.syncStatuses.${syncRow.status}`) }}
@@ -90,7 +90,7 @@
     </div>
     <label
       v-if="preview && hasExternalFileChanged"
-      class="flex cursor-pointer items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50/60 px-3 py-2 text-sm text-foreground dark:bg-amber-500/10"
+      class="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--orbit-signal-warning-border)] bg-[var(--orbit-signal-warning-soft)] px-3 py-2 text-sm text-foreground"
     >
       <input
         v-model="forceOverwrite"

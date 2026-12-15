@@ -68,7 +68,6 @@
               {{ t('project.active') }}
             </AppBadge>
             <AppBadge v-else variant="status" tone="default">
-              <CircleMinus class="size-4 shrink-0" aria-hidden="true" />
               {{ t('project.deprecated') }}
             </AppBadge>
           </dd>
@@ -122,11 +121,6 @@
                   variant="status"
                   :tone="member.status === 'enabled' ? 'success' : 'default'"
                 >
-                  <CircleMinus
-                    v-if="member.status === 'disabled'"
-                    class="size-4 shrink-0"
-                    aria-hidden="true"
-                  />
                   {{ member.status }}
                 </AppBadge>
               </td>

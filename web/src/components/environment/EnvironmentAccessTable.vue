@@ -55,7 +55,6 @@
               {{ t('project.environment.access.status.unbound') }}
             </AppBadge>
             <AppBadge v-else variant="status" tone="default">
-              <CircleMinus class="size-4 shrink-0" aria-hidden="true" />
               {{ t('project.environment.access.status.inactive') }}
             </AppBadge>
           </td>
@@ -196,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ChevronDown, CircleMinus } from '@lucide/vue';
+  import { ChevronDown } from '@lucide/vue';
   import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
   import AppActionMenu from '@/components/ui/AppActionMenu.vue';

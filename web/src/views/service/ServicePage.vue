@@ -49,14 +49,14 @@
         </ToggleGroupRoot>
         <button
           type="button"
-          class="app-button h-10 px-3"
+          class="app-button px-3"
           :disabled="!projectStore.activeProjectId"
           @click="isStatusCheckDialogOpen = true"
         >
           <RefreshCw class="size-4" />
           {{ t('service.statusCheck.title') }}
         </button>
-        <button class="app-button-primary h-10 px-3" @click="openCreateDialog">
+        <button class="app-button-primary px-3" @click="openCreateDialog">
           <Plus class="size-4" />
           {{ t('service.actions.create') }}
         </button>

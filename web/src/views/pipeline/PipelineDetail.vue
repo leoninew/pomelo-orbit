@@ -387,7 +387,7 @@
         <button
           v-if="editingStage?.latest_template_stage_version"
           type="button"
-          class="app-button-warning h-8 shrink-0 px-3"
+          class="app-button-warning shrink-0 px-3"
           @click="openTemplateUpdate"
         >
           更新至模板 v{{ editingStage.latest_template_stage_version }}

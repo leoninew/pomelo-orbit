@@ -29,7 +29,7 @@
         />
         <button
           type="button"
-          class="app-button-primary ml-auto h-10 px-3"
+          class="app-button-primary ml-auto px-3"
           :disabled="!zoneId || zonesLoading || recordsLoading || saving || creating || deleting"
           @click="openCreator"
         >

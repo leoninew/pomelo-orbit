@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <h1 class="text-base font-normal text-foreground">
+    <h1 class="app-detail-page-title">
       {{ t('nav.versions') }}
     </h1>
     <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('application.toolbar')">

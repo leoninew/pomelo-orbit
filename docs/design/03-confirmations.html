@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>03 · 确认框 · Pomelo Orbit 设计语言</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    .confirm-examples {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .confirm-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .target-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .target-identity {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .impact-copy {
+      margin: 0;
+      color: var(--text-secondary);
+      white-space: pre-line;
+    }
+
+    .volumes-option {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--background);
+    }
+
+    .volumes-warning {
+      display: none;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--orbit-signal-danger-border);
+      background: var(--orbit-signal-danger-soft);
+      color: var(--orbit-signal-danger-ink);
+    }
+
+    .volumes-warning[data-visible='true'] {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .feedback-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .feedback-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .inline-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .spinner-icon {
+      animation: orbit-spin 1s linear infinite;
+    }
+
+    @keyframes orbit-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 1024px) {
+      .confirm-examples,
+      .feedback-cards {
+        grid-template-columns: 1fr;
+      }
+
+      .app-dialog-card {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      if (localStorage.getItem('orbit-design-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="design-topbar">
+    <div class="design-topbar-inner">
+      <div class="design-topbar-left">
+        <a class="design-brand" href="index.html">
+          <span class="design-brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-28 12 12)"></ellipse>
+            </svg>
+          </span>
+          <span class="design-brand-name">Pomelo Orbit</span>
+        </a>
+        <nav class="design-nav" aria-label="设计语言页面">
+          <a class="design-nav-link" href="01-foundations-components.html">01 基础与组件</a>
+          <a class="design-nav-link" href="02-interactions-states.html">02 交互与状态</a>
+          <a class="design-nav-link" href="03-confirmations.html" aria-current="page">03 确认框</a>
+          <a class="design-nav-link" href="04-logs-overlays.html">04 日志与弹层状态</a>
+        </nav>
+      </div>
+      <div class="design-topbar-right">
+        <span class="scheme-pill">方案 A · Orbit Cloud A</span>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换亮暗主题">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="themeLabel">深色主题</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="design-main">
+    <!-- Hero (Ardot 2:492-2:494) -->
+    <section class="page-hero">
+      <div class="page-hero-copy">
+        <span class="page-kicker">OPEN CANVAS / CONFIRMATION PATTERNS</span>
+        <h1 class="text-page-title">说明影响，再确认操作。</h1>
+        <p class="text-secondary" style="margin: 0;">
+          危险操作写明对象、影响与恢复条件；默认聚焦「取消」，提交期间保留上下文。
+        </p>
+      </div>
+      <span class="app-code-chip">Ardot 03 · 2:490</span>
+    </section>
+
+    <!-- Confirmation Dialog Examples (Ardot 2:495) -->
+    <section class="page-section" aria-label="危险与高风险确认框示例">
+      <div class="confirm-examples">
+        <!-- Left: confirm-delete (2:355) -->
+        <div class="confirm-col">
+          <div class="app-dialog-card" role="alertdialog" aria-labelledby="deleteTitle" aria-describedby="deleteImpact">
+            <div class="app-dialog-header">
+              <div class="app-dialog-top">
+                <h2 id="deleteTitle" class="text-section-title">删除服务？</h2>
+                <button type="button" class="app-icon-button" aria-label="关闭弹窗">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 6 6 18M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+              <span class="text-muted">此操作不可撤销，请确认目标服务。</span>
+            </div>
+
+            <div class="app-dialog-body">
+              <div class="target-box">
+                <div class="target-identity">
+                  <span class="text-body">Pomelo Orbit</span>
+                  <span class="app-status-badge" data-tone="default">
+                    <span class="app-status-dot"></span>
+                    已停止
+                  </span>
+                </div>
+                <div>
+                  <span class="app-code-chip">pomelo-orbit-default</span>
+                </div>
+              </div>
+
+              <p id="deleteImpact" class="impact-copy">将删除当前服务记录。
+仅已停止或故障的服务可以执行此操作。</p>
+            </div>
+
+            <div class="app-dialog-footer">
+              <button type="button" class="app-button focus-demo">取消</button>
+              <button type="button" class="app-button-destructive">删除服务</button>
+            </div>
+          </div>
+          <span class="text-muted">服务详情 → 更多 → 删除服务（宽 480px · 默认聚焦「取消」）</span>
+        </div>
+
+        <!-- Right: confirm-stop (2:373) -->
+        <div class="confirm-col">
+          <div class="app-dialog-card" role="alertdialog" aria-labelledby="stopTitle" aria-describedby="stopImpact">
+            <div class="app-dialog-header">
+              <div class="app-dialog-top">
+                <h2 id="stopTitle" class="text-section-title">停止服务？</h2>
+                <button type="button" class="app-icon-button" aria-label="关闭弹窗">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 6 6 18M6 6l12 12"></path>
+                  </svg>
+                </button>
+              </div>
+              <span class="text-muted">停止当前服务的全部组件。</span>
+            </div>
+
+            <div class="app-dialog-body">
+              <div class="target-box">
+                <div class="target-identity">
+                  <span class="text-body">Pomelo Orbit</span>
+                  <span class="app-status-badge" data-tone="success">
+                    <span class="app-status-dot"></span>
+                    运行中
+                  </span>
+                </div>
+                <div>
+                  <span class="app-code-chip">pomelo-orbit-default</span>
+                </div>
+              </div>
+
+              <p id="stopImpact" class="impact-copy">服务停止后将暂时不可访问。
+可通过重新部署恢复运行。</p>
+
+              <div class="volumes-option">
+                <label class="app-checkbox-wrap" for="removeVolumesCheck">
+                  <input id="removeVolumesCheck" type="checkbox" class="app-checkbox" />
+                  <span>同时删除 volumes</span>
+                </label>
+                <div id="volumesWarningBox" class="volumes-warning" data-visible="false" role="alert">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 3px;">
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                    <path d="M12 9v4M12 17h.01"></path>
+                  </svg>
+                  <span>持久化数据卷及挂载目录数据将被永久删除且无法恢复，请谨慎确认。</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-dialog-footer">
+              <button type="button" class="app-button">取消</button>
+              <button type="button" id="stopConfirmBtn" class="app-button-danger">停止服务</button>
+            </div>
+          </div>
+          <span class="text-muted">服务详情 → 停止服务（勾选「同时删除 volumes」可交互预览就地警示）</span>
+        </div>
+      </div>
+    </section>
+
+    <hr class="hairline-divider" />
+
+    <!-- Post-confirmation Feedback (Ardot 2:501-2:502) -->
+    <section class="page-section" aria-label="确认后的反馈">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">确认后的反馈</h2>
+          <p class="text-muted" style="margin: 0;">提交期间锁定操作并保留弹窗上下文，失败就地提示，受理后平滑流转至详情追踪。</p>
+        </div>
+      </div>
+
+      <div class="feedback-cards">
+        <!-- overlay-submitting (2:395) -->
+        <div class="app-card feedback-card">
+          <h3 class="text-section-title">提交中</h3>
+          <div class="inline-actions">
+            <button type="button" class="app-button" disabled>取消</button>
+            <button type="button" class="app-button-primary" disabled>
+              <svg class="spinner-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+              </svg>
+              正在提交…
+            </button>
+          </div>
+          <span class="text-muted">操作禁用，避免重复提交；成功后再关闭。</span>
+        </div>
+
+        <!-- overlay-submit-error (2:401) -->
+        <div class="app-card feedback-card">
+          <h3 class="text-section-title">提交失败</h3>
+          <div class="app-banner" data-tone="error">
+            <span class="app-banner-title">服务状态已变化，当前无法删除。</span>
+          </div>
+          <div>
+            <button type="button" class="app-button">刷新状态</button>
+          </div>
+        </div>
+
+        <!-- overlay-submit-success (2:405) -->
+        <div class="app-card feedback-card">
+          <h3 class="text-section-title">任务已受理</h3>
+          <div>
+            <span class="app-status-badge" data-tone="success">
+              <span class="app-status-dot"></span>
+              部署任务已创建
+            </span>
+          </div>
+          <span class="text-muted">关闭弹窗，进入部署详情跟踪执行结果。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Volumes Note (Ardot 2:503) -->
+    <section class="page-section" aria-label="卷与目录删除提示规则">
+      <div class="app-tip">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px; color: var(--workspace-brand-ink);">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <path d="M12 17h.01"></path>
+        </svg>
+        <span>勾选「同时删除 volumes」时，就地提示持久化数据将被删除；保持未勾选作为默认状态。</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var sun = document.getElementById('themeIconSun');
+      var moon = document.getElementById('themeIconMoon');
+      var label = document.getElementById('themeLabel');
+
+      function syncTheme() {
+        var isDark = document.documentElement.classList.contains('dark');
+        sun.style.display = isDark ? 'inline' : 'none';
+        moon.style.display = isDark ? 'none' : 'inline';
+        label.textContent = isDark ? '浅色主题' : '深色主题';
+      }
+
+      btn.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('orbit-design-theme', isDark ? 'dark' : 'light');
+        syncTheme();
+      });
+      syncTheme();
+
+      // Interactive volumes warning toggle
+      var volCheck = document.getElementById('removeVolumesCheck');
+      var volWarn = document.getElementById('volumesWarningBox');
+      var stopBtn = document.getElementById('stopConfirmBtn');
+
+      volCheck.addEventListener('change', function () {
+        var checked = volCheck.checked;
+        volWarn.setAttribute('data-visible', checked ? 'true' : 'false');
+        stopBtn.className = checked ? 'app-button-destructive' : 'app-button-danger';
+      });
+    })();
+  </script>
+</body>
+</html>

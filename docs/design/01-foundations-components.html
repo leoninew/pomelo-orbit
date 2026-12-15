@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>01 · 基础与组件 · Pomelo Orbit 设计语言</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    .principles-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .principle-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .principle-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .principle-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 6px;
+      height: 22px;
+      border-radius: var(--radius-sm);
+      background: var(--workspace-brand-soft);
+      color: var(--workspace-brand-ink);
+    }
+
+    .dual-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .theme-panel {
+      background: var(--background);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .theme-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--muted);
+      color: var(--text-secondary);
+    }
+
+    .swatch-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .swatch-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .swatch-row {
+      display: grid;
+      grid-template-columns: 28px 176px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      min-height: 38px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .swatch-row:last-child {
+      border-bottom: 0;
+    }
+
+    .swatch-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    /* Typography scale rows */
+    .typo-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .typo-row {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .typo-row:last-child {
+      border-bottom: 0;
+    }
+
+    .typo-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .typo-sample {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .code-sample-box {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--muted);
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    /* Layout & geometry */
+    .density-row {
+      display: grid;
+      grid-template-columns: 152px auto minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .density-row:last-child {
+      border-bottom: 0;
+    }
+
+    .density-val {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--workspace-brand-soft);
+      border: 1px solid var(--workspace-brand-border);
+      color: var(--workspace-brand-ink);
+      white-space: nowrap;
+    }
+
+    .radius-ladder {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .radius-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 14px 10px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--background);
+    }
+
+    .radius-shape {
+      width: 48px;
+      height: 48px;
+      border: 1.5px solid var(--workspace-brand);
+      background: var(--workspace-brand-soft);
+    }
+
+    .elevation-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .elevation-item {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--background);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .elevation-item[data-level='1'] {
+      box-shadow: var(--shadow-level-1);
+    }
+
+    .elevation-item[data-level='2'] {
+      box-shadow: var(--shadow-level-2);
+    }
+
+    /* Component showcase */
+    .kit-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kit-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kit-controls-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr) minmax(0, 0.85fr);
+      gap: 10px;
+    }
+
+    /* DAG preview */
+    .dag-row {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+
+    .dag-node {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+      overflow: hidden;
+    }
+
+    .dag-node[data-selected='true'] {
+      border-color: var(--workspace-brand);
+      box-shadow: 0 0 0 1px var(--workspace-brand);
+    }
+
+    .dag-rail {
+      width: 4px;
+      flex-shrink: 0;
+    }
+
+    .dag-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .dag-edge {
+      width: 28px;
+      height: 2px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    /* Mini shell navigation specimen */
+    .nav-specimen {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .sidebar-item-demo {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      height: 34px;
+      padding: 0 12px 0 16px;
+      border-radius: var(--radius-md);
+      background: var(--workspace-brand-soft);
+      color: var(--workspace-brand-ink);
+      font-weight: 500;
+    }
+
+    .sidebar-item-demo::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      width: 3px;
+      height: 20px;
+      border-radius: 2px;
+      background: var(--workspace-brand);
+    }
+
+    @media (max-width: 1180px) {
+      .principles-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .dual-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .principles-grid,
+      .kit-controls-grid,
+      .radius-ladder {
+        grid-template-columns: 1fr;
+      }
+
+      .typo-row,
+      .density-row,
+      .swatch-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+
+      .dag-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .dag-edge {
+        width: 2px;
+        height: 18px;
+        align-self: center;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      if (localStorage.getItem('orbit-design-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="design-topbar">
+    <div class="design-topbar-inner">
+      <div class="design-topbar-left">
+        <a class="design-brand" href="index.html">
+          <span class="design-brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-28 12 12)"></ellipse>
+            </svg>
+          </span>
+          <span class="design-brand-name">Pomelo Orbit</span>
+        </a>
+        <nav class="design-nav" aria-label="设计语言页面">
+          <a class="design-nav-link" href="01-foundations-components.html" aria-current="page">01 基础与组件</a>
+          <a class="design-nav-link" href="02-interactions-states.html">02 交互与状态</a>
+          <a class="design-nav-link" href="03-confirmations.html">03 确认框</a>
+          <a class="design-nav-link" href="04-logs-overlays.html">04 日志与弹层状态</a>
+        </nav>
+      </div>
+      <div class="design-topbar-right">
+        <span class="scheme-pill">方案 A · Orbit Cloud A</span>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换亮暗主题">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="themeLabel">深色主题</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="design-main">
+    <!-- Hero Banner (19:41) -->
+    <section class="page-hero">
+      <div class="page-hero-copy">
+        <span class="page-kicker">01 · 基础与组件 / FOUNDATIONS &amp; CORE COMPONENT KIT</span>
+        <h1 class="text-page-title">Pomelo Orbit · 现代云原生 DevOps 设计语言</h1>
+        <p class="text-secondary" style="margin: 0;">
+          100% 纯白开放画布与 Obsidian Carbon 深色 / 统一轨道钴蓝主交互色 / 高扫描效率 DevOps 信号色系 / 亮暗双主题变量驱动
+        </p>
+      </div>
+      <span class="code-token-strong mode-pill">ORBIT CLOUD A · TOKENS v2.0</span>
+    </section>
+
+    <!-- ================================================================
+         BOARD 01 · 色彩系统与主题变量 (Color System, Ardot 19:40 -> Scheme A)
+         ================================================================ -->
+    <section class="page-section" id="color-system">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">01 · 色彩系统与主题变量（Color System）</h2>
+          <p class="text-muted" style="margin: 0;">变量取值 1:1 对齐 Orbit Cloud A（19:1793）与生产样式 web/src/style.css，左右两列固定演示浅色与深色双主题。</p>
+        </div>
+      </div>
+
+      <!-- Principles Strip (19:49) -->
+      <div class="principles-grid">
+        <article class="principle-card">
+          <div class="principle-head">
+            <span class="principle-num code-token-strong">01</span>
+            <span class="text-emphasis">极净纯白与开放画布</span>
+          </div>
+          <p class="text-secondary" style="margin: 0;">浅色顶栏、侧栏与工作区保持 100% 纯白 #FFFFFF，以无色偏中性发丝线区分层次，消除灰雾感。</p>
+        </article>
+
+        <article class="principle-card">
+          <div class="principle-head">
+            <span class="principle-num code-token-strong">02</span>
+            <span class="text-emphasis">统一钴蓝信号</span>
+          </div>
+          <p class="text-secondary" style="margin: 0;">主按钮、导航激活、链接、焦点环与选中页码统一收束为轨道钴蓝，消除黑按钮与蓝导航的割裂。</p>
+        </article>
+
+        <article class="principle-card">
+          <div class="principle-head">
+            <span class="principle-num code-token-strong">03</span>
+            <span class="text-emphasis">工程信号分离</span>
+          </div>
+          <p class="text-secondary" style="margin: 0;">运行中青蓝、成功翡翠、等待琥珀、故障绯红与中性石板灰独立成系，配合 7px 指示点一眼定位故障。</p>
+        </article>
+
+        <article class="principle-card">
+          <div class="principle-head">
+            <span class="principle-num code-token-strong">04</span>
+            <span class="text-emphasis">结构化技术数据</span>
+          </div>
+          <p class="text-secondary" style="margin: 0;">正文与表格以 14px 无衬线常规体为主、克制加粗；12px 等宽字体严格收敛于代码、命令、日志与终端。</p>
+        </article>
+      </div>
+
+      <!-- Dual Theme Palette Comparison (19:70) -->
+      <div class="dual-grid">
+        <!-- Light Palette Panel -->
+        <div class="theme-panel theme-light">
+          <div class="theme-panel-head">
+            <h3 class="text-section-title">浅色主题 · Daylight Telemetry</h3>
+            <span class="mode-pill code-token-strong">:root / light</span>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">表面与边框（Surfaces &amp; Borders）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ffffff;"></span>
+                <span class="code-token-strong">--background</span>
+                <span class="text-secondary">100% 纯白主画布与开放列表底</span>
+                <span class="code-token text-muted">#FFFFFF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ffffff;"></span>
+                <span class="code-token-strong">--card</span>
+                <span class="text-secondary">详情卡片与输入表面</span>
+                <span class="code-token text-muted">#FFFFFF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #f7f8f9;"></span>
+                <span class="code-token-strong">--muted</span>
+                <span class="text-secondary">表格行悬停 / 提示底色</span>
+                <span class="code-token text-muted">#F7F8F9</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #f4f5f7;"></span>
+                <span class="code-token-strong">--orbit-chip-bg</span>
+                <span class="text-secondary">无边框中性编码标签底色</span>
+                <span class="code-token text-muted">#F4F5F7</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ffffff;"></span>
+                <span class="code-token-strong">--popover</span>
+                <span class="text-secondary">浮层 / 弹窗 / 抽屉 / 终端容器</span>
+                <span class="code-token text-muted">#FFFFFF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #e5e7eb;"></span>
+                <span class="code-token-strong">--border</span>
+                <span class="text-secondary">无色偏中性发丝分隔线 / 行线</span>
+                <span class="code-token text-muted">#E5E7EB</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #d8dce3;"></span>
+                <span class="code-token-strong">--input</span>
+                <span class="text-secondary">按钮 / 输入框 / 选择器描边</span>
+                <span class="code-token text-muted">#D8DCE3</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">文字层级与品牌主色（Ink &amp; Orbit Cobalt）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #0e131b;"></span>
+                <span class="code-token-strong">--foreground</span>
+                <span class="text-secondary">主文字 / 标题 / 指标数字</span>
+                <span class="code-token text-muted">#0E131B</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #4a5463;"></span>
+                <span class="code-token-strong">--text-secondary</span>
+                <span class="text-secondary">次级文案 / 导航未激活态</span>
+                <span class="code-token text-muted">#4A5463</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #6b7280;"></span>
+                <span class="code-token-strong">--muted-foreground</span>
+                <span class="text-secondary">表头 / 辅助提示 / 时间戳</span>
+                <span class="code-token text-muted">#6B7280</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #2663ff;"></span>
+                <span class="code-token-strong">--workspace-brand</span>
+                <span class="text-secondary">主按钮 / 激活指示条 / 焦点环</span>
+                <span class="code-token text-muted">#2663FF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #2157eb;"></span>
+                <span class="code-token-strong">--workspace-brand-ink</span>
+                <span class="text-secondary">交互链接 / 激活文字 / 选中页码</span>
+                <span class="code-token text-muted">#2157EB</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #eff4ff;"></span>
+                <span class="code-token-strong">--workspace-brand-soft</span>
+                <span class="text-secondary">侧栏选中淡底 / 用户消息气泡</span>
+                <span class="code-token text-muted">#EFF4FF</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">DevOps 运行态信号色（Telemetry Signals）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #0094f0;"></span>
+                <span class="code-token-strong">--orbit-signal-info</span>
+                <span class="text-secondary">Running / 构建与执行中</span>
+                <span class="code-token text-muted">#0094F0</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #00b57d;"></span>
+                <span class="code-token-strong">--orbit-signal-success</span>
+                <span class="text-secondary">Success / 运行健康已发布</span>
+                <span class="code-token text-muted">#00B57D</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #f59e0b;"></span>
+                <span class="code-token-strong">--orbit-signal-warning</span>
+                <span class="text-secondary">Warning / 待运行与暂停</span>
+                <span class="code-token text-muted">#F59E0B</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ef4444;"></span>
+                <span class="code-token-strong">--orbit-signal-danger</span>
+                <span class="text-secondary">Faulted / 失败与危险操作</span>
+                <span class="code-token text-muted">#EF4444</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #707a8c;"></span>
+                <span class="code-token-strong">--orbit-signal-neutral</span>
+                <span class="text-secondary">Canceled / 未部署中性态</span>
+                <span class="code-token text-muted">#707A8C</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dark Palette Panel -->
+        <div class="theme-panel theme-dark">
+          <div class="theme-panel-head">
+            <h3 class="text-section-title">深色主题 · Obsidian Carbon</h3>
+            <span class="mode-pill code-token-strong">.dark / dark</span>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">表面与边框（Surfaces &amp; Borders）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #0a0a0d;"></span>
+                <span class="code-token-strong">--background</span>
+                <span class="text-secondary">Obsidian Carbon 主画布与终端底</span>
+                <span class="code-token text-muted">#0A0A0D</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #0f1014;"></span>
+                <span class="code-token-strong">--card</span>
+                <span class="text-secondary">详情卡片与面板表面</span>
+                <span class="code-token text-muted">#0F1014</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #16181d;"></span>
+                <span class="code-token-strong">--muted</span>
+                <span class="text-secondary">表格行悬停 / 提示底色</span>
+                <span class="code-token text-muted">#16181D</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #1c1f26;"></span>
+                <span class="code-token-strong">--orbit-chip-bg</span>
+                <span class="text-secondary">无边框中性编码标签底色</span>
+                <span class="code-token text-muted">#1C1F26</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #14161b;"></span>
+                <span class="code-token-strong">--popover</span>
+                <span class="text-secondary">浮层 / 弹窗 / 抽屉</span>
+                <span class="code-token text-muted">#14161B</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #23262e;"></span>
+                <span class="code-token-strong">--border</span>
+                <span class="text-secondary">深色发丝分隔线 / 行线</span>
+                <span class="code-token text-muted">#23262E</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #2f333d;"></span>
+                <span class="code-token-strong">--input</span>
+                <span class="text-secondary">按钮 / 输入框 / 选择器描边</span>
+                <span class="code-token text-muted">#2F333D</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">文字层级与品牌主色（Ink &amp; Orbit Cobalt）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #f5f7fa;"></span>
+                <span class="code-token-strong">--foreground</span>
+                <span class="text-secondary">主文字 / 标题 / 指标数字</span>
+                <span class="code-token text-muted">#F5F7FA</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #9ea6b5;"></span>
+                <span class="code-token-strong">--text-secondary</span>
+                <span class="text-secondary">次级文案 / 导航未激活态</span>
+                <span class="code-token text-muted">#9EA6B5</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #949aa8;"></span>
+                <span class="code-token-strong">--muted-foreground</span>
+                <span class="text-secondary">表头 / 辅助提示 / 时间戳</span>
+                <span class="code-token text-muted">#949AA8</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #4d8bff;"></span>
+                <span class="code-token-strong">--workspace-brand</span>
+                <span class="text-secondary">主按钮 / 激活指示条 / 焦点环</span>
+                <span class="code-token text-muted">#4D8BFF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #70a6ff;"></span>
+                <span class="code-token-strong">--workspace-brand-ink</span>
+                <span class="text-secondary">交互链接 / 激活文字 / 选中页码</span>
+                <span class="code-token text-muted">#70A6FF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #1a2b52;"></span>
+                <span class="code-token-strong">--workspace-brand-soft</span>
+                <span class="text-secondary">侧栏选中淡底 / 用户消息气泡</span>
+                <span class="code-token text-muted">#1A2B52</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="swatch-group">
+            <span class="text-emphasis">DevOps 运行态信号色（Telemetry Signals）</span>
+            <div class="swatch-list">
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #24c9ff;"></span>
+                <span class="code-token-strong">--orbit-signal-info</span>
+                <span class="text-secondary">Running / 构建与执行中</span>
+                <span class="code-token text-muted">#24C9FF</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #12db99;"></span>
+                <span class="code-token-strong">--orbit-signal-success</span>
+                <span class="text-secondary">Success / 运行健康已发布</span>
+                <span class="code-token text-muted">#12DB99</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ffb324;"></span>
+                <span class="code-token-strong">--orbit-signal-warning</span>
+                <span class="text-secondary">Warning / 待运行与暂停</span>
+                <span class="code-token text-muted">#FFB324</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #ff5959;"></span>
+                <span class="code-token-strong">--orbit-signal-danger</span>
+                <span class="text-secondary">Faulted / 失败与危险操作</span>
+                <span class="code-token text-muted">#FF5959</span>
+              </div>
+              <div class="swatch-row">
+                <span class="swatch-box" style="background: #949eb0;"></span>
+                <span class="code-token-strong">--orbit-signal-neutral</span>
+                <span class="text-secondary">Canceled / 未部署中性态</span>
+                <span class="code-token text-muted">#949EB0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         BOARD 02 · 字体层级、布局密度与圆角规范 (Ardot 19:279 -> Scheme A)
+         ================================================================ -->
+    <section class="page-section" id="typography-layout">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">02 · 字体层级、技术等宽规范与布局密度（Typography &amp; Layout）</h2>
+          <p class="text-muted" style="margin: 0;">正文与表格优先使用 14px 无衬线常规体、减少粗体；12px 等宽字体严格限定于代码、命令、日志与终端。</p>
+        </div>
+        <span class="mode-pill code-token-strong">Inter + Noto Sans SC / JetBrains Mono</span>
+      </div>
+
+      <!-- Typography Scale Panel (19:286) -->
+      <div class="app-card app-card-padded" style="margin-bottom: 20px;">
+        <h3 class="text-section-title" style="margin-bottom: 8px;">文字语义角色与字阶（Typography Roles）</h3>
+        <div class="typo-list">
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>KPI 指标数字</span>
+              <span class="code-token text-muted">28px / 34px · Sans 600</span>
+            </div>
+            <div class="typo-sample">
+              <div class="text-metric">18 &nbsp;&nbsp; 142 &nbsp;&nbsp; 99.4%</div>
+              <span class="text-muted">仅用于首页核心态势数字、关键计数（tabular-nums）</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>页面主标题</span>
+              <span class="code-token text-muted">18px / 26px · Sans 500</span>
+            </div>
+            <div class="typo-sample">
+              <div class="text-page-title">流水线运行详情 · orbit-api</div>
+              <span class="text-muted">详情页主标题、登录主标题</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>区块标题与品牌名</span>
+              <span class="code-token text-muted">16px / 24px · Sans 500</span>
+            </div>
+            <div class="typo-sample">
+              <div class="text-section-title">最近构建 / 基础信息 / 服务组件</div>
+              <span class="text-muted">品牌名称、首页列表区块头、弹窗 / 抽屉与 DetailInfoCard 标题</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>强调控件与激活导航</span>
+              <span class="code-token text-muted">14px / 22px · Sans 500 (克制)</span>
+            </div>
+            <div class="typo-sample">
+              <div class="text-emphasis">创建仓库 &nbsp;&nbsp; 持续集成 &nbsp;&nbsp; 选中页码</div>
+              <span class="text-muted">严格收敛于主按钮、激活导航项与选中页码；表头、正文与普通表格列保持 400 常规体</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>默认展示文字</span>
+              <span class="code-token text-muted">14px / 22px · Sans 400</span>
+            </div>
+            <div class="typo-sample">
+              <div class="text-body">支持本机与 SSH 执行环境的 Docker Compose 持续部署与网关路由管理</div>
+              <span class="text-muted">全站默认基准：正文、名称、表头、单元格、日期、状态徽标、说明、表单输入、次级按钮、操作与校验反馈</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>技术标识与编码标签</span>
+              <span class="code-token text-muted">14px / 22px · Sans 400</span>
+            </div>
+            <div class="typo-sample">
+              <div class="kit-row">
+                <span class="app-code-chip">orbit-core</span>
+                <span class="app-code-chip">release/v2.4</span>
+                <span class="app-code-chip">ghcr.io/orbit/api:1.18</span>
+              </div>
+              <span class="text-muted">仓库编码、分支、路径与时间采用 14px 无衬线常规体 + 无边框中性浅底区分，不滥用等宽或加粗</span>
+            </div>
+          </div>
+
+          <div class="typo-row">
+            <div class="typo-meta">
+              <span>代码 / 命令 / 日志 / 终端</span>
+              <span class="code-token text-muted">12px / 20px · Mono 400</span>
+            </div>
+            <div class="typo-sample">
+              <div class="code-sample-box">
+                <code class="app-code-content">$ docker compose -p orbit-prod up -d --remove-orphans</code>
+              </div>
+              <span class="text-muted">严格仅限代码编辑器、命令输入、运行日志与环境终端（.app-code-content）；不缩小所属弹窗或抽屉的标题与按钮</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Layout & Geometry Row (19:339) -->
+      <div class="dual-grid">
+        <div class="app-card app-card-padded">
+          <h3 class="text-section-title" style="margin-bottom: 12px;">外壳比例与工程密度校准（Shell &amp; Density）</h3>
+          <div class="density-row">
+            <span>桌面顶栏高度</span>
+            <span class="density-val code-token-strong">56px</span>
+            <span class="text-muted">底部不封口发丝线（左右缩进 20px），透明选中态 + 底部 2px 钴蓝条</span>
+          </div>
+          <div class="density-row">
+            <span>展开 / 折叠侧栏</span>
+            <span class="density-val code-token-strong">220px / 64px</span>
+            <span class="text-muted">右侧与左下用户区均用不封口发丝线（20px 缩进），激活态 3px 钴蓝导轨 + 34px 对齐</span>
+          </div>
+          <div class="density-row">
+            <span>工作区内边距</span>
+            <span class="density-val code-token-strong">28px / 32px</span>
+            <span class="text-muted">桌面端 28px 纵向 / 32px 横向，窄屏平滑收敛至 24px</span>
+          </div>
+          <div class="density-row">
+            <span>表单与按钮高度</span>
+            <span class="density-val code-token-strong">36px / 32px</span>
+            <span class="text-muted">标准输入、选择、搜索、分段与按钮 36px；图标与分页按钮 32px</span>
+          </div>
+          <div class="density-row">
+            <span>数据表格行高</span>
+            <span class="density-val code-token-strong">46px / 40px</span>
+            <span class="text-muted">数据行 46px、表头 40px、单元格内边距 8px × 12px，ID 列完整展示</span>
+          </div>
+          <div class="density-row">
+            <span>数据表面容器</span>
+            <span class="density-val code-token-strong">开放区 + 1px 细线</span>
+            <span class="text-muted">列表区无重外框与阴影；详情分节使用 1px 细边纯净 DetailInfoCard</span>
+          </div>
+        </div>
+
+        <div class="app-card app-card-padded">
+          <h3 class="text-section-title" style="margin-bottom: 12px;">圆角阶梯与阴影克制原则（Radius &amp; Elevation）</h3>
+          <div class="radius-ladder">
+            <div class="radius-item">
+              <div class="radius-shape" style="border-radius: 4px;"></div>
+              <span class="text-emphasis">4px</span>
+              <span class="text-muted">编码芯片</span>
+            </div>
+            <div class="radius-item">
+              <div class="radius-shape" style="border-radius: 6px;"></div>
+              <span class="text-emphasis">6px</span>
+              <span class="text-muted">按钮 / 控件</span>
+            </div>
+            <div class="radius-item">
+              <div class="radius-shape" style="border-radius: 8px;"></div>
+              <span class="text-emphasis">8px</span>
+              <span class="text-muted">卡片 / 浮层</span>
+            </div>
+            <div class="radius-item">
+              <div class="radius-shape" style="border-radius: 12px;"></div>
+              <span class="text-emphasis">12px</span>
+              <span class="text-muted">模态弹窗</span>
+            </div>
+          </div>
+
+          <div class="elevation-list">
+            <div class="elevation-item" data-level="0">
+              <span class="text-emphasis">Level 0 · 画布与数据面</span>
+              <span class="text-muted">零装饰阴影。纯白 #FFFFFF 或 Obsidian Carbon #0A0A0D 配合 1px 中性发丝线界定结构，干净通透。</span>
+            </div>
+            <div class="elevation-item" data-level="1">
+              <span class="text-emphasis">Level 1 · 下拉菜单与气泡浮层</span>
+              <span class="text-muted">1px 细边 + 轻量浮层投影（Popover / Dropdown / Tooltip），暗色模式配高对比描边补足轮廓。</span>
+            </div>
+            <div class="elevation-item" data-level="2">
+              <span class="text-emphasis">Level 2 · 模态窗 / 抽屉 / Toast</span>
+              <span class="text-muted">1px 细边 + 清晰浮层阴影，覆盖复杂表格与日志流时确保焦距明确，抽屉右侧贴边展开。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         BOARD 03 · 核心云原生组件样例（亮暗双主题对照, Ardot 19:401）
+         ================================================================ -->
+    <section class="page-section" id="component-kit">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">03 · 核心云原生组件样例（亮暗双主题对照）</h2>
+          <p class="text-muted" style="margin: 0;">保持 Reka UI 与共享组件契约不变，统一按钮主色、控件密度、运行态胶囊、DAG 节点、日志容器与开放式表格样式。</p>
+        </div>
+      </div>
+
+      <div class="dual-grid">
+        <!-- Light Kit Column -->
+        <div class="theme-panel theme-light">
+          <div class="theme-panel-head">
+            <h3 class="text-section-title">浅色组件态 · Light Mode</h3>
+            <span class="mode-pill code-token-strong">Orbit Cloud A · Light</span>
+          </div>
+
+          <!-- Buttons -->
+          <div class="kit-block">
+            <span class="text-muted">按钮层级（36px 高度 / 6px 圆角 / 主按钮 500 其余 400）</span>
+            <div class="kit-row">
+              <button type="button" class="app-button-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>
+                创建部署
+              </button>
+              <button type="button" class="app-button">状态检查</button>
+              <button type="button" class="app-button-warning">取消发布</button>
+              <button type="button" class="app-button-danger">停止服务</button>
+              <button type="button" class="app-button-destructive">确认删除</button>
+              <button type="button" class="app-button" disabled>不可操作</button>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="kit-block">
+            <span class="text-muted">表单与检索控件（36px 高度 / 清晰聚焦边界）</span>
+            <div class="kit-controls-grid">
+              <div class="app-search-control">
+                <span class="app-search-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+                </span>
+                <input type="text" class="app-search-input" placeholder="搜索名称/地址" aria-label="浅色示例搜索" />
+                <button type="button" class="app-search-btn">搜索</button>
+              </div>
+              <button type="button" class="app-select-trigger">
+                <span>远程 Git</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+              </button>
+              <input type="text" class="app-input app-input-error" value="orbit_bad!" aria-label="浅色错误示例输入" />
+            </div>
+          </div>
+
+          <!-- Signals & Chips -->
+          <div class="kit-block">
+            <span class="text-muted">运行态信号徽标与结构化标签（7px 圆点 + 柔底细边 + 中性芯片）</span>
+            <div class="kit-row">
+              <span class="app-status-badge" data-tone="info"><span class="app-status-dot"></span>running</span>
+              <span class="app-status-badge" data-tone="success"><span class="app-status-dot"></span>ran_to_completion</span>
+              <span class="app-status-badge" data-tone="warning"><span class="app-status-dot"></span>waiting_to_run</span>
+              <span class="app-status-badge" data-tone="error"><span class="app-status-dot"></span>faulted</span>
+              <span class="app-status-badge" data-tone="default"><span class="app-status-dot"></span>canceled</span>
+            </div>
+            <div class="kit-row">
+              <span class="app-code-chip">orbit-core</span>
+              <span class="app-code-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+                release/v2.4
+              </span>
+              <span class="app-code-chip">v14</span>
+            </div>
+          </div>
+
+          <!-- Navigation & Pagination calibration -->
+          <div class="kit-block">
+            <span class="text-muted">侧栏导轨激活态与分页选中态</span>
+            <div class="nav-specimen">
+              <span class="sidebar-item-demo">代码仓库</span>
+              <div class="kit-row" style="gap: 4px;">
+                <button type="button" class="app-pagination-button" aria-current="page">1</button>
+                <button type="button" class="app-pagination-button">2</button>
+                <button type="button" class="app-pagination-button">3</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- DevOps DAG & Log Well -->
+          <div class="kit-block">
+            <span class="text-muted">DevOps 核心视窗：流水线阶段节点与 12px 终端 / 日志区</span>
+            <div class="dag-row">
+              <div class="dag-node">
+                <div class="dag-rail" style="background: var(--orbit-signal-success);"></div>
+                <div class="dag-body">
+                  <span class="text-emphasis">build-backend</span>
+                  <span class="text-muted">golang:1.24-alpine</span>
+                  <span style="color: var(--orbit-signal-success-ink);">ran_to_completion · 42s</span>
+                </div>
+              </div>
+              <div class="dag-edge" aria-hidden="true"></div>
+              <div class="dag-node" data-selected="true">
+                <div class="dag-rail" style="background: var(--orbit-signal-info);"></div>
+                <div class="dag-body">
+                  <span class="text-emphasis">push-image</span>
+                  <span class="text-muted">moby/buildkit:latest</span>
+                  <span style="color: var(--orbit-signal-info-ink);">running · 18s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-terminal">
+              <div class="app-terminal-header">
+                <div class="kit-row" style="gap: 6px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                  <span class="code-token-strong">stdout · 12px JetBrains Mono / 20px line-height</span>
+                </div>
+                <span class="code-token">#FFFFFF</span>
+              </div>
+              <div class="app-terminal-body">
+                <div class="log-line"><span class="log-ts">[21:14:02]</span> <span class="log-lvl-info">INFO </span> Building image ghcr.io/pomelo/orbit-api:v2.4.1</div>
+                <div class="log-line"><span class="log-ts">[21:14:19]</span> <span class="log-lvl-ok">OK   </span> Pushed digest sha256:9f4c2a8b... (17.2s)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Open Data Table preview (07/08 calibration) -->
+          <div class="kit-block">
+            <span class="text-muted">开放式数据表格（纯白透明表头 / 上下 1px 发丝线 / 46px 行高）</span>
+            <div class="app-table-wrap">
+              <table class="app-data-table">
+                <thead>
+                  <tr>
+                    <th>仓库名称</th>
+                    <th>编码</th>
+                    <th>默认分支</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Pomelo Orbit</td>
+                    <td><span class="app-code-chip">orbit-core</span></td>
+                    <td>release/v2.4</td>
+                    <td><a class="app-link" href="#component-kit">编辑</a></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dark Kit Column -->
+        <div class="theme-panel theme-dark">
+          <div class="theme-panel-head">
+            <h3 class="text-section-title">深色组件态 · Dark Mode</h3>
+            <span class="mode-pill code-token-strong">Orbit Cloud A · Dark</span>
+          </div>
+
+          <!-- Buttons -->
+          <div class="kit-block">
+            <span class="text-muted">按钮层级（36px 高度 / 6px 圆角 / 主按钮 500 其余 400）</span>
+            <div class="kit-row">
+              <button type="button" class="app-button-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>
+                创建部署
+              </button>
+              <button type="button" class="app-button">状态检查</button>
+              <button type="button" class="app-button-warning">取消发布</button>
+              <button type="button" class="app-button-danger">停止服务</button>
+              <button type="button" class="app-button-destructive">确认删除</button>
+              <button type="button" class="app-button" disabled>不可操作</button>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="kit-block">
+            <span class="text-muted">表单与检索控件（36px 高度 / 清晰聚焦边界）</span>
+            <div class="kit-controls-grid">
+              <div class="app-search-control">
+                <span class="app-search-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+                </span>
+                <input type="text" class="app-search-input" placeholder="搜索名称/地址" aria-label="深色示例搜索" />
+                <button type="button" class="app-search-btn">搜索</button>
+              </div>
+              <button type="button" class="app-select-trigger">
+                <span>远程 Git</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+              </button>
+              <input type="text" class="app-input app-input-error" value="orbit_bad!" aria-label="深色错误示例输入" />
+            </div>
+          </div>
+
+          <!-- Signals & Chips -->
+          <div class="kit-block">
+            <span class="text-muted">运行态信号徽标与结构化标签（7px 圆点 + 柔底细边 + 中性芯片）</span>
+            <div class="kit-row">
+              <span class="app-status-badge" data-tone="info"><span class="app-status-dot"></span>running</span>
+              <span class="app-status-badge" data-tone="success"><span class="app-status-dot"></span>ran_to_completion</span>
+              <span class="app-status-badge" data-tone="warning"><span class="app-status-dot"></span>waiting_to_run</span>
+              <span class="app-status-badge" data-tone="error"><span class="app-status-dot"></span>faulted</span>
+              <span class="app-status-badge" data-tone="default"><span class="app-status-dot"></span>canceled</span>
+            </div>
+            <div class="kit-row">
+              <span class="app-code-chip">orbit-core</span>
+              <span class="app-code-chip">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+                release/v2.4
+              </span>
+              <span class="app-code-chip">v14</span>
+            </div>
+          </div>
+
+          <!-- Navigation & Pagination calibration -->
+          <div class="kit-block">
+            <span class="text-muted">侧栏导轨激活态与分页选中态</span>
+            <div class="nav-specimen">
+              <span class="sidebar-item-demo">代码仓库</span>
+              <div class="kit-row" style="gap: 4px;">
+                <button type="button" class="app-pagination-button" aria-current="page">1</button>
+                <button type="button" class="app-pagination-button">2</button>
+                <button type="button" class="app-pagination-button">3</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- DevOps DAG & Log Well -->
+          <div class="kit-block">
+            <span class="text-muted">DevOps 核心视窗：流水线阶段节点与 12px 终端 / 日志区</span>
+            <div class="dag-row">
+              <div class="dag-node">
+                <div class="dag-rail" style="background: var(--orbit-signal-success);"></div>
+                <div class="dag-body">
+                  <span class="text-emphasis">build-backend</span>
+                  <span class="text-muted">golang:1.24-alpine</span>
+                  <span style="color: var(--orbit-signal-success-ink);">ran_to_completion · 42s</span>
+                </div>
+              </div>
+              <div class="dag-edge" aria-hidden="true"></div>
+              <div class="dag-node" data-selected="true">
+                <div class="dag-rail" style="background: var(--orbit-signal-info);"></div>
+                <div class="dag-body">
+                  <span class="text-emphasis">push-image</span>
+                  <span class="text-muted">moby/buildkit:latest</span>
+                  <span style="color: var(--orbit-signal-info-ink);">running · 18s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-terminal">
+              <div class="app-terminal-header">
+                <div class="kit-row" style="gap: 6px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                  <span class="code-token-strong">stdout · 12px JetBrains Mono / 20px line-height</span>
+                </div>
+                <span class="code-token">#0A0A0D</span>
+              </div>
+              <div class="app-terminal-body">
+                <div class="log-line"><span class="log-ts">[21:14:02]</span> <span class="log-lvl-info">INFO </span> Building image ghcr.io/pomelo/orbit-api:v2.4.1</div>
+                <div class="log-line"><span class="log-ts">[21:14:19]</span> <span class="log-lvl-ok">OK   </span> Pushed digest sha256:9f4c2a8b... (17.2s)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Open Data Table preview -->
+          <div class="kit-block">
+            <span class="text-muted">开放式数据表格（Obsidian 透明表头 / 上下 1px 发丝线 / 46px 行高）</span>
+            <div class="app-table-wrap">
+              <table class="app-data-table">
+                <thead>
+                  <tr>
+                    <th>仓库名称</th>
+                    <th>编码</th>
+                    <th>默认分支</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Pomelo Orbit</td>
+                    <td><span class="app-code-chip">orbit-core</span></td>
+                    <td>release/v2.4</td>
+                    <td><a class="app-link" href="#component-kit">编辑</a></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var sun = document.getElementById('themeIconSun');
+      var moon = document.getElementById('themeIconMoon');
+      var label = document.getElementById('themeLabel');
+
+      function sync() {
+        var isDark = document.documentElement.classList.contains('dark');
+        sun.style.display = isDark ? 'inline' : 'none';
+        moon.style.display = isDark ? 'none' : 'inline';
+        label.textContent = isDark ? '浅色主题' : '深色主题';
+      }
+
+      btn.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('orbit-design-theme', isDark ? 'dark' : 'light');
+        sync();
+      });
+
+      sync();
+    })();
+  </script>
+</body>
+</html>

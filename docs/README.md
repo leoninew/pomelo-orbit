@@ -32,7 +32,7 @@ Cloudflare DNS 管理复用当前环境 Gateway 的 DNS API Token，需为目标
 
 访问令牌使用 `POMELO_ORBIT_JWT__SECRET_KEY` 进行 Fernet 加密存储，列表默认遮罩，可显隐及复制；认证仍使用令牌哈希。迁移前仅保存哈希的记录，其可查看令牌值为空，需要重新创建才能查看或复制。更换该密钥会影响已有令牌密文及其他加密凭据的解密。
 
-本次全系统前端统一的[意图](intent/20261028-open-canvas-visual-language.md)、[计划](plan/20261028-open-canvas-visual-language.md)和[验证结果](verification/20261028-open-canvas-visual-language.md)使用同一份 SpecFlow 记录。
+本次现代云原生 DevOps 前端设计语言升级（方案 A）的[意图](intent/20261215-cloud-native-devops-design-language.md)、[计划](plan/20261215-cloud-native-devops-design-language.md)和[验证结果](verification/20261215-cloud-native-devops-design-language.md)使用同一份 SpecFlow 记录。
 
 ## 变更记录
 

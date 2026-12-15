@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 · 日志与弹层状态 · Pomelo Orbit 设计语言</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    /* Overlay component library bar (Ardot 2:511) */
+    .library-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .library-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-specimen {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+    }
+
+    .library-divider {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+    }
+
+    .library-metrics {
+      margin-left: auto;
+      color: var(--muted-foreground);
+    }
+
+    /* 6 Log States Grid (Ardot 2:514) */
+    .log-states-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .log-state-card {
+      padding: 18px 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+      width: 100%;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .log-state-card:hover {
+      background: var(--muted);
+    }
+
+    .log-state-card[data-active='true'] {
+      border-color: var(--workspace-brand);
+      box-shadow: 0 0 0 1px var(--workspace-brand);
+    }
+
+    .log-state-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .log-state-code {
+      padding: 1px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--orbit-chip-bg);
+      color: var(--muted-foreground);
+    }
+
+    /* Interactive Log Drawer Preview */
+    .drawer-preview {
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+      background: var(--popover);
+      box-shadow: var(--shadow-level-2);
+      overflow: hidden;
+    }
+
+    .drawer-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .drawer-head-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .drawer-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .drawer-log-area {
+      background: var(--bg-terminal);
+      padding: 14px 20px;
+      min-height: 148px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .drawer-banner-slot {
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--orbit-signal-warning-soft);
+      color: var(--orbit-signal-warning-ink);
+      display: none;
+    }
+
+    .drawer-banner-slot[data-tone='error'] {
+      background: var(--orbit-signal-danger-soft);
+      color: var(--orbit-signal-danger-ink);
+    }
+
+    .drawer-banner-slot[data-visible='true'] {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Alert banners (Ardot 2:517) */
+    .alerts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Rules 3-col (Ardot 2:519) */
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .rule-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rule-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 1024px) {
+      .log-states-grid,
+      .rules-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .library-metrics {
+        margin-left: 0;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .log-states-grid,
+      .alerts-grid,
+      .rules-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      if (localStorage.getItem('orbit-design-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="design-topbar">
+    <div class="design-topbar-inner">
+      <div class="design-topbar-left">
+        <a class="design-brand" href="index.html">
+          <span class="design-brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-28 12 12)"></ellipse>
+            </svg>
+          </span>
+          <span class="design-brand-name">Pomelo Orbit</span>
+        </a>
+        <nav class="design-nav" aria-label="设计语言页面">
+          <a class="design-nav-link" href="01-foundations-components.html">01 基础与组件</a>
+          <a class="design-nav-link" href="02-interactions-states.html">02 交互与状态</a>
+          <a class="design-nav-link" href="03-confirmations.html">03 确认框</a>
+          <a class="design-nav-link" href="04-logs-overlays.html" aria-current="page">04 日志与弹层状态</a>
+        </nav>
+      </div>
+      <div class="design-topbar-right">
+        <span class="scheme-pill">方案 A · Orbit Cloud A</span>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换亮暗主题">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="themeLabel">深色主题</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="design-main">
+    <!-- Hero (Ardot 2:508-2:510) -->
+    <section class="page-hero">
+      <div class="page-hero-copy">
+        <span class="page-kicker">OPEN CANVAS / OVERLAY SYSTEM</span>
+        <h1 class="text-page-title">弹层有层次，任务不断线。</h1>
+        <p class="text-secondary" style="margin: 0;">
+          复用同一套对话框与抽屉结构；日志接收状态和视图跟随状态分别表达。
+        </p>
+      </div>
+      <span class="app-code-chip">Ardot 04 · 2:506</span>
+    </section>
+
+    <!-- Overlay Library Strip (Ardot 2:511) -->
+    <section class="page-section" aria-label="弹层共享组件与度量">
+      <div class="library-bar">
+        <span class="text-emphasis">组件</span>
+
+        <div class="library-icons" aria-label="弹层核心图标">
+          <span class="icon-specimen" title="icon-close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </span>
+          <span class="icon-specimen" title="icon-pause">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+          </span>
+          <span class="icon-specimen" title="icon-trash">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+          </span>
+          <span class="icon-specimen" title="icon-alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+          </span>
+          <span class="icon-specimen" title="icon-down">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"></path></svg>
+          </span>
+        </div>
+
+        <span class="library-divider" aria-hidden="true"></span>
+
+        <label class="app-checkbox-wrap" aria-label="未选中复选框">
+          <input type="checkbox" class="app-checkbox" />
+          <span class="text-muted">未选</span>
+        </label>
+        <label class="app-checkbox-wrap" aria-label="已选中复选框">
+          <input type="checkbox" class="app-checkbox" checked />
+          <span class="text-muted">已选</span>
+        </label>
+
+        <span class="library-divider" aria-hidden="true"></span>
+
+        <button type="button" class="app-button-destructive">删除服务</button>
+
+        <span class="library-metrics">图标按钮 32×32 · 操作与输入高 36px · 弹窗圆角 12px</span>
+      </div>
+    </section>
+
+    <!-- 6 Log Stream States (Ardot 2:514) -->
+    <section class="page-section" aria-label="日志接收与连接状态">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">日志流状态矩阵（点击卡片可切换下方抽屉预览）</h2>
+          <p class="text-muted" style="margin: 0;">以统一 7px 信号胶囊表达连接生命周期，与视图自动跟随开关解耦。</p>
+        </div>
+      </div>
+
+      <div class="log-states-grid" id="logStateGrid">
+        <!-- Row 0 -->
+        <button type="button" class="log-state-card" data-state="connecting" data-active="false">
+          <div class="log-state-head">
+            <span class="text-section-title">正在连接</span>
+            <span class="log-state-code code-token">connecting</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="info">
+              <span class="app-status-dot"></span>
+              正在连接日志源…
+            </span>
+          </div>
+          <span class="text-secondary">保留标题与日志区域尺寸；连接就绪后直接呈现输出。</span>
+        </button>
+
+        <button type="button" class="log-state-card" data-state="streaming" data-active="true">
+          <div class="log-state-head">
+            <span class="text-section-title">持续接收</span>
+            <span class="log-state-code code-token">streaming</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="success">
+              <span class="app-status-dot"></span>
+              已连接 · 持续接收日志
+            </span>
+          </div>
+          <span class="text-secondary">自动跟随开启；上滚阅读时暂停跟随，日志仍持续接收。</span>
+        </button>
+
+        <button type="button" class="log-state-card" data-state="waiting" data-active="false">
+          <div class="log-state-head">
+            <span class="text-section-title">等待输出</span>
+            <span class="log-state-code code-token">waiting</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="warning">
+              <span class="app-status-dot"></span>
+              已连接，等待日志输出
+            </span>
+          </div>
+          <span class="text-secondary">连接有效但暂无新内容；不显示错误或阻塞式加载。</span>
+        </button>
+
+        <!-- Row 1 -->
+        <button type="button" class="log-state-card" data-state="reconnecting" data-active="false">
+          <div class="log-state-head">
+            <span class="text-section-title">正在重连</span>
+            <span class="log-state-code code-token">reconnecting</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="warning">
+              <span class="app-status-dot"></span>
+              连接中断，正在重新连接…
+            </span>
+          </div>
+          <span class="text-secondary">保留已接收内容；显示重连提示，避免日志区域闪空。</span>
+        </button>
+
+        <button type="button" class="log-state-card" data-state="complete" data-active="false">
+          <div class="log-state-head">
+            <span class="text-section-title">执行结束</span>
+            <span class="log-state-code code-token">complete</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="default">
+              <span class="app-status-dot"></span>
+              执行结束 · 已停止接收新输出
+            </span>
+          </div>
+          <span class="text-secondary">停止接收后仍可查找、选中复制和阅读历史输出。</span>
+        </button>
+
+        <button type="button" class="log-state-card" data-state="error" data-active="false">
+          <div class="log-state-head">
+            <span class="text-section-title">读取失败</span>
+            <span class="log-state-code code-token">error</span>
+          </div>
+          <div>
+            <span class="app-status-badge" data-tone="error">
+              <span class="app-status-dot"></span>
+              无法读取日志
+            </span>
+          </div>
+          <span class="text-secondary">错误原因就地显示；重新打开抽屉可再次连接。</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Live Log Drawer Preview (Scheme A terminal calibration) -->
+    <section class="page-section" aria-label="日志抽屉态预览">
+      <div class="drawer-preview">
+        <div class="drawer-head">
+          <div class="drawer-head-left">
+            <h3 class="text-section-title">部署日志 · pomelo-orbit-default</h3>
+            <span id="previewBadge" class="app-status-badge" data-tone="success">
+              <span class="app-status-dot"></span>
+              <span id="previewBadgeText">已连接 · 持续接收日志</span>
+            </span>
+          </div>
+          <div class="drawer-toolbar">
+            <button type="button" id="followToggleBtn" class="app-button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"></path></svg>
+              <span id="followToggleLabel">自动跟随：开启</span>
+            </button>
+            <button type="button" class="app-icon-button" aria-label="关闭日志抽屉">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="previewBanner" class="drawer-banner-slot" data-visible="false" data-tone="warning">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+            <path d="M12 9v4M12 17h.01"></path>
+          </svg>
+          <span id="previewBannerText"></span>
+        </div>
+
+        <div id="previewLogs" class="drawer-log-area">
+          <div class="log-line"><span class="log-ts">[21:18:01]</span> <span class="log-lvl-info">INFO </span> Pulling ghcr.io/pomelo/orbit-api:v2.4.1 on host ssh://prod-node-01</div>
+          <div class="log-line"><span class="log-ts">[21:18:04]</span> <span class="log-lvl-info">INFO </span> Running docker compose -p pomelo-orbit-default up -d --remove-orphans</div>
+          <div class="log-line"><span class="log-ts">[21:18:09]</span> <span class="log-lvl-ok">OK   </span> Container pomelo-orbit-api-1 Healthy (probe /healthz 200 OK)</div>
+          <div class="log-line"><span class="log-ts">[21:18:10]</span> <span class="log-lvl-info">INFO </span> Streaming container stdout (12px JetBrains Mono · 20px line-height)...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Log Exception Alerts (Ardot 2:517) -->
+    <section class="page-section" aria-label="日志缺口与缓冲区提示">
+      <div class="alerts-grid">
+        <div class="app-banner" data-tone="warning">
+          <span class="app-banner-title text-emphasis">部分历史日志无法补齐</span>
+          <span class="text-secondary">重连发生缺口时保留提示；不承诺完整历史。</span>
+        </div>
+
+        <div class="app-banner" data-tone="info">
+          <span class="app-banner-title text-emphasis">较早日志已移出当前视图</span>
+          <span class="text-secondary">当前缓冲区达到上限；继续接收最新输出。</span>
+        </div>
+      </div>
+    </section>
+
+    <hr class="hairline-divider" />
+
+    <!-- Overlay Specification Rules 3-col (Ardot 2:519) -->
+    <section class="page-section" aria-label="弹层规范细则">
+      <div class="rules-grid">
+        <!-- rule0: 结构与尺寸 -->
+        <div class="app-card rule-card">
+          <h3 class="text-section-title">结构与尺寸</h3>
+          <ul class="rule-list">
+            <li>表单 560px；差异预览 800px；确认框 480px。</li>
+            <li>日志抽屉：桌面最大 960px，手机全屏。</li>
+            <li>标题与工具栏固定，日志区独立滚动。</li>
+            <li>浅色遮罩 20% / 深色遮罩 60%；表单正文过长时独立滚动。</li>
+          </ul>
+        </div>
+
+        <!-- rule1: 键盘与关闭 -->
+        <div class="app-card rule-card">
+          <h3 class="text-section-title">键盘与关闭</h3>
+          <ul class="rule-list">
+            <li>表单初始焦点落在首个可编辑字段。</li>
+            <li>Tab 在弹层内循环；关闭后回到触发项。</li>
+            <li>普通弹层 Esc 关闭；危险确认默认焦点在取消。</li>
+            <li>确认提交期间阻止重复提交与意外关闭。</li>
+          </ul>
+        </div>
+
+        <!-- rule2: Tailwind v4 · Reka UI -->
+        <div class="app-card rule-card">
+          <h3 class="text-section-title">Tailwind v4 · Reka UI</h3>
+          <ul class="rule-list">
+            <li>AppDialog / AppDrawer 统一封装 Dialog。</li>
+            <li>危险确认使用共享 AlertDialog 封装。</li>
+            <li>Select / Checkbox 复用项目共享控件。</li>
+            <li>日志保留 Monaco；reduced-motion 关闭位移动画。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var sun = document.getElementById('themeIconSun');
+      var moon = document.getElementById('themeIconMoon');
+      var label = document.getElementById('themeLabel');
+
+      function syncTheme() {
+        var isDark = document.documentElement.classList.contains('dark');
+        sun.style.display = isDark ? 'inline' : 'none';
+        moon.style.display = isDark ? 'none' : 'inline';
+        label.textContent = isDark ? '浅色主题' : '深色主题';
+      }
+
+      btn.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('orbit-design-theme', isDark ? 'dark' : 'light');
+        syncTheme();
+      });
+      syncTheme();
+
+      // Interactive log state preview switcher
+      var stateConfigs = {
+        connecting: {
+          tone: 'info',
+          badge: '正在连接日志源…',
+          banner: '',
+          bannerTone: 'warning',
+          lines: [
+            '<span class="log-ts">[21:18:00]</span> <span class="log-lvl-info">INFO </span> Establishing SSE stream to deployment run #4821...'
+          ]
+        },
+        streaming: {
+          tone: 'success',
+          badge: '已连接 · 持续接收日志',
+          banner: '',
+          bannerTone: 'warning',
+          lines: [
+            '<span class="log-ts">[21:18:01]</span> <span class="log-lvl-info">INFO </span> Pulling ghcr.io/pomelo/orbit-api:v2.4.1 on host ssh://prod-node-01',
+            '<span class="log-ts">[21:18:04]</span> <span class="log-lvl-info">INFO </span> Running docker compose -p pomelo-orbit-default up -d --remove-orphans',
+            '<span class="log-ts">[21:18:09]</span> <span class="log-lvl-ok">OK   </span> Container pomelo-orbit-api-1 Healthy (probe /healthz 200 OK)',
+            '<span class="log-ts">[21:18:10]</span> <span class="log-lvl-info">INFO </span> Streaming container stdout (12px JetBrains Mono · 20px line-height)...'
+          ]
+        },
+        waiting: {
+          tone: 'warning',
+          badge: '已连接，等待日志输出',
+          banner: '',
+          bannerTone: 'warning',
+          lines: [
+            '<span class="log-ts">[21:18:00]</span> <span class="log-lvl-warn">WAIT </span> Stream attached. Waiting for first stdout/stderr chunk...'
+          ]
+        },
+        reconnecting: {
+          tone: 'warning',
+          badge: '连接中断，正在重新连接…',
+          banner: '部分历史日志无法补齐：网络波动导致流中断，正在保留已有日志并自动重试连接。',
+          bannerTone: 'warning',
+          lines: [
+            '<span class="log-ts">[21:18:01]</span> <span class="log-lvl-info">INFO </span> Pulling ghcr.io/pomelo/orbit-api:v2.4.1 on host ssh://prod-node-01',
+            '<span class="log-ts">[21:18:04]</span> <span class="log-lvl-info">INFO </span> Running docker compose -p pomelo-orbit-default up -d --remove-orphans',
+            '<span class="log-ts">[21:18:15]</span> <span class="log-lvl-warn">WARN </span> Stream disconnected (EOF). Retrying in 2s without clearing buffer...'
+          ]
+        },
+        complete: {
+          tone: 'default',
+          badge: '执行结束 · 已停止接收新输出',
+          banner: '',
+          bannerTone: 'warning',
+          lines: [
+            '<span class="log-ts">[21:18:01]</span> <span class="log-lvl-info">INFO </span> Pulling ghcr.io/pomelo/orbit-api:v2.4.1 on host ssh://prod-node-01',
+            '<span class="log-ts">[21:18:09]</span> <span class="log-lvl-ok">OK   </span> Container pomelo-orbit-api-1 Healthy (probe /healthz 200 OK)',
+            '<span class="log-ts">[21:18:12]</span> <span class="log-lvl-ok">DONE </span> Deployment finished with exit code 0 (11.4s)'
+          ]
+        },
+        error: {
+          tone: 'error',
+          badge: '无法读取日志',
+          banner: '无法读取日志：SSH 执行目标连接超时（dial tcp 10.0.4.12:22: i/o timeout），重新打开抽屉可再次连接。',
+          bannerTone: 'error',
+          lines: [
+            '<span class="log-ts">[21:18:00]</span> <span class="log-lvl-err">ERR  </span> Failed to open log stream for service pomelo-orbit-default'
+          ]
+        }
+      };
+
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.log-state-card'));
+      var previewBadge = document.getElementById('previewBadge');
+      var previewBadgeText = document.getElementById('previewBadgeText');
+      var previewBanner = document.getElementById('previewBanner');
+      var previewBannerText = document.getElementById('previewBannerText');
+      var previewLogs = document.getElementById('previewLogs');
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          var key = card.getAttribute('data-state');
+          var cfg = stateConfigs[key];
+          if (!cfg) return;
+
+          cards.forEach(function (c) {
+            c.setAttribute('data-active', c === card ? 'true' : 'false');
+          });
+
+          previewBadge.setAttribute('data-tone', cfg.tone);
+          previewBadgeText.textContent = cfg.badge;
+
+          if (cfg.banner) {
+            previewBanner.setAttribute('data-tone', cfg.bannerTone);
+            previewBanner.setAttribute('data-visible', 'true');
+            previewBannerText.textContent = cfg.banner;
+          } else {
+            previewBanner.setAttribute('data-visible', 'false');
+          }
+
+          previewLogs.innerHTML = cfg.lines
+            .map(function (line) {
+              return '<div class="log-line">' + line + '</div>';
+            })
+            .join('');
+        });
+      });
+
+      var followBtn = document.getElementById('followToggleBtn');
+      var followLabel = document.getElementById('followToggleLabel');
+      var following = true;
+      followBtn.addEventListener('click', function () {
+        following = !following;
+        followLabel.textContent = following ? '自动跟随：开启' : '自动跟随：已暂停';
+      });
+    })();
+  </script>
+</body>
+</html>

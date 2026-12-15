@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>02 · 交互与状态 · Pomelo Orbit 设计语言</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    .narrow-canvas {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    /* Command Palette (Ardot 2:323, redrawn to Orbit Cloud A Level 2 popover) */
+    .command-palette {
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+      background: var(--popover);
+      box-shadow: var(--shadow-level-1);
+      overflow: hidden;
+    }
+
+    .command-search {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 54px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .command-search-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      outline: none;
+      color: var(--foreground);
+      font-size: 14px;
+      line-height: 22px;
+    }
+
+    .command-search-input::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    .command-results {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .command-heading {
+      padding: 4px 12px;
+      color: var(--muted-foreground);
+    }
+
+    .command-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 46px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .command-item:hover {
+      background: var(--muted);
+    }
+
+    .command-item[aria-selected='true'] {
+      background: var(--workspace-brand-soft);
+      border-color: var(--workspace-brand-border);
+    }
+
+    .command-item[aria-selected='true'] .command-item-icon,
+    .command-item[aria-selected='true'] .command-item-title {
+      color: var(--workspace-brand-ink);
+    }
+
+    .command-item[aria-selected='true'] .command-item-title {
+      font-weight: 500;
+    }
+
+    .command-item-icon {
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .command-item-title {
+      width: 200px;
+      flex-shrink: 0;
+      color: var(--foreground);
+    }
+
+    .command-item-context {
+      flex: 1;
+      min-width: 0;
+      color: var(--muted-foreground);
+    }
+
+    .command-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 42px;
+      padding: 8px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--muted);
+      color: var(--muted-foreground);
+    }
+
+    .command-keys {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .command-key-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Feedback 2-column (Ardot 2:484) */
+    .feedback-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .validation-card {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .field-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--foreground);
+    }
+
+    .field-required {
+      color: var(--orbit-signal-danger-ink);
+    }
+
+    .field-error-msg {
+      color: var(--orbit-signal-danger-ink);
+      margin: 0;
+    }
+
+    .field-valid-msg {
+      color: var(--orbit-signal-success-ink);
+      margin: 0;
+    }
+
+    .empty-card {
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 10px;
+    }
+
+    .empty-icon-wrap {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--muted);
+      color: var(--workspace-brand);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 2px;
+    }
+
+    /* System States 3-column (Ardot 2:485) */
+    .states-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .state-card {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .skeleton-bar {
+      height: 10px;
+      border-radius: var(--radius-sm);
+      background: var(--orbit-chip-bg);
+    }
+
+    /* Implementation notes (Ardot 2:486) */
+    .notes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 18px 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .note-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      color: var(--text-secondary);
+    }
+
+    .note-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--workspace-brand);
+      flex-shrink: 0;
+      transform: translateY(-2px);
+    }
+
+    @media (max-width: 860px) {
+      .feedback-grid,
+      .states-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .command-item {
+        flex-wrap: wrap;
+      }
+
+      .command-item-title {
+        width: auto;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      if (localStorage.getItem('orbit-design-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="design-topbar">
+    <div class="design-topbar-inner">
+      <div class="design-topbar-left">
+        <a class="design-brand" href="index.html">
+          <span class="design-brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-28 12 12)"></ellipse>
+            </svg>
+          </span>
+          <span class="design-brand-name">Pomelo Orbit</span>
+        </a>
+        <nav class="design-nav" aria-label="设计语言页面">
+          <a class="design-nav-link" href="01-foundations-components.html">01 基础与组件</a>
+          <a class="design-nav-link" href="02-interactions-states.html" aria-current="page">02 交互与状态</a>
+          <a class="design-nav-link" href="03-confirmations.html">03 确认框</a>
+          <a class="design-nav-link" href="04-logs-overlays.html">04 日志与弹层状态</a>
+        </nav>
+      </div>
+      <div class="design-topbar-right">
+        <span class="scheme-pill">方案 A · Orbit Cloud A</span>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换亮暗主题">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="themeLabel">深色主题</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="design-main">
+    <div class="narrow-canvas">
+      <!-- Intro (Ardot 2:481) -->
+      <section class="page-hero">
+        <div class="page-hero-copy">
+          <span class="page-kicker">OPEN CANVAS / INTERACTION PATTERNS</span>
+          <h1 class="text-page-title">交互与状态</h1>
+          <p class="text-secondary" style="margin: 0;">
+            统一命令面板、字段就地校验、空态引导与系统运行态反馈；遵循方案 A 纯净表面与轨道钴蓝焦点语义。
+          </p>
+        </div>
+        <span class="app-code-chip">Ardot 02 · 2:479</span>
+      </section>
+
+      <!-- Command Palette (Ardot 2:323) -->
+      <section class="page-section" aria-label="命令面板示例">
+        <div class="section-header">
+          <div class="section-header-copy">
+            <h2 class="text-section-title">命令面板（Command Palette）</h2>
+            <p class="text-muted" style="margin: 0;">支持输入关键词实时过滤与上下方向键选择，按方案 A 浮层规范渲染。</p>
+          </div>
+          <span class="kbd-key">⌘ / Ctrl + K</span>
+        </div>
+
+        <div class="command-palette" role="dialog" aria-label="快速命令面板示例">
+          <div class="command-search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--muted-foreground); flex-shrink: 0;">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input
+              type="text"
+              id="commandInput"
+              class="command-search-input"
+              placeholder="搜索页面、服务或操作…"
+              aria-label="搜索页面、服务或操作"
+            />
+            <span class="kbd-key">ESC</span>
+          </div>
+
+          <div class="command-results" id="commandList" role="listbox" aria-label="快速跳转">
+            <div class="command-heading">快速跳转</div>
+
+            <button type="button" class="command-item" role="option" aria-selected="true" data-keywords="pomelo orbit 服务 pomelo-orbit-default">
+              <span class="command-item-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                  <polyline points="2 17 12 22 22 17"></polyline>
+                  <polyline points="2 12 12 17 22 12"></polyline>
+                </svg>
+              </span>
+              <span class="command-item-title">Pomelo Orbit</span>
+              <span class="command-item-context">服务 / pomelo-orbit-default</span>
+              <span class="kbd-key">↵</span>
+            </button>
+
+            <button type="button" class="command-item" role="option" aria-selected="false" data-keywords="镜像构建流水线 流水线 应用快照 v1 pipeline">
+              <span class="command-item-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6" cy="6" r="3"></circle>
+                  <circle cx="18" cy="6" r="3"></circle>
+                  <circle cx="12" cy="18" r="3"></circle>
+                  <path d="M8.5 7.5 11 15M15.5 7.5 13 15"></path>
+                </svg>
+              </span>
+              <span class="command-item-title">镜像构建流水线</span>
+              <span class="command-item-context">流水线 / 应用快照 v1</span>
+            </button>
+
+            <button type="button" class="command-item" role="option" aria-selected="false" data-keywords="项目环境 基础设施 ssh 执行目标 environment">
+              <span class="command-item-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="20" height="8" x="2" y="2" rx="2" ry="2"></rect>
+                  <rect width="20" height="8" x="2" y="14" rx="2" ry="2"></rect>
+                  <line x1="6" x2="6.01" y1="6" y2="6"></line>
+                  <line x1="6" x2="6.01" y1="18" y2="18"></line>
+                </svg>
+              </span>
+              <span class="command-item-title">项目环境</span>
+              <span class="command-item-context">基础设施 / SSH 执行目标</span>
+            </button>
+          </div>
+
+          <div class="command-footer">
+            <div class="command-keys">
+              <span class="command-key-group"><span class="kbd-key">↑ ↓</span><span>选择</span></span>
+              <span class="command-key-group"><span class="kbd-key">↵</span><span>打开</span></span>
+              <span class="command-key-group"><span class="kbd-key">esc</span><span>关闭</span></span>
+            </div>
+            <span>当前项目 · Pomelo Orbit</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feedback 2-col (Ardot 2:484: field-validation + empty-routes) -->
+      <section class="page-section" aria-label="交互反馈模式">
+        <div class="section-header">
+          <div class="section-header-copy">
+            <h2 class="text-section-title">交互反馈（表单校验与空态引导）</h2>
+            <p class="text-muted" style="margin: 0;">错误消息直接附着于字段下方；空态明确下一步主操作。</p>
+          </div>
+        </div>
+
+        <div class="feedback-grid">
+          <!-- Field validation (2:171) -->
+          <div class="app-card validation-card">
+            <h3 class="text-section-title">表单校验</h3>
+            <label for="workspaceRootInput" class="field-label">
+              <span>工作区根目录</span>
+              <span class="field-required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="workspaceRootInput"
+              type="text"
+              class="app-input app-input-error"
+              value="data/pomelo-orbit"
+              aria-invalid="true"
+              aria-describedby="workspaceRootError workspaceRootNote"
+            />
+            <p id="workspaceRootError" class="field-error-msg">请输入绝对路径，例如 /srv/pomelo-orbit。</p>
+            <p id="workspaceRootNote" class="text-muted" style="margin: 0;">字段旁显示错误；提交时聚焦首个错误项。</p>
+          </div>
+
+          <!-- Empty routes (2:347) -->
+          <div class="app-card empty-card">
+            <span class="empty-icon-wrap" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+                <path d="M2 12h20"></path>
+              </svg>
+            </span>
+            <h3 class="text-section-title">还没有自定义路由</h3>
+            <p class="text-muted" style="margin: 0;">创建 HTTP / TCP 入口，将流量连接到服务。</p>
+            <button type="button" class="app-button-primary" style="margin-top: 4px;">创建路由</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- System States 3-col (Ardot 2:485) -->
+      <section class="page-section" aria-label="系统状态反馈">
+        <div class="section-header">
+          <div class="section-header-copy">
+            <h2 class="text-section-title">系统状态（加载、错误与权限受限）</h2>
+            <p class="text-muted" style="margin: 0;">状态呈现与页面结构同宽，不引入突兀的灰雾背景或额外装饰阴影。</p>
+          </div>
+        </div>
+
+        <div class="states-grid">
+          <!-- state-loading (2:178) -->
+          <div class="app-card state-card">
+            <span class="text-muted">正在读取服务…</span>
+            <div class="skeleton-bar" style="width: 100%;"></div>
+            <div class="skeleton-bar" style="width: 60%;"></div>
+          </div>
+
+          <!-- state-error (2:352) -->
+          <div class="app-card state-card">
+            <span style="color: var(--orbit-signal-danger-ink);">无法读取部署日志</span>
+            <div>
+              <button type="button" class="app-button">重试</button>
+            </div>
+          </div>
+
+          <!-- state-restricted (2:182) -->
+          <div class="app-card state-card">
+            <span class="text-body">当前角色没有编辑权限</span>
+            <span class="text-muted">可查看当前配置，请联系项目管理员。</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Implementation Notes (Ardot 2:486) -->
+      <section class="page-section" aria-label="实现契约说明">
+        <div class="section-header">
+          <div class="section-header-copy">
+            <h2 class="text-section-title">实现说明与交互契约</h2>
+          </div>
+        </div>
+
+        <div class="notes-list">
+          <div class="note-row">
+            <span class="note-dot" aria-hidden="true"></span>
+            <span>Reka UI：Dialog · Combobox / Select · Tooltip · DropdownMenu · Tabs</span>
+          </div>
+          <div class="note-row">
+            <span class="note-dot" aria-hidden="true"></span>
+            <span>⌘ / Ctrl + K 打开命令菜单；Esc 关闭浮层；焦点返回触发位置。</span>
+          </div>
+          <div class="note-row">
+            <span class="note-dot" aria-hidden="true"></span>
+            <span>默认过渡 160ms；减少动画模式关闭位移动效；危险操作使用独立确认对话框。</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var sun = document.getElementById('themeIconSun');
+      var moon = document.getElementById('themeIconMoon');
+      var label = document.getElementById('themeLabel');
+
+      function syncTheme() {
+        var isDark = document.documentElement.classList.contains('dark');
+        sun.style.display = isDark ? 'inline' : 'none';
+        moon.style.display = isDark ? 'none' : 'inline';
+        label.textContent = isDark ? '浅色主题' : '深色主题';
+      }
+
+      btn.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('orbit-design-theme', isDark ? 'dark' : 'light');
+        syncTheme();
+      });
+      syncTheme();
+
+      // Interactive command palette filter & selection
+      var cmdInput = document.getElementById('commandInput');
+      var cmdItems = Array.prototype.slice.call(document.querySelectorAll('.command-item'));
+
+      function setSelected(target) {
+        cmdItems.forEach(function (item) {
+          item.setAttribute('aria-selected', item === target ? 'true' : 'false');
+        });
+      }
+
+      cmdItems.forEach(function (item) {
+        item.addEventListener('click', function () {
+          setSelected(item);
+        });
+      });
+
+      cmdInput.addEventListener('input', function () {
+        var q = cmdInput.value.trim().toLowerCase();
+        var firstVisible = null;
+        cmdItems.forEach(function (item) {
+          var hay = (item.getAttribute('data-keywords') || '').toLowerCase();
+          var show = !q || hay.indexOf(q) !== -1;
+          item.style.display = show ? 'flex' : 'none';
+          if (show && !firstVisible) firstVisible = item;
+        });
+        if (firstVisible) setSelected(firstVisible);
+      });
+
+      // Live demo of workspace root path validation
+      var wsInput = document.getElementById('workspaceRootInput');
+      var wsError = document.getElementById('workspaceRootError');
+      wsInput.addEventListener('input', function () {
+        var val = wsInput.value.trim();
+        var valid = val.indexOf('/') === 0 && val.length > 1;
+        wsInput.classList.toggle('app-input-error', !valid);
+        wsInput.setAttribute('aria-invalid', valid ? 'false' : 'true');
+        if (valid) {
+          wsError.className = 'field-valid-msg';
+          wsError.textContent = '路径格式有效。';
+        } else {
+          wsError.className = 'field-error-msg';
+          wsError.textContent = '请输入绝对路径，例如 /srv/pomelo-orbit。';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

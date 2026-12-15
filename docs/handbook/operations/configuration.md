@@ -14,13 +14,21 @@
 
 有 profile 时只读对应 dotenv，不叠加 `.env`。profile 在启动环境或 `overwrite.env` 中选择；配置文件不向父目录自动查找。
 
-| 写法 | 日志级别示例 |
-| --- | --- |
-| YAML | `logging.level` |
-| 系统设置键 | `logging__level` |
-| 环境或覆盖文件 | `POMELO_ORBIT_LOGGING__LEVEL` |
+| 写法 | 日志级别示例 | 节点标识示例 |
+| --- | --- | --- |
+| YAML | `logging.level` | `orbit.node_id` |
+| 系统设置键 | `logging__level` | `orbit__node_id` |
+| 环境或覆盖文件 | `POMELO_ORBIT_LOGGING__LEVEL` | `POMELO_ORBIT_ORBIT__NODE_ID` |
 
 时长使用 `60s`、`2m` 等形式；环境列表用 CSV，页面列表每行一项。`overwrite.env` 按字面值保存，不展开 shell 或业务变量。
+
+## 节点标识与多主机共享数据库
+
+`orbit.node_id`（环境变量 `POMELO_ORBIT_ORBIT__NODE_ID`）标识当前运行 Orbit 的主机节点，用于隔离各节点的环境启用接入（`environment_node_access`）、绑定本机接入（`local_node_id`）以及限定 Worker 只认领本节点提交的后台任务（`background_task.target_node_id`）。
+
+- **格式与规范化**：启动时去除首尾空白并转为小写，必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；不合法会拒绝启动。
+- **默认值与回退**：省略时自动回退为当前主机规范化的 `os.Hostname()`。
+- **容器部署注意事项**：容器默认主机名通常随容器重建变化。如果在容器内运行且未显式配置 `orbit.node_id` / `POMELO_ORBIT_ORBIT__NODE_ID`，Orbit 会在启动日志输出 `WARN` 提示；容器重建后节点标识漂移会导致此前启用的接入绑定与节点认领失效。生产与多主机共享数据库场景务必显式配置稳定且唯一的 `POMELO_ORBIT_ORBIT__NODE_ID`（例如 `prod-host-a`），且所有连接到同一数据库的 Orbit 节点不得复用相同 `node_id`。
 
 ## 在页面中修改
 

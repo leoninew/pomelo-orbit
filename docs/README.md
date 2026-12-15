@@ -12,8 +12,9 @@ Pomelo Orbit 管理 CI 流水线、Docker Compose 应用部署与 Traefik 网关
 
 | 对象 | 职责与关系 |
 | --- | --- |
-| Project / Environment | Project 隔离成员和业务资源；初始化后拥有一个 CI/CD 共用环境，保存执行目标与工作区。 |
-| Environment Credential | SSH 环境的当前受管凭据，通过唯一的 `environment_id` 归属环境；先保存环境，再显式初始化凭据。 |
+| Project / Environment | Project 隔离成员和业务资源；初始化后拥有一个 1:1 物理执行环境本体，保存目标平台、工作区与网关绑定。 |
+| Environment Access / Node Activation | 每个环境支持配置多条本机或 SSH 接入方式（单环境至多 1 条 `local`），不同 Orbit 节点按 `node_id` 独立启用接入；切换启用接入不清空其他接入的 SSH 凭据。 |
+| Environment Credential | 具体 SSH 接入的受管凭据，通过唯一的 `access_id` 归属 `environment_access`；先保存接入，再显式初始化凭据。 |
 | Repository / Credential | 所有 Project 共用的仓库与仓库凭据，与环境 SSH 凭据分开管理。 |
 | Pipeline / Stage | 全局模板与阶段用于复用；Project 内的应用流水线绑定仓库，通过快照固定执行定义。 |
 | Run / Artifact | 流水线执行及其产物；已映射组件的镜像可汇入一个新的应用版本。 |
@@ -21,7 +22,7 @@ Pomelo Orbit 管理 CI 流水线、Docker Compose 应用部署与 Traefik 网关
 | Service / Deployment | Service 绑定版本、运行覆盖和部署目录；Deployment 冻结一次异步操作的输入。 |
 | Gateway / Route | 环境绑定一个 Traefik Gateway；自定义 Route 管理 HTTP/TCP 入口及目标。 |
 
-环境 Probe 仅用于诊断；执行操作校验当前目标、工作区、凭据与主机指纹。SSH 失败不回退本机。Service 以最新受理的操作为准，旧任务结果不能覆盖新状态。
+环境 Probe 仅用于诊断；部署与流水线执行校验环境本体、当前节点启用接入、凭据与主机指纹，后台任务按 `target_node_id` 由发起节点认领。历史流水线日志读取与清理仅校验 `environment_id` 与 `target_revision`，走当前节点启用接入。SSH 失败不回退本机。Service 以最新受理的操作为准，旧任务结果不能覆盖新状态。
 
 开发与常用命令见 [项目 README](../README.md)，工程约定见 [AGENTS.md](../AGENTS.md)。具体业务规则以对应实现、测试及进行中的变更规格为准。
 

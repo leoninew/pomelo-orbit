@@ -24,10 +24,11 @@
 ## 事务与生命周期
 
 - `internal/infrastructure/database/tx/{context,run,runner}.go` 提供 context 中的 DB/Tx、复用已有事务和短事务实现；application 通过所属 `port.TransactionRunner` 使用，不直接消费 `*sql.Tx`。
-- HTTP 写事务在 bootstrap 中装配。成功响应须在提交后写出；失败、panic 或提交失败须保持回滚和错误契约，流式/长操作的排除路径沿用当前配置。
+- HTTP 写事务在 bootstrap 中装配。成功响应须在提交后写出；失败、panic 或提交失败须保持回滚和错误契约，流式/长操作的排除路径沿用当前配置（包括 `/api/environment/access/:access_id/probe`、`/api/project-initialization/probe` 与 `/api/environment/terminal/ticket`）。
 - HTTP 事务中间件和协议测试位于 `internal/api/http/middleware/transaction{,_test}.go`；通用 DB/Tx 包不传递依赖 Gin。移动或调整时连同装配引用和响应缓冲语义一起核对，不恢复旧包别名。
-- `internal/queue/worker/worker.go` 仅依赖任务存储、handler 和生命周期 context，不持有 SQL DB 或注入 DB context。Task Repository 的 claim 使用独立短事务；handler 的 Docker、文件和网络操作不包外层事务，应用的多步写入使用已注入的短事务端口，Complete/Fail 由任务存储负责。
-- MCP 绕过 HTTP 事务时，应逐项确认多写步骤的原子性：检查实际工具 wrapper、应用事务端口与 context，不能从路由注释推断工具已拥有事务。Core 的 actor middleware 仅做鉴权，数据库写工具通过 `addWriteTool` 使用 bootstrap 注入的事务端口，提交后才返回成功结果。部署命令使用应用自身的短事务，Probe、观察、日志和等待工具不包外层事务。不要为跨入口复用依赖 Gin middleware，也不要一律将单仓储复合写入上提为新 UoW。
+- `internal/queue/worker/worker.go` 仅依赖任务存储、handler、`nodeId` 和生命周期 context，不持有 SQL DB 或注入 DB context。有效 `nodeId` 由 `internal/bootstrap` 统一解析（优先 `orbit.node_id` / `POMELO_ORBIT_ORBIT__NODE_ID`，缺省回退规范化 `os.Hostname()`，容器内回退输出 `WARN`）。Task Repository 的 claim 使用独立短事务并按 `target_node_id = '' OR target_node_id = node_id` 过滤，保证多节点共享库时任务只由对应节点认领；handler 的 Docker、文件和网络操作不包外层事务，应用的多步写入使用已注入的短事务端口，Complete/Fail 由任务存储负责。
+- `Environment` 与多接入职责边界：`environment` 维持单项目 `1:1` 物理本体（`platform`、`workspace_root`、`target_revision`、`gateway_application_id`）；`environment_access` 维护该环境的本机/SSH 接入列表（以 `local_slot` 强制单环境至多 1 条 `local`，`local_node_id` 绑定所属节点，存量迁移或交接后的 `NULL` 需显式认领）；`environment_credential` 按 `access_id`（`UNIQUE`）归属具体 SSH 接入；`environment_node_access` 以 `(environment_id, node_id)` 记录各 Orbit 节点当前启用的接入。切换节点启用接入不删除其他接入的 SSH 凭据。异步执行（`deployment`、`pipeline_run`）校验完整环境 + 接入 + 凭据快照；历史 `pipeline_run` 日志读取与清理仅校验 `environment_id + environment_target_revision`，并走当前节点启用接入。
+- MCP 绕过 HTTP 事务时，应逐项确认多写步骤的原子性：检查实际工具 wrapper、应用事务端口与 context，不能从路由注释推断工具已拥有事务。Core 的 actor middleware 仅做鉴权，数据库写工具（含 `orbit_update_project_environment` 与 `orbit_create|update|delete|activate_environment_access`）通过 `addWriteTool` 使用 bootstrap 注入的事务端口，提交后才返回成功结果。部署命令使用应用自身的短事务，Probe（`orbit_probe_project_environment` 使用 `addExternalWriteTool`）、观察、日志和等待工具不包外层事务且在 `ReadOnly` 下按外部写/只读边界过滤。不要为跨入口复用依赖 Gin middleware，也不要一律将单仓储复合写入上提为新 UoW。
 - HTTP 写事务的排除需要核对注册顺序、实际路径和用例调用链。非 DB 配置文件保存应沿用文件存储自己的原子性；调用外部进程的用例先完成外部阶段，再以必要短写边界保存并复核事实，不能只看应用包未导入基础设施就认定事务范围正确。
 - PipelineRun 在 Begin 后拥有失败收敛责任。整个执行使用配置的总超时，终态写入使用独立有界清理 context；worker 传入真实投递次数，重投递发现遗留 running 时记录中断失败，不重放外部操作，不将活跃的首次重复执行当作成功。条件更新须保留用户取消和已完成状态。
 - bootstrap 持有进程数据库与共享能力；执行和流会话明确自己的取消、关闭责任。客户端断开只取消所属读取/session，不能顺带停止后台部署或容器。
@@ -50,7 +51,9 @@
 | [service_code_test.go](../../../../internal/application/service/usecase/service_code_test.go) | 用例使用提交的 Service code 和必要业务校验 | 真实用例 + Repository/应用替身；不需要 SQLite 或迁移。 |
 | [Route publication_test.go](../../../../internal/application/route/usecase/publication_test.go) | 发布范围、修订、失败后继续、安全错误映射及 ACME 准入 | 真实用例 + 存储事实/发布端口替身；锁等待用虚拟时间。条件写入、实际保存与失败后的持久化状态继续在集成测试验证。 |
 | [model/component_identity_test.go](../../../../internal/model/component_identity_test.go) | 组件身份规则 | 直接验证业务值与规则。 |
-| [environment/environment_test.go](../../../../internal/api/http/handler/environment/environment_test.go) | 当前 DTO 与 Proto 的目标字段映射 | 直接调用 mapper，避免数据库和完整服务装配。 |
+| [environment/environment_test.go](../../../../internal/api/http/handler/environment/environment_test.go) | 当前 Environment 本体与多接入 DTO/Proto 映射 | 直接调用 mapper，避免数据库和完整服务装配。 |
+| [environment/access_test.go](../../../../internal/application/environment/usecase/access_test.go) | 多接入增删改、单环境至多 1 条 `local`、节点启用与存量 `local` 认领 | 真实用例 + 仓储替身；不需要 SQLite 或迁移。 |
+| [environment/repository_test.go](../../../../internal/repository/impl/sqlc/environment/repository_test.go) | `local_slot` 唯一约束、`environment_node_access` 按节点隔离与 `environment_credential(access_id)` 外键约束 | 临时 SQLite + 当前迁移，属于本地持久化集成验证。 |
 | [MCP route_tools_test.go](../../../../internal/api/mcp/orbit/route_tools_test.go) | 工具参数、actor/Project scope 与结果映射 | 内存 MCP 连接 + 应用替身，属于协议契约验证。 |
 | [MCP transaction_integration_test.go](../../../../internal/api/mcp/orbit/transaction_integration_test.go) | MCP 组件集合更新失败不丢原值，成功提交后可见 | 内存 MCP + 真实用例/SQLC/临时 SQLite；一个必要的跨入口原子性验证，不能由应用替身证明回滚。 |
 | [user/service_test.go](../../../../internal/application/user/usecase/service_test.go) | 密码长度、必填字段和真实密码处理 | 真实用例 + 存储事实替身，不需要迁移。 |

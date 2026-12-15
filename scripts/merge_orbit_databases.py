@@ -32,12 +32,11 @@ GLOBAL_UNIQUE_COLUMNS = (
     ('artifact_registry', 'name'),
     ('repository', 'code'),
 )
-PRESERVE_SIDE_TABLES = {'environment', 'environment_credential'}
+PRESERVE_SIDE_TABLES = {'environment', 'environment_access', 'environment_node_access', 'environment_credential'}
 HISTORICAL_STAGE_REF_TABLES = {'pipeline_snapshot', 'pipeline_stage_run', 'pipeline_run_archive', 'artifact'}
 NATURAL_KEYS = [
     ('project', ('code',)),
     ('environment', ('project_id',)),
-    ('environment_credential', ('environment_id',)),
     ('repository_credential', ('name',)),
     ('artifact_registry', ('name',)),
     ('repository', ('code',)),
@@ -60,6 +59,8 @@ REFERENCES = {
     'application_id': 'application',
     'gateway_application_id': 'application',
     'environment_id': 'environment',
+    'access_id': 'environment_access',
+    'environment_access_id': 'environment_access',
     'ssh_credential_id': 'environment_credential',
     'service_id': 'service',
     'version_id': 'version',
@@ -167,6 +168,8 @@ IDENTITY_SQL = (
 PREFLIGHT_COUNT_TABLES = (
     'project',
     'environment',
+    'environment_access',
+    'environment_node_access',
     'environment_credential',
     'repository',
     'repository_credential',
@@ -552,8 +555,13 @@ def scopes(metadata, project_ids):
             conditions[table] = f'service_id IN ({services})' if has_projects else 'false'
         elif table.startswith('service_component_'):
             conditions[table] = f'service_component_id IN ({service_components})' if has_projects else 'false'
-        elif table == 'environment_credential':
+        elif table in ('environment_access', 'environment_node_access'):
             conditions[table] = f'environment_id IN (SELECT id FROM public.environment WHERE {project_match})' if has_projects else 'false'
+        elif table == 'environment_credential':
+            conditions[table] = (
+                f'access_id IN (SELECT id FROM public.environment_access WHERE environment_id IN (SELECT id FROM public.environment WHERE {project_match}))'
+                if has_projects else 'false'
+            )
         elif table in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding'):
             conditions[table] = f'pipeline_run_id IN ({runs})' if has_projects else 'false'
         elif table == 'deployment_dialogue_message':
@@ -780,8 +788,14 @@ def merged_rows_by_side(data, merged, credential_winners, mapping, codecs):
             project = projects_by_id.get(environment['project_id'])
             if project:
                 environment['code'] = project['code']
-        for credential in result[side].get('environment_credential', []):
+        for access in result[side].get('environment_access', []):
             for field in ('id', 'environment_id'):
+                access[field] = mapping.get(access[field], access[field])
+        for binding in result[side].get('environment_node_access', []):
+            for field in ('environment_id', 'access_id'):
+                binding[field] = mapping.get(binding[field], binding[field])
+        for credential in result[side].get('environment_credential', []):
+            for field in ('id', 'access_id'):
                 credential[field] = mapping.get(credential[field], credential[field])
         if codecs and 'repository_credential' in result[side]:
             for credential in result[side]['repository_credential']:
@@ -874,7 +888,7 @@ def audit(databases, before, merged, mapping, conditions):
         for table, entries in before[side].items():
             for row in entries:
                 for field, target in REFERENCES.items():
-                    if table in ('deployment', 'pipeline_run') and field in ('environment_id', 'ssh_credential_id'):
+                    if table in ('deployment', 'pipeline_run') and field in ('environment_id', 'environment_access_id', 'ssh_credential_id'):
                         continue
                     if row.get(field) and row[field] not in catalogs[side][target]:
                         inherited.add((table, field, mapping.get(row[field], row[field])))
@@ -889,7 +903,7 @@ def audit(databases, before, merged, mapping, conditions):
                     value = row.get(field)
                     if not value:
                         continue
-                    if table in ('deployment', 'pipeline_run') and field == 'ssh_credential_id':
+                    if table in ('deployment', 'pipeline_run') and field in ('environment_access_id', 'ssh_credential_id'):
                         continue
                     if table in ('deployment', 'pipeline_run') and field == 'environment_id':
                         if value in all_environments:

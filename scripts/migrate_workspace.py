@@ -27,10 +27,37 @@ import urllib.parse
 TERMINAL = {"ran_to_completion", "faulted", "canceled"}
 WORKSPACE_CHILDREN = ("pipeline", "deployment", "deployment-logs")
 CONFIG_DSN_ENV = "DBTALK_DSN_ORBIT_MIGRATION"
+NODE_ID_ENV = "POMELO_ORBIT_ORBIT__NODE_ID"
+NODE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+JOINED_ENVIRONMENT_FIELDS = {
+    "project_name", "active_node_id", "access_id", "access_name", "target_type",
+    "local_node_id", "host", "port", "username", "host_key_fingerprint",
+    "host_identity_policy", "access_revision", "ssh_credential_id", "ssh_credential_revision",
+}
 
 
 class MigrationError(Exception):
     """An actionable migration failure whose message contains no credentials."""
+
+
+def normalize_node_id(raw: str) -> str:
+    normalized = raw.strip().lower()
+    if not normalized or not NODE_ID_PATTERN.fullmatch(normalized):
+        raise MigrationError("Invalid Orbit node_id; configure orbit.node_id or POMELO_ORBIT_ORBIT__NODE_ID")
+    return normalized
+
+
+def resolve_node_id(config: dict[str, Any] | None = None) -> str:
+    if config:
+        explicit = config.get("node_id")
+        if not explicit and isinstance(config.get("orbit"), dict):
+            explicit = config["orbit"].get("node_id")
+        if isinstance(explicit, str) and explicit.strip():
+            return normalize_node_id(explicit)
+    env_value = os.environ.get(NODE_ID_ENV, "").strip()
+    if env_value:
+        return normalize_node_id(env_value)
+    return normalize_node_id(socket.gethostname())
 
 
 def configure_database(config: dict[str, Any]) -> None:
@@ -253,7 +280,10 @@ def migration_sql(operations: list[dict[str, Any]]) -> str:
     if not operations:
         raise MigrationError("No relocation mutations were planned")
     # Locks prevent a stale plan from racing another business writer.
-    body = "LOCK TABLE environment, service, pipeline_run, artifact, service_component, service_component_mount IN EXCLUSIVE MODE;\n"
+    body = (
+        "LOCK TABLE environment, environment_access, environment_node_access, "
+        "service, pipeline_run, artifact, service_component, service_component_mount IN EXCLUSIVE MODE;\n"
+    )
     body += "IF " + " AND ".join(finished) + " THEN RETURN; END IF;\n"
     body += "\n".join([*guards, *writes])
     delimiter = "$orbit_" + secrets.token_hex(16) + "$"
@@ -276,14 +306,42 @@ def verify_business_data(db: Database, operations: list[dict[str, Any]]) -> None
                              + ", ".join(row["table_name"] + "/" + row["id"] for row in missing))
 
 
-def inventory(db: Database, environment: str) -> dict[str, Any]:
+def environment_select_sql(node_id: str, where_clause: str, order_by: str = "") -> str:
+    order_sql = f" ORDER BY {order_by}" if order_by else ""
+    return (
+        "SELECT e.*,ena.node_id AS active_node_id,ea.id AS access_id,ea.name AS access_name,"
+        "ea.target_type AS target_type,ea.local_node_id AS local_node_id,ea.host AS host,"
+        "ea.port AS port,ea.username AS username,ea.host_key_fingerprint AS host_key_fingerprint,"
+        "ea.host_identity_policy AS host_identity_policy,ea.revision AS access_revision,"
+        "c.id AS ssh_credential_id,c.revision AS ssh_credential_revision,p.name AS project_name "
+        "FROM environment e "
+        "JOIN project p ON p.id=e.project_id "
+        f"LEFT JOIN environment_node_access ena ON ena.environment_id=e.id AND ena.node_id={sql_value(node_id)} "
+        "LEFT JOIN environment_access ea ON ea.id=ena.access_id "
+        "LEFT JOIN environment_credential c ON c.access_id=ea.id AND ea.target_type='ssh' "
+        f"WHERE {where_clause}{order_sql}"
+    )
+
+
+def require_active_access(env: dict[str, Any], node_id: str) -> dict[str, Any]:
+    if not env.get("access_id") or not env.get("target_type"):
+        raise MigrationError(
+            f"Environment {env['code']} has no active access on node {node_id}; activate an access before migrating"
+        )
+    if env["target_type"] == "local" and env.get("local_node_id") != node_id:
+        raise MigrationError(
+            f"Environment {env['code']} local access is not bound to node {node_id}; claim or activate an access for this node"
+        )
+    return env
+
+
+def inventory(db: Database, environment: str, node_id: str) -> dict[str, Any]:
     environments = db.query(
-        "SELECT e.*,c.id AS ssh_credential_id,c.revision AS ssh_credential_revision,p.name AS project_name FROM environment e JOIN project p ON p.id=e.project_id LEFT JOIN environment_credential c ON c.environment_id=e.id AND e.target_type='ssh' "
-        f"WHERE e.id={sql_value(environment)} OR e.code={sql_value(environment)}"
+        environment_select_sql(node_id, f"e.id={sql_value(environment)} OR e.code={sql_value(environment)}")
     )
     if len(environments) != 1:
         raise MigrationError("Environment ID or code must identify exactly one Environment")
-    env = environments[0]
+    env = require_active_access(environments[0], node_id)
     project = sql_value(env["project_id"])
     services = db.query(
         "SELECT s.*,a.kind AS application_kind FROM service s JOIN application a ON a.id=s.application_id "
@@ -300,7 +358,8 @@ def inventory(db: Database, environment: str) -> dict[str, Any]:
         f"WHERE s.project_id={project} ORDER BY s.id,vc.id,m.target"
     )
     runs = db.query(
-        "SELECT id,environment_id,environment_target_type,environment_target_revision,"
+        "SELECT id,environment_id,environment_access_id,environment_access_revision,"
+        "environment_target_type,environment_target_revision,"
         f"ssh_credential_id,ssh_credential_revision,status FROM pipeline_run WHERE project_id={project} ORDER BY id"
     )
     artifacts = db.query(f"SELECT id,location FROM artifact WHERE project_id={project} AND location IS NOT NULL ORDER BY id")
@@ -340,9 +399,11 @@ def docker_inventory(cwd: Path) -> tuple[str, list[dict[str, Any]]]:
     return daemon, result
 
 
-def local_target(env: dict[str, Any]) -> bool:
-    if env["target_type"] == "local":
-        return True
+def local_target(env: dict[str, Any], node_id: str | None = None) -> bool:
+    if env.get("target_type") == "local":
+        return node_id is None or env.get("local_node_id") == node_id
+    if env.get("target_type") != "ssh" or not env.get("host"):
+        return False
     local_names = {"localhost", socket.gethostname().casefold(), socket.getfqdn().casefold()}
     host = str(env["host"]).casefold()
     if host in local_names or host in {"127.0.0.1", "::1"}:
@@ -419,9 +480,8 @@ def build_mutations(snapshot: dict[str, Any], source: str, target: str,
 
     env = snapshot["environment"]
     revision = env["target_revision"] + 1
-    # Joined metadata is needed for runtime bindings, but is not stored on environment.
-    before = {key: value for key, value in env.items()
-              if key not in {"project_name", "ssh_credential_id", "ssh_credential_revision"}}
+    # Joined access/credential metadata is needed for runtime bindings, but is not stored on environment.
+    before = {key: value for key, value in env.items() if key not in JOINED_ENVIRONMENT_FIELDS}
     after = {"workspace_root": target, "target_revision": revision, "updated_at": timestamp}
     operations = [mutation("environment", {"id": env["id"]}, before, after)]
     for service in snapshot["services"]:
@@ -468,12 +528,9 @@ def build_mutations(snapshot: dict[str, Any], source: str, target: str,
             operations.append(mutation("artifact", {"id": artifact["id"]},
                                        {"location": artifact["location"]}, {"location": location}))
     for pipeline_run in snapshot["runs"]:
-        # Only an already-valid binding can be carried across a path-only move.
+        # Carry valid physical environment bindings across a path-only move without altering historical access snapshots.
         if (pipeline_run["environment_id"] == env["id"]
-                and pipeline_run["environment_target_type"] == env["target_type"]
-                and pipeline_run["environment_target_revision"] == env["target_revision"]
-                and pipeline_run["ssh_credential_id"] == env["ssh_credential_id"]
-                and pipeline_run["ssh_credential_revision"] == env["ssh_credential_revision"]):
+                and pipeline_run["environment_target_revision"] == env["target_revision"]):
             operations.append(mutation("pipeline_run", {"id": pipeline_run["id"]}, pipeline_run,
                                        {"environment_target_revision": revision}))
     return operations
@@ -654,10 +711,17 @@ def _host_action(request: dict[str, Any]) -> Any:
             raise MigrationError("A running container still mounts the source or destination; refusing a live data copy")
         return copy_workspace(source, target)
     if action == "same-host-environments":
+        control_node_id = request.get("control_node_id")
         local_control = request["control_host"].casefold() == socket.gethostname().casefold()
-        return [item["id"] for item in request["environments"] if
-                (item["target_type"] == "local" and local_control) or
-                (item["target_type"] == "ssh" and local_target(item))]
+        matched = set()
+        for item in request["environments"]:
+            if item.get("target_type") == "local":
+                item_node = item.get("local_node_id")
+                if local_control and (not item_node or not control_node_id or item_node == control_node_id):
+                    matched.add(item["id"])
+            elif item.get("target_type") == "ssh" and local_target(item):
+                matched.add(item["id"])
+        return sorted(matched)
     if action in {"claim", "release"}:
         path = Path(request["source"]) / ".orbit-workspace-migration"
         no_links(path)
@@ -756,27 +820,33 @@ class Host:
         raise MigrationError(str(last_error))
 
 
-def select_environment(db: Database, config: dict[str, Any], requested: str | None) -> dict[str, Any]:
-    rows = db.query("SELECT e.*,c.id AS ssh_credential_id,c.revision AS ssh_credential_revision,p.name AS project_name FROM environment e JOIN project p ON p.id=e.project_id LEFT JOIN environment_credential c ON c.environment_id=e.id AND e.target_type='ssh' WHERE p.is_active=TRUE ORDER BY e.code")
+def select_environment(db: Database, config: dict[str, Any], requested: str | None, node_id: str) -> dict[str, Any]:
+    rows = db.query(environment_select_sql(node_id, "p.is_active=TRUE", "e.code"))
     if requested:
         matches = [row for row in rows if requested in {row["id"], row["code"]}]
     else:
-        matches = [row for row in rows if canonical(row["workspace_root"] or "") == canonical(config["workspace_root"]) and local_target(row)]
+        matches = [row for row in rows if canonical(row["workspace_root"] or "") == canonical(config["workspace_root"]) and local_target(row, node_id)]
         if not matches:
             matches = [row for row in rows if canonical(row["workspace_root"] or "") == canonical(config["workspace_root"])]
         if not matches and len(rows) == 1:
             matches = rows
     if len(matches) != 1:
         raise MigrationError("Cannot identify one Environment from this workspace; available codes: " + ", ".join(row["code"] for row in rows))
-    return matches[0]
+    return require_active_access(matches[0], node_id)
 
 
 def connection_for(db: Database, environment: dict[str, Any]) -> dict[str, Any]:
     result = {"environment": copy.deepcopy(environment)}
     if environment["target_type"] == "ssh":
-        credentials = db.query("SELECT id,environment_id,revision,public_key,encrypted_private_key FROM environment_credential WHERE environment_id=" + sql_value(environment["id"]))
+        access_id = environment.get("access_id")
+        if not access_id:
+            raise MigrationError("The Environment's active SSH access could not be determined")
+        credentials = db.query(
+            "SELECT id,access_id,revision,public_key,encrypted_private_key FROM environment_credential "
+            "WHERE access_id=" + sql_value(access_id)
+        )
         if len(credentials) != 1:
-            raise MigrationError("The Environment's existing managed SSH credential could not be read")
+            raise MigrationError("The Environment access's existing managed SSH credential could not be read")
         result["credential"] = credentials[0]
     return result
 
@@ -796,14 +866,14 @@ def service_priority(service: dict[str, Any]) -> tuple:
     return (not service["bootstrap"], service["kind"] != "gateway", service["code"])
 
 
-def plan_migration(args: argparse.Namespace, runtime: Runtime, config: dict[str, Any], db: Database, cwd: Path) -> tuple[Path, dict[str, Any]]:
+def plan_migration(args: argparse.Namespace, runtime: Runtime, config: dict[str, Any], db: Database, cwd: Path, node_id: str) -> tuple[Path, dict[str, Any]]:
     started = time.monotonic()
-    logging.info("Selecting Environment from current workspace root=%s", config["workspace_root"])
-    environment = select_environment(db, config, args.environment)
-    logging.info("Environment selected environment=%s transport=%s revision=%s", environment["code"],
-                 environment["target_type"], environment["target_revision"])
+    logging.info("Selecting Environment from current workspace root=%s node_id=%s", config["workspace_root"], node_id)
+    environment = select_environment(db, config, args.environment, node_id)
+    logging.info("Environment selected environment=%s access=%s transport=%s revision=%s", environment["code"],
+                 environment["access_name"], environment["target_type"], environment["target_revision"])
     logging.info("Reading business snapshot environment=%s", environment["code"])
-    snapshot = inventory(db, environment["id"])
+    snapshot = inventory(db, environment["id"], node_id)
     logging.info("Business snapshot loaded services=%d mounts=%d pipeline_runs=%d artifacts=%d routes=%d",
                  len(snapshot["services"]), len(snapshot["mounts"]), len(snapshot["runs"]), len(snapshot["artifacts"]), len(snapshot["routes"]))
     logging.info("Checking data host and workspace paths transport=%s host=%s", environment["target_type"],
@@ -855,9 +925,13 @@ def plan_migration(args: argparse.Namespace, runtime: Runtime, config: dict[str,
             blockers.append("A running container outside this migration overlaps a selected service or its data: " + container["id"][:12])
     if active_jobs(db) or any(item["status"] not in TERMINAL for item in snapshot["runs"]):
         blockers.append("CI/CD work is still queued or running")
-    others = db.query("SELECT id,target_type,platform,host,workspace_root FROM environment WHERE id<>" + sql_value(environment["id"]))
-    same_host = host.call("same-host-environments", control_host=socket.gethostname(), environments=others)
-    other_roots = [item["workspace_root"] for item in others if item["id"] in same_host and item["workspace_root"]]
+    others = db.query(
+        "SELECT e.id,ea.target_type,ea.local_node_id,e.platform,ea.host,e.workspace_root "
+        "FROM environment e JOIN environment_access ea ON ea.environment_id=e.id "
+        "WHERE e.id<>" + sql_value(environment["id"])
+    )
+    same_host = host.call("same-host-environments", control_host=socket.gethostname(), control_node_id=node_id, environments=others)
+    other_roots = list(dict.fromkeys(item["workspace_root"] for item in others if item["id"] in same_host and item["workspace_root"]))
     expanded_roots = host.call("expand-home-paths", paths=other_roots)
     if any(within(root, source) or within(source, root) for root in
            (expanded_roots.get(value, value) for value in other_roots)):
@@ -936,9 +1010,10 @@ def plan_migration(args: argparse.Namespace, runtime: Runtime, config: dict[str,
     server = db.query("SELECT current_database() AS name,host(inet_server_addr()) AS address,inet_server_port() AS port")[0]
     logging.info("Business updates planned mutations=%d override_files=%d revision=%s->%s", len(operations), len(overrides),
                  environment["target_revision"], environment["target_revision"] + 1)
-    plan = {"format": 2, "host": socket.gethostname(), "profile": config["profile"], "source": source, "target": target,
+    plan = {"format": 2, "host": socket.gethostname(), "node_id": node_id, "profile": config["profile"], "source": source, "target": target,
             "data_host": paths["host"], "python": host.python, "connection": host.connection,
-            "environment_id": environment["id"], "project_code": environment["code"], "docker_daemon": docker["daemon"],
+            "environment_id": environment["id"], "access_id": environment["access_id"], "access_name": environment["access_name"],
+            "project_code": environment["code"], "docker_daemon": docker["daemon"],
             "snapshot": snapshot, "services": services, "containers": selected, "filesystem": files,
             "overrides": overrides, "mutations": operations, "database": server,
             "new_revision": environment["target_revision"] + 1, "blockers": blockers}
@@ -946,7 +1021,8 @@ def plan_migration(args: argparse.Namespace, runtime: Runtime, config: dict[str,
     write_json(bundle / "plan.json", plan)
     write_private(bundle / "plan.sha256", digest(plan) + "\n")
     write_private(bundle / "update.sql", migration_sql(operations))
-    lines = ["# Orbit workspace migration", "", f"Environment: {environment['code']}", f"Transport: {environment['target_type']}",
+    lines = ["# Orbit workspace migration", "", f"Environment: {environment['code']}", f"Node: {node_id}",
+             f"Access: {environment['access_name']} ({environment['target_type']})",
              f"Source: {source}", f"Destination: {target}", f"Files: {files['files']}; bytes: {files['bytes']}",
              "Stop Orbit API/workers before execution; start Orbit manually after migration.", "",
              "| Service | Action | Destination |", "| --- | --- | --- |"]
@@ -1057,7 +1133,7 @@ def release_active_plan(path: Path) -> None:
         pointer.unlink()
 
 
-def apply_migration(path: Path, runtime: Runtime, config: dict[str, Any], db: Database, cwd: Path) -> None:
+def apply_migration(path: Path, runtime: Runtime, config: dict[str, Any], db: Database, cwd: Path, node_id: str) -> None:
     logging.info("Loading migration execution plan path=%s", path)
     no_links(path)
     plan = json.loads(path.read_text(encoding="utf-8"))
@@ -1066,8 +1142,8 @@ def apply_migration(path: Path, runtime: Runtime, config: dict[str, Any], db: Da
         raise MigrationError("The current assessment is blocked or belongs to the previous script; run apply to reassess")
     if (bundle / "plan.sha256").read_text(encoding="utf-8").strip() != digest(plan):
         raise MigrationError("The saved migration assessment changed")
-    if plan["host"] != socket.gethostname() or plan["profile"] != config["profile"]:
-        raise MigrationError("The saved migration belongs to a different host or startup profile")
+    if plan["host"] != socket.gethostname() or plan.get("node_id") != node_id or plan["profile"] != config["profile"]:
+        raise MigrationError("The saved migration belongs to a different host, Orbit node or startup profile")
     host = Host(runtime, plan["connection"], plan["python"])
     local = Host(runtime, {"environment": {"target_type": "local"}})
     hosts = {"control": local, "data": host}
@@ -1105,7 +1181,7 @@ def apply_migration(path: Path, runtime: Runtime, config: dict[str, Any], db: Da
             logging.info("Migration step completed step=%s elapsed_s=%.1f", name, time.monotonic() - started)
 
         def preflight() -> None:
-            if digest(inventory(db, plan["environment_id"])) != digest(plan["snapshot"]) or active_jobs(db):
+            if digest(inventory(db, plan["environment_id"], node_id)) != digest(plan["snapshot"]) or active_jobs(db):
                 raise MigrationError("Business data or queued work changed; run apply to create a fresh assessment")
             current = host.call("containers")
             if current["daemon"] != plan["docker_daemon"]:
@@ -1225,15 +1301,16 @@ def main(argv: list[str] | None = None) -> int:
             runtime = Runtime(cwd)
             logging.info("Loading existing Orbit startup configuration")
             config = runtime.call("config")
+            node_id = resolve_node_id(config)
             configure_database(config)
-            logging.info("Orbit configuration loaded profile=%s database=postgresql", config["profile"])
+            logging.info("Orbit configuration loaded profile=%s node_id=%s database=postgresql", config["profile"], node_id)
             db = Database(cwd, CONFIG_DSN_ENV)
             logging.info("Checking saved migration progress directory=%s", root)
             pending = pending_plan(root, args, runtime)
             if pending is not None:
                 logging.info("Saved migration progress found path=%s", pending)
                 if args.no_dry_run:
-                    apply_migration(pending, runtime, config, db, cwd)
+                    apply_migration(pending, runtime, config, db, cwd, node_id)
                 else:
                     state = json.loads((pending.parent / "state.json").read_text(encoding="utf-8"))
                     if state["steps"].get("verify") == "done":
@@ -1243,14 +1320,14 @@ def main(argv: list[str] | None = None) -> int:
                     else:
                         logging.info('Dry run: existing migration progress retained; apply --target "%s" --no-dry-run resumes path=%s', args.target, pending)
                 return 0
-            path, plan = plan_migration(args, runtime, config, db, cwd)
+            path, plan = plan_migration(args, runtime, config, db, cwd, node_id)
             if plan.get("already_migrated"):
                 logging.info("Start Orbit manually using your usual startup command profile=%s cwd=%s", config["profile"], cwd)
                 return 0
             if plan["blockers"]:
                 return 2
             if args.no_dry_run:
-                apply_migration(path, runtime, config, db, cwd)
+                apply_migration(path, runtime, config, db, cwd, node_id)
             else:
                 logging.info("Before execution, stop Orbit API and workers; start Orbit manually after migration")
                 logging.info('Dry run completed; apply --target "%s" --no-dry-run executes the migration', args.target)

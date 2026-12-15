@@ -23,6 +23,8 @@ ALL_TABLES = [
     'project',
     'project_member',
     'environment',
+    'environment_access',
+    'environment_node_access',
     'environment_credential',
     'repository_credential',
     'artifact_registry',
@@ -63,6 +65,7 @@ def fixture():
     tables['project'] = [{'id': 'proj-1', 'name': 'Demo', 'code': 'demo', 'is_active': True, 'created_at': OLDER, 'updated_at': OLDER}]
     keys = {name: ['id'] for name in ALL_TABLES}
     keys['project_member'] = ['project_id', 'user_id']
+    keys['environment_node_access'] = ['environment_id', 'node_id']
     keys['version_component_env'] = ['component_id', 'env_key']
     keys['version_component_mount'] = ['component_id', 'position']
     keys['gateway_config'] = ['application_id']
@@ -79,14 +82,35 @@ def full_metadata():
     columns = []
     project_scoped = {'project_member', 'environment', 'application', 'service', 'deployment', 'route', 'deployment_dialogue_conversation', 'pipeline_snapshot', 'pipeline_run', 'artifact'}
     for table in ALL_TABLES:
-        columns.append({'table_name': table, 'column_name': 'id', 'is_generated': 'NEVER', 'is_identity': 'NO'})
+        if table == 'environment_node_access':
+            columns.extend([
+                {'table_name': table, 'column_name': 'environment_id', 'is_generated': 'NEVER', 'is_identity': 'NO'},
+                {'table_name': table, 'column_name': 'node_id', 'is_generated': 'NEVER', 'is_identity': 'NO'},
+                {'table_name': table, 'column_name': 'access_id', 'is_generated': 'NEVER', 'is_identity': 'NO'},
+            ])
+        else:
+            columns.append({'table_name': table, 'column_name': 'id', 'is_generated': 'NEVER', 'is_identity': 'NO'})
         if table in project_scoped or table in ('repository', 'repository_credential', 'pipeline', 'pipeline_stage'):
             columns.append({'table_name': table, 'column_name': 'project_id', 'is_generated': 'NEVER', 'is_identity': 'NO'})
+        if table == 'environment_access':
+            columns.append({'table_name': table, 'column_name': 'environment_id', 'is_generated': 'NEVER', 'is_identity': 'NO'})
+        if table == 'environment_credential':
+            columns.append({'table_name': table, 'column_name': 'access_id', 'is_generated': 'NEVER', 'is_identity': 'NO'})
     constraints = [
-        {'table_name': table, 'kind': 'p', 'columns': ['id'], 'target': None, 'definition': ''}
+        {
+            'table_name': table,
+            'kind': 'p',
+            'columns': ['environment_id', 'node_id'] if table == 'environment_node_access' else ['id'],
+            'target': None,
+            'definition': '',
+        }
         for table in ALL_TABLES
     ]
     constraints.extend([
+        {'table_name': 'environment_access', 'kind': 'f', 'columns': ['environment_id'], 'target': 'environment', 'definition': ''},
+        {'table_name': 'environment_node_access', 'kind': 'f', 'columns': ['environment_id'], 'target': 'environment', 'definition': ''},
+        {'table_name': 'environment_node_access', 'kind': 'f', 'columns': ['access_id'], 'target': 'environment_access', 'definition': ''},
+        {'table_name': 'environment_credential', 'kind': 'f', 'columns': ['access_id'], 'target': 'environment_access', 'definition': ''},
         {'table_name': 'artifact_registry', 'kind': 'f', 'columns': ['credential_id'], 'target': 'repository_credential', 'definition': ''},
         {'table_name': 'repository', 'kind': 'f', 'columns': ['git_credential_id'], 'target': 'repository_credential', 'definition': ''},
         {'table_name': 'pipeline_stage', 'kind': 'f', 'columns': ['pipeline_id'], 'target': 'pipeline', 'definition': ''},
@@ -121,11 +145,18 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         self.assertIn("kind='template' AND project_id IS NULL", conditions['pipeline'])
         self.assertIn("kind='template' AND project_id IS NULL AND pipeline_id IS NULL", conditions['pipeline_stage'])
         self.assertIn('pipeline_id IN', conditions['pipeline_stage_reference'])
+        self.assertIn('pipeline_stage_registry', conditions)
         self.assertIn('stage_id IN', conditions['pipeline_stage_registry'])
         self.assertIn('pipeline_run_id IN', conditions['pipeline_run_archive'])
+        self.assertIn('environment_id IN (SELECT id FROM public.environment WHERE', conditions['environment_access'])
+        self.assertIn('environment_id IN (SELECT id FROM public.environment WHERE', conditions['environment_node_access'])
+        self.assertIn('access_id IN (SELECT id FROM public.environment_access WHERE environment_id IN', conditions['environment_credential'])
 
         global_only = merge.scopes(metadata, set())
         self.assertEqual(global_only['project'], 'false')
+        self.assertEqual(global_only['environment_access'], 'false')
+        self.assertEqual(global_only['environment_node_access'], 'false')
+        self.assertEqual(global_only['environment_credential'], 'false')
         self.assertEqual(global_only['artifact_registry'], 'true')
         self.assertEqual(global_only['repository'], 'project_id IS NULL')
         self.assertEqual(global_only['pipeline'], "kind='template' AND project_id IS NULL")
@@ -400,12 +431,37 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
         codecs = {'left': Fernet(key_left.encode()), 'right': Fernet(key_right.encode())}
         data['left']['project'].append({'id': 'proj-2', 'name': 'OnlyLeft', 'code': 'only-left', 'is_active': True, 'created_at': OLDER, 'updated_at': OLDER})
         data['left']['environment'] = [
-            {'id': 'env-1-L', 'project_id': 'proj-1', 'code': 'demo', 'gateway_application_id': None, 'target_type': 'local', 'workspace_root': '/left/demo', 'updated_at': OLDER},
-            {'id': 'env-2-L', 'project_id': 'proj-2', 'code': 'only-left', 'gateway_application_id': None, 'target_type': 'local', 'workspace_root': '/left/two', 'updated_at': OLDER},
+            {'id': 'env-1-L', 'project_id': 'proj-1', 'code': 'demo', 'platform': 'linux', 'gateway_application_id': None, 'workspace_root': '/left/demo', 'target_revision': 1, 'updated_at': OLDER},
+            {'id': 'env-2-L', 'project_id': 'proj-2', 'code': 'only-left', 'platform': 'linux', 'gateway_application_id': None, 'workspace_root': '/left/two', 'target_revision': 1, 'updated_at': OLDER},
+        ]
+        data['left']['environment_access'] = [
+            {'id': 'acc-1-L', 'environment_id': 'env-1-L', 'name': 'local', 'target_type': 'local', 'local_slot': 1, 'local_node_id': 'node-left', 'revision': 1, 'updated_at': OLDER},
+            {'id': 'acc-2-L', 'environment_id': 'env-2-L', 'name': 'local', 'target_type': 'local', 'local_slot': 1, 'local_node_id': 'node-left', 'revision': 1, 'updated_at': OLDER},
+        ]
+        data['left']['environment_node_access'] = [
+            {'environment_id': 'env-1-L', 'node_id': 'node-left', 'access_id': 'acc-1-L', 'updated_at': OLDER},
+            {'environment_id': 'env-2-L', 'node_id': 'node-left', 'access_id': 'acc-2-L', 'updated_at': OLDER},
         ]
         data['right']['environment'] = [
-            {'id': 'env-1-R', 'project_id': 'proj-1', 'code': 'demo', 'gateway_application_id': None, 'target_type': 'ssh', 'workspace_root': '/right/demo', 'updated_at': NEWER},
+            {'id': 'env-1-R', 'project_id': 'proj-1', 'code': 'demo', 'platform': 'linux', 'gateway_application_id': None, 'workspace_root': '/right/demo', 'target_revision': 2, 'updated_at': NEWER},
         ]
+        data['right']['environment_access'] = [
+            {'id': 'acc-1-R', 'environment_id': 'env-1-R', 'name': 'prod-ssh', 'target_type': 'ssh', 'local_slot': None, 'local_node_id': None, 'host': '10.0.0.10', 'port': 22, 'username': 'orbit', 'revision': 1, 'updated_at': NEWER},
+        ]
+        data['right']['environment_node_access'] = [
+            {'environment_id': 'env-1-R', 'node_id': 'node-right', 'access_id': 'acc-1-R', 'updated_at': NEWER},
+        ]
+        data['right']['environment_credential'] = [
+            {'id': 'ecred-1-R', 'access_id': 'acc-1-R', 'public_key': 'ssh-ed25519 AAAA', 'encrypted_private_key': 'enc-right', 'revision': 1, 'created_at': NEWER},
+        ]
+        data['right']['pipeline_run'] = [{
+            'id': 'run-1-R', 'project_id': 'proj-1', 'repository_id': None, 'snapshot_id': None,
+            'pipeline_id': None, 'pipeline_version': 1, 'status': 'ran_to_completion',
+            'environment_id': 'env-1-R', 'environment_access_id': 'acc-1-R', 'environment_access_revision': 1,
+            'environment_target_type': 'ssh', 'environment_target_revision': 2,
+            'ssh_credential_id': 'ecred-1-R', 'ssh_credential_revision': 1,
+            'created_at': NEWER, 'finished_at': NEWER,
+        }]
         data['left']['repository_credential'] = [{
             'id': 'cred-L', 'project_id': None, 'name': 'ghcr', 'type': 'registry', 'subtype': '',
             'encrypted_data': codecs['left'].encrypt(b'user:secret-token').decode(),
@@ -473,16 +529,25 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 ])
                 self.assertEqual(merge.run_command(apply_args), 0)
                 self.assertEqual(committed, ['left', 'right'])
-                # Both DBs keep their own environment targets, while sharing both projects and re-encrypted credentials.
+                # Both DBs keep their own environment body, accesses, node bindings, and SSH credentials,
+                # while remapping canonicalized environment_id locally and sharing projects/credentials.
                 self.assertEqual(len(states['right']['project']), 2)
                 self.assertEqual(len(states['right']['environment']), 1)
                 self.assertEqual(states['right']['environment'][0]['workspace_root'], '/right/demo')
                 self.assertEqual(states['left']['environment'][0]['workspace_root'], '/left/demo')
+                self.assertEqual(states['left']['environment'][0]['id'], 'env-1-R')
+                self.assertEqual(states['left']['environment_access'][0]['id'], 'acc-1-L')
+                self.assertEqual(states['left']['environment_access'][0]['environment_id'], 'env-1-R')
+                self.assertEqual(states['left']['environment_node_access'][0]['environment_id'], 'env-1-R')
+                self.assertEqual(states['left']['environment_node_access'][0]['access_id'], 'acc-1-L')
+                self.assertEqual(states['left']['environment_credential'], [])
+                self.assertEqual([row['id'] for row in states['right']['environment_access']], ['acc-1-R'])
+                self.assertEqual(states['right']['environment_credential'][0]['access_id'], 'acc-1-R')
                 self.assertEqual(
                     codecs['right'].decrypt(states['right']['repository_credential'][0]['encrypted_data'].encode()).decode(),
                     'user:secret-token',
                 )
-                # Verify returns 0 when only preserved per-DB tables (environment) differ, and 2 when business tables differ.
+                # Verify returns 0 when only preserved per-DB environment tables differ, and 2 when business tables differ.
                 verify_args = merge.options_parser().parse_args([
                     'verify', '--left-dsn-env', 'DBTALK_DSN_L', '--right-dsn-env', 'DBTALK_DSN_R',
                     '--left-key-env', 'LEFT_KEY', '--right-key-env', 'RIGHT_KEY',
@@ -493,8 +558,14 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 self.assertTrue(verify_report['business_identical'])
                 self.assertFalse(verify_report['identical'])
                 self.assertEqual(verify_report['unexpected_different_tables'], [])
-                self.assertEqual(verify_report['preserved_different_tables'], ['environment'])
-                self.assertEqual(verify_report['different_tables'], ['environment'])
+                self.assertEqual(
+                    verify_report['preserved_different_tables'],
+                    ['environment', 'environment_access', 'environment_credential', 'environment_node_access'],
+                )
+                self.assertEqual(
+                    verify_report['different_tables'],
+                    ['environment', 'environment_access', 'environment_credential', 'environment_node_access'],
+                )
 
                 states['right']['project'][0]['name'] = 'Drifted'
                 self.assertEqual(merge.run_command(verify_args), 2)
@@ -777,7 +848,12 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
                 'command': 'plan', 'status': 'ready', 'plan_path': 'all.plan.json', 'projects': 10, 'total_tables': 43,
                 'changed_table_count': 1,
                 'changed_tables': {'service': {'left': {'before': 75, 'after': 75, 'ops': {'update': 1}}, 'right': {'before': 75, 'after': 75, 'ops': {}}}},
-                'preserved_tables_changes': {'environment': {'left': 0, 'right': 0}, 'environment_credential': {'left': 0, 'right': 0}},
+                'preserved_tables_changes': {
+                    'environment': {'left': 0, 'right': 0},
+                    'environment_access': {'left': 0, 'right': 0},
+                    'environment_credential': {'left': 0, 'right': 0},
+                    'environment_node_access': {'left': 0, 'right': 0},
+                },
                 'id_mapping_count': 0,
                 'removed_ids_count': {'left': 0, 'right': 0},
             },
@@ -789,8 +865,9 @@ class MergeOrbitDatabasesTests(unittest.TestCase):
             'verify': {
                 'command': 'verify', 'status': 'ok', 'verify_path': 'all.verify.json', 'total_tables': 43,
                 'business_tables_identical': 41, 'business_identical': True, 'all_identical': False,
-                'unexpected_different_tables': [], 'preserved_different_tables': ['environment', 'environment_credential'],
-                'different_tables': ['environment', 'environment_credential'],
+                'unexpected_different_tables': [],
+                'preserved_different_tables': ['environment', 'environment_access', 'environment_credential', 'environment_node_access'],
+                'different_tables': ['environment', 'environment_access', 'environment_credential', 'environment_node_access'],
                 'credentials_decrypted': {'left': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0}, 'right': {'total': 4, 'encrypted': 4, 'decrypted': 4, 'failed': 0}},
             },
         }

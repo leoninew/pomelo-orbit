@@ -139,6 +139,19 @@ func TestLoadConfigReadsGatewayExternalDomainFromEnvironment(t *testing.T) {
 	}
 }
 
+func TestLoadConfigReadsAndNormalizesOrbitNodeId(t *testing.T) {
+	setupDefaultConfig(t)
+	t.Setenv("POMELO_ORBIT_ORBIT__NODE_ID", "  DESKTOP-5C03B03  ")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.Orbit.NodeId != "desktop-5c03b03" {
+		t.Fatalf("orbit.node_id = %q, want %q", cfg.Orbit.NodeId, "desktop-5c03b03")
+	}
+}
+
 func TestLoadConfigReadsLLMMaxToolCallRoundsFromEnvironment(t *testing.T) {
 	setupDefaultConfig(t)
 	t.Setenv("POMELO_ORBIT_LLM__MAX_TOOL_CALL_ROUNDS", "48")
@@ -975,6 +988,7 @@ route:
   recovery_timeout: 10s
 orbit:
   root: .
+  node_id: ""
 jwt:
   secret_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 project_initialization:

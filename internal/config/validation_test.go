@@ -77,3 +77,31 @@ func TestValidateJwtSecretKeyRejectsInvalidFernetKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeAndValidateOrbitNodeId(t *testing.T) {
+	got, err := NormalizeNodeId("  DESKTOP-5C03B03.local_1  ")
+	if err != nil {
+		t.Fatalf("NormalizeNodeId returned error: %v", err)
+	}
+	if got != "desktop-5c03b03.local_1" {
+		t.Fatalf("NormalizeNodeId = %q, want %q", got, "desktop-5c03b03.local_1")
+	}
+	empty, err := NormalizeNodeId("   ")
+	if err != nil || empty != "" {
+		t.Fatalf("empty NormalizeNodeId = %q, %v", empty, err)
+	}
+	for _, invalid := range []string{
+		"-starts-with-dash",
+		".starts-with-dot",
+		"has space",
+		"has/slash",
+		strings.Repeat("a", 129),
+	} {
+		if _, err := NormalizeNodeId(invalid); err == nil {
+			t.Fatalf("expected error for invalid node_id %q", invalid)
+		}
+		if err := validateOrbitConfig(OrbitConfig{NodeId: invalid}); err == nil || !strings.Contains(err.Error(), "orbit.node_id") {
+			t.Fatalf("expected orbit.node_id error for %q, got %v", invalid, err)
+		}
+	}
+}

@@ -376,6 +376,7 @@ type ProjectMember struct {
 type RegistryArtifact struct {
 	Id                   string         `db:"id"`
 	ProjectId            string         `db:"project_id"`
+	StorageType          string         `db:"storage_type"`
 	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
 	ArtifactRegistryName string         `db:"artifact_registry_name"`
 	RegistryHost         string         `db:"registry_host"`

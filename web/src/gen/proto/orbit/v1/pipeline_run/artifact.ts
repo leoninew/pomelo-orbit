@@ -39,6 +39,7 @@ export interface ArtifactResp {
   version_component_id?: string | undefined;
   version_component_name?: string | undefined;
   created_at: string;
+  storage_type: string;
 }
 
 export interface ArtifactPaginatedResp {

@@ -33,6 +33,7 @@ message ArtifactResp {
   optional string version_component_id = 28;
   optional string version_component_name = 29;
   string created_at = 30;
+  string storage_type = 31;
 }
 
 message ArtifactPaginatedResp {

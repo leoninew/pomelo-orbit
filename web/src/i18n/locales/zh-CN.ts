@@ -1571,7 +1571,7 @@ export default {
     invalidViewMode: '无效的视图模式',
     variableSnapshot: '变量快照',
     artifacts: '制品',
-    registryArtifacts: '仓库制品',
+    registryArtifacts: '镜像制品',
     outputs: '运行输出',
     log: '日志',
     logLoading: '加载日志中...',

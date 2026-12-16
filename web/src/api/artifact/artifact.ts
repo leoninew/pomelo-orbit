@@ -6,9 +6,12 @@ import request from '@/utils/request';
 
 const endpoint = '/api/ci/artifact';
 
+export type ArtifactStorageType = 'registry' | 'local';
+
 export interface ArtifactListParams {
   page?: number;
   per_page?: number;
+  storage_type?: ArtifactStorageType;
   artifact_registry_id?: string;
   repository_id?: string;
   pipeline_id?: string;

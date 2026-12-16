@@ -81,7 +81,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web AI 助手每轮对同一流水线最多发起一次触发或重试 |
 | `orbit_wait_pipeline_run` | 每次触发或重试后，把新 `run_id` 传给等待工具。可选 `timeout_seconds` 默认 300，范围 1–1800。核对 `run_id`、`timed_out` 和 `status`。`ran_to_completion` 表示成功，`faulted` 或 `canceled` 是其他终态，超时则报告当前状态并保留原 ID 继续查询 |
 | `orbit_pipeline_stage_log` | 传 `run_id`、`stage_run_id` 和可选字节 `offset`、`max_bytes`（默认 65536，上限 262144）。用返回的 `offset` 续读。`truncated` 表示有剩余字节，`is_complete` 表示阶段终态。阶段终结且剩余日志读完后停止 |
-| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | `orbit_list_pipeline_run_artifacts` 按 `run_id` 同时返回本次推送的仓库制品 `artifacts` 与运行输出 `outputs`（`command`/`file`/未推送本地镜像）；`orbit_list_artifacts` 分页检索当前项目的仓库制品（可选 `artifact_registry_id`、`repository_id`、`pipeline_id`、`image_name`、`search`、`page`、`per_page`）；`orbit_get_artifact` 用 `artifact_id` 回读单条仓库制品（含仓库坐标、远端 digest、源码提交与生成版本血缘）后再决定部署 |
+| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | `orbit_list_pipeline_run_artifacts` 按 `run_id` 同时返回本次构建的全部容器镜像制品 `artifacts`（远程推送与本地镜像，含 `storage_type`）与运行输出 `outputs`（`command`/`file`）；`orbit_list_artifacts` 分页检索当前项目的容器镜像制品（可选 `storage_type` 取 `registry`/`local`、`artifact_registry_id`、`repository_id`、`pipeline_id`、`image_name`、`search`、`page`、`per_page`）；`orbit_get_artifact` 用 `artifact_id` 回读单条镜像制品（含 `storage_type`、仓库坐标、远端 digest、本地 SHA256、源码提交与生成版本血缘）后再决定部署 |
 | `orbit_cancel_pipeline_run`、`orbit_delete_pipeline_run` | 两者均传 `run_id`。取消用于等待中或运行中的记录，删除会移除终态记录及关联的本地或 SSH 运行文件 |
 
 ## 部署结果

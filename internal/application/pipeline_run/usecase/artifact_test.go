@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -70,14 +71,38 @@ func TestServiceListArtifactsAndRunOutputs(t *testing.T) {
 	}
 
 	page, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
-		ProjectId: "project-1", ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1", Page: 2, PerPage: 15,
+		ProjectId: "project-1", StorageType: "local", ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1", Page: 2, PerPage: 15,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFilter := repository.RegistryArtifactFilter{ProjectId: "project-1", ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1"}
+	wantFilter := repository.RegistryArtifactFilter{ProjectId: "project-1", StorageType: model.ArtifactStorageTypeLocal, ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1"}
 	if regStore.lastFilter != wantFilter || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != "art-1" {
 		t.Fatalf("list artifacts: filter=%+v page=%+v", regStore.lastFilter, page)
+	}
+
+	for _, valid := range []struct {
+		input string
+		want  string
+	}{
+		{input: "", want: ""},
+		{input: model.ArtifactStorageTypeRegistry, want: model.ArtifactStorageTypeRegistry},
+		{input: " local ", want: model.ArtifactStorageTypeLocal},
+	} {
+		if _, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+			ProjectId: "project-1", StorageType: valid.input,
+		}); err != nil {
+			t.Fatalf("storage_type %q: %v", valid.input, err)
+		}
+		if regStore.lastFilter.StorageType != valid.want {
+			t.Fatalf("storage_type %q: filter=%q want %q", valid.input, regStore.lastFilter.StorageType, valid.want)
+		}
+	}
+
+	if _, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+		ProjectId: "project-1", StorageType: "invalid",
+	}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("invalid storage_type err = %v, want KindValidation", err)
 	}
 
 	detail, err := service.ArtifactForUser(t.Context(), "user-1", "project-1", "art-1")

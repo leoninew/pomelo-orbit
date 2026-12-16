@@ -4,6 +4,7 @@
     :options="options"
     :placeholder="placeholder"
     :width-class="widthClass"
+    :disabled="disabled"
     :invalid="invalid"
     :loading="loading"
     :has-more="hasMore"
@@ -28,9 +29,10 @@
       selectedLabel?: string;
       placeholder?: string;
       widthClass?: string;
+      disabled?: boolean;
       invalid?: boolean;
     }>(),
-    { placeholder: '请选择', widthClass: 'w-full', invalid: false }
+    { placeholder: '请选择', widthClass: 'w-full', disabled: false, invalid: false }
   );
   const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
   const rows = ref<ComboboxOption[]>([]);

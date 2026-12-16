@@ -24,17 +24,18 @@
             <dd class="break-words">{{ artifact.name }}</dd>
           </div>
           <div>
-            <dt>制品仓库</dt>
+            <dt>存储位置</dt>
             <dd class="break-words">
+              <AppBadge v-if="storageDisplay?.kind === 'local'">本地镜像</AppBadge>
               <router-link
-                v-if="artifact.artifact_registry_id"
-                :to="`/artifact-registry/${artifact.artifact_registry_id}`"
+                v-else-if="storageDisplay?.kind === 'registry'"
+                :to="`/artifact-registry/${storageDisplay.registryId}`"
                 class="app-link"
               >
-                {{ artifact.artifact_registry_name }}
+                {{ storageDisplay.registryName }}
               </router-link>
-              <span v-else class="inline-flex flex-wrap items-center gap-1.5">
-                <span>{{ artifact.artifact_registry_name }}</span>
+              <span v-else-if="storageDisplay" class="inline-flex flex-wrap items-center gap-1.5">
+                <span>{{ storageDisplay.registryName }}</span>
                 <AppBadge>已删除</AppBadge>
               </span>
             </dd>
@@ -45,7 +46,8 @@
           </div>
           <div>
             <dt>Tag</dt>
-            <dd class="break-all">{{ artifact.tag }}</dd>
+            <dd v-if="artifact.tag" class="break-all">{{ artifact.tag }}</dd>
+            <dd v-else class="text-muted-foreground">—</dd>
           </div>
           <div class="sm:col-span-2">
             <dt>镜像引用</dt>
@@ -195,6 +197,7 @@
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
   import { formatTime } from '@/utils/time';
+  import { resolveArtifactStorageDisplay } from './artifactFilter';
 
   const route = useRoute();
   const router = useRouter();
@@ -202,6 +205,9 @@
   const projectStore = useProjectStore();
   const artifactId = computed(() => String(route.params.id ?? ''));
   const artifact = ref<ArtifactResp>();
+  const storageDisplay = computed(() =>
+    artifact.value ? resolveArtifactStorageDisplay(artifact.value) : undefined
+  );
   const { loading, execute } = useStatusAsync();
   let requestId = 0;
 

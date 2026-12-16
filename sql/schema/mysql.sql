@@ -317,6 +317,7 @@ CREATE TABLE IF NOT EXISTS pipeline_run_version_binding (
 CREATE TABLE IF NOT EXISTS registry_artifact (
     id VARCHAR(26) PRIMARY KEY,
     project_id VARCHAR(26) NOT NULL,
+    storage_type VARCHAR(16) NOT NULL DEFAULT 'registry',
     artifact_registry_id VARCHAR(26) NULL,
     artifact_registry_name VARCHAR(255) NOT NULL,
     registry_host VARCHAR(255) NOT NULL,
@@ -337,10 +338,12 @@ CREATE TABLE IF NOT EXISTS registry_artifact (
     source_commit_sha VARCHAR(128) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_registry_artifact_project (project_id, id),
+    INDEX idx_registry_artifact_project_storage (project_id, storage_type, id),
     INDEX idx_registry_artifact_registry_project (artifact_registry_id, project_id, id),
     INDEX idx_registry_artifact_run (pipeline_run_id),
     INDEX idx_registry_artifact_repository (repository_id),
     INDEX idx_registry_artifact_pipeline (pipeline_id),
+    CONSTRAINT chk_registry_artifact_storage_type CHECK (storage_type IN ('registry', 'local')),
     CONSTRAINT fk_registry_artifact_project FOREIGN KEY (project_id) REFERENCES project(id),
     CONSTRAINT fk_registry_artifact_registry FOREIGN KEY (artifact_registry_id) REFERENCES artifact_registry(id) ON DELETE SET NULL
 );

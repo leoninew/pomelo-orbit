@@ -11,8 +11,9 @@ describe('artifact API', () => {
     vi.clearAllMocks();
   });
 
-  it('queries registry artifacts with project scope and filters', async () => {
+  it('queries image artifacts with project scope and filters including storage_type', async () => {
     await artifactApi.list('project-1', {
+      storage_type: 'registry',
       artifact_registry_id: 'reg-1',
       repository_id: 'repo-1',
       pipeline_id: 'pipe-1',
@@ -24,6 +25,7 @@ describe('artifact API', () => {
     expect(request.get).toHaveBeenCalledWith('/api/ci/artifact', {
       params: {
         project_id: 'project-1',
+        storage_type: 'registry',
         artifact_registry_id: 'reg-1',
         repository_id: 'repo-1',
         pipeline_id: 'pipe-1',
@@ -35,7 +37,23 @@ describe('artifact API', () => {
     });
   });
 
-  it('fetches a single registry artifact by id within the project', async () => {
+  it('passes storage_type=local when querying local image artifacts', async () => {
+    await artifactApi.list('project-1', {
+      storage_type: 'local',
+      page: 1,
+      per_page: 10,
+    });
+    expect(request.get).toHaveBeenCalledWith('/api/ci/artifact', {
+      params: {
+        project_id: 'project-1',
+        storage_type: 'local',
+        page: 1,
+        per_page: 10,
+      },
+    });
+  });
+
+  it('fetches a single image artifact by id within the project', async () => {
     await artifactApi.get('project-1', 'artifact-1');
     expect(request.get).toHaveBeenCalledWith('/api/ci/artifact/artifact-1', {
       params: { project_id: 'project-1' },

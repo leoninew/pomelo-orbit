@@ -123,7 +123,8 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		`INSERT INTO version (id, application_id, label, status, created_from_version_id) VALUES ('ver-3', 'app-1', 'v1.2', 'unpublished', 'ver-2')`,
 		`INSERT INTO version_component (id, version_id, name, image, artifact_id, pull_policy) VALUES
 			('vc-01', 'ver-2', 'api', 'registry.example.test:5000/team/api:run-1', 'art-1', 'missing'),
-			('vc-02', 'ver-3', 'api', 'registry.example.test:5000/team/api:run-1', 'art-1', 'missing')`,
+			('vc-02', 'ver-3', 'api', 'registry.example.test:5000/team/api:run-1', 'art-1', 'missing'),
+			('vc-03', 'ver-2', 'worker', 'local-worker:dev', 'art-local-1', 'missing')`,
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed %q: %v", stmt, err)
@@ -139,7 +140,7 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 	commit1 := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	artifacts := []model.RegistryArtifact{
 		{
-			Id: "art-1", ProjectId: "proj-1", ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
+			Id: "art-1", ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
 			RegistryHost: "registry.example.test:5000", RegistryNamespace: "team", ImageName: "api", Tag: "run-1",
 			ImageRef: "registry.example.test:5000/team/api:run-1", RemoteDigest: &digest1, LocalImageSha256: "sha256:local1",
 			Name: "api-image", PipelineRunId: "run-1", RepositoryId: "repo-1", RepositoryName: "RepoOne",
@@ -147,7 +148,7 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 			SourceCommitSha: &commit1, CreatedAt: now,
 		},
 		{
-			Id: "art-2", ProjectId: "proj-1", ArtifactRegistryId: &reg2, ArtifactRegistryName: "BetaRegistry",
+			Id: "art-2", ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: &reg2, ArtifactRegistryName: "BetaRegistry",
 			RegistryHost: "ghcr.io", RegistryNamespace: "org", ImageName: "web", Tag: "run-1",
 			ImageRef: "ghcr.io/org/web:run-1", LocalImageSha256: "sha256:local2",
 			Name: "web-image", PipelineRunId: "run-1", RepositoryId: "repo-1", RepositoryName: "RepoOne",
@@ -155,12 +156,19 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 			CreatedAt: now.Add(time.Second),
 		},
 		{
-			Id: "art-3", ProjectId: "proj-2", ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
+			Id: "art-local-1", ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeLocal,
+			ImageName: "local-worker", Tag: "dev", ImageRef: "local-worker:dev", LocalImageSha256: "sha256:localworker",
+			Name: "worker-image", PipelineRunId: "run-1", RepositoryId: "repo-1", RepositoryName: "RepoOne",
+			PipelineId: "pipe-1", PipelineName: "PipeOne", PipelineStageId: "stage-3", StageName: "BuildWorker",
+			SourceCommitSha: &commit1, CreatedAt: now.Add(2 * time.Second),
+		},
+		{
+			Id: "art-3", ProjectId: "proj-2", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: &reg1, ArtifactRegistryName: "AlphaRegistry",
 			RegistryHost: "registry.example.test:5000", RegistryNamespace: "team", ImageName: "api", Tag: "run-2",
 			ImageRef: "registry.example.test:5000/team/api:run-2", LocalImageSha256: "sha256:local3",
 			Name: "api-image", PipelineRunId: "run-2", RepositoryId: "repo-2", RepositoryName: "RepoTwo",
 			PipelineId: "pipe-2", PipelineName: "PipeTwo", PipelineStageId: "stage-1", StageName: "BuildAPI",
-			CreatedAt: now.Add(2 * time.Second),
+			CreatedAt: now.Add(3 * time.Second),
 		},
 	}
 	for _, item := range artifacts {
@@ -169,13 +177,31 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		}
 	}
 
-	// Empty filter (project isolated) + pagination + no duplicate rows from forked version_component.
+	// CreateRegistryArtifact passes StorageType directly without implicit default fallback.
+	if err := store.CreateRegistryArtifact(ctx, model.RegistryArtifact{
+		Id: "art-empty-storage-type", ProjectId: "proj-1", ImageName: "bad", Tag: "v1", ImageRef: "bad:v1",
+		LocalImageSha256: "sha256:bad", Name: "bad", PipelineRunId: "run-1", PipelineStageId: "stage-1", StageName: "Build",
+	}); err == nil {
+		t.Fatal("expected empty storage_type to be rejected by database CHECK constraint")
+	}
+
+	// Empty filter (project isolated, includes registry + local) + no duplicate rows from forked version_component.
 	all, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, 1, 10)
 	if err != nil {
 		t.Fatalf("list all: %v", err)
 	}
-	if all.Total != 2 || len(all.Items) != 2 || all.Items[0].Id != "art-2" || all.Items[1].Id != "art-1" {
+	if all.Total != 3 || len(all.Items) != 3 || all.Items[0].Id != "art-local-1" || all.Items[1].Id != "art-2" || all.Items[2].Id != "art-1" {
 		t.Fatalf("all proj-1 artifacts = %+v", all)
+	}
+
+	// StorageType filter: registry vs local.
+	registryOnly, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeRegistry}, 1, 10)
+	if err != nil || registryOnly.Total != 2 || len(registryOnly.Items) != 2 || registryOnly.Items[0].Id != "art-2" || registryOnly.Items[1].Id != "art-1" {
+		t.Fatalf("registry only = %+v, err=%v", registryOnly, err)
+	}
+	localOnly, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeLocal}, 1, 10)
+	if err != nil || localOnly.Total != 1 || len(localOnly.Items) != 1 || localOnly.Items[0].Id != "art-local-1" || localOnly.Items[0].StorageType != model.ArtifactStorageTypeLocal {
+		t.Fatalf("local only = %+v, err=%v", localOnly, err)
 	}
 
 	// Full filter set + case-insensitive search across registry name, image_ref, stage_name, tag.
@@ -185,8 +211,9 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		wantId string
 	}{
 		{name: "by registry", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ArtifactRegistryId: "reg-1"}, wantId: "art-1"},
+		{name: "by storage_type local and image_name", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeLocal, ImageName: "local-worker"}, wantId: "art-local-1"},
 		{name: "by image_name", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ImageName: "web"}, wantId: "art-2"},
-		{name: "by full filters", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", ArtifactRegistryId: "reg-1", RepositoryId: "repo-1", PipelineId: "pipe-1", ImageName: "api", Search: "ALPHAREGISTRY"}, wantId: "art-1"},
+		{name: "by full filters", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: "reg-1", RepositoryId: "repo-1", PipelineId: "pipe-1", ImageName: "api", Search: "ALPHAREGISTRY"}, wantId: "art-1"},
 		{name: "search by stage", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", Search: "buildweb"}, wantId: "art-2"},
 		{name: "search by image_ref", filter: repository.RegistryArtifactFilter{ProjectId: "proj-1", Search: "ghcr.io/org/web"}, wantId: "art-2"},
 	} {
@@ -199,16 +226,16 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		}
 	}
 
-	// List by run & detail lineage check before deleting run.
+	// List by run & detail lineage check (both registry and local) before deleting run.
 	byRun, err := store.ListRegistryArtifactsByRun(ctx, "proj-1", "run-1")
-	if err != nil || len(byRun) != 2 || byRun[0].Id != "art-1" || byRun[1].Id != "art-2" {
+	if err != nil || len(byRun) != 3 || byRun[0].Id != "art-1" || byRun[1].Id != "art-2" || byRun[2].Id != "art-local-1" {
 		t.Fatalf("byRun = %+v, err=%v", byRun, err)
 	}
 	detail, err := store.RegistryArtifact(ctx, "proj-1", "art-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !detail.PipelineRunExists || detail.RemoteDigest == nil || *detail.RemoteDigest != digest1 ||
+	if detail.StorageType != model.ArtifactStorageTypeRegistry || !detail.PipelineRunExists || detail.RemoteDigest == nil || *detail.RemoteDigest != digest1 ||
 		detail.SourceCommitSha == nil || *detail.SourceCommitSha != commit1 ||
 		detail.ApplicationId == nil || *detail.ApplicationId != "app-1" ||
 		detail.SourceVersionId == nil || *detail.SourceVersionId != "ver-1" ||
@@ -216,13 +243,26 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		detail.VersionComponentId == nil || *detail.VersionComponentId != "vc-01" {
 		t.Fatalf("detail before run delete = %+v", detail)
 	}
+	localDetail, err := store.RegistryArtifact(ctx, "proj-1", "art-local-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if localDetail.StorageType != model.ArtifactStorageTypeLocal || !localDetail.PipelineRunExists ||
+		localDetail.ArtifactRegistryId != nil || localDetail.ArtifactRegistryName != "" || localDetail.RemoteDigest != nil ||
+		localDetail.SourceCommitSha == nil || *localDetail.SourceCommitSha != commit1 ||
+		localDetail.ApplicationId == nil || *localDetail.ApplicationId != "app-1" ||
+		localDetail.SourceVersionId == nil || *localDetail.SourceVersionId != "ver-1" ||
+		localDetail.GeneratedVersionId == nil || *localDetail.GeneratedVersionId != "ver-2" ||
+		localDetail.VersionComponentId == nil || *localDetail.VersionComponentId != "vc-03" {
+		t.Fatalf("local detail before run delete = %+v", localDetail)
+	}
 
 	// Cross-project lookup must fail with ErrNotFound.
 	if _, err := store.RegistryArtifact(ctx, "proj-2", "art-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("cross-project artifact err = %v, want ErrNotFound", err)
 	}
 
-	// Delete pipeline run: registry_artifact survives with pipeline_run_exists=false and intact commit/version lineage.
+	// Delete pipeline run: both registry and local artifacts survive with pipeline_run_exists=false and intact commit/version lineage.
 	if err := runStore.DeletePipelineRun(ctx, "proj-1", "run-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +279,16 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 		afterRunDelete.ApplicationName == nil || *afterRunDelete.ApplicationName != "OrbitApp" {
 		t.Fatalf("lineage lost after run delete: %+v", afterRunDelete)
 	}
+	localAfterRunDelete, err := store.RegistryArtifact(ctx, "proj-1", "art-local-1")
+	if err != nil {
+		t.Fatalf("load local artifact after run delete: %v", err)
+	}
+	if localAfterRunDelete.PipelineRunExists || localAfterRunDelete.StorageType != model.ArtifactStorageTypeLocal ||
+		localAfterRunDelete.SourceCommitSha == nil || *localAfterRunDelete.SourceCommitSha != commit1 ||
+		localAfterRunDelete.GeneratedVersionId == nil || *localAfterRunDelete.GeneratedVersionId != "ver-2" ||
+		localAfterRunDelete.VersionComponentId == nil || *localAfterRunDelete.VersionComponentId != "vc-03" {
+		t.Fatalf("local artifact lineage lost after run delete: %+v", localAfterRunDelete)
+	}
 
 	// Delete ArtifactRegistry: registry_artifact survives with artifact_registry_id=nil and preserved registry snapshot.
 	if err := store.DeleteArtifactRegistry(ctx, "reg-1"); err != nil {
@@ -248,12 +298,13 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load after registry delete: %v", err)
 	}
-	if afterRegDelete.ArtifactRegistryId != nil || afterRegDelete.ArtifactRegistryName != "AlphaRegistry" ||
+	if afterRegDelete.StorageType != model.ArtifactStorageTypeRegistry ||
+		afterRegDelete.ArtifactRegistryId != nil || afterRegDelete.ArtifactRegistryName != "AlphaRegistry" ||
 		afterRegDelete.RegistryHost != "registry.example.test:5000" || afterRegDelete.RegistryNamespace != "team" {
 		t.Fatalf("snapshot lost after registry delete: %+v", afterRegDelete)
 	}
 	visibleInTopList, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, 1, 10)
-	if err != nil || visibleInTopList.Total != 2 {
+	if err != nil || visibleInTopList.Total != 3 {
 		t.Fatalf("top list after registry delete = %+v, err=%v", visibleInTopList, err)
 	}
 }

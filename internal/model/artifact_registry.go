@@ -13,11 +13,19 @@ type ArtifactRegistry struct {
 	UpdatedAt      time.Time
 }
 
-// RegistryArtifact records an immutable container image artifact pushed to an ArtifactRegistry.
+const (
+	ArtifactStorageTypeRegistry = "registry"
+	ArtifactStorageTypeLocal    = "local"
+)
+
+// RegistryArtifact records an immutable container image artifact, either pushed
+// to an ArtifactRegistry (storage_type = "registry") or built locally on the
+// execution environment (storage_type = "local").
 // Its lifecycle is independent of PipelineRun and ArtifactRegistry deletions.
 type RegistryArtifact struct {
 	Id                    string    `db:"id"`
 	ProjectId             string    `db:"project_id"`
+	StorageType           string    `db:"storage_type"`
 	ArtifactRegistryId    *string   `db:"artifact_registry_id"`
 	ArtifactRegistryName  string    `db:"artifact_registry_name"`
 	RegistryHost          string    `db:"registry_host"`

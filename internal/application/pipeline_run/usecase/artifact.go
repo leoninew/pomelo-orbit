@@ -3,6 +3,7 @@ package pipelinerunsvc
 import (
 	"context"
 	"errors"
+	"strings"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -15,6 +16,10 @@ func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelin
 	if projectId == "" {
 		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
+	storageType := strings.TrimSpace(input.StorageType)
+	if storageType != "" && storageType != model.ArtifactStorageTypeRegistry && storageType != model.ArtifactStorageTypeLocal {
+		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "storage_type must be registry or local")
+	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[model.RegistryArtifact]{}, err
 	}
@@ -26,6 +31,7 @@ func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelin
 	}
 	items, err := s.store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{
 		ProjectId:          projectId,
+		StorageType:        storageType,
 		ArtifactRegistryId: input.ArtifactRegistryId,
 		RepositoryId:       input.RepositoryId,
 		PipelineId:         input.PipelineId,

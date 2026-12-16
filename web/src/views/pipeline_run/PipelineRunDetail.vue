@@ -314,35 +314,33 @@
             <thead>
               <tr>
                 <th>ID</th>
-                <th>制品仓库</th>
+                <th>存储位置</th>
                 <th>{{ t('pipelineRun.stage') }} / {{ t('common.name') }}</th>
                 <th>镜像地址</th>
                 <th>{{ t('common.createdAt') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
+              <tr v-for="{ artifact, storage } in filteredArtifactRows" :key="artifact.id">
                 <td class="break-all">
                   <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                     {{ artifact.id }}
                   </router-link>
                 </td>
                 <td class="overflow-hidden">
+                  <AppBadge v-if="storage.kind === 'local'">本地镜像</AppBadge>
                   <AppTruncatedText
-                    v-if="artifact.artifact_registry_id"
-                    :text="artifact.artifact_registry_name"
+                    v-else-if="storage.kind === 'registry'"
+                    :text="storage.registryName"
                     as-child
                   >
-                    <router-link
-                      :to="`/artifact-registry/${artifact.artifact_registry_id}`"
-                      class="app-link"
-                    >
-                      {{ artifact.artifact_registry_name }}
+                    <router-link :to="`/artifact-registry/${storage.registryId}`" class="app-link">
+                      {{ storage.registryName }}
                     </router-link>
                   </AppTruncatedText>
                   <div v-else class="flex min-w-0 items-center gap-1.5">
                     <AppTruncatedText
-                      :text="artifact.artifact_registry_name"
+                      :text="storage.registryName"
                       class="min-w-0 text-muted-foreground"
                     />
                     <AppBadge class="shrink-0">已删除</AppBadge>
@@ -399,10 +397,7 @@
                   <AppTruncatedText
                     v-if="artifactOutput(output)"
                     :text="artifactOutput(output)"
-                    :class="[
-                      'max-w-xs',
-                      { 'app-code-content': output.collector !== 'docker_image' },
-                    ]"
+                    class="app-code-content max-w-xs"
                   />
                   <span v-else class="text-muted-foreground">—</span>
                 </td>
@@ -510,6 +505,7 @@
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
+  import { resolveArtifactStorageDisplay } from '../artifact/artifactFilter';
   import { archiveImageRef } from '../pipeline/archiveBindings';
   import { artifactOutput, filterRunArtifacts, filterRunOutputs } from './artifactOutput';
 
@@ -613,6 +609,12 @@
 
   const filteredArtifacts = computed(() =>
     filterRunArtifacts(artifacts.value, appliedArtifactSearch.value)
+  );
+  const filteredArtifactRows = computed(() =>
+    filteredArtifacts.value.map((artifact) => ({
+      artifact,
+      storage: resolveArtifactStorageDisplay(artifact),
+    }))
   );
 
   const filteredOutputs = computed(() =>

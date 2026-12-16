@@ -22,6 +22,7 @@ type ArtifactRegistryStore interface {
 
 type RegistryArtifactFilter struct {
 	ProjectId          string
+	StorageType        string
 	ArtifactRegistryId string
 	RepositoryId       string
 	PipelineId         string
@@ -29,8 +30,9 @@ type RegistryArtifactFilter struct {
 	Search             string
 }
 
-// RegistryArtifactStore persists and queries pushed container image artifacts.
-// Registry artifacts are append-only historical records and do not expose deletion.
+// RegistryArtifactStore persists and queries container image artifacts (both
+// registry-pushed and locally built).
+// Artifacts are append-only historical records and do not expose deletion.
 type RegistryArtifactStore interface {
 	ListRegistryArtifacts(ctx context.Context, filter RegistryArtifactFilter, page, perPage int) (Page[model.RegistryArtifact], error)
 	ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error)

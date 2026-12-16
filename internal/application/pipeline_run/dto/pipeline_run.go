@@ -49,6 +49,7 @@ type PipelineRunWaitResult struct {
 
 type ArtifactListInput struct {
 	ProjectId          string
+	StorageType        string
 	ArtifactRegistryId string
 	RepositoryId       string
 	PipelineId         string

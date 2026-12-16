@@ -20,14 +20,16 @@ func TestForkBuildVersionCompletesBindingInForkTransaction(t *testing.T) {
 	apiComponent, localComponent := "api", "worker"
 	store := &forkBuildVersionStoreStub{
 		binding: model.PipelineRunVersionBinding{SourceVersionId: "version-source"},
-		registryArtifacts: []model.RegistryArtifact{{
-			Id: "artifact-1", PipelineStageId: "stage-1", Name: "image",
-			ImageRef: "registry.example/team/api:run-1", LocalImageSha256: "sha256:abc", SourceCommitSha: stringRef("0123456789012345678901234567890123456789"),
-		}},
-		outputs: []model.PipelineRunOutput{{
-			Id: "output-local", PipelineStageId: "stage-1", Collector: "docker_image", Name: "worker-image",
-			ImageRef: stringRef("local-worker:dev"), LocalImageSha256: stringRef("sha256:def"), SourceCommitSha: stringRef("0123456789012345678901234567890123456789"),
-		}},
+		registryArtifacts: []model.RegistryArtifact{
+			{
+				Id: "artifact-1", StorageType: model.ArtifactStorageTypeRegistry, PipelineStageId: "stage-1", Name: "image",
+				ImageRef: "registry.example/team/api:run-1", LocalImageSha256: "sha256:abc", SourceCommitSha: stringRef("0123456789012345678901234567890123456789"),
+			},
+			{
+				Id: "artifact-local", StorageType: model.ArtifactStorageTypeLocal, PipelineStageId: "stage-1", Name: "worker-image",
+				ImageName: "local-worker", Tag: "dev", ImageRef: "local-worker:dev", LocalImageSha256: "sha256:def", SourceCommitSha: stringRef("0123456789012345678901234567890123456789"),
+			},
+		},
 	}
 	transactionRunner := &transactionRunnerStub{}
 	forker := &buildVersionForkerStub{}
@@ -54,7 +56,7 @@ func TestForkBuildVersionCompletesBindingInForkTransaction(t *testing.T) {
 	if pushedUpdate.ComponentName != "api" || pushedUpdate.Image != "registry.example/team/api:run-1" || pushedUpdate.ArtifactId == nil || *pushedUpdate.ArtifactId != "artifact-1" {
 		t.Fatalf("pushed update=%+v", pushedUpdate)
 	}
-	if localUpdate.ComponentName != "worker" || localUpdate.Image != "local-worker:dev" || localUpdate.ArtifactId != nil || localUpdate.LocalImageSha256 != "sha256:def" || localUpdate.SourceCommitSha != "0123456789012345678901234567890123456789" {
+	if localUpdate.ComponentName != "worker" || localUpdate.Image != "local-worker:dev" || localUpdate.ArtifactId == nil || *localUpdate.ArtifactId != "artifact-local" || localUpdate.LocalImageSha256 != "sha256:def" || localUpdate.SourceCommitSha != "0123456789012345678901234567890123456789" {
 		t.Fatalf("local update=%+v", localUpdate)
 	}
 }
@@ -104,7 +106,7 @@ func TestExecuteArchivesImageOutputsInOrder(t *testing.T) {
 		wantRegistryCount int
 		wantOutputCount   int
 	}{
-		{"success", 0, 2, 1}, {"first push fails", 1, 0, 0}, {"second push fails", 2, 1, 1},
+		{"success", 0, 3, 0}, {"first push fails", 1, 0, 0}, {"second push fails", 2, 2, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
@@ -113,7 +115,7 @@ func TestExecuteArchivesImageOutputsInOrder(t *testing.T) {
 			logs, workspace := &remoteLogStub{}, &remoteWorkspaceStub{}
 			definitions := []model.StageDefinition{{Id: "build", Name: "Build", Artifacts: []model.ArtifactConfig{
 				{Name: "{{ app }}", Collector: "docker_image", Reference: "app:local"},
-				{Name: "local", Collector: "docker_image", Reference: "local:dev"},
+				{Name: "local", Collector: "docker_image", Reference: "localhost:5000/team/local:dev"},
 				{Name: "worker", Collector: "docker_image", Reference: "worker:local"},
 			}}}
 			run := model.PipelineRun{Id: "42", ArchiveTargets: []model.RunArchiveTarget{
@@ -138,20 +140,103 @@ func TestExecuteArchivesImageOutputsInOrder(t *testing.T) {
 			if first.RunId != run.Id || first.RegistryHost != "ci.example:5000" || first.TargetRef != remoteRef || first.ImageId != "sha256:remote-image" || first.Username != "publisher" || first.Password != "pass:word" {
 				t.Fatal("publisher did not receive the frozen destination, local ID and credential")
 			}
-			if test.wantRegistryCount >= 1 && test.wantOutputCount >= 1 {
-				pushed, local := store.registryArtifacts[0], store.outputs[0]
-				if pushed.Name != "service" || pushed.ProjectId != "project" || pushed.ImageRef != remoteRef ||
+			if test.wantRegistryCount >= 2 {
+				pushed, local := store.registryArtifacts[0], store.registryArtifacts[1]
+				if pushed.StorageType != model.ArtifactStorageTypeRegistry || pushed.Name != "service" || pushed.ProjectId != "project" || pushed.ImageRef != remoteRef ||
 					pushed.LocalImageSha256 != first.ImageId || pushed.ArtifactRegistryId == nil || *pushed.ArtifactRegistryId != "reg" ||
 					pushed.ArtifactRegistryName != "CI" || pushed.RegistryHost != "CI.EXAMPLE:5000" || pushed.RegistryNamespace != "team" ||
-					pushed.ImageName != "api" || pushed.Tag != "run-42" || pushed.RemoteDigest == nil || *pushed.RemoteDigest != digest1 ||
-					local.Collector != "docker_image" || local.ImageRef == nil || *local.ImageRef != "local:dev" {
-					t.Fatalf("stored registry=%+v local=%+v", store.registryArtifacts, store.outputs)
+					pushed.ImageName != "api" || pushed.Tag != "run-42" || pushed.RemoteDigest == nil || *pushed.RemoteDigest != digest1 {
+					t.Fatalf("stored pushed artifact=%+v", pushed)
+				}
+				if local.StorageType != model.ArtifactStorageTypeLocal || local.Name != "local" || local.ProjectId != "project" ||
+					local.ArtifactRegistryId != nil || local.ArtifactRegistryName != "" || local.RegistryHost != "" || local.RegistryNamespace != "" ||
+					local.ImageName != "localhost:5000/team/local" || local.Tag != "dev" || local.ImageRef != "localhost:5000/team/local:dev" ||
+					local.RemoteDigest != nil || local.LocalImageSha256 != "sha256:remote-image" {
+					t.Fatalf("stored local artifact=%+v", local)
 				}
 				if len(runner.inputs) != 2 || runner.inputs[1].TargetRef != "root.example/job:run-42" || store.requested[1] != "root" {
 					t.Fatal("second push did not use its own target")
 				}
 			}
+			if test.wantRegistryCount == 3 && store.registryArtifacts[2].StorageType != model.ArtifactStorageTypeRegistry {
+				t.Fatalf("third artifact storage type = %q, want registry", store.registryArtifacts[2].StorageType)
+			}
 		})
+	}
+}
+
+func TestParseLocalImageRef(t *testing.T) {
+	for _, tc := range []struct {
+		ref       string
+		fallback  string
+		wantImage string
+		wantTag   string
+	}{
+		{ref: "app:dev", fallback: "fallback", wantImage: "app", wantTag: "dev"},
+		{ref: "local/app:v1", fallback: "fallback", wantImage: "local/app", wantTag: "v1"},
+		{ref: "localhost:5000/team/app:v1", fallback: "fallback", wantImage: "localhost:5000/team/app", wantTag: "v1"},
+		{ref: "localhost:5000/app", fallback: "fallback", wantImage: "localhost:5000/app", wantTag: ""},
+		{ref: "app", fallback: "fallback", wantImage: "app", wantTag: ""},
+		{ref: "app@sha256:deadbeef", fallback: "fallback", wantImage: "app", wantTag: ""},
+		{ref: "localhost:5000/team/app:v1@sha256:deadbeef", fallback: "fallback", wantImage: "localhost:5000/team/app", wantTag: "v1"},
+		{ref: "", fallback: " app-image ", wantImage: "app-image", wantTag: ""},
+		{ref: ":v1", fallback: "app-image", wantImage: "app-image", wantTag: "v1"},
+	} {
+		imageName, tag := parseLocalImageRef(tc.ref, tc.fallback)
+		if imageName != tc.wantImage || tag != tc.wantTag {
+			t.Errorf("parseLocalImageRef(%q, %q) = (%q, %q), want (%q, %q)", tc.ref, tc.fallback, imageName, tag, tc.wantImage, tc.wantTag)
+		}
+	}
+}
+
+type localCommitStore struct {
+	remoteExecutionStore
+	commitOutput model.PipelineRunOutput
+}
+
+func (s *localCommitStore) CommandOutputByRunStageAndName(context.Context, string, string, string, string) (model.PipelineRunOutput, error) {
+	return s.commitOutput, nil
+}
+
+func TestArchiveLocalImageRetainsSourceCommitSha(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	format := "git_object_id"
+	store := &localCommitStore{
+		commitOutput: model.PipelineRunOutput{
+			Id: "cmd-1", PipelineStageId: "checkout", Collector: "command", Name: "commit",
+			Value: stringRef(sha), ValueFormat: &format,
+		},
+	}
+	checkout := model.StageDefinition{
+		Id: "checkout", Name: "Checkout",
+		Artifacts: []model.ArtifactConfig{{Name: "commit", Collector: "command", Format: "git_object_id"}},
+	}
+	build := model.StageDefinition{
+		Id: "build", Name: "Build", DependsOn: []string{"checkout"},
+		Artifacts: []model.ArtifactConfig{{Name: "app-image", Collector: "docker_image", Reference: "local/app:v2"}},
+	}
+	executor := Executor{store: store, runner: &remoteRunnerStub{}, logger: slog.New(slog.DiscardHandler)}
+	err := executor.archiveContainerImageArtifact(
+		t.Context(),
+		model.PipelineRun{Id: "run-1", RepositoryId: "repo-1", RepositoryName: "Repo", PipelineId: "pipe-1", PipelineName: "Pipe"},
+		build,
+		map[string]model.StageDefinition{"checkout": checkout, "build": build},
+		build.Artifacts[0],
+		"proj-1",
+		nil,
+		io.Discard,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.outputs) != 0 || len(store.registryArtifacts) != 1 {
+		t.Fatalf("outputs=%d registryArtifacts=%d", len(store.outputs), len(store.registryArtifacts))
+	}
+	got := store.registryArtifacts[0]
+	if got.StorageType != model.ArtifactStorageTypeLocal || got.ImageName != "local/app" || got.Tag != "v2" ||
+		got.ImageRef != "local/app:v2" || got.LocalImageSha256 != "sha256:remote-image" ||
+		got.SourceCommitSha == nil || *got.SourceCommitSha != sha {
+		t.Fatalf("local image artifact = %+v", got)
 	}
 }
 
@@ -172,10 +257,11 @@ func TestValidatePipelineRunOutputPayload(t *testing.T) {
 			},
 		},
 		{
-			name: "docker image",
+			name: "docker image is rejected as run output",
 			output: model.PipelineRunOutput{
 				Collector: "docker_image", ImageRef: stringRef("local/api:build"), LocalImageSha256: stringRef("sha256:abc"),
 			},
+			wantErr: true,
 		},
 		{
 			name: "file cannot include a value",
@@ -189,11 +275,6 @@ func TestValidatePipelineRunOutputPayload(t *testing.T) {
 			output: model.PipelineRunOutput{
 				Collector: "command", Value: stringRef("abc"), ValueFormat: stringRef("json"),
 			},
-			wantErr: true,
-		},
-		{
-			name:    "docker image requires its digest",
-			output:  model.PipelineRunOutput{Collector: "docker_image", ImageRef: stringRef("local/api:build")},
 			wantErr: true,
 		},
 		{
@@ -218,7 +299,6 @@ type transactionContextKey struct{}
 type forkBuildVersionStoreStub struct {
 	binding                model.PipelineRunVersionBinding
 	registryArtifacts      []model.RegistryArtifact
-	outputs                []model.PipelineRunOutput
 	completedInTransaction bool
 	generatedVersionId     string
 	generatedVersionLabel  string
@@ -230,10 +310,6 @@ func (s *forkBuildVersionStoreStub) PipelineRunVersionBinding(context.Context, s
 
 func (s *forkBuildVersionStoreStub) ListRegistryArtifactsByRun(context.Context, string, string) ([]model.RegistryArtifact, error) {
 	return s.registryArtifacts, nil
-}
-
-func (s *forkBuildVersionStoreStub) ListPipelineRunOutputsByRun(context.Context, string, string) ([]model.PipelineRunOutput, error) {
-	return s.outputs, nil
 }
 
 func (s *forkBuildVersionStoreStub) CompletePipelineRunVersionBinding(ctx context.Context, _ string, _ string, versionId string, label string) error {

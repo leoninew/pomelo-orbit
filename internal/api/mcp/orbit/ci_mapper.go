@@ -172,7 +172,7 @@ func stageRunOutput(stage model.PipelineStageRun) map[string]any {
 
 func ciArtifactOutput(item model.RegistryArtifact) map[string]any {
 	return map[string]any{
-		"id": item.Id, "project_id": item.ProjectId, "artifact_registry_id": item.ArtifactRegistryId, "artifact_registry_name": item.ArtifactRegistryName,
+		"id": item.Id, "project_id": item.ProjectId, "storage_type": item.StorageType, "artifact_registry_id": item.ArtifactRegistryId, "artifact_registry_name": item.ArtifactRegistryName,
 		"registry_host": item.RegistryHost, "registry_namespace": item.RegistryNamespace, "image_name": item.ImageName, "tag": item.Tag,
 		"image_ref": item.ImageRef, "remote_digest": item.RemoteDigest, "local_image_sha256": item.LocalImageSha256, "name": item.Name,
 		"pipeline_run_id": item.PipelineRunId, "pipeline_run_exists": item.PipelineRunExists, "repository_id": item.RepositoryId,

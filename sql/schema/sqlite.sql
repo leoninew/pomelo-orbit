@@ -368,6 +368,7 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_run_version_binding_generated_version
 CREATE TABLE IF NOT EXISTS registry_artifact (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES project(id),
+    storage_type TEXT NOT NULL DEFAULT 'registry' CHECK (storage_type IN ('registry', 'local')),
     artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
     artifact_registry_name TEXT NOT NULL,
     registry_host TEXT NOT NULL,
@@ -390,6 +391,7 @@ CREATE TABLE IF NOT EXISTS registry_artifact (
 );
 
 CREATE INDEX IF NOT EXISTS idx_registry_artifact_project ON registry_artifact(project_id, id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_project_storage ON registry_artifact(project_id, storage_type, id);
 CREATE INDEX IF NOT EXISTS idx_registry_artifact_registry_project ON registry_artifact(artifact_registry_id, project_id, id);
 CREATE INDEX IF NOT EXISTS idx_registry_artifact_run ON registry_artifact(pipeline_run_id);
 CREATE INDEX IF NOT EXISTS idx_registry_artifact_repository ON registry_artifact(repository_id);

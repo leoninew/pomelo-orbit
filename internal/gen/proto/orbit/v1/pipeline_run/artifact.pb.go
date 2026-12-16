@@ -53,6 +53,7 @@ type ArtifactResp struct {
 	VersionComponentId    *string                `protobuf:"bytes,28,opt,name=version_component_id,json=versionComponentId,proto3,oneof" json:"version_component_id,omitempty"`
 	VersionComponentName  *string                `protobuf:"bytes,29,opt,name=version_component_name,json=versionComponentName,proto3,oneof" json:"version_component_name,omitempty"`
 	CreatedAt             string                 `protobuf:"bytes,30,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	StorageType           string                 `protobuf:"bytes,31,opt,name=storage_type,json=storageType,proto3" json:"storage_type,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -293,6 +294,13 @@ func (x *ArtifactResp) GetVersionComponentName() string {
 func (x *ArtifactResp) GetCreatedAt() string {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetStorageType() string {
+	if x != nil {
+		return x.StorageType
 	}
 	return ""
 }
@@ -601,7 +609,7 @@ var File_orbit_v1_pipeline_run_artifact_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"\n" +
-	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\xea\v\n" +
+	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\x8d\f\n" +
 	"\fArtifactResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -639,7 +647,8 @@ const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"\x16version_component_name\x18\x1d \x01(\tH\n" +
 	"R\x14versionComponentName\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x1e \x01(\tR\tcreatedAtB\x17\n" +
+	"created_at\x18\x1e \x01(\tR\tcreatedAt\x12!\n" +
+	"\fstorage_type\x18\x1f \x01(\tR\vstorageTypeB\x17\n" +
 	"\x15_artifact_registry_idB\x10\n" +
 	"\x0e_remote_digestB\x14\n" +
 	"\x12_source_commit_shaB\x11\n" +

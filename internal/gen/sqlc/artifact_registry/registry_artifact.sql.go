@@ -15,6 +15,7 @@ const countRegistryArtifacts = `-- name: CountRegistryArtifacts :one
 SELECT COUNT(*)
 FROM registry_artifact AS ra
 WHERE ra.project_id = ?
+  AND (CAST(? AS CHAR) IS NULL OR ra.storage_type = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.artifact_registry_id = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.repository_id = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.pipeline_id = ?)
@@ -30,6 +31,7 @@ WHERE ra.project_id = ?
 
 type CountRegistryArtifactsParams struct {
 	ProjectId          string         `db:"project_id"`
+	StorageType        sql.NullString `db:"storage_type"`
 	ArtifactRegistryId sql.NullString `db:"artifact_registry_id"`
 	RepositoryId       sql.NullString `db:"repository_id"`
 	PipelineId         sql.NullString `db:"pipeline_id"`
@@ -40,6 +42,8 @@ type CountRegistryArtifactsParams struct {
 func (q *Queries) CountRegistryArtifacts(ctx context.Context, arg CountRegistryArtifactsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countRegistryArtifacts,
 		arg.ProjectId,
+		arg.StorageType,
+		arg.StorageType,
 		arg.ArtifactRegistryId,
 		arg.ArtifactRegistryId,
 		arg.RepositoryId,
@@ -63,13 +67,13 @@ func (q *Queries) CountRegistryArtifacts(ctx context.Context, arg CountRegistryA
 
 const insertRegistryArtifact = `-- name: InsertRegistryArtifact :exec
 INSERT INTO registry_artifact (
-    id, project_id, artifact_registry_id, artifact_registry_name,
+    id, project_id, storage_type, artifact_registry_id, artifact_registry_name,
     registry_host, registry_namespace, image_name, tag, image_ref,
     remote_digest, local_image_sha256, name, pipeline_run_id,
     repository_id, repository_name, pipeline_id, pipeline_name,
     pipeline_stage_id, stage_name, source_commit_sha, created_at
 ) VALUES (
-    ?, ?, ?, ?,
+    ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?,
     ?, ?, ?, ?,
     ?, ?, ?, ?,
@@ -80,6 +84,7 @@ INSERT INTO registry_artifact (
 type InsertRegistryArtifactParams struct {
 	Id                   string         `db:"id"`
 	ProjectId            string         `db:"project_id"`
+	StorageType          string         `db:"storage_type"`
 	ArtifactRegistryId   sql.NullString `db:"artifact_registry_id"`
 	ArtifactRegistryName string         `db:"artifact_registry_name"`
 	RegistryHost         string         `db:"registry_host"`
@@ -105,6 +110,7 @@ func (q *Queries) InsertRegistryArtifact(ctx context.Context, arg InsertRegistry
 	_, err := q.db.ExecContext(ctx, insertRegistryArtifact,
 		arg.Id,
 		arg.ProjectId,
+		arg.StorageType,
 		arg.ArtifactRegistryId,
 		arg.ArtifactRegistryName,
 		arg.RegistryHost,
@@ -132,6 +138,7 @@ const listRegistryArtifacts = `-- name: ListRegistryArtifacts :many
 SELECT
     ra.id,
     ra.project_id,
+    ra.storage_type,
     ra.artifact_registry_id,
     ra.artifact_registry_name,
     ra.registry_host,
@@ -171,6 +178,7 @@ LEFT JOIN version AS generated_version ON generated_version.id = version_compone
 LEFT JOIN application ON application.id = generated_version.application_id
 LEFT JOIN version AS source_version ON source_version.id = generated_version.created_from_version_id
 WHERE ra.project_id = ?
+  AND (CAST(? AS CHAR) IS NULL OR ra.storage_type = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.artifact_registry_id = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.repository_id = ?)
   AND (CAST(? AS CHAR) IS NULL OR ra.pipeline_id = ?)
@@ -188,6 +196,7 @@ LIMIT ? OFFSET ?
 
 type ListRegistryArtifactsParams struct {
 	ProjectId          string         `db:"project_id"`
+	StorageType        sql.NullString `db:"storage_type"`
 	ArtifactRegistryId sql.NullString `db:"artifact_registry_id"`
 	RepositoryId       sql.NullString `db:"repository_id"`
 	PipelineId         sql.NullString `db:"pipeline_id"`
@@ -200,6 +209,7 @@ type ListRegistryArtifactsParams struct {
 type ListRegistryArtifactsRow struct {
 	Id                    string         `db:"id"`
 	ProjectId             string         `db:"project_id"`
+	StorageType           string         `db:"storage_type"`
 	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
 	ArtifactRegistryName  string         `db:"artifact_registry_name"`
 	RegistryHost          string         `db:"registry_host"`
@@ -233,6 +243,8 @@ type ListRegistryArtifactsRow struct {
 func (q *Queries) ListRegistryArtifacts(ctx context.Context, arg ListRegistryArtifactsParams) ([]ListRegistryArtifactsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listRegistryArtifacts,
 		arg.ProjectId,
+		arg.StorageType,
+		arg.StorageType,
 		arg.ArtifactRegistryId,
 		arg.ArtifactRegistryId,
 		arg.RepositoryId,
@@ -261,6 +273,7 @@ func (q *Queries) ListRegistryArtifacts(ctx context.Context, arg ListRegistryArt
 		if err := rows.Scan(
 			&i.Id,
 			&i.ProjectId,
+			&i.StorageType,
 			&i.ArtifactRegistryId,
 			&i.ArtifactRegistryName,
 			&i.RegistryHost,
@@ -307,6 +320,7 @@ const listRegistryArtifactsByRun = `-- name: ListRegistryArtifactsByRun :many
 SELECT
     ra.id,
     ra.project_id,
+    ra.storage_type,
     ra.artifact_registry_id,
     ra.artifact_registry_name,
     ra.registry_host,
@@ -358,6 +372,7 @@ type ListRegistryArtifactsByRunParams struct {
 type ListRegistryArtifactsByRunRow struct {
 	Id                    string         `db:"id"`
 	ProjectId             string         `db:"project_id"`
+	StorageType           string         `db:"storage_type"`
 	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
 	ArtifactRegistryName  string         `db:"artifact_registry_name"`
 	RegistryHost          string         `db:"registry_host"`
@@ -400,6 +415,7 @@ func (q *Queries) ListRegistryArtifactsByRun(ctx context.Context, arg ListRegist
 		if err := rows.Scan(
 			&i.Id,
 			&i.ProjectId,
+			&i.StorageType,
 			&i.ArtifactRegistryId,
 			&i.ArtifactRegistryName,
 			&i.RegistryHost,
@@ -446,6 +462,7 @@ const registryArtifactById = `-- name: RegistryArtifactById :one
 SELECT
     ra.id,
     ra.project_id,
+    ra.storage_type,
     ra.artifact_registry_id,
     ra.artifact_registry_name,
     ra.registry_host,
@@ -496,6 +513,7 @@ type RegistryArtifactByIdParams struct {
 type RegistryArtifactByIdRow struct {
 	Id                    string         `db:"id"`
 	ProjectId             string         `db:"project_id"`
+	StorageType           string         `db:"storage_type"`
 	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
 	ArtifactRegistryName  string         `db:"artifact_registry_name"`
 	RegistryHost          string         `db:"registry_host"`
@@ -532,6 +550,7 @@ func (q *Queries) RegistryArtifactById(ctx context.Context, arg RegistryArtifact
 	err := row.Scan(
 		&i.Id,
 		&i.ProjectId,
+		&i.StorageType,
 		&i.ArtifactRegistryId,
 		&i.ArtifactRegistryName,
 		&i.RegistryHost,

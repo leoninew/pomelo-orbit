@@ -126,6 +126,7 @@ func (r Repository) ListRegistryArtifacts(ctx context.Context, filter repository
 	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
 	params := artifactregistrysqlc.ListRegistryArtifactsParams{
 		ProjectId:          strings.TrimSpace(filter.ProjectId),
+		StorageType:        nullableArgument(filter.StorageType),
 		ArtifactRegistryId: nullableArgument(filter.ArtifactRegistryId),
 		RepositoryId:       nullableArgument(filter.RepositoryId),
 		PipelineId:         nullableArgument(filter.PipelineId),
@@ -137,6 +138,7 @@ func (r Repository) ListRegistryArtifacts(ctx context.Context, filter repository
 	queries := r.q(ctx)
 	total, err := queries.CountRegistryArtifacts(ctx, artifactregistrysqlc.CountRegistryArtifactsParams{
 		ProjectId:          params.ProjectId,
+		StorageType:        params.StorageType,
 		ArtifactRegistryId: params.ArtifactRegistryId,
 		RepositoryId:       params.RepositoryId,
 		PipelineId:         params.PipelineId,
@@ -191,6 +193,7 @@ func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.Regis
 	err := r.q(ctx).InsertRegistryArtifact(ctx, artifactregistrysqlc.InsertRegistryArtifactParams{
 		Id:                   item.Id,
 		ProjectId:            item.ProjectId,
+		StorageType:          item.StorageType,
 		ArtifactRegistryId:   optionalStringPtr(item.ArtifactRegistryId),
 		ArtifactRegistryName: item.ArtifactRegistryName,
 		RegistryHost:         item.RegistryHost,
@@ -218,6 +221,7 @@ func registryArtifactModel(row artifactregistrysqlc.RegistryArtifactByIdRow) mod
 	return model.RegistryArtifact{
 		Id:                    row.Id,
 		ProjectId:             row.ProjectId,
+		StorageType:           row.StorageType,
 		ArtifactRegistryId:    dbmodel.StringPtr(row.ArtifactRegistryId),
 		ArtifactRegistryName:  row.ArtifactRegistryName,
 		RegistryHost:          row.RegistryHost,

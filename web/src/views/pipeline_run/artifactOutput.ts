@@ -4,11 +4,9 @@ import type {
 } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
 
 export function artifactOutput(
-  output: Pick<PipelineRunOutputResp, 'collector' | 'image_ref' | 'location' | 'value'>
+  output: Pick<PipelineRunOutputResp, 'collector' | 'location' | 'value'>
 ): string | undefined {
   switch (output.collector) {
-    case 'docker_image':
-      return output.image_ref;
     case 'file':
       return output.location;
     case 'command':
@@ -21,15 +19,19 @@ export function filterRunArtifacts(artifacts: ArtifactResp[], search: string): A
   if (!keyword) {
     return artifacts;
   }
-  return artifacts.filter(
-    (artifact) =>
+  return artifacts.filter((artifact) => {
+    const storageLabel =
+      artifact.storage_type === 'local' ? '本地镜像' : artifact.artifact_registry_name;
+    return (
       artifact.name.toLowerCase().includes(keyword) ||
       artifact.stage_name.toLowerCase().includes(keyword) ||
       artifact.image_name.toLowerCase().includes(keyword) ||
       artifact.tag.toLowerCase().includes(keyword) ||
       artifact.image_ref.toLowerCase().includes(keyword) ||
-      artifact.artifact_registry_name.toLowerCase().includes(keyword)
-  );
+      artifact.storage_type.toLowerCase().includes(keyword) ||
+      storageLabel.toLowerCase().includes(keyword)
+    );
+  });
 }
 
 export function filterRunOutputs(

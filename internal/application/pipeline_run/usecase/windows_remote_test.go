@@ -188,11 +188,15 @@ func TestWindowsRuntimeExecutesDAGAndStoresRemoteArtifacts(t *testing.T) {
 	if len(runner.stages) != 2 || !strings.HasSuffix(runner.stages[0], "stage-run-1") || !strings.HasSuffix(runner.stages[1], "stage-run-2") {
 		t.Fatalf("remote DAG order = %v", runner.stages)
 	}
-	if len(store.outputs) != 3 || store.outputs[0].Location == nil ||
+	if len(store.outputs) != 2 || store.outputs[0].Location == nil ||
 		*store.outputs[0].Location != "D:/remote/pipeline/runs/run-1/artifacts/report.txt" ||
-		store.outputs[1].Value == nil || *store.outputs[1].Value != "collected" ||
-		store.outputs[2].LocalImageSha256 == nil || *store.outputs[2].LocalImageSha256 != "sha256:remote-image" {
+		store.outputs[1].Value == nil || *store.outputs[1].Value != "collected" {
 		t.Fatalf("remote outputs = %+v", store.outputs)
+	}
+	if len(store.registryArtifacts) != 1 || store.registryArtifacts[0].StorageType != model.ArtifactStorageTypeLocal ||
+		store.registryArtifacts[0].ImageName != "demo" || store.registryArtifacts[0].Tag != "build" ||
+		store.registryArtifacts[0].ImageRef != "demo:build" || store.registryArtifacts[0].LocalImageSha256 != "sha256:remote-image" {
+		t.Fatalf("remote image artifacts = %+v", store.registryArtifacts)
 	}
 	if store.statuses["stage-1"] != status.WorkStatusRanToCompletion || store.statuses["stage-2"] != status.WorkStatusRanToCompletion {
 		t.Fatalf("remote stages = %v", store.statuses)

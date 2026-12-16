@@ -56,6 +56,7 @@ func artifactResponse(item model.RegistryArtifact) pipelinerunv1.ArtifactResp {
 	return pipelinerunv1.ArtifactResp{
 		Id:                    item.Id,
 		ProjectId:             item.ProjectId,
+		StorageType:           item.StorageType,
 		ArtifactRegistryId:    item.ArtifactRegistryId,
 		ArtifactRegistryName:  item.ArtifactRegistryName,
 		RegistryHost:          item.RegistryHost,

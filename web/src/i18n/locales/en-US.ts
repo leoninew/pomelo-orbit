@@ -30,6 +30,8 @@ export default {
     noZones: 'No Zones are accessible with this token',
     noSearchResults: 'No matching records',
     noRecords: 'No records of this type in this Zone',
+    noZoneRecords: 'No records in this Zone',
+    allTypes: 'All',
     name: 'Name',
     type: 'Type',
     address: 'Record value',

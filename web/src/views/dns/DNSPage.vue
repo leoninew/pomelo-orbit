@@ -12,10 +12,10 @@
         />
         <SelectControl
           :model-value="recordType"
-          :options="['A', 'CNAME']"
+          :options="recordTypeOptions"
           :aria-label="t('dns.type')"
           :disabled="saving || creating || deleting"
-          reset-value="A"
+          reset-value="all"
           width-class="w-32"
           @update:model-value="selectType(String($event))"
         />
@@ -29,7 +29,7 @@
         />
         <button
           type="button"
-          class="app-button-primary ml-auto px-3"
+          class="app-button-primary ml-auto"
           :disabled="!zoneId || zonesLoading || recordsLoading || saving || creating || deleting"
           @click="openCreator"
         >
@@ -56,7 +56,15 @@
       <AppEmptyState v-else-if="!zoneId">{{ t('dns.selectZone') }}</AppEmptyState>
       <template v-else>
         <AppEmptyState v-if="records.length === 0">
-          {{ t(search ? 'dns.noSearchResults' : 'dns.noRecords') }}
+          {{
+            t(
+              search
+                ? 'dns.noSearchResults'
+                : recordType === 'all'
+                  ? 'dns.noZoneRecords'
+                  : 'dns.noRecords'
+            )
+          }}
         </AppEmptyState>
         <div v-else class="overflow-x-auto">
           <table class="app-data-table min-w-[800px]">
@@ -76,7 +84,9 @@
                 <td>
                   <AppBadge variant="category">{{ record.type }}</AppBadge>
                 </td>
-                <td class="whitespace-nowrap text-foreground">{{ record.content }}</td>
+                <td class="max-w-96 text-foreground">
+                  <AppTruncatedText :text="record.content" />
+                </td>
                 <td class="whitespace-nowrap">
                   {{
                     record.ttl === 1 ? t('dns.automatic') : t('dns.seconds', { value: record.ttl })
@@ -88,7 +98,7 @@
                   </AppBadge>
                 </td>
                 <td class="app-table-actions whitespace-nowrap">
-                  <div class="flex items-center gap-3">
+                  <div v-if="isManageableRecord(record)" class="flex items-center gap-3">
                     <button
                       type="button"
                       class="app-link whitespace-nowrap"
@@ -309,7 +319,7 @@
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
   import { ToolbarRoot } from 'reka-ui';
-  import { onBeforeUnmount, reactive, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { dnsApi } from '@/api/dns/dns';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -326,6 +336,7 @@
   import { useToast } from '@/composables/useToast';
   import type { RecordResp, ZoneResp } from '@/gen/proto/orbit/v1/dns/dns';
   import { useProjectStore } from '@/stores/project';
+  import { useStorageStore } from '@/stores/storage';
   import { ApiError } from '@/utils/request';
   import {
     validateDNSCreateForm,
@@ -333,14 +344,21 @@
     type DNSRecordErrors,
     type DNSRecordForm,
   } from './dnsRecordForm';
+  import { dnsZoneIdKey, resolveDNSZoneId } from './dnsZone';
 
   const { t } = useI18n();
   const projectStore = useProjectStore();
+  const storageStore = useStorageStore();
   const toast = useToast();
   const zones = ref<ZoneResp[]>([]);
   const records = ref<RecordResp[]>([]);
   const zoneId = ref('');
-  const recordType = ref('A');
+  const recordType = ref('all');
+  const recordTypeOptions = computed(() => [
+    { value: 'all', label: t('dns.allTypes') },
+    { value: 'A', label: 'A' },
+    { value: 'CNAME', label: 'CNAME' },
+  ]);
   const searchText = ref('');
   const search = ref('');
   const creatorOpen = ref(false);
@@ -419,10 +437,10 @@
         return;
       }
       zones.value = result.items;
-      zoneId.value = result.items.some((zone) => zone.id === previousZone)
-        ? previousZone
-        : (result.items[0]?.id ?? '');
+      const cachedZone = storageStore.getItem<string>(dnsZoneIdKey(projectId));
+      zoneId.value = resolveDNSZoneId(result.items, previousZone, cachedZone);
       if (zoneId.value) {
+        storageStore.setItem(dnsZoneIdKey(projectId), zoneId.value);
         void loadRecords();
       }
     } catch (error) {
@@ -456,7 +474,7 @@
       const result = await dnsApi.records(
         projectId,
         zone,
-        recordType.value,
+        recordType.value === 'all' ? '' : recordType.value,
         page.value,
         perPage.value,
         search.value
@@ -490,6 +508,10 @@
 
   function selectZone(value: string) {
     zoneId.value = value;
+    const projectId = projectStore.activeProjectId;
+    if (projectId && value) {
+      storageStore.setItem(dnsZoneIdKey(projectId), value);
+    }
     page.value = 1;
     editing.value = null;
     creatorOpen.value = false;
@@ -520,6 +542,10 @@
     perPage.value = value;
     page.value = 1;
     void loadRecords();
+  }
+
+  function isManageableRecord(record: RecordResp): boolean {
+    return record.type === 'A' || record.type === 'CNAME';
   }
 
   function edit(record: RecordResp) {
@@ -595,7 +621,7 @@
   function openCreator() {
     Object.assign(createForm, {
       name: '',
-      type: recordType.value,
+      type: recordType.value === 'CNAME' ? 'CNAME' : 'A',
       content: '',
       ttl: '1',
       proxied: false,
@@ -649,7 +675,9 @@
       }
       creatorOpen.value = false;
       toast.success(t('dns.created'));
-      recordType.value = createForm.type;
+      if (recordType.value !== 'all') {
+        recordType.value = createForm.type;
+      }
       page.value = 1;
       void loadRecords();
     } catch (error) {

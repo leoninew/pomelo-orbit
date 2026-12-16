@@ -20,7 +20,13 @@ export const dnsApi = {
     search: string
   ): Promise<RecordPaginatedResp> {
     return request.get(`/api/dns/zone/${zoneId}/record`, {
-      params: { project_id: projectId, type, page, per_page: perPage, search: search || undefined },
+      params: {
+        project_id: projectId,
+        type: type || undefined,
+        page,
+        per_page: perPage,
+        search: search || undefined,
+      },
     });
   },
   create(projectId: string, zoneId: string, data: RecordCreateReq): Promise<RecordResp> {

@@ -68,7 +68,7 @@ func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId, rec
 	if !resourceIdPattern.MatchString(zoneId) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
-	if !supportedType(recordType) {
+	if recordType != "" && !supportedType(recordType) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "type must be A or CNAME")
 	}
 	if page < 1 || perPage < 1 || perPage > 100 {

@@ -35,13 +35,14 @@ func (g *gatewayStub) GatewayConfigByProject(_ context.Context, projectId string
 
 type providerStub struct {
 	dnsport.Provider
-	calls    int
-	token    string
-	zoneId   string
-	recordId string
-	current  dnsdto.Record
-	input    dnsdto.UpdateRecordInput
-	readErr  error
+	calls      int
+	token      string
+	zoneId     string
+	recordType string
+	recordId   string
+	current    dnsdto.Record
+	input      dnsdto.UpdateRecordInput
+	readErr    error
 }
 
 func (p *providerStub) ListZones(_ context.Context, token string) ([]dnsdto.Zone, error) {
@@ -53,6 +54,7 @@ func (p *providerStub) ListRecords(_ context.Context, token, zoneId, recordType,
 	p.calls++
 	p.token = token
 	p.zoneId = zoneId
+	p.recordType = recordType
 	return repository.Page[dnsdto.Record]{Items: []dnsdto.Record{p.current}, Page: page, PerPage: perPage, Total: 1}, nil
 }
 func (p *providerStub) Record(_ context.Context, token, zoneId, recordId string) (dnsdto.Record, error) {
@@ -98,8 +100,15 @@ func TestDNSListsZonesAndARecordsWithEnvironmentToken(t *testing.T) {
 		t.Fatalf("zones=%#v err=%v", zones, err)
 	}
 	records, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "A", "", 2, 10)
-	if err != nil || records.Page != 2 || records.PerPage != 10 || records.Total != 1 || len(records.Items) != 1 || provider.token != "environment-token" || provider.zoneId != testZoneId {
-		t.Fatalf("records=%#v token=%q zone=%q err=%v", records, provider.token, provider.zoneId, err)
+	if err != nil || records.Page != 2 || records.PerPage != 10 || records.Total != 1 || len(records.Items) != 1 || provider.token != "environment-token" || provider.zoneId != testZoneId || provider.recordType != "A" {
+		t.Fatalf("records=%#v token=%q zone=%q type=%q err=%v", records, provider.token, provider.zoneId, provider.recordType, err)
+	}
+	allRecords, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "", "", 1, 20)
+	if err != nil || len(allRecords.Items) != 1 || provider.recordType != "" {
+		t.Fatalf("allRecords=%#v type=%q err=%v", allRecords, provider.recordType, err)
+	}
+	if _, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "TXT", "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected validation error for unsupported filter type, got %v", err)
 	}
 }
 

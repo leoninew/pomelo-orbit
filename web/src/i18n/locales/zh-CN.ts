@@ -30,6 +30,8 @@ export default {
     noZones: '此 Token 没有可访问的域名 Zone',
     noSearchResults: '没有匹配的记录',
     noRecords: '此 Zone 暂无该类型记录',
+    noZoneRecords: '此 Zone 暂无记录',
+    allTypes: '全部',
     name: '名称',
     type: '类型',
     address: '记录值',

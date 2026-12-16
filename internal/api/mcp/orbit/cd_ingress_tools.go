@@ -355,9 +355,9 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"zones": items}, nil
 	})
-	addReadTool(reg, "orbit_list_dns_records", "List A or CNAME records in a Cloudflare Zone using the selected Project's Gateway DNS token. Read current values before updating a record.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_list_dns_records", "List DNS records in a Cloudflare Zone using the selected Project's Gateway DNS token. Optionally filter by type (A or CNAME); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
-		Type    string `json:"type"`
+		Type    string `json:"type,omitempty"`
 		Search  string `json:"search,omitempty"`
 		Page    int    `json:"page,omitempty"`
 		PerPage int    `json:"per_page,omitempty"`

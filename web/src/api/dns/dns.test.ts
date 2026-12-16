@@ -8,10 +8,22 @@ vi.mock('@/utils/request', () => ({
 
 describe('DNS API project scope', () => {
   beforeEach(() => vi.clearAllMocks());
-  it('sends the current project, Zone and pagination when listing A records', async () => {
+  it('sends the current project, Zone and pagination when listing filtered records', async () => {
     await dnsApi.records('project-1', 'zone-1', 'CNAME', 2, 20, 'api');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
       params: { project_id: 'project-1', type: 'CNAME', page: 2, per_page: 20, search: 'api' },
+    });
+  });
+  it('omits type when listing all records', async () => {
+    await dnsApi.records('project-1', 'zone-1', '', 1, 20, '');
+    expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
+      params: {
+        project_id: 'project-1',
+        type: undefined,
+        page: 1,
+        per_page: 20,
+        search: undefined,
+      },
     });
   });
   it('creates an A record for the selected project and Zone', async () => {

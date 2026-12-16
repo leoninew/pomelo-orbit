@@ -43,7 +43,7 @@ func TestListZonesReadsAllPages(t *testing.T) {
 func TestListARecordsFiltersAndPaginates(t *testing.T) {
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		if r.URL.Path != "/zones/zone/dns_records" || query.Get("name.contains") != "api" || query.Get("type") != "A" || query.Get("page") != "2" || query.Get("per_page") != "10" || r.Header.Get("Authorization") != "Bearer test-token" {
+		if r.URL.Path != "/zones/zone/dns_records" || query.Get("name.contains") != "api" || query.Get("type") != "A" || query.Get("page") != "2" || query.Get("per_page") != "10" || query.Has("order") || query.Has("direction") || r.Header.Get("Authorization") != "Bearer test-token" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []record{{Id: "record", Type: "A", Content: "192.0.2.1", TTL: 300, Proxiable: true}}, "result_info": map[string]int{"total_count": 11}})
@@ -51,6 +51,31 @@ func TestListARecordsFiltersAndPaginates(t *testing.T) {
 	page, err := client.ListRecords(context.Background(), "test-token", "zone", "A", "api", 2, 10)
 	if err != nil || page.Total != 11 || page.Page != 2 || page.PerPage != 10 || len(page.Items) != 1 || page.Items[0].Content != "192.0.2.1" || !page.Items[0].Proxiable {
 		t.Fatalf("page=%#v err=%v", page, err)
+	}
+}
+
+func TestListAllRecordsOmitsTypeAndPreservesOrder(t *testing.T) {
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != "/zones/zone/dns_records" || query.Has("type") || query.Has("order") || query.Has("direction") || query.Get("page") != "1" || query.Get("per_page") != "20" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"result": []record{
+				{Id: "r-txt", Name: "z.example.test", Type: "TXT", Content: "v=spf1 ~all", TTL: 1},
+				{Id: "r-cname", Name: "a.example.test", Type: "CNAME", Content: "target.example.test", TTL: 1},
+				{Id: "r-a", Name: "m.example.test", Type: "A", Content: "192.0.2.1", TTL: 300},
+			},
+			"result_info": map[string]int{"total_count": 3},
+		})
+	})
+	page, err := client.ListRecords(context.Background(), "test-token", "zone", "", "", 1, 20)
+	if err != nil || page.Total != 3 || len(page.Items) != 3 {
+		t.Fatalf("page=%#v err=%v", page, err)
+	}
+	if page.Items[0].Id != "r-txt" || page.Items[1].Id != "r-cname" || page.Items[2].Id != "r-a" {
+		t.Fatalf("order changed: %#v", page.Items)
 	}
 }
 

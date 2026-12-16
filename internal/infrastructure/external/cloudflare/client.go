@@ -133,7 +133,10 @@ func (c *Client) ListZones(ctx context.Context, token string) ([]dnsdto.Zone, er
 }
 
 func (c *Client) ListRecords(ctx context.Context, token, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
-	query := url.Values{"type": {recordType}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}, "order": {"name"}, "direction": {"asc"}}
+	query := url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}}
+	if recordType != "" {
+		query.Set("type", recordType)
+	}
 	if search != "" {
 		query.Set("name.contains", search)
 	}
@@ -146,7 +149,7 @@ func (c *Client) ListRecords(ctx context.Context, token, zoneId, recordType, sea
 	}
 	items := make([]dnsdto.Record, 0, len(response.Result))
 	for _, item := range response.Result {
-		if item.Type != recordType {
+		if recordType != "" && item.Type != recordType {
 			return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindUnavailable, "Cloudflare returned an unexpected record type")
 		}
 		items = append(items, item.view())

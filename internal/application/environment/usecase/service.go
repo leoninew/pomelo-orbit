@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,10 +21,6 @@ import (
 
 var hostKeyFingerprintPattern = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]+={0,2}$`)
 var windowsWorkspacePattern = regexp.MustCompile(`^[A-Za-z]:\\`)
-
-type environmentAccessTargetReader interface {
-	EnvironmentAccessByTarget(ctx context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error)
-}
 
 type Service struct {
 	environments           repository.EnvironmentStore
@@ -80,12 +77,9 @@ func (s Service) UpdateEnvironmentForUser(ctx context.Context, userId string, pr
 	if previous.Platform != item.Platform || previous.WorkspaceRoot != item.WorkspaceRoot {
 		item.TargetRevision++
 	}
+	item.UpdatedAt = time.Now().UTC()
 	if err := s.environments.UpdateEnvironment(ctx, item); err != nil {
 		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
-	}
-	item, err = s.environmentForProject(ctx, projectId)
-	if err != nil {
-		return environmentdto.View{}, err
 	}
 	return s.viewWithTargetWarnings(ctx, item)
 }
@@ -129,13 +123,14 @@ func (s Service) CreateAccessForUser(ctx context.Context, userId string, project
 		if hasLocalAccess(existing) {
 			return environmentdto.View{}, apperror.New(apperror.KindConflict, "Environment already has a local access")
 		}
-		if nodeId == "" {
-			return environmentdto.View{}, apperror.New(apperror.KindValidation, "Current Orbit node_id is required to create a local access")
+		boundNodeId, err := s.requireCurrentNodeId("create a local access")
+		if err != nil {
+			return environmentdto.View{}, err
 		}
-		if s.localDisplay.Platform != "" && environment.Platform != s.localDisplay.Platform {
-			return environmentdto.View{}, apperror.New(apperror.KindValidation, "Local access requires the environment platform to match the current Orbit node platform")
+		if err := s.validateLocalNodePlatform(environment.Platform); err != nil {
+			return environmentdto.View{}, err
 		}
-		access.LocalNodeId = &nodeId
+		access.LocalNodeId = &boundNodeId
 	case model.EnvironmentTargetTypeSSH:
 		if input.SSH == nil {
 			return environmentdto.View{}, apperror.New(apperror.KindValidation, "SSH settings are required when target_type is ssh")
@@ -180,7 +175,6 @@ func (s Service) UpdateAccessForUser(ctx context.Context, userId string, project
 	if err != nil {
 		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to list environment accesses", err)
 	}
-	previous := access
 	name := strings.TrimSpace(input.Name)
 	if err := validateAccessName(name); err != nil {
 		return environmentdto.View{}, err
@@ -194,36 +188,16 @@ func (s Service) UpdateAccessForUser(ctx context.Context, userId string, project
 			return environmentdto.View{}, apperror.New(apperror.KindValidation, "SSH settings are only valid for an ssh access")
 		}
 		if input.BindToNode {
-			nodeId := s.currentNodeId()
-			if nodeId == "" {
-				return environmentdto.View{}, apperror.New(apperror.KindValidation, "Current Orbit node_id is required to bind a local access")
+			nodeId, err := s.requireCurrentNodeId("bind a local access")
+			if err != nil {
+				return environmentdto.View{}, err
 			}
-			if access.LocalNodeId != nil && *access.LocalNodeId != nodeId {
-				return environmentdto.View{}, apperror.New(apperror.KindConflict, "Local access is already bound to another Orbit node")
-			}
-			if s.localDisplay.Platform != "" && environment.Platform != s.localDisplay.Platform {
-				return environmentdto.View{}, apperror.New(apperror.KindValidation, "Local access requires the environment platform to match the current Orbit node platform")
-			}
-			if access.LocalNodeId == nil {
-				access.LocalNodeId = &nodeId
-				access.Revision++
+			if _, err := s.claimLocalAccess(environment.Platform, &access, nodeId, apperror.KindConflict); err != nil {
+				return environmentdto.View{}, err
 			}
 		}
 	} else if access.IsSSH() {
-		if input.SSH != nil {
-			credentialId, credentialRevision := access.SSH.CredentialId, access.SSH.CredentialRevision
-			hostKeyFingerprint, hostIdentityPolicy := access.SSH.HostKeyFingerprint, access.SSH.HostIdentityPolicy
-			access.SSH = sshTargetFromInput(input.SSH)
-			access.SSH.CredentialId, access.SSH.CredentialRevision = credentialId, credentialRevision
-			access.SSH.HostKeyFingerprint = hostKeyFingerprint
-			if input.SSH.HostIdentityPolicy == nil {
-				access.SSH.HostIdentityPolicy = hostIdentityPolicy
-			}
-			if accessIdentityChanged(previous, access) {
-				access.SSH.HostKeyFingerprint = ""
-				access.Revision++
-			}
-		}
+		applySSHTargetUpdate(&access, input.SSH)
 	}
 	if err := validateEnvironmentAccess(access); err != nil {
 		return environmentdto.View{}, err
@@ -279,22 +253,23 @@ func (s Service) ActivateAccessForUser(ctx context.Context, userId string, proje
 	if err != nil {
 		return environmentdto.View{}, err
 	}
-	nodeId := s.currentNodeId()
-	if nodeId == "" {
-		return environmentdto.View{}, apperror.New(apperror.KindValidation, "Current Orbit node_id is required to activate an environment access")
+	return s.activateAccess(ctx, environment, access)
+}
+
+func (s Service) activateAccess(ctx context.Context, environment model.Environment, access model.EnvironmentAccess) (environmentdto.View, error) {
+	nodeId, err := s.requireCurrentNodeId("activate an environment access")
+	if err != nil {
+		return environmentdto.View{}, err
 	}
 	if access.IsLocal() {
-		if access.LocalNodeId == nil {
-			if s.localDisplay.Platform != "" && environment.Platform != s.localDisplay.Platform {
-				return environmentdto.View{}, apperror.New(apperror.KindValidation, "Local access requires the environment platform to match the current Orbit node platform")
-			}
-			access.LocalNodeId = &nodeId
-			access.Revision++
+		claimed, err := s.claimLocalAccess(environment.Platform, &access, nodeId, apperror.KindValidation)
+		if err != nil {
+			return environmentdto.View{}, err
+		}
+		if claimed {
 			if err := s.environments.UpdateEnvironmentAccess(ctx, access); err != nil {
 				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to bind local environment access", err)
 			}
-		} else if *access.LocalNodeId != nodeId {
-			return environmentdto.View{}, apperror.New(apperror.KindValidation, "Local access belongs to Orbit node "+*access.LocalNodeId+" and cannot be activated on "+nodeId)
 		}
 	}
 	if err := s.environments.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{
@@ -338,11 +313,11 @@ func (s Service) upsertInitialization(ctx context.Context, projectId string, inp
 		if platform == "" {
 			platform = s.localDisplay.Platform
 		}
-		if s.localDisplay.Platform != "" && platform != s.localDisplay.Platform {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.New(apperror.KindValidation, "Environment local platform must match the control-plane platform")
+		if err := s.validateLocalNodePlatform(platform); err != nil {
+			return model.Environment{}, model.EnvironmentAccess{}, err
 		}
-		if nodeId == "" {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.New(apperror.KindValidation, "Current Orbit node_id is required for a local environment")
+		if _, err := s.requireCurrentNodeId("configure a local environment"); err != nil {
+			return model.Environment{}, model.EnvironmentAccess{}, err
 		}
 	case model.EnvironmentTargetTypeSSH:
 		if input.SSH == nil {
@@ -446,7 +421,6 @@ func (s Service) upsertInitialization(ctx context.Context, projectId string, inp
 		}
 		targetAccess = &access
 	} else {
-		previousAccess := *targetAccess
 		if accessName != "" {
 			if err := validateAccessName(accessName); err != nil {
 				return model.Environment{}, model.EnvironmentAccess{}, err
@@ -457,26 +431,11 @@ func (s Service) upsertInitialization(ctx context.Context, projectId string, inp
 			targetAccess.Name = accessName
 		}
 		if targetAccess.IsLocal() {
-			if targetAccess.LocalNodeId != nil && *targetAccess.LocalNodeId != nodeId {
-				return model.Environment{}, model.EnvironmentAccess{}, apperror.New(apperror.KindConflict, "Local access is already bound to another Orbit node")
-			}
-			if targetAccess.LocalNodeId == nil {
-				targetAccess.LocalNodeId = &nodeId
-				targetAccess.Revision++
+			if _, err := s.claimLocalAccess(environment.Platform, targetAccess, nodeId, apperror.KindConflict); err != nil {
+				return model.Environment{}, model.EnvironmentAccess{}, err
 			}
 		} else {
-			credentialId, credentialRevision := targetAccess.SSH.CredentialId, targetAccess.SSH.CredentialRevision
-			hostKeyFingerprint, hostIdentityPolicy := targetAccess.SSH.HostKeyFingerprint, targetAccess.SSH.HostIdentityPolicy
-			targetAccess.SSH = sshTargetFromInput(input.SSH)
-			targetAccess.SSH.CredentialId, targetAccess.SSH.CredentialRevision = credentialId, credentialRevision
-			targetAccess.SSH.HostKeyFingerprint = hostKeyFingerprint
-			if input.SSH.HostIdentityPolicy == nil {
-				targetAccess.SSH.HostIdentityPolicy = hostIdentityPolicy
-			}
-			if accessIdentityChanged(previousAccess, *targetAccess) {
-				targetAccess.SSH.HostKeyFingerprint = ""
-				targetAccess.Revision++
-			}
+			applySSHTargetUpdate(targetAccess, input.SSH)
 		}
 		if err := validateEnvironmentAccess(*targetAccess); err != nil {
 			return model.Environment{}, model.EnvironmentAccess{}, err
@@ -671,6 +630,58 @@ func hasDuplicateAccessName(accesses []model.EnvironmentAccess, name string, exc
 	return false
 }
 
+func (s Service) requireCurrentNodeId(action string) (string, error) {
+	nodeId := s.currentNodeId()
+	if nodeId == "" {
+		return "", apperror.New(apperror.KindValidation, "Current Orbit node_id is required to "+action)
+	}
+	return nodeId, nil
+}
+
+func (s Service) validateLocalNodePlatform(platform string) error {
+	if s.localDisplay.Platform != "" && platform != s.localDisplay.Platform {
+		return apperror.New(apperror.KindValidation, "Local access requires the environment platform to match the current Orbit node platform")
+	}
+	return nil
+}
+
+func (s Service) claimLocalAccess(environmentPlatform string, access *model.EnvironmentAccess, nodeId string, ownershipErrKind apperror.Kind) (bool, error) {
+	if access.LocalNodeId != nil {
+		if *access.LocalNodeId != nodeId {
+			if ownershipErrKind == apperror.KindValidation {
+				return false, apperror.New(apperror.KindValidation, "Local access belongs to Orbit node "+*access.LocalNodeId+" and cannot be activated on "+nodeId)
+			}
+			return false, apperror.New(apperror.KindConflict, "Local access is already bound to another Orbit node")
+		}
+		return false, nil
+	}
+	if err := s.validateLocalNodePlatform(environmentPlatform); err != nil {
+		return false, err
+	}
+	access.LocalNodeId = &nodeId
+	access.Revision++
+	return true, nil
+}
+
+func applySSHTargetUpdate(access *model.EnvironmentAccess, input *environmentdto.SSHAccessInput) {
+	if input == nil || access.SSH == nil {
+		return
+	}
+	previous := *access
+	credentialId, credentialRevision := access.SSH.CredentialId, access.SSH.CredentialRevision
+	hostKeyFingerprint, hostIdentityPolicy := access.SSH.HostKeyFingerprint, access.SSH.HostIdentityPolicy
+	access.SSH = sshTargetFromInput(input)
+	access.SSH.CredentialId, access.SSH.CredentialRevision = credentialId, credentialRevision
+	access.SSH.HostKeyFingerprint = hostKeyFingerprint
+	if input.HostIdentityPolicy == nil {
+		access.SSH.HostIdentityPolicy = hostIdentityPolicy
+	}
+	if accessIdentityChanged(previous, *access) {
+		access.SSH.HostKeyFingerprint = ""
+		access.Revision++
+	}
+}
+
 func defaultAccessName(targetType string, existing []model.EnvironmentAccess) string {
 	base := "SSH"
 	if targetType == model.EnvironmentTargetTypeLocal {
@@ -680,10 +691,7 @@ func defaultAccessName(targetType string, existing []model.EnvironmentAccess) st
 		return base
 	}
 	for index := 2; ; index++ {
-		candidate := base + " " + string(rune('0'+index))
-		if index >= 10 {
-			candidate = base + "-" + idutil.NewId()[:6]
-		}
+		candidate := base + " " + strconv.Itoa(index)
 		if !hasDuplicateAccessName(existing, candidate, "") {
 			return candidate
 		}

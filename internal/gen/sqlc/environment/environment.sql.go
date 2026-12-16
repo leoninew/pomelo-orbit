@@ -707,7 +707,7 @@ func (q *Queries) UpdateEnvironmentAccess(ctx context.Context, arg UpdateEnviron
 	return err
 }
 
-const updateEnvironmentNodeAccess = `-- name: UpdateEnvironmentNodeAccess :exec
+const updateEnvironmentNodeAccess = `-- name: UpdateEnvironmentNodeAccess :execrows
 UPDATE environment_node_access
 SET access_id = ?, updated_at = ?
 WHERE environment_id = ?
@@ -721,12 +721,15 @@ type UpdateEnvironmentNodeAccessParams struct {
 	NodeId        string    `db:"node_id"`
 }
 
-func (q *Queries) UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) error {
-	_, err := q.db.ExecContext(ctx, updateEnvironmentNodeAccess,
+func (q *Queries) UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateEnvironmentNodeAccess,
 		arg.AccessId,
 		arg.UpdatedAt,
 		arg.EnvironmentId,
 		arg.NodeId,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

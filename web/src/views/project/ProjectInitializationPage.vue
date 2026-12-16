@@ -583,21 +583,18 @@
   import { resolveInitializationCompletionRedirect } from '@/router/projectReadiness';
   import { ApiError } from '@/utils/request';
   import { formatTime } from '@/utils/time';
-  import { buildLinuxSshInitializationCommand } from '@/utils/linuxSshCommand';
-  import { buildSshKeyComment } from '@/utils/sshKeyComment';
-  import { buildWindowsSshInitializationCommand } from '@/utils/windowsSshCommand';
   import EnvironmentTargetFields from '@/components/environment/EnvironmentTargetFields.vue';
+  import { findActiveEnvironmentAccess } from '@/components/environment/environmentAccessGuards';
   import {
-    assignEnvironmentFormErrors,
     emptyEnvironmentForm,
     emptyEnvironmentFormErrors,
     environmentFormDirty,
-    environmentFormHasErrors,
-    findActiveEnvironmentAccess,
+    hasFormErrors,
     hydrateEnvironmentForm,
     initializationEnvironmentRequestFromForm,
     validateEnvironmentForm,
   } from '@/components/environment/environmentForm';
+  import { buildSshInitializationCommand } from '@/components/environment/sshInitCommand';
   import {
     emptyGatewayConfigForm,
     gatewayConfigFormFromDefaults,
@@ -789,7 +786,13 @@
         toast.warning(t('project.environment.targetMayBeSharedWarning'), 8000);
       }
       selectedStep.value = 1;
-      const keyComment = buildSshKeyComment({
+      const built = buildSshInitializationCommand({
+        platform: environmentForm.platform,
+        host: environmentForm.host,
+        port: environmentForm.port,
+        username: environmentForm.username,
+        workspaceRoot: environmentForm.workspaceRoot,
+        publicKey: result.public_key,
         keyCreatedAt: result.key_created_at,
         site: window.location.origin,
         sourceHost: result.source_host,
@@ -797,25 +800,10 @@
         projectId,
         environmentId: result.status.environment.id,
       });
-      if (!keyComment) {
+      if (!built.ok) {
         throw new Error(t('project.initialization.sshCommandMetadataMissing'));
       }
-      sshCommand.value =
-        environmentForm.platform === 'windows'
-          ? buildWindowsSshInitializationCommand({
-              host: environmentForm.host,
-              port: environmentForm.port,
-              username: environmentForm.username,
-              workspaceRoot: environmentForm.workspaceRoot,
-              publicKey: result.public_key,
-              keyComment,
-            })
-          : buildLinuxSshInitializationCommand({
-              username: environmentForm.username,
-              workspaceRoot: environmentForm.workspaceRoot,
-              publicKey: result.public_key,
-              keyComment,
-            });
+      sshCommand.value = built.command;
     } catch (error: unknown) {
       sshCommandError.value =
         error instanceof Error ? error.message : t('project.initialization.sshCommandFailed');
@@ -835,7 +823,7 @@
     gatewayHydrated.value = false;
     selectedStep.value = 1;
     Object.assign(environmentForm, emptyEnvironmentForm());
-    assignEnvironmentFormErrors(environmentErrors, emptyEnvironmentFormErrors());
+    Object.assign(environmentErrors, emptyEnvironmentFormErrors());
     Object.assign(gatewayForm, emptyGatewayConfigForm());
     showSshCommandDialog.value = false;
     sshCommand.value = '';
@@ -932,7 +920,7 @@
   }
 
   function validateEnvironment() {
-    assignEnvironmentFormErrors(
+    Object.assign(
       environmentErrors,
       validateEnvironmentForm(environmentForm, {
         host: t('project.environment.validation.host'),
@@ -941,7 +929,7 @@
         workspaceRoot: t('project.environment.validation.workspaceRoot'),
       })
     );
-    return !environmentFormHasErrors(environmentErrors);
+    return !hasFormErrors(environmentErrors);
   }
 
   async function saveEnvironment() {

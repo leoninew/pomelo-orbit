@@ -13,7 +13,8 @@ import (
 
 type terminalProjectReader struct {
 	repository.ProjectReader
-	member bool
+	member       bool
+	memberChecks int
 }
 
 func (p *terminalProjectReader) Project(_ context.Context, id string) (model.Project, error) {
@@ -21,14 +22,15 @@ func (p *terminalProjectReader) Project(_ context.Context, id string) (model.Pro
 }
 
 func (p *terminalProjectReader) IsProjectMember(context.Context, string, string) (bool, error) {
+	p.memberChecks++
 	return p.member, nil
 }
 
-func newTestTerminalService(t *testing.T) (*TerminalService, *targetEnvironmentStore, *terminalProjectReader, *memoryEnvironmentCredentials) {
+func newTestTerminalService(t *testing.T) (*TerminalService, *memoryEnvironmentStore, *terminalProjectReader, *memoryEnvironmentCredentials) {
 	t.Helper()
 	env, access := readyTargetEnvironment()
 	env.Code = "project"
-	store := &targetEnvironmentStore{environment: env, access: access}
+	store := &memoryEnvironmentStore{environment: env, access: access}
 	projects := &terminalProjectReader{member: true}
 	credentials := credentialsForAccess(t, store.access, "managed-private-key")
 	environments := New(store, projects, credentials, testCredentialSecret, nil, nil).

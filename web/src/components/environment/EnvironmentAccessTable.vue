@@ -212,7 +212,7 @@
     accessActivationDisabledReason,
     accessProbeDisabledReason,
     canProbeEnvironmentAccess,
-  } from '@/components/environment/environmentForm';
+  } from '@/components/environment/environmentAccessGuards';
 
   const props = withDefaults(
     defineProps<{

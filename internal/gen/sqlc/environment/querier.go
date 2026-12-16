@@ -28,7 +28,7 @@ type Querier interface {
 	UnbindGatewayApplication(ctx context.Context, arg UnbindGatewayApplicationParams) (int64, error)
 	UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) error
 	UpdateEnvironmentAccess(ctx context.Context, arg UpdateEnvironmentAccessParams) error
-	UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) error
+	UpdateEnvironmentNodeAccess(ctx context.Context, arg UpdateEnvironmentNodeAccessParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

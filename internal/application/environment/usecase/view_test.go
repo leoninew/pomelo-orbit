@@ -1,9 +1,12 @@
 package environmentsvc
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
@@ -56,5 +59,48 @@ func TestToAccessViewComputesNodeActivationCapabilities(t *testing.T) {
 	sshView := service.toAccessView(model.EnvironmentPlatformLinux, sshAccess, nil, true)
 	if sshView.SSH == nil || !sshView.SSH.HasCredential || sshView.SSH.Host != "10.0.0.10" || !sshView.CanActivateOnNode || !sshView.TargetMayBeShared {
 		t.Fatalf("ssh access view = %#v", sshView)
+	}
+}
+
+func TestViewWithTargetWarningsComputesTargetMayBeShared(t *testing.T) {
+	nodeA := testNodeId
+	env1 := model.Environment{Id: "env-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/p1", TargetRevision: 1}
+	env2 := model.Environment{Id: "env-2", ProjectId: "project-2", Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/p2", TargetRevision: 1}
+	local1 := model.EnvironmentAccess{Id: "acc-local-1", EnvironmentId: env1.Id, Name: "local", TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &nodeA, Revision: 1}
+	sshShared := model.EnvironmentAccess{
+		Id: "acc-ssh-shared", EnvironmentId: env1.Id, Name: "ssh-shared", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		SSH: &model.EnvironmentSSHTarget{Host: "192.0.2.10", Port: 22, Username: "deploy"},
+	}
+	sshUnique := model.EnvironmentAccess{
+		Id: "acc-ssh-unique", EnvironmentId: env1.Id, Name: "ssh-unique", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		SSH: &model.EnvironmentSSHTarget{Host: "198.51.100.20", Port: 2222, Username: "deploy"},
+	}
+	localOtherProject := model.EnvironmentAccess{Id: "acc-local-2", EnvironmentId: env2.Id, Name: "local", TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &nodeA, Revision: 1}
+	sshOtherProject := model.EnvironmentAccess{
+		Id: "acc-ssh-2", EnvironmentId: env2.Id, Name: "ssh", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		SSH: &model.EnvironmentSSHTarget{Host: "192.0.2.10", Port: 22, Username: "other"},
+	}
+	store := &memoryEnvironmentStore{
+		environments: map[string]model.Environment{env1.ProjectId: env1, env2.ProjectId: env2},
+		accesses:     []model.EnvironmentAccess{local1, sshShared, sshUnique, localOtherProject, sshOtherProject},
+	}
+	service := New(store, probeProjectReader{}, nil, "", nil, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: model.EnvironmentPlatformLinux})
+
+	view, err := service.EnvironmentForUser(context.Background(), "user-1", env1.ProjectId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.accessByTargetCalls != 3 || len(view.Accesses) != 3 {
+		t.Fatalf("accesses=%+v calls=%d", view.Accesses, store.accessByTargetCalls)
+	}
+	if !view.Accesses[0].TargetMayBeShared || !view.Accesses[1].TargetMayBeShared || view.Accesses[2].TargetMayBeShared {
+		t.Fatalf("TargetMayBeShared flags = [%t, %t, %t], want [true, true, false]",
+			view.Accesses[0].TargetMayBeShared, view.Accesses[1].TargetMayBeShared, view.Accesses[2].TargetMayBeShared)
+	}
+
+	store.targetMatchErr = errors.New("db unavailable")
+	if _, err := service.EnvironmentForUser(context.Background(), "user-1", env1.ProjectId); !apperror.IsKind(err, apperror.KindInternal) {
+		t.Fatalf("EnvironmentAccessByTarget error = %v, want KindInternal", err)
 	}
 }

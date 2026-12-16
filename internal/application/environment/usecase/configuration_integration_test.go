@@ -9,38 +9,16 @@ import (
 	"testing"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
-	"github.com/leoninew/pomelo-orbit/internal/config"
-	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
-	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
-	environmentcredentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment_credential"
-	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 )
 
-func TestSaveTargetDefinitionForUserPersistsKnownSSHTargetWithoutProbe(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+func TestSaveTargetDefinitionForHandoverPersistsKnownSSHTargetWithoutProbe(t *testing.T) {
+	database := openEnvironmentIntegrationDB(t,
+		integrationProjectSeed{id: "project-1", name: "Project One", code: "project-one", userId: "user-1"},
+		integrationProjectSeed{id: "project-2", name: "Project Two", code: "project-two", userId: "user-2"},
+	)
 	ctx := context.Background()
-	for _, row := range []struct{ id, name, code, userId string }{
-		{id: "project-1", name: "Project One", code: "project-one", userId: "user-1"},
-		{id: "project-2", name: "Project Two", code: "project-two", userId: "user-2"},
-	} {
-		if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES (?, ?, ?)`, row.id, row.name, row.code); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES (?, ?)`, row.id, row.userId); err != nil {
-			t.Fatal(err)
-		}
-	}
 	service := testConfigurationEnvironmentService(database)
 	probedAt := time.Date(2026, time.September, 17, 6, 0, 0, 0, time.UTC)
 	probeRevision := int64(3)
@@ -58,7 +36,7 @@ func TestSaveTargetDefinitionForUserPersistsKnownSSHTargetWithoutProbe(t *testin
 			Credential: &environmentdto.SSHCredentialDefinition{PublicKey: "ssh-ed25519 AAAA source", PrivateKey: "PRIVATE KEY", Revision: 4},
 		}},
 	}
-	saved, err := service.SaveTargetDefinitionForUser(ctx, "user-1", "project-1", configuration)
+	saved, err := service.SaveTargetDefinitionForHandover(ctx, "user-1", "project-1", configuration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +79,7 @@ func TestSaveTargetDefinitionForUserPersistsKnownSSHTargetWithoutProbe(t *testin
 		t.Fatalf("last probe status = %q", lastProbeStatus)
 	}
 
-	_, err = service.SaveTargetDefinitionForUser(ctx, "user-2", "project-2", environmentdto.TargetDefinition{
+	_, err = service.SaveTargetDefinitionForHandover(ctx, "user-2", "project-2", environmentdto.TargetDefinition{
 		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/other", TargetRevision: 1,
 		Accesses: []environmentdto.AccessDefinition{{
 			Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
@@ -110,12 +88,12 @@ func TestSaveTargetDefinitionForUserPersistsKnownSSHTargetWithoutProbe(t *testin
 		}},
 	})
 	if err != nil {
-		t.Fatalf("SaveTargetDefinitionForUser() rejected matching target configuration: %v", err)
+		t.Fatalf("SaveTargetDefinitionForHandover() rejected matching target configuration: %v", err)
 	}
 	if _, err := database.ExecContext(ctx, `UPDATE project SET is_active = FALSE WHERE id = 'project-1'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.SaveTargetDefinitionForUser(ctx, "user-2", "project-2", environmentdto.TargetDefinition{
+	if _, err := service.SaveTargetDefinitionForHandover(ctx, "user-2", "project-2", environmentdto.TargetDefinition{
 		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/other", TargetRevision: 1,
 		Accesses: []environmentdto.AccessDefinition{{
 			Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
@@ -123,31 +101,16 @@ func TestSaveTargetDefinitionForUserPersistsKnownSSHTargetWithoutProbe(t *testin
 			Credential: &environmentdto.SSHCredentialDefinition{PublicKey: "ssh-ed25519 AAAA other", PrivateKey: "OTHER PRIVATE KEY", Revision: 1},
 		}},
 	}); err != nil {
-		t.Fatalf("SaveTargetDefinitionForUser() rejected a target released by a deprecated project: %v", err)
+		t.Fatalf("SaveTargetDefinitionForHandover() rejected a target released by a deprecated project: %v", err)
 	}
 }
 
 func TestSaveTargetDefinitionForHandoverPersistsMultiAccessAndStripsLocalNodeBinding(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openEnvironmentIntegrationDB(t,
+		integrationProjectSeed{id: "project-1", name: "Project One", code: "project-one", userId: "user-1"},
+		integrationProjectSeed{id: "project-2", name: "Project Two", code: "project-two", userId: "user-2"},
+	)
 	ctx := context.Background()
-	for _, row := range []struct{ id, name, code, userId string }{
-		{id: "project-1", name: "Project One", code: "project-one", userId: "user-1"},
-		{id: "project-2", name: "Project Two", code: "project-two", userId: "user-2"},
-	} {
-		if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES (?, ?, ?)`, row.id, row.name, row.code); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES (?, ?)`, row.id, row.userId); err != nil {
-			t.Fatal(err)
-		}
-	}
 	service := testConfigurationEnvironmentService(database)
 	configuration := environmentdto.TargetDefinition{
 		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1,
@@ -160,7 +123,7 @@ func TestSaveTargetDefinitionForHandoverPersistsMultiAccessAndStripsLocalNodeBin
 			},
 		},
 	}
-	if _, err := service.SaveTargetDefinitionForUser(ctx, "user-1", "project-1", configuration); err != nil {
+	if _, err := service.SaveTargetDefinitionForHandover(ctx, "user-1", "project-1", configuration); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := service.SaveTargetDefinitionForHandover(ctx, "user-2", "project-2", configuration)
@@ -197,22 +160,11 @@ func TestSaveTargetDefinitionForHandoverPersistsMultiAccessAndStripsLocalNodeBin
 	}
 }
 
-func TestSaveTargetDefinitionForUserPersistsLocalEnvironmentWithoutCredential(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+func TestSaveTargetDefinitionForHandoverPersistsLocalEnvironmentWithoutCredential(t *testing.T) {
+	database := openEnvironmentIntegrationDB(t,
+		integrationProjectSeed{id: "project-1", name: "Project", code: "project", userId: "user-1"},
+	)
 	ctx := context.Background()
-	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`); err != nil {
-		t.Fatal(err)
-	}
 	service := testConfigurationEnvironmentService(database)
 	platform := model.EnvironmentPlatformLinux
 	workspaceRoot := "/srv/orbit"
@@ -220,7 +172,7 @@ func TestSaveTargetDefinitionForUserPersistsLocalEnvironmentWithoutCredential(t 
 		platform = model.EnvironmentPlatformWindows
 		workspaceRoot = `C:\orbit`
 	}
-	saved, err := service.SaveTargetDefinitionForUser(ctx, "user-1", "project-1", environmentdto.TargetDefinition{
+	saved, err := service.SaveTargetDefinitionForHandover(ctx, "user-1", "project-1", environmentdto.TargetDefinition{
 		Platform: platform, WorkspaceRoot: workspaceRoot, TargetRevision: 1,
 		Accesses: []environmentdto.AccessDefinition{{Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1}},
 	})
@@ -240,21 +192,10 @@ func TestSaveTargetDefinitionForUserPersistsLocalEnvironmentWithoutCredential(t 
 }
 
 func TestCreateAccessPersistsUninitializedSSHWithoutCredential(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openEnvironmentIntegrationDB(t,
+		integrationProjectSeed{id: "project-1", name: "Project", code: "project", userId: "user-1"},
+	)
 	ctx := context.Background()
-	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO environment (id, project_id, code, platform, workspace_root, target_revision) VALUES ('environment-1', 'project-1', 'project', 'linux', '/srv/orbit', 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -279,19 +220,4 @@ func TestCreateAccessPersistsUninitializedSSHWithoutCredential(t *testing.T) {
 	if credentialCount != 0 {
 		t.Fatalf("uninitialized SSH created %d credentials", credentialCount)
 	}
-}
-
-func testConfigurationEnvironmentService(database *sql.DB) Service {
-	platform := model.EnvironmentPlatformLinux
-	if runtime.GOOS == "windows" {
-		platform = model.EnvironmentPlatformWindows
-	}
-	return New(
-		environmentrepo.NewRepository(database),
-		projectrepo.NewRepository(database),
-		environmentcredentialrepo.NewRepository(database),
-		testCredentialSecret,
-		nil,
-		nil,
-	).WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: platform})
 }

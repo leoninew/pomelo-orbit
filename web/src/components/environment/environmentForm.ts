@@ -1,3 +1,4 @@
+import { findActiveEnvironmentAccess } from '@/components/environment/environmentAccessGuards';
 import type {
   EnvironmentAccessCreateReq,
   EnvironmentAccessResp,
@@ -17,95 +18,62 @@ export type EnvironmentTargetType = 'local' | 'ssh';
 export type EnvironmentPlatform = 'linux' | 'windows';
 export type HostIdentityPolicy = 'negotiated' | 'stable';
 
-export type AccessActivationDisabledReason = 'other_node' | 'platform_mismatch' | 'missing_node_id';
+type SshTargetFields = {
+  host: string;
+  port: number;
+  username: string;
+};
 
-export type AccessProbeDisabledReason = 'needs_local_claim' | 'other_node' | 'missing_node_id';
+type SshTargetFieldMessages = {
+  host: string;
+  port: string;
+  username: string;
+};
 
-export function findActiveEnvironmentAccess(
-  environment: EnvironmentResp | undefined
-): EnvironmentAccessResp | undefined {
-  if (!environment?.accesses.length) {
-    return undefined;
-  }
-  if (environment.active_access_id) {
-    const matched = environment.accesses.find(
-      (access) => access.id === environment.active_access_id
-    );
-    if (matched) {
-      return matched;
-    }
-  }
-  return environment.accesses.find((access) => access.is_active_on_node);
+export function hasFormErrors(errors: Record<string, string>): boolean {
+  return Object.values(errors).some(Boolean);
 }
 
-export function hasLocalEnvironmentAccess(environment: EnvironmentResp | undefined): boolean {
-  return Boolean(environment?.accesses.some((access) => access.target_type === 'local'));
+function validateSshTargetFields(
+  fields: SshTargetFields,
+  messages: SshTargetFieldMessages
+): SshTargetFieldMessages {
+  return {
+    host: fields.host.trim() && !/\s/.test(fields.host) ? '' : messages.host,
+    port:
+      Number.isInteger(fields.port) && fields.port >= 1 && fields.port <= 65535
+        ? ''
+        : messages.port,
+    username: fields.username.trim() && !/[\r\n]/.test(fields.username) ? '' : messages.username,
+  };
 }
 
-export function localPlatformMatchesEnvironment(
-  environment: Pick<EnvironmentResp, 'platform' | 'local_display'> | undefined
-): boolean {
-  const localPlatform = environment?.local_display?.platform;
-  if (!localPlatform || !environment?.platform) {
-    return true;
-  }
-  return localPlatform === environment.platform;
-}
-
-export function canCreateLocalAccess(environment: EnvironmentResp | undefined): boolean {
-  if (!environment || !environment.current_node_id || hasLocalEnvironmentAccess(environment)) {
-    return false;
-  }
-  return localPlatformMatchesEnvironment(environment);
-}
-
-export function accessActivationDisabledReason(
-  access: EnvironmentAccessResp,
-  environment: Pick<EnvironmentResp, 'current_node_id' | 'platform' | 'local_display'>
-): AccessActivationDisabledReason | null {
-  if (access.can_activate_on_node) {
-    return null;
-  }
-  if (!environment.current_node_id) {
-    return 'missing_node_id';
-  }
+function prefillLocalSshFields<
+  T extends { targetType: EnvironmentTargetType; host: string; username: string },
+>(form: T, localDisplay: EnvironmentLocalDisplayResp | undefined, platform?: string): T {
   if (
-    access.target_type === 'local' &&
-    access.local_node_id &&
-    access.local_node_id !== environment.current_node_id
+    form.targetType !== 'ssh' ||
+    !localDisplay ||
+    (platform && localDisplay.platform !== platform)
   ) {
-    return 'other_node';
+    return form;
   }
-  if (access.target_type === 'local' && !localPlatformMatchesEnvironment(environment)) {
-    return 'platform_mismatch';
-  }
-  return 'other_node';
+  return {
+    ...form,
+    host: form.host || localDisplay.host || '',
+    username: form.username || localDisplay.username || '',
+  };
 }
 
-export function canProbeEnvironmentAccess(
-  access: EnvironmentAccessResp,
-  currentNodeId: string
-): boolean {
-  if (access.target_type === 'ssh') {
-    return true;
-  }
-  return Boolean(currentNodeId && access.local_node_id && access.local_node_id === currentNodeId);
-}
-
-export function accessProbeDisabledReason(
-  access: EnvironmentAccessResp,
-  currentNodeId: string
-): AccessProbeDisabledReason | null {
-  if (canProbeEnvironmentAccess(access, currentNodeId)) {
-    return null;
-  }
-  if (!currentNodeId) {
-    return 'missing_node_id';
-  }
-  if (access.needs_local_claim || !access.local_node_id) {
-    return 'needs_local_claim';
-  }
-  return 'other_node';
+function sshConfigRequestFromForm(
+  form: SshTargetFields & { hostIdentityPolicy: HostIdentityPolicy }
+) {
+  return {
+    host: form.host.trim(),
+    port: form.port,
+    username: form.username.trim(),
+    host_identity_policy: form.hostIdentityPolicy,
+  };
 }
 
 export type EnvironmentBaseForm = {
@@ -186,20 +154,20 @@ export function emptyEnvironmentAccessForm(
   localDisplay?: EnvironmentLocalDisplayResp,
   environmentPlatform?: string
 ): EnvironmentAccessForm {
-  const prefillLocalSSH =
-    defaultTargetType === 'ssh' &&
-    Boolean(localDisplay) &&
-    (!environmentPlatform || localDisplay?.platform === environmentPlatform);
-  return {
-    name: '',
-    targetType: defaultTargetType,
-    host: prefillLocalSSH ? localDisplay?.host || '' : '',
-    port: 22,
-    username: prefillLocalSSH ? localDisplay?.username || '' : '',
-    hostIdentityPolicy: 'negotiated',
-    activate: true,
-    bindToNode: false,
-  };
+  return prefillLocalSshFields(
+    {
+      name: '',
+      targetType: defaultTargetType,
+      host: '',
+      port: 22,
+      username: '',
+      hostIdentityPolicy: 'negotiated',
+      activate: true,
+      bindToNode: false,
+    },
+    localDisplay,
+    environmentPlatform
+  );
 }
 
 export function emptyEnvironmentAccessFormErrors(): EnvironmentAccessFormErrors {
@@ -237,16 +205,7 @@ export function applyAccessTargetType(
   localDisplay?: EnvironmentLocalDisplayResp,
   environmentPlatform?: string
 ): EnvironmentAccessForm {
-  const next: EnvironmentAccessForm = { ...form, targetType };
-  if (
-    targetType === 'ssh' &&
-    localDisplay &&
-    (!environmentPlatform || localDisplay.platform === environmentPlatform)
-  ) {
-    next.host = next.host || localDisplay.host || '';
-    next.username = next.username || localDisplay.username || '';
-  }
-  return next;
+  return prefillLocalSshFields({ ...form, targetType }, localDisplay, environmentPlatform);
 }
 
 export function validateEnvironmentAccessForm(
@@ -265,25 +224,10 @@ export function validateEnvironmentAccessForm(
   if (form.targetType === 'local') {
     return errors;
   }
-  errors.host = form.host.trim() && !/\s/.test(form.host) ? '' : messages.host;
-  errors.port =
-    Number.isInteger(form.port) && form.port >= 1 && form.port <= 65535 ? '' : messages.port;
-  errors.username = form.username.trim() && !/[\r\n]/.test(form.username) ? '' : messages.username;
-  return errors;
-}
-
-export function environmentAccessFormHasErrors(errors: EnvironmentAccessFormErrors): boolean {
-  return Object.values(errors).some(Boolean);
-}
-
-export function assignEnvironmentAccessFormErrors(
-  target: EnvironmentAccessFormErrors,
-  next: EnvironmentAccessFormErrors
-): void {
-  target.name = next.name;
-  target.host = next.host;
-  target.port = next.port;
-  target.username = next.username;
+  return {
+    ...errors,
+    ...validateSshTargetFields(form, messages),
+  };
 }
 
 export function accessCreateRequestFromForm(
@@ -300,12 +244,7 @@ export function accessCreateRequestFromForm(
     name: form.name.trim(),
     target_type: 'ssh',
     activate: form.activate,
-    ssh: {
-      host: form.host.trim(),
-      port: form.port,
-      username: form.username.trim(),
-      host_identity_policy: form.hostIdentityPolicy,
-    },
+    ssh: sshConfigRequestFromForm(form),
   };
 }
 
@@ -321,12 +260,7 @@ export function accessUpdateRequestFromForm(
   return {
     name: form.name.trim(),
     bind_to_node: false,
-    ssh: {
-      host: form.host.trim(),
-      port: form.port,
-      username: form.username.trim(),
-      host_identity_policy: form.hostIdentityPolicy,
-    },
+    ssh: sshConfigRequestFromForm(form),
   };
 }
 
@@ -430,11 +364,7 @@ export function applyEnvironmentTargetType(
     if (!isPlatformWorkspaceRoot(next.platform, next.workspaceRoot)) {
       next.workspaceRoot = defaultDeploymentWorkspaceRoot();
     }
-    if (localDisplay && next.platform === localDisplay.platform) {
-      next.host = next.host || localDisplay.host || '';
-      next.username = next.username || localDisplay.username || '';
-    }
-    return next;
+    return prefillLocalSshFields(next, localDisplay, next.platform);
   }
   if (localDisplay?.platform === 'linux' || localDisplay?.platform === 'windows') {
     next.platform = localDisplay.platform;
@@ -454,11 +384,7 @@ export function applyEnvironmentPlatform(
   if (!isPlatformWorkspaceRoot(platform, next.workspaceRoot)) {
     next.workspaceRoot = defaultDeploymentWorkspaceRoot();
   }
-  if (form.targetType === 'ssh' && localDisplay && platform === localDisplay.platform) {
-    next.host = next.host || localDisplay.host || '';
-    next.username = next.username || localDisplay.username || '';
-  }
-  return next;
+  return prefillLocalSshFields(next, localDisplay, platform);
 }
 
 export function validateEnvironmentForm(
@@ -470,28 +396,12 @@ export function validateEnvironmentForm(
     errors.workspaceRoot = isLocalWorkspaceRoot(form.workspaceRoot) ? '' : messages.workspaceRoot;
     return errors;
   }
-  errors.host = form.host.trim() && !/\s/.test(form.host) ? '' : messages.host;
-  errors.port =
-    Number.isInteger(form.port) && form.port >= 1 && form.port <= 65535 ? '' : messages.port;
-  errors.username = form.username.trim() && !/[\r\n]/.test(form.username) ? '' : messages.username;
-  errors.workspaceRoot = isPlatformWorkspaceRoot(form.platform, form.workspaceRoot)
-    ? ''
-    : messages.workspaceRoot;
-  return errors;
-}
-
-export function environmentFormHasErrors(errors: EnvironmentFormErrors): boolean {
-  return Object.values(errors).some(Boolean);
-}
-
-export function assignEnvironmentFormErrors(
-  target: EnvironmentFormErrors,
-  next: EnvironmentFormErrors
-): void {
-  target.host = next.host;
-  target.port = next.port;
-  target.username = next.username;
-  target.workspaceRoot = next.workspaceRoot;
+  return {
+    ...validateSshTargetFields(form, messages),
+    workspaceRoot: isPlatformWorkspaceRoot(form.platform, form.workspaceRoot)
+      ? ''
+      : messages.workspaceRoot,
+  };
 }
 
 export function initializationEnvironmentRequestFromForm(
@@ -510,12 +420,7 @@ export function initializationEnvironmentRequestFromForm(
     platform: form.platform,
     workspace_root: form.workspaceRoot.trim(),
     access_name: form.accessName.trim(),
-    ssh: {
-      host: form.host.trim(),
-      port: form.port,
-      username: form.username.trim(),
-      host_identity_policy: form.hostIdentityPolicy,
-    },
+    ssh: sshConfigRequestFromForm(form),
   };
 }
 

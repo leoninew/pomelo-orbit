@@ -103,7 +103,7 @@ func (s Service) probeOutcome(ctx context.Context, environment model.Environment
 			return model.EnvironmentProbeStatusFailed, localProbeUnavailableDiagnostic, ""
 		}
 		if err := s.prober.ProbeLocal(ctx, environment, access); err != nil {
-			return model.EnvironmentProbeStatusFailed, localProbeDiagnostic(err), ""
+			return model.EnvironmentProbeStatusFailed, probeDiagnostic(err, localProbeFailureDiagnostic), ""
 		}
 		return model.EnvironmentProbeStatusSucceeded, "Local Docker and Docker Compose prerequisites are ready.", ""
 	}
@@ -124,26 +124,19 @@ func (s Service) probeOutcome(ctx context.Context, environment model.Environment
 	observedFingerprint, err := s.prober.Probe(ctx, environment, access, privateKey)
 	if err != nil {
 		s.logEnvironmentFailure("project environment probe failed", environment, access, err)
-		return model.EnvironmentProbeStatusFailed, safeProbeDiagnostic(err), ""
+		return model.EnvironmentProbeStatusFailed, probeDiagnostic(err, probeFailureDiagnostic), ""
 	}
 	return model.EnvironmentProbeStatusSucceeded, probeSuccessDiagnostic(environment.Platform), observedFingerprint
 }
 
-func localProbeDiagnostic(err error) string {
-	if diagnostic, ok := err.(probeDiagnosticError); ok && strings.TrimSpace(diagnostic.ProbeDiagnostic()) != "" {
-		return diagnostic.ProbeDiagnostic()
-	}
-	return localProbeFailureDiagnostic
-}
-
-func safeProbeDiagnostic(err error) string {
+func probeDiagnostic(err error, fallback string) string {
 	var diagnosticError probeDiagnosticError
 	if errors.As(err, &diagnosticError) {
 		if diagnostic := strings.TrimSpace(diagnosticError.ProbeDiagnostic()); diagnostic != "" {
 			return diagnostic
 		}
 	}
-	return probeFailureDiagnostic
+	return fallback
 }
 
 func probeSuccessDiagnostic(platform string) string {

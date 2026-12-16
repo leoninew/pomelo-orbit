@@ -85,9 +85,6 @@ export interface EnvironmentAccessUpdateReq {
   ssh?: EnvironmentSSHAccessReq | undefined;
 }
 
-export interface EnvironmentAccessActivateReq {
-}
-
 export interface EnvironmentAccessSSHCommandResp {
   environment: EnvironmentResp | undefined;
   access: EnvironmentAccessResp | undefined;

@@ -27,24 +27,21 @@ func (s Service) viewWithTargetWarnings(ctx context.Context, item model.Environm
 		}
 	}
 
-	reader, hasTargetReader := s.environments.(environmentAccessTargetReader)
 	accessViews := make([]environmentdto.AccessView, 0, len(accesses))
 	for _, access := range accesses {
 		shared := false
-		if hasTargetReader {
-			if access.IsLocal() && access.LocalNodeId != nil && *access.LocalNodeId != "" {
-				_, err := reader.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, *access.LocalNodeId, "", 0)
-				if err != nil && !errors.Is(err, repository.ErrNotFound) {
-					return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
-				}
-				shared = err == nil
-			} else if access.IsSSH() {
-				_, err := reader.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, "", access.SSH.Host, access.SSH.Port)
-				if err != nil && !errors.Is(err, repository.ErrNotFound) {
-					return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
-				}
-				shared = err == nil
+		if access.IsLocal() && access.LocalNodeId != nil && *access.LocalNodeId != "" {
+			_, err := s.environments.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, *access.LocalNodeId, "", 0)
+			if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
 			}
+			shared = err == nil
+		} else if access.IsSSH() {
+			_, err := s.environments.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, "", access.SSH.Host, access.SSH.Port)
+			if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
+			}
+			shared = err == nil
 		}
 		accessViews = append(accessViews, s.toAccessView(item.Platform, access, activeAccessId, shared))
 	}

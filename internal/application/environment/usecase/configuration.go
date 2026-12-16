@@ -28,24 +28,15 @@ func (s Service) TargetDefinitionForUser(ctx context.Context, userId string, pro
 	return s.configurationFromEnvironment(ctx, environment)
 }
 
-// SaveTargetDefinitionForUser persists an already-known deployment target. It
-// performs model validation but deliberately does not invoke the SSH probe.
-func (s Service) SaveTargetDefinitionForUser(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
-	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input)
-}
-
-// SaveTargetDefinitionForHandover restores the package value. Imported local
-// accesses land unbound (local_node_id = NULL) so the target host claims them explicitly.
-func (s Service) SaveTargetDefinitionForHandover(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
-	return s.saveTargetDefinitionForUser(ctx, userId, projectId, input)
-}
-
 type preparedAccessDefinition struct {
 	access     model.EnvironmentAccess
 	credential *model.EnvironmentCredential
 }
 
-func (s Service) saveTargetDefinitionForUser(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
+// SaveTargetDefinitionForHandover restores the package value without invoking
+// the SSH probe. Imported local accesses land unbound (local_node_id = NULL)
+// so the target host claims them explicitly.
+func (s Service) SaveTargetDefinitionForHandover(ctx context.Context, userId string, projectId string, input environmentdto.TargetDefinition) (environmentdto.TargetDefinition, error) {
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return environmentdto.TargetDefinition{}, err
 	}
@@ -129,7 +120,7 @@ func (s Service) saveTargetDefinitionForUser(ctx context.Context, userId string,
 		}
 	}
 
-	return s.TargetDefinitionForUser(ctx, userId, project.Id)
+	return s.configurationFromEnvironment(ctx, environment)
 }
 
 func (s Service) prepareAccessDefinitions(environmentId string, inputs []environmentdto.AccessDefinition, now time.Time) ([]preparedAccessDefinition, error) {

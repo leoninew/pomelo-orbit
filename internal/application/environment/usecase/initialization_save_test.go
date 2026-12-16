@@ -2,18 +2,17 @@ package environmentsvc
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	"github.com/leoninew/pomelo-orbit/internal/model"
-	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 func TestSaveInitializationPersistsSSHWithoutCreatingCredential(t *testing.T) {
 	projectId := "project-1"
-	store := &initializationEnvironmentStore{}
 	credentials := &memoryEnvironmentCredentials{}
-	store.credentials = credentials
+	store := &memoryEnvironmentStore{credentials: credentials}
 
 	view, err := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
@@ -41,9 +40,8 @@ func TestSaveInitializationPersistsSSHWithoutCreatingCredential(t *testing.T) {
 
 func TestPrepareSSHInitializationCreatesAndReusesAccessCredential(t *testing.T) {
 	projectId := "project-1"
-	store := &initializationEnvironmentStore{}
 	credentials := &memoryEnvironmentCredentials{}
-	store.credentials = credentials
+	store := &memoryEnvironmentStore{credentials: credentials}
 	service := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Host: "orbit-control"})
 	first, err := service.PrepareSSHInitialization(context.Background(), "user-1", projectId, environmentdto.InitializationInput{
@@ -90,9 +88,8 @@ func TestPrepareSSHInitializationCreatesAndReusesAccessCredential(t *testing.T) 
 
 func TestPrepareSSHInitializationAcceptsWindowsTarget(t *testing.T) {
 	projectId := "project-1"
-	store := &initializationEnvironmentStore{}
 	credentials := &memoryEnvironmentCredentials{}
-	store.credentials = credentials
+	store := &memoryEnvironmentStore{credentials: credentials}
 	command, err := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
 		PrepareSSHInitialization(context.Background(), "user-1", projectId, environmentdto.InitializationInput{
@@ -111,123 +108,18 @@ func TestPrepareSSHInitializationAcceptsWindowsTarget(t *testing.T) {
 	}
 }
 
+func TestDefaultAccessNameIncrementsPastNine(t *testing.T) {
+	existing := []model.EnvironmentAccess{{Id: "1", Name: "SSH"}}
+	for index := 2; index <= 9; index++ {
+		existing = append(existing, model.EnvironmentAccess{Id: strconv.Itoa(index), Name: "SSH " + strconv.Itoa(index)})
+	}
+	if got := defaultAccessName(model.EnvironmentTargetTypeSSH, existing); got != "SSH 10" {
+		t.Fatalf("defaultAccessName = %q, want %q", got, "SSH 10")
+	}
+}
+
 type initializationProjectReader struct{ probeProjectReader }
 
 func (initializationProjectReader) Project(_ context.Context, projectId string) (model.Project, error) {
 	return model.Project{Id: projectId, Code: "demo"}, nil
-}
-
-type initializationEnvironmentStore struct {
-	repository.EnvironmentStore
-	environment model.Environment
-	accesses    []model.EnvironmentAccess
-	nodeAccess  map[string]model.EnvironmentNodeAccess
-	credentials *memoryEnvironmentCredentials
-	found       bool
-	created     bool
-	updated     bool
-}
-
-func (s *initializationEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
-	if !s.found {
-		return model.Environment{}, repository.ErrNotFound
-	}
-	return s.environment, nil
-}
-
-func (s *initializationEnvironmentStore) CreateEnvironment(_ context.Context, environment model.Environment) error {
-	s.created = true
-	s.found = true
-	s.environment = environment
-	return nil
-}
-
-func (s *initializationEnvironmentStore) UpdateEnvironment(_ context.Context, environment model.Environment) error {
-	s.updated = true
-	s.environment = environment
-	return nil
-}
-
-func (s *initializationEnvironmentStore) hydrateAccess(access model.EnvironmentAccess) model.EnvironmentAccess {
-	if access.SSH != nil && s.credentials != nil {
-		ssh := *access.SSH
-		access.SSH = &ssh
-		access.SSH.CredentialId, access.SSH.CredentialRevision = "", 0
-		for _, credential := range s.credentials.items {
-			if credential.AccessId == access.Id {
-				access.SSH.CredentialId, access.SSH.CredentialRevision = credential.Id, credential.Revision
-			}
-		}
-	}
-	return access
-}
-
-func (s *initializationEnvironmentStore) ListEnvironmentAccesses(context.Context, string) ([]model.EnvironmentAccess, error) {
-	out := make([]model.EnvironmentAccess, 0, len(s.accesses))
-	for _, access := range s.accesses {
-		out = append(out, s.hydrateAccess(access))
-	}
-	return out, nil
-}
-
-func (s *initializationEnvironmentStore) EnvironmentAccess(_ context.Context, accessId string) (model.EnvironmentAccess, error) {
-	for _, access := range s.accesses {
-		if access.Id == accessId {
-			return s.hydrateAccess(access), nil
-		}
-	}
-	return model.EnvironmentAccess{}, repository.ErrNotFound
-}
-
-func (s *initializationEnvironmentStore) CreateEnvironmentAccess(_ context.Context, access model.EnvironmentAccess) error {
-	s.accesses = append(s.accesses, access)
-	return nil
-}
-
-func (s *initializationEnvironmentStore) UpdateEnvironmentAccess(_ context.Context, access model.EnvironmentAccess) error {
-	for index := range s.accesses {
-		if s.accesses[index].Id == access.Id {
-			s.accesses[index] = access
-			return nil
-		}
-	}
-	return repository.ErrNotFound
-}
-
-func (s *initializationEnvironmentStore) DeleteEnvironmentAccess(_ context.Context, _ string, accessId string) error {
-	for index := range s.accesses {
-		if s.accesses[index].Id == accessId {
-			s.accesses = append(s.accesses[:index], s.accesses[index+1:]...)
-			return nil
-		}
-	}
-	return nil
-}
-
-func (s *initializationEnvironmentStore) EnvironmentNodeAccess(_ context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
-	if s.nodeAccess == nil {
-		return model.EnvironmentNodeAccess{}, repository.ErrNotFound
-	}
-	binding, ok := s.nodeAccess[environmentId+":"+nodeId]
-	if !ok {
-		return model.EnvironmentNodeAccess{}, repository.ErrNotFound
-	}
-	return binding, nil
-}
-
-func (s *initializationEnvironmentStore) SetEnvironmentNodeAccess(_ context.Context, binding model.EnvironmentNodeAccess) error {
-	if s.nodeAccess == nil {
-		s.nodeAccess = make(map[string]model.EnvironmentNodeAccess)
-	}
-	s.nodeAccess[binding.EnvironmentId+":"+binding.NodeId] = binding
-	return nil
-}
-
-func (s *initializationEnvironmentStore) DeleteEnvironmentNodeAccessByAccess(_ context.Context, accessId string) error {
-	for key, binding := range s.nodeAccess {
-		if binding.AccessId == accessId {
-			delete(s.nodeAccess, key)
-		}
-	}
-	return nil
 }

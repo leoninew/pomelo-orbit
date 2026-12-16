@@ -263,7 +263,8 @@
   import {
     canProbeEnvironmentAccess,
     findActiveEnvironmentAccess,
-  } from '@/components/environment/environmentForm';
+  } from '@/components/environment/environmentAccessGuards';
+  import { buildSshInitializationCommand } from '@/components/environment/sshInitCommand';
   import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -283,11 +284,8 @@
     ProjectEnvironmentUpdateReq,
   } from '@/gen/proto/orbit/v1/environment/environment';
   import { useProjectStore } from '@/stores/project';
-  import { buildLinuxSshInitializationCommand } from '@/utils/linuxSshCommand';
   import { ApiError } from '@/utils/request';
-  import { buildSshKeyComment } from '@/utils/sshKeyComment';
   import { formatTime } from '@/utils/time';
-  import { buildWindowsSshInitializationCommand } from '@/utils/windowsSshCommand';
   import EnvironmentTerminalDrawer from '@/views/environment/components/EnvironmentTerminalDrawer.vue';
 
   const { t } = useI18n();
@@ -571,7 +569,13 @@
       if (!resolvedAccess.ssh) {
         throw new Error(t('project.initialization.sshCommandFailed'));
       }
-      const keyComment = buildSshKeyComment({
+      const built = buildSshInitializationCommand({
+        platform: result.environment.platform,
+        host: resolvedAccess.ssh.host,
+        port: resolvedAccess.ssh.port,
+        username: resolvedAccess.ssh.username,
+        workspaceRoot: result.environment.workspace_root,
+        publicKey: result.public_key,
         keyCreatedAt: result.key_created_at,
         site: window.location.origin,
         sourceHost: result.source_host,
@@ -579,25 +583,10 @@
         projectId,
         environmentId: result.environment.id,
       });
-      if (!keyComment) {
+      if (!built.ok) {
         throw new Error(t('project.initialization.sshCommandMetadataMissing'));
       }
-      sshCommand.value =
-        result.environment.platform === 'windows'
-          ? buildWindowsSshInitializationCommand({
-              host: resolvedAccess.ssh.host,
-              port: resolvedAccess.ssh.port,
-              username: resolvedAccess.ssh.username,
-              workspaceRoot: result.environment.workspace_root,
-              publicKey: result.public_key,
-              keyComment,
-            })
-          : buildLinuxSshInitializationCommand({
-              username: resolvedAccess.ssh.username,
-              workspaceRoot: result.environment.workspace_root,
-              publicKey: result.public_key,
-              keyComment,
-            });
+      sshCommand.value = built.command;
     } catch (error: unknown) {
       sshCommandError.value =
         error instanceof Error ? error.message : t('project.initialization.sshCommandFailed');

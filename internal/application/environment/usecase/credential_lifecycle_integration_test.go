@@ -11,8 +11,6 @@ import (
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
-	"github.com/leoninew/pomelo-orbit/internal/config"
-	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -20,24 +18,7 @@ import (
 
 func credentialLifecycleService(t *testing.T) (*sql.DB, Service) {
 	t.Helper()
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	database.SetMaxOpenConns(1)
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		"PRAGMA foreign_keys = ON",
-		"INSERT INTO project (id, name, code) VALUES ('project', 'Project', 'project')",
-		"INSERT INTO project_member (project_id, user_id) VALUES ('project', 'user')",
-	} {
-		if _, err := database.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
+	database := openEnvironmentIntegrationDB(t, integrationProjectSeed{id: "project", name: "Project", code: "project", userId: "user"})
 	return database, testConfigurationEnvironmentService(database)
 }
 

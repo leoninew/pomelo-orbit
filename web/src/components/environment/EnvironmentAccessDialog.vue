@@ -237,17 +237,18 @@
     EnvironmentResp,
   } from '@/gen/proto/orbit/v1/environment/environment';
   import {
+    canCreateLocalAccess,
+    hasLocalEnvironmentAccess,
+    localPlatformMatchesEnvironment,
+  } from '@/components/environment/environmentAccessGuards';
+  import {
     accessCreateRequestFromForm,
     accessUpdateRequestFromForm,
     applyAccessTargetType,
-    assignEnvironmentAccessFormErrors,
-    canCreateLocalAccess,
     emptyEnvironmentAccessForm,
     emptyEnvironmentAccessFormErrors,
-    environmentAccessFormHasErrors,
-    hasLocalEnvironmentAccess,
+    hasFormErrors,
     hydrateEnvironmentAccessForm,
-    localPlatformMatchesEnvironment,
     validateEnvironmentAccessForm,
     type EnvironmentTargetType,
   } from '@/components/environment/environmentForm';
@@ -351,7 +352,7 @@
         )
       );
     }
-    assignEnvironmentAccessFormErrors(errors, emptyEnvironmentAccessFormErrors());
+    Object.assign(errors, emptyEnvironmentAccessFormErrors());
   }
 
   function updateTargetType(value: string | number) {
@@ -398,8 +399,8 @@
       },
       { existingNames: existingAccessNames.value }
     );
-    assignEnvironmentAccessFormErrors(errors, nextErrors);
-    if (environmentAccessFormHasErrors(errors)) {
+    Object.assign(errors, nextErrors);
+    if (hasFormErrors(errors)) {
       await focusFirstInvalidField();
       return;
     }
@@ -416,7 +417,7 @@
       if (open) {
         resetForm();
       } else {
-        assignEnvironmentAccessFormErrors(errors, emptyEnvironmentAccessFormErrors());
+        Object.assign(errors, emptyEnvironmentAccessFormErrors());
       }
     },
     { immediate: true }

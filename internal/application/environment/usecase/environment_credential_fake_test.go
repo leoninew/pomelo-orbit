@@ -14,9 +14,11 @@ const testCredentialSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 type memoryEnvironmentCredentials struct {
 	items []model.EnvironmentCredential
+	reads int
 }
 
 func (m *memoryEnvironmentCredentials) EnvironmentCredentialByAccess(_ context.Context, accessId string) (model.EnvironmentCredential, error) {
+	m.reads++
 	for _, item := range m.items {
 		if item.AccessId == accessId {
 			return item, nil

@@ -5,9 +5,9 @@
   >
     <div
       v-if="showHeader"
-      class="flex h-12 shrink-0 items-center justify-between border-b border-border px-3"
+      class="dialogue-history-header flex min-h-13 shrink-0 items-center justify-between px-3 py-2"
     >
-      <span class="text-sm text-foreground">{{ t('assistant.history') }}</span>
+      <span class="text-sm font-medium text-foreground">{{ t('assistant.history') }}</span>
       <button
         type="button"
         class="app-icon-button"
@@ -29,16 +29,16 @@
     >
       {{ t('assistant.historyEmpty') }}
     </p>
-    <ol v-else class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+    <ol v-else class="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
       <li
         v-for="conversation in conversations"
         :key="conversation.id"
-        class="dialogue-history-item flex min-w-0 items-center rounded-lg transition-colors"
+        class="dialogue-history-item flex min-w-0 items-center rounded-md transition-colors"
         :data-active="conversation.id === activeConversationId ? '' : undefined"
       >
         <button
           type="button"
-          class="min-w-0 flex-1 rounded-md px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          class="min-w-0 flex-1 rounded-md px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           :aria-current="conversation.id === activeConversationId ? 'true' : undefined"
           :disabled="disabled"
           @click="emit('select', conversation.id)"

@@ -3,7 +3,7 @@
     <section class="dialogue-workspace flex min-h-0 flex-1 overflow-hidden">
       <aside
         v-if="!historyCollapsed"
-        class="hidden min-h-0 w-64 shrink-0 border-r border-border lg:flex"
+        class="dialogue-history-pane hidden min-h-0 w-64 shrink-0 lg:flex"
       >
         <AssistantHistory
           :conversations="conversations"
@@ -21,7 +21,7 @@
         <div
           role="toolbar"
           :aria-label="t('assistant.toolbar')"
-          class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2"
+          class="dialogue-toolbar flex min-h-13 shrink-0 flex-wrap items-center gap-2 px-4 py-2"
         >
           <button
             type="button"
@@ -44,7 +44,7 @@
           </button>
           <AppTruncatedText
             :text="activeConversationTitle || t('assistant.newConversation')"
-            class="min-w-0 flex-1 text-sm text-foreground"
+            class="min-w-0 flex-1 text-sm font-medium text-foreground"
           />
           <div class="flex flex-wrap items-center gap-3">
             <SelectControl
@@ -69,7 +69,7 @@
             <button
               v-if="activeConversation && canWrite"
               type="button"
-              class="app-icon-button text-destructive hover:bg-destructive/10 hover:text-destructive"
+              class="app-icon-button text-[var(--orbit-signal-danger-ink)] hover:bg-[var(--orbit-signal-danger-soft)] hover:text-[var(--orbit-signal-danger-ink)]"
               :aria-label="t('common.delete')"
               :title="t('common.delete')"
               :disabled="pending || deletingConversation"
@@ -87,7 +87,7 @@
               class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center"
             >
               <div
-                class="mb-1 flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+                class="mb-1 flex size-12 items-center justify-center rounded-lg bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]"
                 aria-hidden="true"
               >
                 <MessageSquareText class="size-6" />
@@ -105,7 +105,7 @@
               :class="item.role === 'user' ? 'items-end' : 'items-start'"
             >
               <div
-                class="dialogue-message min-w-0 break-words rounded-xl px-4 py-3 text-sm leading-6 sm:px-5 sm:py-4"
+                class="dialogue-message min-w-0 break-words rounded-lg px-4 py-3 text-sm leading-6 sm:px-5 sm:py-4"
                 :class="
                   item.role === 'user'
                     ? 'dialogue-message-user max-w-[88%] text-foreground sm:max-w-[76%]'
@@ -121,7 +121,7 @@
                 >
                   <summary class="cursor-pointer break-all text-sm text-muted-foreground">
                     {{ call.name }}
-                    <span v-if="call.is_error" class="ml-2 text-destructive">
+                    <span v-if="call.is_error" class="ml-2 text-[var(--orbit-signal-danger-ink)]">
                       {{ t('assistant.toolError') }}
                     </span>
                   </summary>
@@ -129,11 +129,11 @@
                     {{ t('assistant.toolArguments') }}
                   </p>
                   <pre
-                    class="app-code-content mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
+                    class="app-code-content mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/50 p-2 text-foreground"
                     >{{ call.arguments_json }}</pre>
                   <p class="mt-2 text-sm text-muted-foreground">{{ t('assistant.toolResult') }}</p>
                   <pre
-                    class="app-code-content mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
+                    class="app-code-content mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/50 p-2 text-foreground"
                     >{{ call.result_json }}</pre>
                 </details>
               </div>
@@ -146,9 +146,13 @@
 
             <div v-if="pending" class="flex justify-start">
               <div
-                class="dialogue-notice min-w-0 rounded-xl px-4 py-3 text-sm text-muted-foreground"
+                class="dialogue-notice min-w-0 rounded-lg px-4 py-3 text-sm text-muted-foreground"
               >
-                <span class="processing-status" role="status">
+                <span class="processing-status inline-flex items-center gap-2" role="status">
+                  <span
+                    class="app-status-dot bg-[var(--orbit-signal-info)] animate-pulse motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                   {{ t('assistant.thinking') }}
                 </span>
                 <ul
@@ -158,7 +162,9 @@
                   <li
                     v-for="(activity, index) in toolActivity"
                     :key="`${activity.name}-${index}`"
-                    :class="activity.status === 'failed' ? 'text-destructive' : ''"
+                    :class="
+                      activity.status === 'failed' ? 'text-[var(--orbit-signal-danger-ink)]' : ''
+                    "
                   >
                     {{ toolActivityText(activity) }}
                   </li>
@@ -173,7 +179,7 @@
           class="shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
           @submit.prevent="send"
         >
-          <div class="dialogue-composer mx-auto w-full max-w-[78rem] rounded-xl p-3">
+          <div class="dialogue-composer mx-auto w-full max-w-[78rem] rounded-lg p-3">
             <AppTextarea
               v-model="draft"
               class="dialogue-composer-input data-[disabled]:opacity-60"
@@ -731,6 +737,7 @@
 
   .dialogue-message-interrupted {
     border-style: dashed;
+    border-color: var(--orbit-signal-warning-border);
   }
 
   .dialogue-notice {
@@ -742,18 +749,20 @@
   }
 
   .dialogue-composer {
-    border: 1px solid var(--dialogue-border);
-    background: hsl(var(--background));
+    border: 1px solid hsl(var(--input));
+    background: hsl(var(--card));
     transition:
       border-color 150ms,
-      outline-color 150ms;
-    outline: 2px solid transparent;
-    outline-offset: 1px;
+      box-shadow 150ms;
+  }
+
+  .dialogue-composer:hover {
+    border-color: hsl(var(--muted-foreground) / 0.5);
   }
 
   .dialogue-composer:focus-within {
-    border-color: color-mix(in srgb, var(--workspace-brand) 55%, hsl(var(--border)));
-    outline-color: color-mix(in srgb, var(--workspace-brand) 12%, transparent);
+    border-color: hsl(var(--ring));
+    box-shadow: 0 0 0 2px hsl(var(--ring) / 0.2);
   }
 
   .dialogue-composer-input {
@@ -776,10 +785,6 @@
     min-height: 2.75rem;
     max-height: min(12.375rem, 25dvh);
     overflow-y: auto;
-  }
-
-  .processing-status {
-    display: inline-block;
   }
 
   @media (prefers-reduced-motion: reduce) {

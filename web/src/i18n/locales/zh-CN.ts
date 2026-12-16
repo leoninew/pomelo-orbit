@@ -1226,7 +1226,7 @@ export default {
   assistant: {
     toolbar: '助手工具栏',
     scope: '工具范围',
-    scopeAll: '全部 CI+CD',
+    scopeAll: '全部',
     scopeCI: '仅 CI',
     scopeCD: '仅 CD',
     readOnly: '只读排查',

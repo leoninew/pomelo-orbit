@@ -135,19 +135,77 @@
 
 .dialogue-workspace,
 .dialogue-history {
-  --dialogue-surface: hsl(var(--muted));
+  --dialogue-surface: hsl(var(--card));
+  --dialogue-hover: hsl(var(--muted) / 0.7);
   --dialogue-border: hsl(var(--border));
   --dialogue-accent-surface: var(--workspace-brand-soft);
   --dialogue-accent-border: var(--workspace-brand-border);
 }
 
+.dialogue-history-pane {
+  position: relative;
+}
+
+.dialogue-history-pane::after {
+  position: absolute;
+  top: 1rem;
+  right: 0;
+  bottom: 1rem;
+  width: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
+  content: '';
+}
+
+.dialogue-history-header,
+.dialogue-toolbar {
+  position: relative;
+}
+
+.dialogue-history-header::before {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0;
+  left: 0.75rem;
+  height: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
+  content: '';
+}
+
+.dialogue-toolbar::before {
+  position: absolute;
+  right: 1rem;
+  bottom: 0;
+  left: 1rem;
+  height: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
+  content: '';
+}
+
+.dialogue-history-item {
+  position: relative;
+}
+
 .dialogue-history-item:hover {
-  background: var(--dialogue-surface);
+  background: var(--dialogue-hover);
 }
 
 .dialogue-history-item[data-active],
 .dialogue-history-item[data-active]:hover {
   background: var(--dialogue-accent-surface);
+}
+
+.dialogue-history-item[data-active]::before {
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--workspace-brand);
+  content: '';
 }
 
 .dialogue-history-item[data-active] .dialogue-history-title {

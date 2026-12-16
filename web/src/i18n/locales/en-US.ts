@@ -1258,7 +1258,7 @@ export default {
   assistant: {
     toolbar: 'Assistant toolbar',
     scope: 'Tool scope',
-    scopeAll: 'CI + CD',
+    scopeAll: 'All',
     scopeCI: 'CI only',
     scopeCD: 'CD only',
     readOnly: 'Read-only investigation',

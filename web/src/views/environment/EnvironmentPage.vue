@@ -1,28 +1,6 @@
 <template>
   <div class="space-y-4">
-    <div class="app-toolbar-simple">
-      <DetailPageHeader :items="[]" :title="t('project.environment.title')" />
-      <div
-        v-if="
-          !loading &&
-          !loadError &&
-          projectStore.activeProjectId &&
-          environment &&
-          activeAccess?.target_type === 'ssh'
-        "
-        class="flex flex-wrap items-center gap-3"
-      >
-        <button
-          type="button"
-          class="app-button px-4"
-          :disabled="operating"
-          @click="openSshCommand(activeAccess)"
-        >
-          <KeyRound class="size-4" aria-hidden="true" />
-          {{ t('project.initialization.sshCommand') }}
-        </button>
-      </div>
-    </div>
+    <DetailPageHeader :items="[]" :title="t('project.environment.title')" />
 
     <AppLoadingState v-if="loading" size="section" />
     <AppEmptyState v-else-if="!projectStore.activeProjectId" />
@@ -99,6 +77,16 @@
 
       <DetailInfoCard :title="t('project.environment.sections.readiness')">
         <template #actions>
+          <button
+            v-if="activeAccess?.target_type === 'ssh'"
+            type="button"
+            class="app-button h-9 px-3"
+            :disabled="operating"
+            @click="openSshCommand(activeAccess)"
+          >
+            <KeyRound class="size-4" aria-hidden="true" />
+            {{ t('project.initialization.sshCommand') }}
+          </button>
           <button
             v-if="activeAccess"
             type="button"

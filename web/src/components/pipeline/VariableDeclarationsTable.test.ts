@@ -86,18 +86,27 @@ describe('VariableDeclarationsTable', () => {
     ];
 
     const root = await mount(variables);
+    const headers = Array.from(root.querySelectorAll('thead th')).map((th) =>
+      th.textContent?.trim()
+    );
+    expect(headers).toContain(i18n.global.t('variableDeclaration.value'));
+    expect(headers).toContain(i18n.global.t('variableDeclaration.originalValue'));
+
     const globalRows = Array.from(root.querySelectorAll('tbody tr'));
     expect(globalRows).toHaveLength(2);
     expect(globalRows[0]?.className).toContain('bg-[var(--workspace-brand-soft)]/35');
-    expect(globalRows[0]?.textContent).toContain(i18n.global.t('variableDeclaration.modified'));
-    expect(globalRows[0]?.textContent).toContain('v2');
-    expect(globalRows[0]?.textContent).toContain(
-      `${i18n.global.t('variableDeclaration.originalTemplate')}：`
+    const firstCells = Array.from(globalRows[0]?.querySelectorAll('td') ?? []);
+    expect(firstCells[0]?.textContent?.trim()).toBe('IMAGE_TAG');
+    expect(firstCells[4]?.textContent?.trim()).toBe('v2');
+    expect(firstCells[5]?.textContent?.trim()).toBe(
+      `${i18n.global.t('variableDeclaration.originalTemplate')}：v1`
     );
-    expect(globalRows[0]?.textContent).toContain('v1');
 
     expect(globalRows[1]?.className).not.toContain('bg-[var(--workspace-brand-soft)]');
-    expect(globalRows[1]?.textContent).not.toContain(i18n.global.t('variableDeclaration.modified'));
+    const secondCells = Array.from(globalRows[1]?.querySelectorAll('td') ?? []);
+    expect(secondCells[0]?.textContent?.trim()).toBe('repository_code');
+    expect(secondCells[4]?.textContent?.trim()).toBe('demo');
+    expect(secondCells[5]?.textContent?.trim()).toBe('-');
 
     const stageTab = root.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1];
     stageTab?.click();
@@ -105,11 +114,38 @@ describe('VariableDeclarationsTable', () => {
 
     const stageRow = root.querySelector('tbody tr');
     expect(stageRow?.className).toContain('bg-[var(--workspace-brand-soft)]/35');
-    expect(stageRow?.textContent).toContain(i18n.global.t('variableDeclaration.overridden'));
-    expect(stageRow?.textContent).toContain('web');
-    expect(stageRow?.textContent).toContain(
-      `${i18n.global.t('variableDeclaration.originalDefault')}：`
+    const stageCells = Array.from(stageRow?.querySelectorAll('td') ?? []);
+    expect(stageCells[0]?.textContent?.trim()).toBe('working_dir');
+    expect(stageCells[4]?.textContent?.trim()).toBe('web');
+    expect(stageCells[5]?.textContent?.trim()).toBe(
+      `${i18n.global.t('variableDeclaration.originalDefault')}：.`
     );
-    expect(stageRow?.textContent).toContain('.');
+  });
+
+  it('omits the original value column in readonly mode', async () => {
+    const root = await mount(
+      [
+        {
+          name: 'IMAGE_TAG',
+          kind: 'pipeline_context',
+          scope: 'global',
+          editable: false,
+          configuration: {
+            description: '',
+            value: 'v2',
+            default: undefined,
+            secret: false,
+            editable: false,
+          },
+        },
+      ],
+      true
+    );
+
+    const headers = Array.from(root.querySelectorAll('thead th')).map((th) =>
+      th.textContent?.trim()
+    );
+    expect(headers).toContain(i18n.global.t('variableDeclaration.value'));
+    expect(headers).not.toContain(i18n.global.t('variableDeclaration.originalValue'));
   });
 });

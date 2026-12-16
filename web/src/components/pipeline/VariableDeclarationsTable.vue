@@ -15,7 +15,7 @@
     </div>
     <div role="tabpanel" class="overflow-x-auto">
       <AppEmptyState v-if="visibleVariables.length === 0" size="compact" />
-      <table v-else class="app-data-table min-w-[1020px]">
+      <table v-else class="app-data-table min-w-[1080px]">
         <thead>
           <tr>
             <th>{{ t('variableDeclaration.name') }}</th>
@@ -23,6 +23,7 @@
             <th>{{ t('variableDeclaration.stage') }}</th>
             <th>{{ t('variableDeclaration.description') }}</th>
             <th>{{ t('variableDeclaration.value') }}</th>
+            <th v-if="!readonly">{{ t('variableDeclaration.originalValue') }}</th>
             <th v-if="!readonly" class="w-32">{{ t('common.operation') }}</th>
           </tr>
         </thead>
@@ -33,16 +34,7 @@
             :class="isUserModified(variable) ? 'bg-[var(--workspace-brand-soft)]/35' : ''"
           >
             <td>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-foreground">{{ variable.name }}</span>
-                <AppBadge
-                  v-if="statusBadge(variable)"
-                  variant="pill"
-                  :tone="statusBadge(variable)!.tone"
-                >
-                  {{ statusBadge(variable)!.label }}
-                </AppBadge>
-              </div>
+              <span class="text-foreground">{{ variable.name }}</span>
             </td>
             <td>
               <AppBadge variant="category">{{ variable.kind }}</AppBadge>
@@ -63,26 +55,29 @@
                 :text="variableDescription(variable)"
                 class="max-w-md text-muted-foreground"
               />
+              <span v-else class="text-muted-foreground">-</span>
             </td>
             <td>
-              <div class="min-w-0 max-w-sm">
-                <AppTruncatedText
-                  v-if="displayValue(variable)"
-                  :text="displayValue(variable)"
-                  :class="
-                    isUserModified(variable)
-                      ? 'text-[var(--workspace-brand-ink)]'
-                      : 'text-foreground'
-                  "
-                />
-                <div
-                  v-if="originalInfo(variable)"
-                  class="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
-                >
-                  <span class="shrink-0">{{ originalInfo(variable)!.label }}：</span>
-                  <AppTruncatedText :text="originalInfo(variable)!.value" class="min-w-0" />
-                </div>
+              <AppTruncatedText
+                v-if="displayValue(variable)"
+                :text="displayValue(variable)"
+                :class="
+                  isUserModified(variable)
+                    ? 'max-w-sm text-[var(--workspace-brand-ink)]'
+                    : 'max-w-sm text-foreground'
+                "
+              />
+              <span v-else class="text-muted-foreground">-</span>
+            </td>
+            <td v-if="!readonly">
+              <div
+                v-if="originalInfo(variable)"
+                class="flex min-w-0 max-w-sm items-center gap-1 text-muted-foreground"
+              >
+                <span class="shrink-0">{{ originalInfo(variable)!.label }}：</span>
+                <AppTruncatedText :text="originalInfo(variable)!.value" class="min-w-0" />
               </div>
+              <span v-else class="text-muted-foreground">-</span>
             </td>
             <td v-if="!readonly" class="app-table-actions w-32">
               <div class="flex items-center gap-3">
@@ -115,7 +110,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n';
   import { computed, ref } from 'vue';
-  import AppBadge, { type BadgeTone } from '@/components/ui/AppBadge.vue';
+  import AppBadge from '@/components/ui/AppBadge.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import type { VariableResp } from '@/gen/proto/orbit/v1/common/common';
@@ -191,23 +186,6 @@
     }
     const { status } = variableOverrideState(variable);
     return status === 'overridden' || status === 'modified';
-  }
-
-  function statusBadge(variable: VariableResp): { label: string; tone: BadgeTone } | undefined {
-    if (props.readonly) {
-      return undefined;
-    }
-    const { status } = variableOverrideState(variable);
-    if (status === 'overridden') {
-      return { label: t('variableDeclaration.overridden'), tone: 'primary' };
-    }
-    if (status === 'modified') {
-      return { label: t('variableDeclaration.modified'), tone: 'primary' };
-    }
-    if (status === 'inherited_global') {
-      return { label: t('variableDeclaration.inheritedGlobal'), tone: 'info' };
-    }
-    return undefined;
   }
 
   function originalInfo(variable: VariableResp): { label: string; value: string } | undefined {

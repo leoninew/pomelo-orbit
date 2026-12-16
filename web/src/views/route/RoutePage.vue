@@ -45,7 +45,7 @@
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="app-button px-3"
+          class="app-button"
           :disabled="routeOperating || isSyncDialogOpen || !projectStore.activeProjectId"
           @click="isStatusCheckDialogOpen = true"
         >
@@ -54,7 +54,7 @@
         </button>
         <button
           type="button"
-          class="app-button-primary px-3"
+          class="app-button-primary"
           :disabled="routeOperating"
           @click="openCreateModal"
         >

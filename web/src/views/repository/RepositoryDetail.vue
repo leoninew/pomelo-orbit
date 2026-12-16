@@ -5,7 +5,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="repository"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="operating"
           @click="openEditDialog"
         >
@@ -15,21 +15,21 @@
         <router-link
           v-if="repository"
           :to="{ path: '/pipeline-run', query: { repository_id: repository.id } }"
-          class="app-button h-9 px-3"
+          class="app-button"
         >
           <History class="size-4" />
           运行记录
         </router-link>
         <button
           v-if="repository"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteDialog"
         >
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button h-9 px-4" @click="router.push('/repository')">
+        <button class="app-button" @click="router.push('/repository')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -41,25 +41,25 @@
     <template v-else-if="repository">
       <DetailInfoCard title="基本信息">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>名称</dt>
-            <dd class="min-w-0 text-foreground">{{ repository.name }}</dd>
+            <dd>{{ repository.name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>编码</dt>
-            <dd class="min-w-0 text-foreground text-sm">{{ repository.code }}</dd>
+            <dd>{{ repository.code }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>仓库类型</dt>
-            <dd class="text-foreground text-sm">
+            <dd>
               {{ repository.repository_type === 'local_directory' ? '本地目录' : '远程 Git' }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(repository.created_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>更新时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(repository.updated_at) }}</dd>
           </div>
@@ -68,19 +68,19 @@
 
       <DetailInfoCard title="连接配置">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>
               {{ repository.repository_type === 'local_directory' ? '本地目录' : '仓库地址' }}
             </dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ repositoryLocation(repository) }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>默认分支</dt>
-            <dd class="text-foreground">{{ repository.default_branch || 'master' }}</dd>
+            <dd>{{ repository.default_branch || 'master' }}</dd>
           </div>
-          <div v-if="repository.repository_type !== 'local_directory'" class="flex gap-2">
+          <div v-if="repository.repository_type !== 'local_directory'">
             <dt>Git 凭据</dt>
             <dd>
               <router-link
@@ -98,7 +98,7 @@
 
       <DetailInfoCard title="变量配置">
         <template #actions>
-          <button class="app-button-primary h-9 px-3" @click="openAddVariableDialog">
+          <button class="app-button-primary" @click="openAddVariableDialog">
             <Plus class="size-4" />
             添加自定义变量
           </button>

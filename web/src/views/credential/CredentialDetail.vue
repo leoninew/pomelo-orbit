@@ -3,25 +3,20 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" :title="credential?.name ?? '凭据详情'" />
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          v-if="credential"
-          class="app-button h-9 px-3"
-          :disabled="operating"
-          @click="handleExport"
-        >
+        <button v-if="credential" class="app-button" :disabled="operating" @click="handleExport">
           <Download class="size-4" />
           导出
         </button>
         <button
           v-if="credential"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button h-9 px-4" @click="$router.push('/repository-credential')">
+        <button class="app-button" @click="$router.push('/repository-credential')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -36,27 +31,27 @@
       @edit="openEditModal"
     >
       <dl v-if="credential" class="app-detail-info-grid">
-        <div class="flex gap-2">
+        <div>
           <dt>名称</dt>
-          <dd class="text-foreground">{{ credential.name }}</dd>
+          <dd>{{ credential.name }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>类型</dt>
-          <dd class="text-foreground">{{ credentialTypeLabel(credential.type) }}</dd>
+          <dd>{{ credentialTypeLabel(credential.type) }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>子类</dt>
-          <dd class="text-foreground">
+          <dd>
             {{ credentialSubtypeLabel(credential.type, credential.subtype) }}
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>创建时间</dt>
           <dd class="text-muted-foreground">{{ formatTime(credential.created_at) }}</dd>
         </div>
-        <div class="flex gap-2 sm:col-span-2">
+        <div class="sm:col-span-2">
           <dt>凭据内容</dt>
-          <dd class="min-w-0 flex-1">
+          <dd class="flex-1">
             <SensitiveValue :value="credential.data" label="凭据内容" />
           </dd>
         </div>

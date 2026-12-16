@@ -5,7 +5,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="gateway"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="operating"
           @click="openDeployDialog"
         >
@@ -14,7 +14,7 @@
         </button>
         <button
           v-if="gateway"
-          class="app-button h-9 px-3"
+          class="app-button"
           :disabled="!gatewayRuntimeLogTarget"
           @click="openGatewayLogs"
         >
@@ -23,7 +23,7 @@
         </button>
         <button
           v-if="gateway"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating || !canStop"
           @click="openStopDialog"
         >
@@ -47,35 +47,35 @@
         @edit="openBasicInfoEditDialog"
       >
         <template #actions>
-          <button class="app-button h-9 px-3" @click="goWorkload">
+          <button class="app-button" @click="goWorkload">
             <Layers class="size-4" />
             {{ t('gateway.openWorkload') }}
           </button>
         </template>
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.name') }}</dt>
-            <dd class="text-foreground">{{ gateway.name }}</dd>
+            <dd>{{ gateway.name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.code') }}</dt>
-            <dd class="text-foreground text-sm">{{ gateway.code }}</dd>
+            <dd>{{ gateway.code }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>
               {{ t('gateway.fields.internalDomain') }}
             </dt>
-            <dd class="text-foreground">{{ gateway.internal_domain }}</dd>
+            <dd>{{ gateway.internal_domain }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.externalDomain') }}</dt>
-            <dd class="text-foreground">{{ gateway.external_domain || '-' }}</dd>
+            <dd>{{ gateway.external_domain || '-' }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(gateway.created_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.updatedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(gateway.updated_at) }}</dd>
           </div>
@@ -91,7 +91,7 @@
         <dl class="app-detail-info-grid">
           <div class="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
             <dt>{{ t('gateway.fields.restApiUrl') }}</dt>
-            <dd class="min-w-0 break-all">
+            <dd class="break-all">
               <a
                 :href="gateway.rest_api_url"
                 target="_blank"
@@ -105,11 +105,11 @@
           </div>
           <div class="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
             <dt>{{ t('gateway.fields.restApiHostUrl') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">{{ gateway.rest_api_host_url }}</dd>
+            <dd class="break-all">{{ gateway.rest_api_host_url }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.restReadyTimeout') }}</dt>
-            <dd class="text-foreground">{{ gateway.rest_ready_timeout_seconds }}s</dd>
+            <dd>{{ gateway.rest_ready_timeout_seconds }}s</dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -121,13 +121,13 @@
         @edit="openIngressEditDialog"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.defaultEntrypoint') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ gateway.default_entrypoint }}</AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.tlsMode') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ gateway.tls_mode }}</AppBadge>
@@ -143,19 +143,19 @@
         @edit="openCertificateEditDialog"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('gateway.fields.acmeProfile') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ acmeProfileLabel(gateway.acme_profile) }}</AppBadge>
             </dd>
           </div>
-          <div v-if="gateway.acme_profile" class="flex gap-2">
+          <div v-if="gateway.acme_profile">
             <dt>{{ t('gateway.fields.acmeEmail') }}</dt>
-            <dd class="text-foreground">{{ gateway.acme_email }}</dd>
+            <dd>{{ gateway.acme_email }}</dd>
           </div>
-          <div v-if="usesDNSProfile(gateway.acme_profile)" class="flex gap-2">
+          <div v-if="usesDNSProfile(gateway.acme_profile)">
             <dt>{{ t('gateway.fields.dnsApiToken') }}</dt>
-            <dd class="min-w-0 flex-1">
+            <dd class="flex-1">
               <SensitiveValue
                 :value="gateway.dns_api_token"
                 :label="t('gateway.fields.dnsApiToken')"

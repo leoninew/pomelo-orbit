@@ -5,7 +5,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="user && canWriteUsers && user.status === 'enabled'"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDisableModal"
         >
@@ -14,7 +14,7 @@
         </button>
         <button
           v-if="user && canWriteUsers && user.status === 'disabled'"
-          class="app-button h-9 px-3"
+          class="app-button"
           :disabled="operating"
           @click="handleEnable"
         >
@@ -23,14 +23,14 @@
         </button>
         <button
           v-if="user && canWriteUsers"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button h-9 px-4" @click="$router.push('/users')">
+        <button class="app-button" @click="$router.push('/users')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -45,15 +45,15 @@
       @edit="openEditModal"
     >
       <dl v-if="user" class="app-detail-info-grid">
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('userManagement.username') }}</dt>
-          <dd class="text-foreground">{{ user.username }}</dd>
+          <dd>{{ user.username }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('userManagement.email') }}</dt>
-          <dd class="text-foreground">{{ user.email }}</dd>
+          <dd>{{ user.email }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.status') }}</dt>
           <dd>
             <AppBadge variant="status" :tone="user.status === 'enabled' ? 'success' : 'default'">
@@ -61,23 +61,23 @@
             </AppBadge>
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('userManagement.authSource') }}</dt>
           <dd>
             <AppBadge variant="pill">{{ user.auth_source }}</AppBadge>
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.createdAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(user.created_at) }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('userManagement.lastLoginAt') }}</dt>
           <dd class="text-muted-foreground">
             {{ user.last_login_at ? formatTime(user.last_login_at) : '-' }}
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.updatedAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(user.updated_at) }}</dd>
         </div>

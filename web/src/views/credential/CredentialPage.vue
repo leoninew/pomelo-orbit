@@ -17,11 +17,11 @@
         @update:model-value="changeTypeFilter($event as CredentialType | '')"
       />
       <div class="flex items-center gap-3">
-        <button class="app-button px-5" @click="triggerImport">
+        <button class="app-button" @click="triggerImport">
           <Upload class="size-4" />
           导入
         </button>
-        <button class="app-button-primary px-5" @click="openCreateModal">
+        <button class="app-button-primary" @click="openCreateModal">
           <Plus class="size-4" />
           创建
         </button>

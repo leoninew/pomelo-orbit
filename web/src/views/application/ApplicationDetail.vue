@@ -15,7 +15,7 @@
           @search="handleVersionSearch"
         />
         <button
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="!application || operating"
           @click="openCreateVersionModal"
         >
@@ -25,7 +25,7 @@
         <template v-if="!versionsOnly">
           <button
             v-if="application"
-            class="app-button h-9 px-3"
+            class="app-button"
             :disabled="operating"
             @click="openEditModal"
           >
@@ -35,13 +35,13 @@
           <button
             v-if="application"
             :disabled="operating"
-            class="app-button-danger h-9 px-3"
+            class="app-button-danger"
             @click="openDeleteModal"
           >
             <Trash2 class="size-4" />
             {{ t('common.delete') }}
           </button>
-          <button class="app-button h-9 px-4" @click="router.push('/applications')">
+          <button class="app-button" @click="router.push('/applications')">
             <ArrowLeft class="size-4" />
             {{ t('common.back') }}
           </button>
@@ -109,15 +109,15 @@
               @edit="openEditModal"
             >
               <dl class="app-detail-info-grid">
-                <div class="flex gap-2">
+                <div>
                   <dt class="whitespace-nowrap">{{ t('common.name') }}</dt>
-                  <dd class="text-foreground">{{ application.name }}</dd>
+                  <dd>{{ application.name }}</dd>
                 </div>
-                <div class="flex gap-2">
+                <div>
                   <dt class="whitespace-nowrap">{{ t('application.code') }}</dt>
-                  <dd class="text-foreground text-sm">{{ application.code }}</dd>
+                  <dd>{{ application.code }}</dd>
                 </div>
-                <div class="flex gap-2">
+                <div>
                   <dt class="whitespace-nowrap">{{ t('application.kind') }}</dt>
                   <dd>
                     <AppBadge variant="pill" :tone="applicationKindTone(application.kind)">
@@ -125,11 +125,11 @@
                     </AppBadge>
                   </dd>
                 </div>
-                <div class="flex gap-2">
+                <div>
                   <dt class="whitespace-nowrap">{{ t('common.createdAt') }}</dt>
                   <dd class="text-muted-foreground">{{ formatTime(application.created_at) }}</dd>
                 </div>
-                <div class="flex gap-2">
+                <div>
                   <dt class="whitespace-nowrap">{{ t('common.updatedAt') }}</dt>
                   <dd class="text-muted-foreground">{{ formatTime(application.updated_at) }}</dd>
                 </div>

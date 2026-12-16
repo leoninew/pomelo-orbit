@@ -9,7 +9,7 @@
         @search="handleSearch"
       />
       <div v-if="canWriteUsers" class="flex items-center gap-3">
-        <button class="app-button-primary px-5" @click="openCreateDialog">
+        <button class="app-button-primary" @click="openCreateDialog">
           <Plus class="size-4" />
           {{ t('userManagement.create') }}
         </button>

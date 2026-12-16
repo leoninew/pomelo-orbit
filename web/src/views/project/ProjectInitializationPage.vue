@@ -10,7 +10,7 @@
     <AppLoadingState v-if="loading && !status" size="section" />
     <section v-else-if="loadError" class="app-surface space-y-4 p-6" aria-live="polite">
       <p class="text-sm text-destructive">{{ loadError }}</p>
-      <button type="button" class="app-button h-9 px-3" @click="reloadStatus">
+      <button type="button" class="app-button" @click="reloadStatus">
         {{ t('common.retry') }}
       </button>
     </section>
@@ -102,7 +102,7 @@
               <button
                 v-if="isRemoteSSH"
                 type="button"
-                class="app-button h-9 px-4"
+                class="app-button"
                 :disabled="operating || loadingSshCommand"
                 :aria-busy="loadingSshCommand"
                 @click="openSshCommand"
@@ -116,7 +116,7 @@
               </button>
               <button
                 type="submit"
-                class="app-button-primary h-9 px-4"
+                class="app-button-primary"
                 :disabled="operating || loadingSshCommand"
                 :aria-busy="activeOperation === 'saving'"
               >
@@ -194,7 +194,7 @@
             <div class="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
-                class="app-button h-9 px-4"
+                class="app-button"
                 :disabled="operating"
                 :aria-busy="activeOperation === 'probing'"
                 @click="probeEnvironment"
@@ -213,7 +213,7 @@
               <button
                 v-if="ciReturnTo && canContinueToGateway"
                 type="button"
-                class="app-button h-9 px-4"
+                class="app-button"
                 :disabled="operating"
                 @click="router.push(ciReturnTo)"
               >
@@ -221,7 +221,7 @@
               </button>
               <button
                 type="button"
-                class="app-button-primary h-9 px-4"
+                class="app-button-primary"
                 :disabled="operating || !canContinueToGateway"
                 @click="selectStep(3)"
               >
@@ -494,7 +494,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                class="app-button h-9 px-3"
+                class="app-button"
                 :disabled="operating"
                 @click="selectStep(selectedStep - 1)"
               >
@@ -504,7 +504,7 @@
               <button
                 v-if="ciReturnTo && status.status === 'needs_gateway'"
                 type="button"
-                class="app-button h-9 px-4"
+                class="app-button"
                 :disabled="operating"
                 @click="router.push(ciReturnTo)"
               >
@@ -512,7 +512,7 @@
               </button>
               <button
                 type="submit"
-                class="app-button-primary h-9 px-4"
+                class="app-button-primary"
                 :disabled="operating"
                 :aria-busy="activeOperation === 'creating'"
               >

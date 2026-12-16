@@ -7,10 +7,10 @@
         {{ t('forbidden.description') }}
       </p>
       <div class="mt-6 flex justify-center gap-3">
-        <button class="app-button-primary px-5" @click="router.push('/')">
+        <button class="app-button-primary" @click="router.push('/')">
           {{ t('forbidden.backHome') }}
         </button>
-        <button v-if="from" class="app-button px-5" @click="router.back()">
+        <button v-if="from" class="app-button" @click="router.back()">
           {{ t('common.back') }}
         </button>
       </div>

@@ -6,7 +6,7 @@
         <button
           v-if="run?.status === 'faulted'"
           :disabled="retrying"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           @click="handleRetry"
         >
           <RotateCcw class="size-4" />
@@ -15,7 +15,7 @@
         <button
           v-if="run && !isComplete(run.status)"
           :disabled="canceling"
-          class="app-button-destructive h-9 px-3"
+          class="app-button-destructive"
           @click="openCancelDialog"
         >
           <X class="size-4" />
@@ -24,7 +24,7 @@
         <button
           v-if="run && isComplete(run.status)"
           :disabled="deleting"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           @click="openDeleteDialog"
         >
           <Trash2 class="size-4" />
@@ -33,7 +33,7 @@
         <button
           v-if="run && !isComplete(run.status)"
           type="button"
-          class="app-button h-9 px-3"
+          class="app-button"
           :aria-pressed="isPolling"
           @click="togglePolling"
         >
@@ -43,12 +43,12 @@
         <button
           v-if="canReadAssistant && run && run.id === runId"
           type="button"
-          class="app-button h-9 px-3"
+          class="app-button"
           @click="investigateRun(run)"
         >
           {{ t('assistant.investigateWithAI') }}
         </button>
-        <button class="app-button h-9 px-4" @click="router.push('/pipeline-run')">
+        <button class="app-button" @click="router.push('/pipeline-run')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -60,11 +60,11 @@
     <div v-else-if="run" class="flex flex-col gap-4">
       <DetailInfoCard :title="t('pipelineRun.basicInfo')">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('pipelineRun.fields.runId') }}</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">{{ run.id }}</dd>
+            <dd class="break-all">{{ run.id }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>流水线</dt>
             <dd>
               <router-link :to="`/pipeline/${run.pipeline_id}`" class="app-link">
@@ -72,7 +72,7 @@
               </router-link>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('pipelineRun.fields.repository') }}</dt>
             <dd>
               <router-link :to="`/repository/${run.repository_id}`" class="app-link">
@@ -80,11 +80,11 @@
               </router-link>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('pipelineRun.fields.triggerBranch') }}</dt>
-            <dd class="text-foreground">{{ run.repository_ref }}</dd>
+            <dd>{{ run.repository_ref }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.status') }}</dt>
             <dd>
               <AppBadge variant="status" :tone="pipelineStatusTone">
@@ -92,29 +92,29 @@
               </AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>配置版本</dt>
             <dd>
               <AppBadge>v{{ run.pipeline_version }}</AppBadge>
             </dd>
           </div>
-          <div v-if="run.started_at" class="flex gap-2">
+          <div v-if="run.started_at">
             <dt>{{ t('pipelineRun.fields.startTime') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(run.started_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(run.created_at) }}</dd>
           </div>
-          <div v-if="run.started_at && run.finished_at" class="flex gap-2">
+          <div v-if="run.started_at && run.finished_at">
             <dt>{{ t('pipelineRun.fields.duration') }}</dt>
             <dd class="text-muted-foreground">
               {{ formatDuration(run.started_at, run.finished_at) }}
             </dd>
           </div>
-          <div v-if="run.error_message" class="flex gap-2 sm:col-span-2">
+          <div v-if="run.error_message" class="sm:col-span-2">
             <dt>{{ t('pipelineRun.fields.errorMessage') }}</dt>
-            <dd class="app-code-content min-w-0 whitespace-pre-wrap break-words text-destructive">
+            <dd class="app-code-content whitespace-pre-wrap break-words text-destructive">
               {{ run.error_message }}
             </dd>
           </div>
@@ -123,15 +123,15 @@
 
       <DetailInfoCard title="执行配置">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('pipelineRun.fields.triggerType') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ run.trigger }}</AppBadge>
             </dd>
           </div>
-          <div v-if="run.environment_id" class="flex gap-2">
+          <div v-if="run.environment_id">
             <dt>{{ t('pipelineRun.fields.executionEnvironment') }}</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link to="/environment" class="app-link">
                 {{ t('nav.environment') }}
               </router-link>
@@ -140,17 +140,17 @@
               </span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('pipelineRun.fields.snapshot') }}</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link :to="`/pipeline/snapshot/${run.snapshot_id}`" class="app-link break-all">
                 {{ run.snapshot_id }}
               </router-link>
             </dd>
           </div>
-          <div v-if="run.retry_of" class="flex gap-2">
+          <div v-if="run.retry_of">
             <dt>{{ t('pipelineRun.fields.retryOf') }}</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link :to="`/pipeline-run/${run.retry_of}`" class="app-link break-all">
                 {{ run.retry_of }}
               </router-link>
@@ -240,7 +240,7 @@
                         <template #trigger>
                           <button
                             type="button"
-                            class="app-icon-button size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            class="app-icon-button-danger size-7"
                             :title="t('pipelineRun.viewErrorDetails')"
                             :aria-label="t('pipelineRun.viewErrorDetails')"
                           >
@@ -322,7 +322,7 @@
             </thead>
             <tbody>
               <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
-                <td class="break-all text-sm">
+                <td class="break-all">
                   <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                     {{ artifact.id }}
                   </router-link>

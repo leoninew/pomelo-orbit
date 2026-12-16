@@ -5,14 +5,14 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="role && canWriteRoles"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button h-9 px-4" @click="$router.push('/roles')">
+        <button class="app-button" @click="$router.push('/roles')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -27,23 +27,23 @@
       @edit="openEditModal"
     >
       <dl v-if="role" class="app-detail-info-grid">
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('roleManagement.code') }}</dt>
-          <dd class="text-foreground text-sm">{{ role.code }}</dd>
+          <dd>{{ role.code }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.name') }}</dt>
-          <dd class="text-foreground">{{ role.name }}</dd>
+          <dd>{{ role.name }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.description') }}</dt>
-          <dd class="text-foreground">{{ role.description || '-' }}</dd>
+          <dd>{{ role.description || '-' }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.createdAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(role.created_at) }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.updatedAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(role.updated_at) }}</dd>
         </div>
@@ -111,7 +111,6 @@
           <AppTextarea
             id="role-description"
             v-model="form.description"
-            class="min-h-24"
             maxlength="500"
             :disabled="operating"
           />

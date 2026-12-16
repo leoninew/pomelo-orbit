@@ -10,7 +10,7 @@
       />
       <div class="flex items-center gap-3">
         <button
-          class="app-button-primary px-3"
+          class="app-button-primary"
           :disabled="status === 'loading'"
           @click="openCreateDialog"
         >

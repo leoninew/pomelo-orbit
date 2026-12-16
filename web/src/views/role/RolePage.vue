@@ -9,7 +9,7 @@
         @search="handleSearch"
       />
       <div v-if="canWriteRoles" class="flex items-center gap-3">
-        <button class="app-button-primary px-5" @click="openCreateDialog">
+        <button class="app-button-primary" @click="openCreateDialog">
           <Plus class="size-4" />
           {{ t('roleManagement.create') }}
         </button>
@@ -44,7 +44,7 @@
             <tr v-for="role in roles" :key="role.id">
               <td class="max-w-0 text-foreground">
                 <AppTruncatedText class="text-sm" :text="role.code" as-child>
-                  <router-link :to="`/role/${role.id}`" class="app-link text-sm">
+                  <router-link :to="`/role/${role.id}`" class="app-link">
                     {{ role.code }}
                   </router-link>
                 </AppTruncatedText>
@@ -131,12 +131,7 @@
           <label class="app-field-label block" for="role-description">
             {{ t('common.description') }}
           </label>
-          <AppTextarea
-            id="role-description"
-            v-model="form.description"
-            class="min-h-24"
-            maxlength="500"
-          />
+          <AppTextarea id="role-description" v-model="form.description" maxlength="500" />
         </div>
         <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
       </form>

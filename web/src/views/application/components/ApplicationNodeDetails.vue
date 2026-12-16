@@ -65,19 +65,19 @@
       >
         <div>
           <dt>{{ t('application.detail.fields.component') }}</dt>
-          <dd class="break-all text-foreground">{{ component.name }}</dd>
+          <dd class="break-all">{{ component.name }}</dd>
         </div>
         <div class="col-span-full">
           <dt>{{ t('application.detail.fields.image') }}</dt>
-          <dd class="break-all text-foreground">{{ component.image }}</dd>
+          <dd class="break-all">{{ component.image }}</dd>
         </div>
         <div>
           <dt>{{ t('application.componentDetail.fields.pullPolicy') }}</dt>
-          <dd class="text-foreground">{{ component.pull_policy }}</dd>
+          <dd>{{ component.pull_policy }}</dd>
         </div>
         <div>
           <dt>{{ t('application.componentDetail.fields.restartPolicy') }}</dt>
-          <dd class="text-foreground">{{ component.restart_policy || t('common.notSet') }}</dd>
+          <dd>{{ component.restart_policy || t('common.notSet') }}</dd>
         </div>
         <div class="col-span-full">
           <dt>{{ t('application.componentDetail.fields.containerEntrypoint') }}</dt>
@@ -95,7 +95,7 @@
         </div>
         <div v-if="component.artifact_local_image_sha256" class="col-span-full">
           <dt>{{ t('application.componentDetail.fields.imageSha256') }}</dt>
-          <dd class="break-all text-foreground">{{ component.artifact_local_image_sha256 }}</dd>
+          <dd class="break-all">{{ component.artifact_local_image_sha256 }}</dd>
         </div>
         <div>
           <dt>{{ t('common.createdAt') }}</dt>
@@ -109,7 +109,7 @@
       <dl v-else class="app-detail-fields grid grid-cols-1 gap-x-8 gap-y-3 @3xl:grid-cols-2">
         <div>
           <dt>{{ t('application.detail.fields.versionLabel') }}</dt>
-          <dd class="break-all text-foreground">{{ version.label }}</dd>
+          <dd class="break-all">{{ version.label }}</dd>
         </div>
         <div>
           <dt>{{ t('common.status') }}</dt>
@@ -121,11 +121,11 @@
         </div>
         <div>
           <dt>{{ t('application.detail.fields.components') }}</dt>
-          <dd class="text-foreground">{{ version.components.length }}</dd>
+          <dd>{{ version.components.length }}</dd>
         </div>
         <div class="col-span-full">
           <dt>{{ t('application.detail.fields.note') }}</dt>
-          <dd class="whitespace-pre-wrap break-words text-foreground">
+          <dd class="whitespace-pre-wrap break-words">
             {{ version.note || t('common.notSet') }}
           </dd>
         </div>
@@ -153,11 +153,11 @@
       <dl class="app-detail-fields grid grid-cols-1 gap-x-8 gap-y-3 @3xl:grid-cols-2">
         <div>
           <dt>{{ t('application.componentDetail.fields.user') }}</dt>
-          <dd class="break-words text-foreground">{{ component.user || t('common.notSet') }}</dd>
+          <dd class="break-words">{{ component.user || t('common.notSet') }}</dd>
         </div>
         <div>
           <dt>{{ t('application.componentDetail.fields.groupAdd') }}</dt>
-          <dd class="break-words text-foreground">
+          <dd class="break-words">
             {{ component.group_add.join(', ') || t('common.notSet') }}
           </dd>
         </div>

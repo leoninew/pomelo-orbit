@@ -49,14 +49,14 @@
         </ToggleGroupRoot>
         <button
           type="button"
-          class="app-button px-3"
+          class="app-button"
           :disabled="!projectStore.activeProjectId"
           @click="isStatusCheckDialogOpen = true"
         >
           <RefreshCw class="size-4" />
           {{ t('service.statusCheck.title') }}
         </button>
-        <button class="app-button-primary px-3" @click="openCreateDialog">
+        <button class="app-button-primary" @click="openCreateDialog">
           <Plus class="size-4" />
           {{ t('service.actions.create') }}
         </button>
@@ -181,7 +181,7 @@
                   </router-link>
                 </AppTruncatedText>
               </td>
-              <td class="text-foreground text-sm"><AppTruncatedText :text="svc.code" /></td>
+              <td class="text-foreground"><AppTruncatedText :text="svc.code" /></td>
               <td>
                 <AppTruncatedText :text="svc.version_label" as-child>
                   <router-link :to="`/version/${svc.version_id}`" class="app-link">

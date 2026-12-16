@@ -7,7 +7,7 @@
         <button
           v-if="routeData && !routeData.enabled"
           type="button"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="operating || isSyncDialogOpen"
           @click="handleSetEnabled(true)"
         >
@@ -17,7 +17,7 @@
         <button
           v-else-if="routeData"
           type="button"
-          class="app-button-warning h-9 px-3"
+          class="app-button-warning"
           :disabled="operating || isSyncDialogOpen"
           @click="handleSetEnabled(false)"
         >
@@ -27,7 +27,6 @@
         <button
           v-if="routeData"
           type="button"
-          class="h-9 px-3"
           :class="routeData.sync_status !== 'synced' ? 'app-button-warning' : 'app-button'"
           :disabled="operating || isSyncDialogOpen"
           @click="openSyncModal"
@@ -38,7 +37,7 @@
         <button
           v-if="gatewayRuntimeLogTarget"
           type="button"
-          class="app-button h-9 px-3"
+          class="app-button"
           :disabled="operating"
           @click="openGatewayLogs"
         >
@@ -48,14 +47,14 @@
         <button
           v-if="routeData"
           type="button"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button type="button" class="app-button h-9 px-4" @click="goToRoutes">
+        <button type="button" class="app-button" @click="goToRoutes">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -75,11 +74,11 @@
         @edit="openEditModal"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.name') }}</dt>
-            <dd class="text-foreground">{{ routeData.name }}</dd>
+            <dd>{{ routeData.name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.domain') }}</dt>
             <dd>
               <a
@@ -95,23 +94,23 @@
               <span v-else class="text-foreground">{{ routeData.domain }}</span>
             </dd>
           </div>
-          <div v-if="routeData.protocol === 'http'" class="flex gap-2">
+          <div v-if="routeData.protocol === 'http'">
             <dt>{{ t('route.fields.pathPrefix') }}</dt>
-            <dd class="text-foreground">{{ routeData.path_prefix }}</dd>
+            <dd>{{ routeData.path_prefix }}</dd>
           </div>
-          <div v-if="routeData.protocol === 'tcp'" class="flex gap-2">
+          <div v-if="routeData.protocol === 'tcp'">
             <dt>{{ t('route.fields.listenPort') }}</dt>
-            <dd class="text-foreground">{{ routeData.listen_port }}</dd>
+            <dd>{{ routeData.listen_port }}</dd>
           </div>
-          <div class="flex min-w-0 gap-2">
+          <div class="min-w-0">
             <dt>{{ t('route.fields.targetService') }}</dt>
-            <dd class="min-w-0"><RouteTargetServiceLink :route="routeData" /></dd>
+            <dd><RouteTargetServiceLink :route="routeData" /></dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.targetAddress') }}</dt>
-            <dd class="text-foreground">{{ routeTargetAddress(routeData) }}</dd>
+            <dd>{{ routeTargetAddress(routeData) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.status') }}</dt>
             <dd>
               <AppBadge variant="status" :tone="routeData.enabled ? 'success' : 'default'">
@@ -119,7 +118,7 @@
               </AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.syncStatus') }}</dt>
             <dd>
               <AppBadge variant="status" :tone="routeSyncStatusTone(routeData.sync_status)">
@@ -127,19 +126,19 @@
               </AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.syncedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(routeData.synced_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('route.fields.protocol') }}</dt>
-            <dd class="text-sm text-foreground">{{ routeData.protocol.toUpperCase() }}</dd>
+            <dd>{{ routeData.protocol.toUpperCase() }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(routeData.created_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.updatedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(routeData.updated_at) }}</dd>
           </div>
@@ -159,7 +158,7 @@
             </div>
             <button
               type="button"
-              class="app-button h-9 px-3"
+              class="app-button"
               :disabled="operating || isSyncDialogOpen || isEditDialogOpen"
               @click="openEditModal"
             >
@@ -168,10 +167,7 @@
             </button>
           </div>
 
-          <div
-            v-if="routeData.cert_summary"
-            class="space-y-2 rounded-md border border-border bg-muted/40 p-4 text-sm"
-          >
+          <div v-if="routeData.cert_summary" class="app-inset-panel space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-foreground">{{ t('route.certSummary.title') }}</span>
               <div class="flex flex-wrap items-center gap-2">
@@ -188,19 +184,19 @@
               </div>
             </div>
             <dl class="app-detail-info-grid">
-              <div class="flex gap-2">
+              <div>
                 <dt>{{ t('route.certSummary.dnsNames') }}</dt>
-                <dd class="break-all text-foreground">
+                <dd class="break-all">
                   {{ routeData.cert_summary.dns_names.join(', ') || '-' }}
                 </dd>
               </div>
-              <div class="flex gap-2">
+              <div>
                 <dt>{{ t('route.certSummary.notAfter') }}</dt>
-                <dd class="tabular-nums text-foreground">
+                <dd class="tabular-nums">
                   {{ formatTime(routeData.cert_summary.not_after) }}
                 </dd>
               </div>
-              <div v-if="routeData.cert_summary.issuer" class="flex gap-2">
+              <div v-if="routeData.cert_summary.issuer">
                 <dt>{{ t('route.certSummary.issuer') }}</dt>
                 <dd class="break-words text-muted-foreground">
                   {{ routeData.cert_summary.issuer }}

@@ -22,11 +22,11 @@
     </div>
 
     <div class="home-records">
-      <section class="min-w-0">
-        <div class="home-record-header">
-          <h2 class="text-base font-medium text-foreground">{{ t('home.recentBuilds') }}</h2>
+      <section class="app-detail-card min-w-0">
+        <div class="app-section-header home-record-header">
+          <h2 class="app-detail-section-title">{{ t('home.recentBuilds') }}</h2>
           <button
-            class="home-view-all app-link inline-flex items-center gap-1 text-sm"
+            class="home-view-all app-link inline-flex items-center gap-1"
             @click="router.push('/pipeline-run')"
           >
             {{ t('common.viewAll') }}
@@ -81,11 +81,11 @@
         </div>
       </section>
 
-      <section class="min-w-0">
-        <div class="home-record-header">
-          <h2 class="text-base font-medium text-foreground">{{ t('home.recentDeploys') }}</h2>
+      <section class="app-detail-card min-w-0">
+        <div class="app-section-header home-record-header">
+          <h2 class="app-detail-section-title">{{ t('home.recentDeploys') }}</h2>
           <button
-            class="home-view-all app-link inline-flex items-center gap-1 text-sm"
+            class="home-view-all app-link inline-flex items-center gap-1"
             @click="router.push('/deployments')"
           >
             {{ t('common.viewAll') }}

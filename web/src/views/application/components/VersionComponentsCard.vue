@@ -8,12 +8,7 @@
         class="min-w-0 flex-1"
         @search="handleSearch"
       />
-      <button
-        v-if="editable"
-        class="app-button-primary h-9 px-3"
-        :disabled="disabled"
-        @click="emit('add')"
-      >
+      <button v-if="editable" class="app-button-primary" :disabled="disabled" @click="emit('add')">
         <Plus class="size-4" />
         {{ t('common.add') }}
       </button>
@@ -47,8 +42,8 @@
                 class="max-w-xs"
               />
             </td>
-            <td class="text-muted-foreground text-sm">{{ component.pull_policy }}</td>
-            <td class="text-muted-foreground text-sm">{{ component.restart_policy }}</td>
+            <td class="text-muted-foreground">{{ component.pull_policy }}</td>
+            <td class="text-muted-foreground">{{ component.restart_policy }}</td>
             <td class="app-table-actions">
               <div v-if="editable" class="flex items-center gap-2">
                 <button class="app-link" :disabled="disabled" @click="emit('edit', component)">

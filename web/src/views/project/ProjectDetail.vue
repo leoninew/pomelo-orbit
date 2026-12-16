@@ -3,25 +3,21 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" :title="project?.name ?? t('project.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
-        <button v-if="project?.is_active" class="app-button h-9 px-4" @click="openEnvironment">
+        <button v-if="project?.is_active" class="app-button" @click="openEnvironment">
           <Server class="size-4" />
           {{ t('project.environment.title') }}
         </button>
-        <button
-          class="app-button h-9 px-3"
-          :disabled="operating || !project"
-          @click="exportHandover"
-        >
+        <button class="app-button" :disabled="operating || !project" @click="exportHandover">
           <Download class="size-4" />
           {{ t('project.exportHandover') }}
         </button>
-        <button class="app-button h-9 px-3" :disabled="operating" @click="openHandoverImport">
+        <button class="app-button" :disabled="operating" @click="openHandoverImport">
           <Upload class="size-4" />
           {{ t('project.importHandover') }}
         </button>
         <button
           v-if="project && project.is_active"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeprecateModal"
         >
@@ -29,16 +25,16 @@
           {{ t('project.deprecate') }}
         </button>
         <template v-else-if="project">
-          <button class="app-button h-9 px-3" :disabled="operating" @click="handleRestore">
+          <button class="app-button" :disabled="operating" @click="handleRestore">
             <RotateCcw class="size-4" />
             {{ t('project.restore') }}
           </button>
-          <button class="app-button-danger h-9 px-3" :disabled="operating" @click="openDeleteModal">
+          <button class="app-button-danger" :disabled="operating" @click="openDeleteModal">
             <Trash2 class="size-4" />
             {{ t('common.delete') }}
           </button>
         </template>
-        <button class="app-button h-9 px-4" @click="router.push('/projects')">
+        <button class="app-button" @click="router.push('/projects')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -53,15 +49,15 @@
       @edit="openEditModal"
     >
       <dl v-if="project" class="app-detail-info-grid">
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('project.name') }}</dt>
-          <dd class="text-foreground">{{ project.name }}</dd>
+          <dd>{{ project.name }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('project.code') }}</dt>
-          <dd class="text-foreground text-sm">{{ project.code }}</dd>
+          <dd>{{ project.code }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.status') }}</dt>
           <dd>
             <AppBadge v-if="project.is_active" variant="status" tone="success">
@@ -72,11 +68,11 @@
             </AppBadge>
           </dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.createdAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(project.created_at) }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>{{ t('common.updatedAt') }}</dt>
           <dd class="text-muted-foreground">{{ formatTime(project.updated_at) }}</dd>
         </div>
@@ -92,7 +88,7 @@
           class="min-w-0 flex-1"
           @search="handleMemberSearch"
         />
-        <button class="app-button-primary h-9 px-3" :disabled="operating" @click="openMemberModal">
+        <button class="app-button-primary" :disabled="operating" @click="openMemberModal">
           <UserPlus class="size-4" />
           {{ t('common.add') }}
         </button>

@@ -3,11 +3,11 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" :title="stage?.name || '阶段详情'" />
       <div class="flex flex-wrap items-center gap-2">
-        <button v-if="stage" class="app-button-danger h-9 px-3" @click="openDelete">
+        <button v-if="stage" class="app-button-danger" @click="openDelete">
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button h-9 px-3" @click="router.push('/pipeline-stage')">
+        <button class="app-button" @click="router.push('/pipeline-stage')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -22,27 +22,27 @@
     <template v-else-if="stage">
       <DetailInfoCard title="基本信息" editable @edit="openBasicEdit">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>名称</dt>
-            <dd class="text-foreground">{{ stage.name }}</dd>
+            <dd>{{ stage.name }}</dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>执行镜像</dt>
-            <dd class="min-w-0 break-all text-foreground">{{ stage.image }}</dd>
+            <dd class="break-all">{{ stage.image }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>版本</dt>
-            <dd class="text-foreground">v{{ stage.version }}</dd>
+            <dd>v{{ stage.version }}</dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>说明</dt>
-            <dd class="whitespace-pre-wrap text-foreground">{{ stage.description || '未填写' }}</dd>
+            <dd class="whitespace-pre-wrap">{{ stage.description || '未填写' }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(stage.created_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>更新时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(stage.updated_at) }}</dd>
           </div>
@@ -51,7 +51,7 @@
 
       <DetailInfoCard title="脚本" editable @edit="openScriptEdit">
         <template #actions>
-          <button v-if="stage.script" class="app-button h-9 px-3" @click="copyScript">
+          <button v-if="stage.script" class="app-button" @click="copyScript">
             <Copy class="size-4" />
             复制
           </button>
@@ -69,7 +69,7 @@
 
       <DetailInfoCard title="制品声明">
         <template #actions>
-          <button class="app-button-primary h-9 px-3" @click="() => openArtifact()">
+          <button class="app-button-primary" @click="() => openArtifact()">
             <Plus class="size-4" />
             添加制品
           </button>

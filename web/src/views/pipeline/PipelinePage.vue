@@ -16,7 +16,7 @@
           class="shrink-0"
           @search="searchPipelines"
         />
-        <button class="app-button-primary ml-auto shrink-0 px-4" @click="openCreateDialog">
+        <button class="app-button-primary ml-auto shrink-0" @click="openCreateDialog">
           <Plus class="size-4" />
           新建模板
         </button>

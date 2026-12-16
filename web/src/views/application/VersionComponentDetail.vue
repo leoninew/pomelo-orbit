@@ -7,25 +7,25 @@
       />
       <div class="flex flex-wrap items-center gap-2">
         <template v-if="canEdit && isNew">
-          <button class="app-button h-9 px-3" :disabled="operating" @click="goBack">
+          <button class="app-button" :disabled="operating" @click="goBack">
             <X class="size-4" />
             {{ t('application.componentDetail.actions.cancel') }}
           </button>
-          <button class="app-button-primary h-9 px-3" :disabled="operating" @click="save()">
+          <button class="app-button-primary" :disabled="operating" @click="save()">
             <Save class="size-4" />
             {{ t('application.componentDetail.actions.save') }}
           </button>
         </template>
         <button
           v-if="canEdit && !isNew"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="deleteDialogOpen = true"
         >
           <Trash2 class="size-4" />
           {{ t('application.componentDetail.actions.delete') }}
         </button>
-        <button class="app-button h-9 px-4" @click="goBack">
+        <button class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -130,54 +130,48 @@
 
             <dl v-else class="app-detail-fields grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
               <div class="min-w-0">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.detail.fields.component') }}
                 </dt>
-                <dd class="mt-1 break-words text-foreground">{{ form.name }}</dd>
+                <dd class="break-words">{{ form.name }}</dd>
               </div>
               <div class="min-w-0 sm:col-span-2">
-                <dt class="text-muted-foreground">{{ t('application.detail.fields.image') }}</dt>
-                <dd class="mt-1 break-all text-foreground">{{ form.image }}</dd>
+                <dt>{{ t('application.detail.fields.image') }}</dt>
+                <dd class="break-all">{{ form.image }}</dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.pullPolicy') }}
                 </dt>
-                <dd class="mt-1 text-foreground text-sm">{{ form.pull_policy }}</dd>
+                <dd>{{ form.pull_policy }}</dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.restartPolicy') }}
                 </dt>
-                <dd class="mt-1 text-foreground text-sm">
+                <dd>
                   {{ form.restart_policy || t('common.notSet') }}
                 </dd>
               </div>
               <div class="min-w-0 sm:col-span-2">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.containerEntrypoint') }}
                 </dt>
-                <dd v-if="!form.entrypoint" class="mt-1 text-foreground">
+                <dd v-if="!form.entrypoint">
                   {{ t('common.notSet') }}
                 </dd>
-                <dd
-                  v-else
-                  class="app-code-content mt-1 whitespace-pre-wrap break-words text-foreground"
-                >
+                <dd v-else class="app-code-content whitespace-pre-wrap break-words">
                   {{ form.entrypoint }}
                 </dd>
               </div>
               <div class="min-w-0 sm:col-span-2">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.command') }}
                 </dt>
-                <dd v-if="!form.command" class="mt-1 text-foreground">
+                <dd v-if="!form.command">
                   {{ t('common.notSet') }}
                 </dd>
-                <dd
-                  v-else
-                  class="app-code-content mt-1 whitespace-pre-wrap break-words text-foreground"
-                >
+                <dd v-else class="app-code-content whitespace-pre-wrap break-words">
                   {{ form.command }}
                 </dd>
               </div>
@@ -197,18 +191,18 @@
             />
             <dl v-else class="app-detail-fields grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
               <div class="min-w-0">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.user') }}
                 </dt>
-                <dd class="mt-1 break-words text-foreground">
+                <dd class="break-words">
                   {{ form.user || t('common.notSet') }}
                 </dd>
               </div>
               <div class="min-w-0">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.groupAdd') }}
                 </dt>
-                <dd class="mt-1 whitespace-pre-wrap break-words text-foreground">
+                <dd class="whitespace-pre-wrap break-words">
                   {{ form.group_add || t('common.notSet') }}
                 </dd>
               </div>
@@ -229,69 +223,69 @@
               class="app-detail-fields grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
             >
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.disabled') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_disabled ? t('common.yes') : t('common.no') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.testMode') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_test_mode || t('common.notSet') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.interval') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_interval || t('common.notSet') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.timeout') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_timeout || t('common.notSet') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.retries') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_retries || t('common.notSet') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.startPeriod') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_start_period || t('common.notSet') }}
                 </dd>
               </div>
               <div>
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.startInterval') }}
                 </dt>
-                <dd class="mt-1 text-foreground">
+                <dd>
                   {{ form.healthcheck_start_interval || t('common.notSet') }}
                 </dd>
               </div>
               <div class="sm:col-span-2 lg:col-span-3">
-                <dt class="text-muted-foreground">
+                <dt>
                   {{ t('application.componentDetail.fields.test') }}
                 </dt>
-                <dd v-if="!form.healthcheck_test" class="mt-1 text-foreground">
+                <dd v-if="!form.healthcheck_test">
                   {{ t('common.notSet') }}
                 </dd>
-                <dd v-else class="app-code-content mt-1 break-all text-foreground">
+                <dd v-else class="app-code-content break-all">
                   {{ form.healthcheck_test }}
                 </dd>
               </div>
@@ -302,7 +296,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openRecordDialog('dependencies')"
               >
@@ -354,7 +348,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openRecordDialog('ports')"
               >
@@ -377,8 +371,8 @@
                 </thead>
                 <tbody>
                   <tr v-for="(row, index) in form.ports" :key="`port-${index}`">
-                    <td class="text-foreground text-sm">{{ row.protocol || 'tcp' }}</td>
-                    <td class="text-foreground text-sm">{{ row.mode || 'host' }}</td>
+                    <td class="text-foreground">{{ row.protocol || 'tcp' }}</td>
+                    <td class="text-foreground">{{ row.mode || 'host' }}</td>
                     <td class="text-foreground">{{ row.host_port || '-' }}</td>
                     <td class="text-foreground">{{ row.container_port }}</td>
                     <td class="app-table-actions w-32">
@@ -421,7 +415,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openMountDialog()"
               >
@@ -444,7 +438,7 @@
                 </thead>
                 <tbody>
                   <tr v-for="(row, index) in form.mounts" :key="`mount-${index}`">
-                    <td class="min-w-28 text-foreground text-sm">
+                    <td class="min-w-28 text-foreground">
                       {{ mountTypeLabel(row.source_type) }}
                     </td>
                     <td class="min-w-56 break-all text-foreground">{{ row.source }}</td>
@@ -497,7 +491,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openRecordDialog('tmpfs')"
               >
@@ -520,7 +514,7 @@
                   <tr v-for="(row, index) in form.tmpfs" :key="`tmpfs-${index}`">
                     <td class="min-w-60 break-all text-foreground">{{ row.target }}</td>
                     <td class="min-w-52 text-foreground">{{ row.size_bytes }}</td>
-                    <td class="min-w-40 text-foreground text-sm">{{ row.mode }}</td>
+                    <td class="min-w-40 text-foreground">{{ row.mode }}</td>
                     <td class="app-table-actions w-32">
                       <div v-if="canEdit" class="flex items-center gap-3">
                         <button
@@ -556,25 +550,25 @@
             <dl class="app-detail-info-grid">
               <div>
                 <dt>{{ t('application.componentDetail.fields.limitCpus') }}</dt>
-                <dd class="text-foreground">
+                <dd>
                   {{ form.resources.limit_cpus || t('common.notSet') }}
                 </dd>
               </div>
               <div>
                 <dt>{{ t('application.componentDetail.fields.limitMemory') }}</dt>
-                <dd class="text-foreground">
+                <dd>
                   {{ form.resources.limit_memory || t('common.notSet') }}
                 </dd>
               </div>
               <div>
                 <dt>{{ t('application.componentDetail.fields.reservationCpus') }}</dt>
-                <dd class="text-foreground">
+                <dd>
                   {{ form.resources.reservation_cpus || t('common.notSet') }}
                 </dd>
               </div>
               <div>
                 <dt>{{ t('application.componentDetail.fields.reservationMemory') }}</dt>
-                <dd class="text-foreground">
+                <dd>
                   {{ form.resources.reservation_memory || t('common.notSet') }}
                 </dd>
               </div>
@@ -585,7 +579,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openRecordDialog('devices')"
               >
@@ -639,7 +633,7 @@
             <template #actions>
               <button
                 v-if="canEdit"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="operating"
                 @click="openRecordDialog('ulimits')"
               >
@@ -688,7 +682,7 @@
           </DetailInfoCard>
         </TabsContent>
 
-        <p v-if="formError" class="app-field-error text-sm">{{ formError }}</p>
+        <p v-if="formError" class="app-field-error">{{ formError }}</p>
       </TabsRoot>
     </template>
 

@@ -7,13 +7,13 @@
         :loading="status === 'loading'"
         @search="handleSearch"
       />
-      <button class="app-button-primary px-5" @click="openCreateModal">
+      <button class="app-button-primary" @click="openCreateModal">
         <Plus class="size-4" />
         创建
       </button>
     </ToolbarRoot>
 
-    <div class="repository-data">
+    <div class="repository-data app-list-surface">
       <AppLoadingState v-if="status === 'loading'" />
       <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
         <p class="text-sm">{{ error || '获取项目列表失败' }}</p>
@@ -51,13 +51,13 @@
                   <AppTruncatedText :text="p.name" class="min-w-0" />
                 </router-link>
               </td>
-              <td class="repository-code text-sm">
+              <td class="repository-code">
                 <span class="app-code-chip"><AppTruncatedText :text="p.code" /></span>
               </td>
               <td class="repository-location">
                 <AppTruncatedText :text="repositoryLocation(p)" />
               </td>
-              <td class="whitespace-nowrap text-foreground text-sm">
+              <td class="whitespace-nowrap text-foreground">
                 {{ p.repository_type === 'local_directory' ? '本地目录' : '远程 Git' }}
               </td>
               <td>

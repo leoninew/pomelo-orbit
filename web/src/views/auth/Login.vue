@@ -88,7 +88,7 @@
           <div class="space-y-1.5">
             <button
               type="submit"
-              class="app-button-primary flex w-full items-center justify-center gap-2"
+              class="app-button-primary w-full"
               :disabled="!canSubmit || loading"
             >
               {{ loginButtonLabel }}
@@ -112,7 +112,7 @@
 
           <button
             type="button"
-            class="app-button flex w-full items-center justify-center gap-2"
+            class="app-button w-full"
             :disabled="sessionExpired"
             @click="handleGoogleLogin"
           >

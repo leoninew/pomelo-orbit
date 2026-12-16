@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="breadcrumbs" title="执行快照" />
       <div class="flex flex-wrap items-center gap-2">
-        <button class="app-button h-9 px-3" @click="router.back()">
+        <button class="app-button" @click="router.back()">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -13,7 +13,7 @@
     <template v-else-if="snapshot">
       <DetailInfoCard title="冻结的流水线配置">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>流水线</dt>
             <dd>
               <router-link :to="`/pipeline/${snapshot.pipeline_id}`" class="app-link">
@@ -21,27 +21,25 @@
               </router-link>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>配置版本</dt>
-            <dd class="text-foreground">v{{ snapshot.pipeline_version }}</dd>
+            <dd>v{{ snapshot.pipeline_version }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>来源模板</dt>
-            <dd class="text-foreground">
-              {{ snapshot.source_template_name }} v{{ snapshot.source_template_version }}
-            </dd>
+            <dd>{{ snapshot.source_template_name }} v{{ snapshot.source_template_version }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>应用</dt>
-            <dd class="text-foreground">{{ snapshot.application_name || '未绑定' }}</dd>
+            <dd>{{ snapshot.application_name || '未绑定' }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>代码仓库</dt>
-            <dd class="text-foreground">{{ snapshot.repository_name }}</dd>
+            <dd>{{ snapshot.repository_name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>来源版本策略</dt>
-            <dd class="text-foreground">
+            <dd>
               {{
                 snapshot.version_fork_strategy === 'fixed'
                   ? `固定版本 ${snapshot.fixed_version_label || ''}`
@@ -51,7 +49,7 @@
               }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(snapshot.created_at) }}</dd>
           </div>

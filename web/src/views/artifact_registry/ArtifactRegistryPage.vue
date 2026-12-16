@@ -8,12 +8,7 @@
         :loading="listLoading"
         @search="search"
       />
-      <button
-        type="button"
-        class="app-button-primary px-5"
-        :disabled="!projectId"
-        @click="openEditor()"
-      >
+      <button type="button" class="app-button-primary" :disabled="!projectId" @click="openEditor()">
         <Plus class="size-4" aria-hidden="true" />
         创建
       </button>

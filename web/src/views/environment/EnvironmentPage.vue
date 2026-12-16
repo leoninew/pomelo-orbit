@@ -14,37 +14,37 @@
         @edit="openEditBaseDialog"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.platform') }}</dt>
-            <dd class="text-foreground">
+            <dd>
               {{ t(`project.environment.platforms.${environment.platform}`) }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.currentNode') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ environment.current_node_id || t('common.notSet') }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.activeAccess') }}</dt>
-            <dd class="min-w-0 break-all">
+            <dd class="break-all">
               <span v-if="activeAccess" class="text-foreground">{{ activeAccess.name }}</span>
               <span v-else class="text-muted-foreground">{{ t('common.notSet') }}</span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.gateway') }}</dt>
-            <dd class="text-foreground">
+            <dd>
               <router-link v-if="environment.gateway_application_id" to="/gateway" class="app-link">
                 {{ t('project.environment.openGateway') }}
               </router-link>
               <span v-else class="text-muted-foreground">{{ t('common.notSet') }}</span>
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>{{ t('project.environment.workspaceRoot') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ environment.workspace_root || t('common.notSet') }}
             </dd>
           </div>
@@ -55,7 +55,7 @@
         <template #actions>
           <button
             type="button"
-            class="app-button-primary h-9 px-3"
+            class="app-button-primary"
             :disabled="operating"
             @click="openCreateAccessDialog"
           >
@@ -80,7 +80,7 @@
           <button
             v-if="activeAccess?.target_type === 'ssh'"
             type="button"
-            class="app-button h-9 px-3"
+            class="app-button"
             :disabled="operating"
             @click="openSshCommand(activeAccess)"
           >
@@ -90,7 +90,7 @@
           <button
             v-if="activeAccess"
             type="button"
-            class="app-button h-9 px-3"
+            class="app-button"
             :disabled="operating || !canProbeActiveAccess"
             :aria-busy="probingAccessId === activeAccess.id"
             @click="probeAccess(activeAccess)"
@@ -114,7 +114,7 @@
             <span :tabindex="!activeAccess ? 0 : undefined">
               <button
                 type="button"
-                class="app-button-primary h-9 px-3"
+                class="app-button-primary"
                 :disabled="!activeAccess"
                 @click="showTerminal = true"
               >
@@ -130,13 +130,13 @@
           :message="t('project.environment.noActiveAccess')"
         />
         <dl v-else class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.activeAccess') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ activeAccess.name }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.lastProbeStatus') }}</dt>
             <dd>
               <AppBadge
@@ -151,7 +151,7 @@
               </span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('project.environment.lastProbeAt') }}</dt>
             <dd class="text-muted-foreground">
               {{
@@ -161,9 +161,9 @@
               }}
             </dd>
           </div>
-          <div v-if="activeAccess.target_type === 'ssh' && activeAccess.ssh" class="flex gap-2">
+          <div v-if="activeAccess.target_type === 'ssh' && activeAccess.ssh">
             <dt>{{ t('project.environment.hostIdentityPolicy') }}</dt>
-            <dd class="text-foreground">
+            <dd>
               {{
                 t(
                   `project.environment.hostIdentityPolicies.${activeAccess.ssh.host_identity_policy}`
@@ -171,18 +171,15 @@
               }}
             </dd>
           </div>
-          <div
-            v-if="activeAccess.target_type === 'ssh' && activeAccess.ssh"
-            class="flex gap-2 sm:col-span-2"
-          >
+          <div v-if="activeAccess.target_type === 'ssh' && activeAccess.ssh" class="sm:col-span-2">
             <dt>{{ t('project.environment.hostKeyFingerprint') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ activeAccess.ssh.host_key_fingerprint || t('common.notSet') }}
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>{{ t('project.environment.lastProbeDiagnostic') }}</dt>
-            <dd class="min-w-0 break-words text-muted-foreground">
+            <dd class="break-words text-muted-foreground">
               {{ activeAccess.last_probe_diagnostic || t('common.notSet') }}
             </dd>
           </div>

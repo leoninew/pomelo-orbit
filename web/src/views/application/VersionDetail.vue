@@ -6,13 +6,13 @@
         :title="version?.label || t('application.versionDetail.title')"
       />
       <div class="flex flex-wrap items-center gap-2">
-        <button v-if="version" class="app-button h-9 px-3" :disabled="operating" @click="preview">
+        <button v-if="version" class="app-button" :disabled="operating" @click="preview">
           <FileCode2 class="size-4" />
           {{ t('application.detail.actions.preview') }}
         </button>
         <button
           v-if="version && isEditable"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="operating"
           @click="handlePublish"
         >
@@ -20,26 +20,26 @@
         </button>
         <button
           v-else-if="version && isPublished"
-          class="app-button h-9 px-3"
+          class="app-button"
           :disabled="operating"
           @click="handleUnpublish"
         >
           <RotateCcw class="size-4" />
           {{ t('application.detail.actions.unpublish') }}
         </button>
-        <button v-if="version" class="app-button h-9 px-3" @click="openForkModal">
+        <button v-if="version" class="app-button" @click="openForkModal">
           {{ t('application.detail.actions.fork') }}
         </button>
         <button
           v-if="version"
           :disabled="operating"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           @click="openDeleteDialog"
         >
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button h-9 px-4" @click="goBack">
+        <button class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -56,11 +56,11 @@
         @edit="openBasicModal"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt class="whitespace-nowrap">{{ t('application.detail.fields.versionLabel') }}</dt>
-            <dd class="text-foreground">{{ version.label }}</dd>
+            <dd>{{ version.label }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt class="whitespace-nowrap">{{ t('common.status') }}</dt>
             <dd>
               <AppBadge variant="pill" :tone="versionStatusTone(version.status)">
@@ -68,13 +68,13 @@
               </AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt class="whitespace-nowrap">{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(version.created_at) }}</dd>
           </div>
-          <div v-if="version.note" class="flex gap-2">
+          <div v-if="version.note">
             <dt class="whitespace-nowrap">{{ t('application.detail.fields.note') }}</dt>
-            <dd class="text-foreground">{{ version.note }}</dd>
+            <dd>{{ version.note }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -94,7 +94,7 @@
         :title="t('application.versionDetail.title')"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt class="whitespace-nowrap">来源版本</dt>
             <dd>
               <router-link :to="`/version/${version.created_from_version_id}`" class="app-link">

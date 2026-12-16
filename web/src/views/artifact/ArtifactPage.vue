@@ -58,7 +58,7 @@
           </thead>
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
-              <td class="break-all text-sm">
+              <td class="break-all">
                 <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                   {{ artifact.id }}
                 </router-link>

@@ -6,18 +6,14 @@
         <button
           v-if="registry"
           type="button"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
           <Trash2 class="size-4" />
           删除
         </button>
-        <button
-          type="button"
-          class="app-button h-9 px-4"
-          @click="router.push('/artifact-registry')"
-        >
+        <button type="button" class="app-button" @click="router.push('/artifact-registry')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -32,25 +28,25 @@
       @edit="openEditModal"
     >
       <dl v-if="registry" class="app-detail-info-grid">
-        <div class="flex gap-2">
+        <div>
           <dt>ID</dt>
-          <dd class="min-w-0 break-all text-foreground">{{ registry.id }}</dd>
+          <dd class="break-all">{{ registry.id }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>名称</dt>
-          <dd class="min-w-0 break-words text-foreground">{{ registry.name }}</dd>
+          <dd class="break-words">{{ registry.name }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>Registry 主机</dt>
-          <dd class="min-w-0 break-all text-foreground">{{ registry.host }}</dd>
+          <dd class="break-all">{{ registry.host }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>默认命名空间</dt>
-          <dd class="min-w-0 break-all text-foreground">{{ registry.namespace || '无' }}</dd>
+          <dd class="break-all">{{ registry.namespace || '无' }}</dd>
         </div>
-        <div class="flex gap-2">
+        <div>
           <dt>推送凭据</dt>
-          <dd class="min-w-0 break-words">
+          <dd class="break-words">
             <router-link
               v-if="registry.credential_id"
               :to="`/repository-credential/${registry.credential_id}`"
@@ -108,7 +104,7 @@
           </thead>
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
-              <td class="break-all text-sm">
+              <td class="break-all">
                 <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                   {{ artifact.id }}
                 </router-link>

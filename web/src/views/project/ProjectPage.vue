@@ -21,11 +21,11 @@
         />
       </div>
       <div class="flex items-center gap-3">
-        <button class="app-button px-4" @click="openHandoverDialog">
+        <button class="app-button" @click="openHandoverDialog">
           <Upload class="size-4" />
           {{ t('project.importHandover') }}
         </button>
-        <button class="app-button-primary px-5" @click="openCreateDialog">
+        <button class="app-button-primary" @click="openCreateDialog">
           <Plus class="size-4" />
           {{ t('project.createProject') }}
         </button>
@@ -67,7 +67,7 @@
                   </router-link>
                 </AppTruncatedText>
               </td>
-              <td class="whitespace-nowrap text-foreground text-sm">{{ project.code }}</td>
+              <td class="whitespace-nowrap text-foreground">{{ project.code }}</td>
               <td>
                 <AppBadge v-if="project.is_active" variant="status" tone="success">
                   {{ t('project.active') }}
@@ -196,7 +196,7 @@
             @change="handleHandoverFile"
           />
           <div
-            class="flex min-h-28 flex-col gap-3 rounded-md border border-dashed bg-muted/20 p-4 sm:flex-row sm:items-center"
+            class="flex min-h-28 flex-col gap-3 rounded-md border border-dashed bg-card p-4 sm:flex-row sm:items-center"
             :class="[
               handoverErrors.file ? 'border-destructive' : 'border-input',
               operating ? 'cursor-not-allowed opacity-60' : 'hover:border-ring',
@@ -224,7 +224,7 @@
               <div class="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  class="app-button h-9 px-3"
+                  class="app-button"
                   :disabled="operating"
                   @click="selectHandoverFile"
                 >
@@ -233,7 +233,7 @@
                 </button>
                 <button
                   type="button"
-                  class="app-button h-9 w-9 p-0"
+                  class="app-button w-9 p-0"
                   :disabled="operating"
                   :aria-label="t('common.remove')"
                   :title="t('common.remove')"
@@ -249,7 +249,7 @@
               </p>
               <button
                 type="button"
-                class="app-button-primary h-9 shrink-0 px-3"
+                class="app-button-primary shrink-0"
                 :disabled="operating"
                 @click="selectHandoverFile"
               >

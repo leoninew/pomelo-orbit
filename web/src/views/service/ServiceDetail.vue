@@ -6,16 +6,11 @@
         :title="service?.application_name || t('service.detail.title')"
       />
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          v-if="service"
-          class="app-button h-9 px-3"
-          :disabled="operating"
-          @click="openCopyDialog"
-        >
+        <button v-if="service" class="app-button" :disabled="operating" @click="openCopyDialog">
           <Copy class="size-4" />
           {{ t('common.copy') }}
         </button>
-        <button v-if="service" class="app-button h-9 px-3" :disabled="operating" @click="preview">
+        <button v-if="service" class="app-button" :disabled="operating" @click="preview">
           <FileCode2 class="size-4" />
           {{ t('application.detail.actions.preview') }}
         </button>
@@ -28,7 +23,7 @@
           <span :tabindex="service.application_kind === 'gateway' ? 0 : undefined">
             <button
               v-if="service"
-              class="app-button-primary h-9 px-3"
+              class="app-button-primary"
               :disabled="operating || service.application_kind === 'gateway'"
               @click="openDeployDialog"
             >
@@ -39,7 +34,7 @@
         </AppTooltip>
         <button
           v-if="service"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating || !canStopService"
           @click="openStopDialog"
         >
@@ -48,14 +43,14 @@
         </button>
         <button
           v-if="service"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="operating || !canDeleteService"
           @click="openDeleteDialog"
         >
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button h-9 px-4" @click="router.push('/services')">
+        <button class="app-button" @click="router.push('/services')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -73,7 +68,7 @@
         @edit="openBasicEditDialog"
       >
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('service.fields.application') }}</dt>
             <dd>
               <router-link :to="`/application/${service.application_id}`" class="app-link">
@@ -81,11 +76,11 @@
               </router-link>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('service.fields.code') }}</dt>
-            <dd class="text-foreground text-sm">{{ service.code }}</dd>
+            <dd>{{ service.code }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('service.fields.version') }}</dt>
             <dd>
               <router-link :to="`/version/${service.version_id}`" class="app-link">
@@ -93,23 +88,23 @@
               </router-link>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.status') }}</dt>
             <dd>
               <ServiceStatusBadge :status="service.status" />
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>{{ t('service.fields.runtimeDirectory') }}</dt>
-            <dd class="min-w-0 break-all text-foreground">
+            <dd class="break-all">
               {{ service.runtime_directory || '-' }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.updatedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(service.updated_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(service.created_at) }}</dd>
           </div>

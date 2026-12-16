@@ -6,11 +6,11 @@
         :title="detail?.version_component?.name || '组件配置'"
       />
       <div class="flex flex-wrap items-center gap-2">
-        <button class="app-button-primary h-9 px-3" :disabled="operating || !detail" @click="save">
+        <button class="app-button-primary" :disabled="operating || !detail" @click="save">
           <Save class="size-4" />
           {{ t('common.save') }}
         </button>
-        <button class="app-button h-9 px-4" @click="router.push(`/service/${serviceId}`)">
+        <button class="app-button" @click="router.push(`/service/${serviceId}`)">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -52,12 +52,10 @@
                     v-model="editingRuntimeValue"
                     :options="field.values"
                     :aria-label="field.label"
-                    width-class="h-9 w-full"
                   />
                   <AppInput
                     v-else-if="editingRuntimeKey === field.key && field.kind === 'input'"
                     v-model="editingRuntimeValue"
-                    class="h-9"
                     :class="runtimeIdentityError(field) ? 'app-input-error' : ''"
                     :aria-label="field.label"
                     :aria-invalid="runtimeIdentityError(field) ? 'true' : undefined"
@@ -94,11 +92,7 @@
                 </td>
                 <td class="app-table-actions whitespace-nowrap">
                   <div v-if="editingRuntimeKey === field.key" class="flex h-9 items-center gap-2">
-                    <button
-                      class="text-muted-foreground hover:text-foreground"
-                      :disabled="operating"
-                      @click="cancelRuntimeEdit"
-                    >
+                    <button class="app-link-muted" :disabled="operating" @click="cancelRuntimeEdit">
                       {{ t('common.cancel') }}
                     </button>
                   </div>
@@ -108,7 +102,7 @@
                     </button>
                     <button
                       v-if="field.state.overridden"
-                      class="text-muted-foreground hover:text-foreground"
+                      class="app-link-muted"
                       :disabled="operating"
                       @click="resetRuntime(field)"
                     >
@@ -178,7 +172,7 @@
                 </td>
                 <td class="max-w-0">
                   <div v-if="editingResourceKey === field.key">
-                    <AppInput v-model="editingResourceValue" class="h-9" />
+                    <AppInput v-model="editingResourceValue" />
                   </div>
                   <AppTruncatedText
                     v-else
@@ -193,10 +187,7 @@
                 </td>
                 <td class="app-table-actions">
                   <div v-if="editingResourceKey === field.key" class="flex h-9 items-center gap-2">
-                    <button
-                      class="text-muted-foreground hover:text-foreground"
-                      @click="cancelResourceEdit"
-                    >
+                    <button class="app-link-muted" @click="cancelResourceEdit">
                       {{ t('common.cancel') }}
                     </button>
                   </div>
@@ -206,7 +197,7 @@
                     </button>
                     <button
                       v-if="field.value !== field.base"
-                      class="text-muted-foreground hover:text-foreground"
+                      class="app-link-muted"
                       @click="resetResourceToVersion(field)"
                     >
                       {{ t('service.componentDetail.reset') }}
@@ -304,7 +295,7 @@
                     </button>
                     <button
                       v-else-if="endpointHasChanges(endpoint)"
-                      class="text-muted-foreground hover:text-foreground"
+                      class="app-link-muted"
                       @click="resetEndpointToVersion(endpoint)"
                     >
                       {{ t('service.componentDetail.reset') }}
@@ -333,7 +324,7 @@
             </thead>
             <tbody>
               <tr v-for="mount in mountRows" :key="mount.target">
-                <td class="min-w-28 text-foreground text-sm">
+                <td class="min-w-28 text-foreground">
                   {{ mountTypeLabel(mount.source_type) }}
                 </td>
                 <td
@@ -379,7 +370,7 @@
                     </button>
                     <button
                       v-else-if="mountHasChanges(mount)"
-                      class="text-muted-foreground hover:text-foreground"
+                      class="app-link-muted"
                       :disabled="operating"
                       @click="resetMountToVersion(mount)"
                     >

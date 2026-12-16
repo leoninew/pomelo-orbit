@@ -18,7 +18,7 @@
         />
         <button
           v-if="canReadAssistant"
-          class="app-button h-9 px-3"
+          class="app-button"
           type="button"
           @click="router.push('/assistant?scope=cd')"
         >
@@ -51,7 +51,7 @@
           </thead>
           <tbody>
             <tr v-for="deployment in deployments" :key="deployment.id">
-              <td class="break-all text-sm">
+              <td class="break-all">
                 <router-link :to="`/deployment/${deployment.id}`" class="app-link">
                   {{ deployment.id }}
                 </router-link>

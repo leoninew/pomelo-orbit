@@ -8,7 +8,7 @@
         :loading="status === 'loading'"
         @search="handleSearch"
       />
-      <button class="app-button-primary px-5" @click="openCreateDialog">
+      <button class="app-button-primary" @click="openCreateDialog">
         <Plus class="size-4" aria-hidden="true" />
         {{ t('mcpAccessTokens.create') }}
       </button>
@@ -43,7 +43,7 @@
               <td>
                 <button
                   type="button"
-                  class="app-icon-button text-destructive"
+                  class="app-icon-button-danger"
                   :title="t('mcpAccessTokens.revoke')"
                   :aria-label="t('mcpAccessTokens.revoke')"
                   @click="openRevokeDialog(token.id)"

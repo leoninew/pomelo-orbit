@@ -16,7 +16,7 @@
         </button>
         <button
           v-if="isCancelable"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="isCancelling"
           @click="openCancelDialog"
         >
@@ -25,7 +25,7 @@
         </button>
         <button
           v-if="deployment && isCompleteDeployment"
-          class="app-button-danger h-9 px-3"
+          class="app-button-danger"
           :disabled="isDeleting"
           @click="openDeleteDialog"
         >
@@ -35,12 +35,12 @@
         <button
           v-if="canReadAssistant && deployment && deployment.id === deploymentId"
           type="button"
-          class="app-button h-9 px-3"
+          class="app-button"
           @click="investigateDeployment(deployment)"
         >
           {{ t('assistant.investigateWithAI') }}
         </button>
-        <button class="app-button h-9 px-4" @click="goBack">
+        <button class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ backButtonText }}
         </button>
@@ -52,11 +52,11 @@
     <div v-else-if="deployment" class="flex min-h-0 flex-1 flex-col gap-4">
       <DetailInfoCard class="shrink-0" title="部署概况">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>部署 ID</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">{{ deploymentId }}</dd>
+            <dd class="break-all">{{ deploymentId }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>{{ t('deployment.fields.service') }}</dt>
             <dd v-if="deployment.service_id">
               <router-link :to="`/service/${deployment.service_id}`" class="app-link">
@@ -65,7 +65,7 @@
             </dd>
             <dd v-else class="text-muted-foreground">-</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>状态</dt>
             <dd>
               <AppBadge variant="status" :tone="deploymentStatusTone">
@@ -73,27 +73,27 @@
               </AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(deployment.created_at) }}</dd>
           </div>
-          <div v-if="deployment.started_at" class="flex gap-2">
+          <div v-if="deployment.started_at">
             <dt>开始时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(deployment.started_at) }}</dd>
           </div>
-          <div v-if="deployment.finished_at" class="flex gap-2">
+          <div v-if="deployment.finished_at">
             <dt>完成时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(deployment.finished_at) }}</dd>
           </div>
-          <div v-if="deployment.started_at && deployment.finished_at" class="flex gap-2">
+          <div v-if="deployment.started_at && deployment.finished_at">
             <dt>耗时</dt>
             <dd class="text-muted-foreground">
               {{ formatDuration(deployment.started_at, deployment.finished_at) }}
             </dd>
           </div>
-          <div v-if="deployment.error_message" class="flex gap-2 sm:col-span-2">
+          <div v-if="deployment.error_message" class="sm:col-span-2">
             <dt>错误信息</dt>
-            <dd class="min-w-0 text-destructive">
+            <dd class="text-destructive">
               <pre class="app-code-content whitespace-pre-wrap break-words">{{
                 deployment.error_message
               }}</pre>
@@ -104,27 +104,27 @@
 
       <DetailInfoCard class="shrink-0" title="执行配置">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>操作类型</dt>
             <dd>
               <AppBadge variant="pill">{{ deployment.operation_type }}</AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>触发方式</dt>
             <dd>
               <AppBadge variant="pill">{{ deployment.trigger_type }}</AppBadge>
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>执行命令</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">
+            <dd class="break-all">
               {{ deployment.command_text || '未记录' }}
             </dd>
           </div>
-          <div v-if="deploymentPullPolicy" class="flex gap-2">
+          <div v-if="deploymentPullPolicy">
             <dt>{{ t('deployment.fields.pullPolicy') }}</dt>
-            <dd class="text-sm">{{ deploymentPullPolicy }}</dd>
+            <dd>{{ deploymentPullPolicy }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -139,7 +139,7 @@
           <button
             v-if="deployment.operation_type !== 'stop'"
             type="button"
-            class="app-icon-button size-8"
+            class="app-icon-button"
             :title="t('service.logs.title')"
             :aria-label="t('service.logs.title')"
             @click="isContainerLogDrawerOpen = true"

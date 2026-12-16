@@ -69,7 +69,7 @@
             <button
               v-if="activeConversation && canWrite"
               type="button"
-              class="app-icon-button text-[var(--orbit-signal-danger-ink)] hover:bg-[var(--orbit-signal-danger-soft)] hover:text-[var(--orbit-signal-danger-ink)]"
+              class="app-icon-button-danger"
               :aria-label="t('common.delete')"
               :title="t('common.delete')"
               :disabled="pending || deletingConversation"
@@ -129,11 +129,11 @@
                     {{ t('assistant.toolArguments') }}
                   </p>
                   <pre
-                    class="app-code-content mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/50 p-2 text-foreground"
+                    class="app-code-content mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
                     >{{ call.arguments_json }}</pre>
                   <p class="mt-2 text-sm text-muted-foreground">{{ t('assistant.toolResult') }}</p>
                   <pre
-                    class="app-code-content mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/50 p-2 text-foreground"
+                    class="app-code-content mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 text-foreground"
                     >{{ call.result_json }}</pre>
                 </details>
               </div>
@@ -196,7 +196,7 @@
               </p>
               <button
                 v-if="pending"
-                class="app-button ml-auto h-9 shrink-0 px-3"
+                class="app-button ml-auto shrink-0"
                 type="button"
                 @click="stopGeneration"
               >
@@ -205,7 +205,7 @@
               </button>
               <button
                 v-else
-                class="app-button-primary ml-auto h-9 shrink-0 px-3"
+                class="app-button-primary ml-auto shrink-0"
                 type="submit"
                 :disabled="historyLoading || deletingConversation || !draft.trim()"
               >
@@ -728,6 +728,7 @@
   .dialogue-notice {
     border: 1px solid var(--dialogue-border);
     background: var(--dialogue-surface);
+    box-shadow: var(--orbit-shadow-card);
   }
 
   .dialogue-message-user {
@@ -751,6 +752,7 @@
   .dialogue-composer {
     border: 1px solid hsl(var(--input));
     background: hsl(var(--card));
+    box-shadow: var(--orbit-shadow-card);
     transition:
       border-color 150ms,
       box-shadow 150ms;
@@ -762,7 +764,9 @@
 
   .dialogue-composer:focus-within {
     border-color: hsl(var(--ring));
-    box-shadow: 0 0 0 2px hsl(var(--ring) / 0.2);
+    box-shadow:
+      var(--orbit-shadow-card),
+      0 0 0 2px hsl(var(--ring) / 0.2);
   }
 
   .dialogue-composer-input {

@@ -88,7 +88,6 @@
                   <AppTextarea
                     v-else-if="item.type === 'string_list'"
                     v-model="drafts[item.key]!.text"
-                    class="min-h-24"
                     :aria-label="item.key"
                     :disabled="operating"
                   />
@@ -97,7 +96,7 @@
                     :model-value="drafts[item.key]!.text"
                     :type="item.type === 'integer' ? 'number' : item.secret ? 'password' : 'text'"
                     step="1"
-                    class="h-9 max-w-full"
+                    class="max-w-full"
                     :class="{ 'app-input-error': fieldErrors[item.key] }"
                     :aria-label="item.key"
                     :aria-invalid="!!fieldErrors[item.key]"
@@ -140,7 +139,7 @@
                   </button>
                   <button
                     :disabled="operating"
-                    class="text-muted-foreground hover:text-foreground"
+                    class="app-link-muted"
                     @click="cancelEdit(item.key)"
                   >
                     {{ t('common.cancel') }}
@@ -152,7 +151,7 @@
                   </button>
                   <button
                     :disabled="operating || !item.is_overridden"
-                    class="text-muted-foreground hover:text-foreground"
+                    class="app-link-muted"
                     @click="confirmReset(item.key)"
                   >
                     {{ t('common.reset') }}

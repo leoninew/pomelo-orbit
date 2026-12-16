@@ -5,26 +5,22 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="pipeline && !isTemplate"
-          class="app-button-primary h-9 px-3"
+          class="app-button-primary"
           :disabled="saving"
           @click="openRunDialog"
         >
           <Play class="size-4" />
           运行
         </button>
-        <button
-          v-if="pipeline && isTemplate"
-          class="app-button-primary h-9 px-3"
-          @click="goToInstantiation"
-        >
+        <button v-if="pipeline && isTemplate" class="app-button-primary" @click="goToInstantiation">
           <CopyPlus class="size-4" />
           复用
         </button>
-        <button v-if="pipeline" class="app-button-danger h-9 px-3" @click="deleteOpen = true">
+        <button v-if="pipeline" class="app-button-danger" @click="deleteOpen = true">
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button h-9 px-3" @click="router.push('/pipeline')">
+        <button class="app-button" @click="router.push('/pipeline')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -35,11 +31,11 @@
     <template v-else-if="pipeline">
       <DetailInfoCard title="基本信息" editable @edit="openInfoDialog">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>名称</dt>
-            <dd class="text-foreground">{{ pipeline.name }}</dd>
+            <dd>{{ pipeline.name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>类型</dt>
             <dd>
               <AppBadge :tone="isTemplate ? 'info' : 'success'" variant="category">
@@ -48,7 +44,7 @@
             </dd>
           </div>
           <template v-if="!isTemplate">
-            <div class="flex gap-2">
+            <div>
               <dt>代码仓库</dt>
               <dd>
                 <router-link :to="`/repository/${pipeline.repository_id}`" class="app-link">
@@ -56,7 +52,7 @@
                 </router-link>
               </dd>
             </div>
-            <div class="flex gap-2">
+            <div>
               <dt>应用</dt>
               <dd>
                 <router-link
@@ -70,19 +66,19 @@
               </dd>
             </div>
           </template>
-          <div class="flex gap-2">
+          <div>
             <dt>配置版本</dt>
-            <dd class="text-foreground">v{{ pipeline.version }}</dd>
+            <dd>v{{ pipeline.version }}</dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>说明</dt>
-            <dd class="text-foreground">{{ pipeline.description || '未填写' }}</dd>
+            <dd>{{ pipeline.description || '未填写' }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(pipeline.created_at) }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>更新时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(pipeline.updated_at) }}</dd>
           </div>
@@ -91,7 +87,7 @@
 
       <DetailInfoCard v-if="!isTemplate" title="来源与版本">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>来源模板</dt>
             <dd>
               <router-link :to="`/pipeline/${pipeline.source_pipeline_id}`" class="app-link">
@@ -99,9 +95,9 @@
               </router-link>
             </dd>
           </div>
-          <div v-if="hasApplicationBinding" class="flex gap-2">
+          <div v-if="hasApplicationBinding">
             <dt>来源版本</dt>
-            <dd class="text-foreground">{{ versionStrategyLabel }}</dd>
+            <dd>{{ versionStrategyLabel }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -110,7 +106,7 @@
         <template #actions>
           <button
             v-if="outdatedStages.length > 0"
-            class="app-button-warning h-9 px-3"
+            class="app-button-warning"
             :disabled="saving"
             @click="updateOutdatedStages"
           >
@@ -121,7 +117,7 @@
                 : '更新'
             }}
           </button>
-          <button class="app-button-primary h-9 px-3" @click="openStageDialog()">
+          <button class="app-button-primary" @click="openStageDialog()">
             <Plus class="size-4" />
             引入阶段
           </button>
@@ -273,7 +269,7 @@
 
       <DetailInfoCard :title="isTemplate ? '变量配置' : '变量管理'">
         <template #actions>
-          <button class="app-button-primary h-9 px-3" @click="openAddVariableDialog">
+          <button class="app-button-primary" @click="openAddVariableDialog">
             <Plus class="size-4" />
             添加自定义变量
           </button>
@@ -387,7 +383,7 @@
         <button
           v-if="editingStage?.latest_template_stage_version"
           type="button"
-          class="app-button-warning shrink-0 px-3"
+          class="app-button-warning shrink-0"
           @click="openTemplateUpdate"
         >
           更新至模板 v{{ editingStage.latest_template_stage_version }}
@@ -488,10 +484,10 @@
           </p>
           <div class="grid gap-2 sm:grid-cols-2">
             <pre
-              class="app-code-content whitespace-pre-wrap break-words bg-muted/40 p-2 text-muted-foreground"
+              class="app-code-content whitespace-pre-wrap break-words rounded-md border border-border bg-background p-2.5 text-muted-foreground"
               >{{ difference.current }}</pre>
             <pre
-              class="app-code-content whitespace-pre-wrap break-words bg-muted/40 p-2 text-foreground"
+              class="app-code-content whitespace-pre-wrap break-words rounded-md border border-border bg-background p-2.5 text-foreground"
               >{{ difference.target }}</pre>
           </div>
         </div>

@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" title="制品详情" />
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="app-button h-9 px-4" @click="router.push('/artifact')">
+        <button type="button" class="app-button" @click="router.push('/artifact')">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -15,17 +15,17 @@
     <template v-else-if="artifact">
       <DetailInfoCard title="基本信息">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>ID</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">{{ artifact.id }}</dd>
+            <dd class="break-all">{{ artifact.id }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>名称</dt>
-            <dd class="min-w-0 break-words text-foreground">{{ artifact.name }}</dd>
+            <dd class="break-words">{{ artifact.name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>制品仓库</dt>
-            <dd class="min-w-0 break-words text-foreground">
+            <dd class="break-words">
               <router-link
                 v-if="artifact.artifact_registry_id"
                 :to="`/artifact-registry/${artifact.artifact_registry_id}`"
@@ -39,33 +39,33 @@
               </span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>镜像名</dt>
-            <dd class="min-w-0 break-all text-foreground">{{ artifact.image_name }}</dd>
+            <dd class="break-all">{{ artifact.image_name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>Tag</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">{{ artifact.tag }}</dd>
+            <dd class="break-all">{{ artifact.tag }}</dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>镜像引用</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">
+            <dd class="break-all">
               {{ artifact.image_ref }}
             </dd>
           </div>
-          <div v-if="artifact.remote_digest" class="flex gap-2 sm:col-span-2">
+          <div v-if="artifact.remote_digest" class="sm:col-span-2">
             <dt>远端 Digest</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">
+            <dd class="break-all">
               {{ artifact.remote_digest }}
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>本地镜像 SHA256</dt>
-            <dd class="min-w-0 break-all text-sm text-foreground">
+            <dd class="break-all">
               {{ artifact.local_image_sha256 }}
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>创建时间</dt>
             <dd class="text-muted-foreground">{{ formatTime(artifact.created_at) }}</dd>
           </div>
@@ -74,13 +74,13 @@
 
       <DetailInfoCard title="构建来源">
         <dl class="app-detail-info-grid">
-          <div class="flex gap-2">
+          <div>
             <dt>流水线运行</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link
                 v-if="artifact.pipeline_run_exists"
                 :to="`/pipeline-run/${artifact.pipeline_run_id}`"
-                class="app-link break-all text-sm"
+                class="app-link break-all"
               >
                 {{ artifact.pipeline_run_id }}
               </router-link>
@@ -92,9 +92,9 @@
               </span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>流水线</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link
                 v-if="artifact.pipeline_id"
                 :to="`/pipeline/${artifact.pipeline_id}`"
@@ -105,13 +105,13 @@
               <span v-else class="text-foreground">{{ artifact.pipeline_name || '—' }}</span>
             </dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>构建阶段</dt>
-            <dd class="min-w-0 text-foreground">{{ artifact.stage_name }}</dd>
+            <dd>{{ artifact.stage_name }}</dd>
           </div>
-          <div class="flex gap-2">
+          <div>
             <dt>代码仓库</dt>
-            <dd class="min-w-0">
+            <dd>
               <router-link
                 v-if="artifact.repository_id"
                 :to="`/repository/${artifact.repository_id}`"
@@ -122,9 +122,9 @@
               <span v-else class="text-foreground">{{ artifact.repository_name || '—' }}</span>
             </dd>
           </div>
-          <div class="flex gap-2 sm:col-span-2">
+          <div class="sm:col-span-2">
             <dt>源码提交 SHA</dt>
-            <dd v-if="artifact.source_commit_sha" class="min-w-0 break-all text-sm text-foreground">
+            <dd v-if="artifact.source_commit_sha" class="break-all">
               {{ artifact.source_commit_sha }}
             </dd>
             <dd v-else class="text-muted-foreground">—</dd>
@@ -134,7 +134,7 @@
 
       <DetailInfoCard v-if="hasVersionLineage" title="版本关联">
         <dl class="app-detail-info-grid">
-          <div v-if="artifact.application_id && artifact.application_name" class="flex gap-2">
+          <div v-if="artifact.application_id && artifact.application_name">
             <dt>应用</dt>
             <dd>
               <router-link :to="`/application/${artifact.application_id}`" class="app-link">
@@ -142,10 +142,7 @@
               </router-link>
             </dd>
           </div>
-          <div
-            v-if="artifact.source_version_id && artifact.source_version_label"
-            class="flex gap-2"
-          >
+          <div v-if="artifact.source_version_id && artifact.source_version_label">
             <dt>来源版本</dt>
             <dd>
               <router-link :to="`/version/${artifact.source_version_id}`" class="app-link">
@@ -153,10 +150,7 @@
               </router-link>
             </dd>
           </div>
-          <div
-            v-if="artifact.generated_version_id && artifact.generated_version_label"
-            class="flex gap-2"
-          >
+          <div v-if="artifact.generated_version_id && artifact.generated_version_label">
             <dt>生成版本</dt>
             <dd>
               <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
@@ -170,7 +164,6 @@
               artifact.version_component_id &&
               artifact.version_component_name
             "
-            class="flex gap-2"
           >
             <dt>版本组件</dt>
             <dd>

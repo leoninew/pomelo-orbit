@@ -94,10 +94,9 @@ func TestCreateVersionFromDefinitionCreatesMappedDraftVersion(t *testing.T) {
 	if len(forked.Components) != 1 || forked.Components[0].User == nil || *forked.Components[0].User != user || forked.Components[0].GroupAdd[0] != "988" || !forked.Components[0].Mounts[0].Shared {
 		t.Fatal("fork lost runtime identity or shared mount")
 	}
-	buildArtifactId := "build-artifact"
 	built, err := service.ForkVersionForBuild(ctx, applicationport.BuildVersionForkInput{
 		ProjectId: "project-1", SourceVersionId: created.Version.Id, Label: "build-1",
-		Components: []applicationport.BuildVersionComponentUpdate{{ComponentName: "api", Image: "example/api:build", ArtifactId: &buildArtifactId}},
+		Components: []applicationport.BuildVersionComponentUpdate{{ComponentName: "api", Image: "example/api:build", ArtifactId: "build-artifact"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +105,7 @@ func TestCreateVersionFromDefinitionCreatesMappedDraftVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(builtComponents) != 1 || builtComponents[0].Image != "example/api:build" || builtComponents[0].User == nil || *builtComponents[0].User != user || len(builtComponents[0].GroupAdd) != 1 || builtComponents[0].GroupAdd[0] != "988" || len(builtComponents[0].Mounts) != 1 || !builtComponents[0].Mounts[0].Shared {
+	if len(builtComponents) != 1 || builtComponents[0].Image != "example/api:build" || builtComponents[0].ArtifactId == nil || *builtComponents[0].ArtifactId != "build-artifact" || builtComponents[0].User == nil || *builtComponents[0].User != user || len(builtComponents[0].GroupAdd) != 1 || builtComponents[0].GroupAdd[0] != "988" || len(builtComponents[0].Mounts) != 1 || !builtComponents[0].Mounts[0].Shared {
 		t.Fatalf("build fork lost runtime configuration: %+v", builtComponents)
 	}
 	updated, err := service.UpdateVersionComponentBasic(ctx, "user-1", "project-1", created.Version.Id, component.Id, applicationdto.VersionComponentBasicUpdateInput{

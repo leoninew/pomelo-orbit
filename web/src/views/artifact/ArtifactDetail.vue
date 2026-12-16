@@ -26,18 +26,7 @@
           <div>
             <dt>存储位置</dt>
             <dd class="break-words">
-              <AppBadge v-if="storageDisplay?.kind === 'local'">本地镜像</AppBadge>
-              <router-link
-                v-else-if="storageDisplay?.kind === 'registry'"
-                :to="`/artifact-registry/${storageDisplay.registryId}`"
-                class="app-link"
-              >
-                {{ storageDisplay.registryName }}
-              </router-link>
-              <span v-else-if="storageDisplay" class="inline-flex flex-wrap items-center gap-1.5">
-                <span>{{ storageDisplay.registryName }}</span>
-                <AppBadge>已删除</AppBadge>
-              </span>
+              <ArtifactStorageDisplay :artifact="artifact" />
             </dd>
           </div>
           <div>
@@ -79,19 +68,10 @@
           <div>
             <dt>流水线运行</dt>
             <dd>
-              <router-link
-                v-if="artifact.pipeline_run_exists"
-                :to="`/pipeline-run/${artifact.pipeline_run_id}`"
-                class="app-link break-all"
-              >
-                {{ artifact.pipeline_run_id }}
-              </router-link>
-              <span v-else class="inline-flex flex-wrap items-center gap-1.5">
-                <span class="break-all text-sm text-muted-foreground">
-                  {{ artifact.pipeline_run_id }}
-                </span>
-                <AppBadge>已删除</AppBadge>
-              </span>
+              <ArtifactPipelineRunLink
+                :pipeline-run-id="artifact.pipeline_run_id"
+                :pipeline-run-exists="artifact.pipeline_run_exists"
+              />
             </dd>
           </div>
           <div>
@@ -188,7 +168,8 @@
   import { computed, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { artifactApi } from '@/api/artifact/artifact';
-  import AppBadge from '@/components/ui/AppBadge.vue';
+  import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
+  import ArtifactStorageDisplay from '@/components/artifact/ArtifactStorageDisplay.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
@@ -197,7 +178,6 @@
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
   import { formatTime } from '@/utils/time';
-  import { resolveArtifactStorageDisplay } from './artifactFilter';
 
   const route = useRoute();
   const router = useRouter();
@@ -205,9 +185,6 @@
   const projectStore = useProjectStore();
   const artifactId = computed(() => String(route.params.id ?? ''));
   const artifact = ref<ArtifactResp>();
-  const storageDisplay = computed(() =>
-    artifact.value ? resolveArtifactStorageDisplay(artifact.value) : undefined
-  );
   const { loading, execute } = useStatusAsync();
   let requestId = 0;
 

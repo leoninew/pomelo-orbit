@@ -11,7 +11,7 @@ import (
 type BuildVersionComponentUpdate struct {
 	ComponentName    string
 	Image            string
-	ArtifactId       *string
+	ArtifactId       string
 	ArtifactName     string
 	LocalImageSha256 string
 	SourceCommitSha  string

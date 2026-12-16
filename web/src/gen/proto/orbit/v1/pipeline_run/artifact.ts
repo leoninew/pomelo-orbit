@@ -64,9 +64,6 @@ export interface PipelineRunOutputResp {
   location?: string | undefined;
   value?: string | undefined;
   value_format?: string | undefined;
-  image_ref?: string | undefined;
-  local_image_sha256?: string | undefined;
-  source_commit_sha?: string | undefined;
   created_at: string;
 }
 

@@ -54,27 +54,23 @@ type PipelineStageRun struct {
 	ErrorMessage  *string    `db:"error_message"`
 }
 
-// PipelineRunOutput records run-scoped stage outputs (command, file, or unpushed local docker_image).
+// PipelineRunOutput records run-scoped non-image stage outputs (command and file).
 type PipelineRunOutput struct {
-	Id               string    `db:"id"`
-	ProjectId        *string   `db:"project_id"`
-	PipelineRunId    string    `db:"pipeline_run_id"`
-	RepositoryId     string    `db:"repository_id"`
-	RepositoryName   string    `db:"repository_name"`
-	PipelineId       string    `db:"pipeline_id"`
-	PipelineName     string    `db:"pipeline_name"`
-	PipelineStageId  string    `db:"pipeline_stage_id"`
-	StageName        string    `db:"stage_name"`
-	Collector        string    `db:"collector"`
-	Name             string    `db:"name"`
-	Location         *string   `db:"location"`
-	Value            *string   `db:"value"`
-	ValueFormat      *string   `db:"value_format"`
-	ImageRef         *string   `db:"image_ref"`
-	LocalImageSha256 *string   `db:"local_image_sha256"`
-	SourceOutputId   *string   `db:"source_output_id"`
-	SourceCommitSha  *string   `db:"source_commit_sha"`
-	CreatedAt        time.Time `db:"created_at"`
+	Id              string    `db:"id"`
+	ProjectId       *string   `db:"project_id"`
+	PipelineRunId   string    `db:"pipeline_run_id"`
+	RepositoryId    string    `db:"repository_id"`
+	RepositoryName  string    `db:"repository_name"`
+	PipelineId      string    `db:"pipeline_id"`
+	PipelineName    string    `db:"pipeline_name"`
+	PipelineStageId string    `db:"pipeline_stage_id"`
+	StageName       string    `db:"stage_name"`
+	Collector       string    `db:"collector"`
+	Name            string    `db:"name"`
+	Location        *string   `db:"location"`
+	Value           *string   `db:"value"`
+	ValueFormat     *string   `db:"value_format"`
+	CreatedAt       time.Time `db:"created_at"`
 }
 
 // PipelineRunVersionBinding records the single source Version and optional

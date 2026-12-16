@@ -189,8 +189,7 @@ func ciPipelineRunOutputItem(item model.PipelineRunOutput) map[string]any {
 		"id": item.Id, "project_id": item.ProjectId, "pipeline_run_id": item.PipelineRunId, "repository_id": item.RepositoryId,
 		"repository_name": item.RepositoryName, "pipeline_id": item.PipelineId, "pipeline_name": item.PipelineName,
 		"pipeline_stage_id": item.PipelineStageId, "stage_name": item.StageName, "collector": item.Collector, "name": item.Name,
-		"location": item.Location, "value": item.Value, "value_format": item.ValueFormat, "image_ref": item.ImageRef,
-		"local_image_sha256": item.LocalImageSha256, "source_output_id": item.SourceOutputId, "source_commit_sha": item.SourceCommitSha,
+		"location": item.Location, "value": item.Value, "value_format": item.ValueFormat,
 		"created_at": formatTime(item.CreatedAt),
 	}
 }

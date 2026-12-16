@@ -6,6 +6,7 @@ import (
 	"time"
 
 	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
@@ -27,18 +28,16 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 			},
 		},
 	}
-	forker := &buildVersionForkerStoreAdapter{store: store}
 	before := time.Now().UTC()
-	artifactId := "artifact-1"
-	version, err := forkVersionForBuild(context.Background(), forker, applicationport.BuildVersionForkInput{
+	version, err := forkVersionForBuild(context.Background(), store, applicationport.BuildVersionForkInput{
 		ProjectId: "project-1", SourceVersionId: "version-source", Label: "build-1",
 		Components: []applicationport.BuildVersionComponentUpdate{
 			{
-				ComponentName: "api", Image: "example/api:build", ArtifactId: &artifactId, ArtifactName: "image",
+				ComponentName: "api", Image: "example/api:build", ArtifactId: "artifact-1", ArtifactName: "image",
 				LocalImageSha256: "sha256:abc", SourceCommitSha: "0123456789012345678901234567890123456789",
 			},
 			{
-				ComponentName: "worker", Image: "local-worker:dev", ArtifactId: nil, ArtifactName: "worker-image",
+				ComponentName: "worker", Image: "local-worker:dev", ArtifactId: "artifact-local", ArtifactName: "worker-image",
 				LocalImageSha256: "sha256:def", SourceCommitSha: "0123456789012345678901234567890123456789",
 			},
 		},
@@ -80,10 +79,29 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 		store.createdComponents[0].Artifact == nil || store.createdComponents[0].Artifact.ArtifactId != "artifact-1" {
 		t.Fatalf("registry-backed component artifact = %+v", store.createdComponents[0])
 	}
-	if store.createdComponents[1].ArtifactId != nil || store.createdComponents[1].Artifact == nil ||
-		store.createdComponents[1].Artifact.ArtifactId != "" || store.createdComponents[1].Artifact.ArtifactName != "worker-image" ||
+	if store.createdComponents[1].ArtifactId == nil || *store.createdComponents[1].ArtifactId != "artifact-local" ||
+		store.createdComponents[1].Artifact == nil || store.createdComponents[1].Artifact.ArtifactId != "artifact-local" ||
+		store.createdComponents[1].Artifact.ArtifactName != "worker-image" ||
 		store.createdComponents[1].Artifact.ImageRef != "local-worker:dev" || store.createdComponents[1].Artifact.LocalImageSha256 != "sha256:def" {
 		t.Fatalf("local-image component artifact = %+v", store.createdComponents[1])
+	}
+}
+
+func TestForkVersionForBuildRejectsEmptyArtifactId(t *testing.T) {
+	store := &buildVersionForkStoreStub{
+		source: model.Version{Id: "version-source", ApplicationId: "application-1", Label: "release-1"},
+		components: []model.VersionComponent{
+			{Id: "component-api", VersionId: "version-source", Name: "api", Image: "example/api:1"},
+		},
+	}
+	_, err := forkVersionForBuild(context.Background(), store, applicationport.BuildVersionForkInput{
+		ProjectId: "project-1", SourceVersionId: "version-source", Label: "build-1",
+		Components: []applicationport.BuildVersionComponentUpdate{
+			{ComponentName: "api", Image: "example/api:build", ArtifactId: "   ", ArtifactName: "image"},
+		},
+	})
+	if !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("empty artifact_id err = %v, want KindValidation", err)
 	}
 }
 
@@ -106,20 +124,4 @@ func (s *buildVersionForkStoreStub) CreateVersionWithVersionComponents(_ context
 	s.createdVersion = version
 	s.createdComponents = append([]model.VersionComponent(nil), components...)
 	return nil
-}
-
-type buildVersionForkerStoreAdapter struct {
-	store *buildVersionForkStoreStub
-}
-
-func (s buildVersionForkerStoreAdapter) Version(ctx context.Context, projectId, id string) (model.Version, error) {
-	return s.store.Version(ctx, projectId, id)
-}
-
-func (s buildVersionForkerStoreAdapter) VersionComponentsByVersion(ctx context.Context, projectId, versionId string) ([]model.VersionComponent, error) {
-	return s.store.VersionComponentsByVersion(ctx, projectId, versionId)
-}
-
-func (s buildVersionForkerStoreAdapter) CreateVersionWithVersionComponents(ctx context.Context, projectId string, version model.Version, components []model.VersionComponent) error {
-	return s.store.CreateVersionWithVersionComponents(ctx, projectId, version, components)
 }

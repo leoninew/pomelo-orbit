@@ -1,0 +1,38 @@
+<template>
+  <AppBadge v-if="display.kind === 'local'">本地镜像</AppBadge>
+  <template v-else-if="display.kind === 'registry'">
+    <AppTruncatedText v-if="truncate" :text="display.registryName" as-child>
+      <router-link :to="`/artifact-registry/${display.registryId}`" class="app-link">
+        {{ display.registryName }}
+      </router-link>
+    </AppTruncatedText>
+    <router-link v-else :to="`/artifact-registry/${display.registryId}`" class="app-link">
+      {{ display.registryName }}
+    </router-link>
+  </template>
+  <div v-else-if="truncate" class="flex min-w-0 items-center gap-1.5">
+    <AppTruncatedText :text="display.registryName" class="min-w-0 text-muted-foreground" />
+    <AppBadge class="shrink-0">已删除</AppBadge>
+  </div>
+  <span v-else class="inline-flex flex-wrap items-center gap-1.5">
+    <span>{{ display.registryName }}</span>
+    <AppBadge>已删除</AppBadge>
+  </span>
+</template>
+
+<script setup lang="ts">
+  import { computed } from 'vue';
+  import AppBadge from '@/components/ui/AppBadge.vue';
+  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
+  import { resolveArtifactStorageDisplay, type ArtifactStorageSource } from './artifactStorage';
+
+  const props = withDefaults(
+    defineProps<{
+      artifact: ArtifactStorageSource;
+      truncate?: boolean;
+    }>(),
+    { truncate: false }
+  );
+
+  const display = computed(() => resolveArtifactStorageDisplay(props.artifact));
+</script>

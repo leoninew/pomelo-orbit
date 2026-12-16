@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	pipelinerunv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/pipeline_run"
@@ -111,5 +112,10 @@ func TestArtifactAndRunOutputResponses(t *testing.T) {
 	})
 	if outputResp.Id != "out-1" || outputResp.Collector != "command" || outputResp.GetValue() != commit || outputResp.GetValueFormat() != format {
 		t.Fatalf("output response = %+v", &outputResp)
+	}
+	for _, removedField := range []string{"image_ref", "local_image_sha256", "source_commit_sha"} {
+		if outputResp.ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name(removedField)) != nil {
+			t.Fatalf("PipelineRunOutputResp still exposes removed field %q", removedField)
+		}
 	}
 }

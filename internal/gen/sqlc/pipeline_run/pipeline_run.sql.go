@@ -536,35 +536,30 @@ const insertPipelineRunOutput = `-- name: InsertPipelineRunOutput :exec
 INSERT INTO pipeline_run_output (
   id, project_id, pipeline_run_id, repository_id, repository_name,
   pipeline_id, pipeline_name, pipeline_stage_id, stage_name, collector,
-  name, location, value, value_format, image_ref, local_image_sha256,
-  source_output_id, created_at
+  name, location, value, value_format, created_at
 ) VALUES (
   ?, ?, ?, ?, ?,
   ?, ?, ?, ?, ?,
-  ?, ?, ?, ?, ?, ?,
-  ?, ?
+  ?, ?, ?, ?, ?
 )
 `
 
 type InsertPipelineRunOutputParams struct {
-	Id               string         `db:"id"`
-	ProjectId        sql.NullString `db:"project_id"`
-	PipelineRunId    string         `db:"pipeline_run_id"`
-	RepositoryId     string         `db:"repository_id"`
-	RepositoryName   string         `db:"repository_name"`
-	PipelineId       string         `db:"pipeline_id"`
-	PipelineName     string         `db:"pipeline_name"`
-	PipelineStageId  string         `db:"pipeline_stage_id"`
-	StageName        string         `db:"stage_name"`
-	Collector        string         `db:"collector"`
-	Name             string         `db:"name"`
-	Location         sql.NullString `db:"location"`
-	Value            sql.NullString `db:"value"`
-	ValueFormat      sql.NullString `db:"value_format"`
-	ImageRef         sql.NullString `db:"image_ref"`
-	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
-	SourceOutputId   sql.NullString `db:"source_output_id"`
-	CreatedAt        time.Time      `db:"created_at"`
+	Id              string         `db:"id"`
+	ProjectId       sql.NullString `db:"project_id"`
+	PipelineRunId   string         `db:"pipeline_run_id"`
+	RepositoryId    string         `db:"repository_id"`
+	RepositoryName  string         `db:"repository_name"`
+	PipelineId      string         `db:"pipeline_id"`
+	PipelineName    string         `db:"pipeline_name"`
+	PipelineStageId string         `db:"pipeline_stage_id"`
+	StageName       string         `db:"stage_name"`
+	Collector       string         `db:"collector"`
+	Name            string         `db:"name"`
+	Location        sql.NullString `db:"location"`
+	Value           sql.NullString `db:"value"`
+	ValueFormat     sql.NullString `db:"value_format"`
+	CreatedAt       time.Time      `db:"created_at"`
 }
 
 func (q *Queries) InsertPipelineRunOutput(ctx context.Context, arg InsertPipelineRunOutputParams) error {
@@ -583,9 +578,6 @@ func (q *Queries) InsertPipelineRunOutput(ctx context.Context, arg InsertPipelin
 		arg.Location,
 		arg.Value,
 		arg.ValueFormat,
-		arg.ImageRef,
-		arg.LocalImageSha256,
-		arg.SourceOutputId,
 		arg.CreatedAt,
 	)
 	return err
@@ -653,32 +645,25 @@ func (q *Queries) InsertPipelineStageRun(ctx context.Context, arg InsertPipeline
 
 const listPipelineRunOutputsByRun = `-- name: ListPipelineRunOutputsByRun :many
 SELECT
-  o.id,
-  o.project_id,
-  o.pipeline_run_id,
-  o.repository_id,
-  o.repository_name,
-  o.pipeline_id,
-  o.pipeline_name,
-  o.pipeline_stage_id,
-  o.stage_name,
-  o.collector,
-  o.name,
-  o.location,
-  o.value,
-  o.value_format,
-  o.image_ref,
-  o.local_image_sha256,
-  o.source_output_id,
-  source_output.value AS source_commit_sha,
-  o.created_at
-FROM pipeline_run_output AS o
-LEFT JOIN pipeline_run_output AS source_output
-  ON source_output.id = o.source_output_id
-  AND source_output.value_format = 'git_object_id'
-WHERE o.pipeline_run_id = ?
-  AND o.project_id = ?
-ORDER BY o.created_at, o.id
+  id,
+  project_id,
+  pipeline_run_id,
+  repository_id,
+  repository_name,
+  pipeline_id,
+  pipeline_name,
+  pipeline_stage_id,
+  stage_name,
+  collector,
+  name,
+  location,
+  value,
+  value_format,
+  created_at
+FROM pipeline_run_output
+WHERE pipeline_run_id = ?
+  AND project_id = ?
+ORDER BY created_at, id
 `
 
 type ListPipelineRunOutputsByRunParams struct {
@@ -687,25 +672,21 @@ type ListPipelineRunOutputsByRunParams struct {
 }
 
 type ListPipelineRunOutputsByRunRow struct {
-	Id               string         `db:"id"`
-	ProjectId        sql.NullString `db:"project_id"`
-	PipelineRunId    string         `db:"pipeline_run_id"`
-	RepositoryId     string         `db:"repository_id"`
-	RepositoryName   string         `db:"repository_name"`
-	PipelineId       string         `db:"pipeline_id"`
-	PipelineName     string         `db:"pipeline_name"`
-	PipelineStageId  string         `db:"pipeline_stage_id"`
-	StageName        string         `db:"stage_name"`
-	Collector        string         `db:"collector"`
-	Name             string         `db:"name"`
-	Location         sql.NullString `db:"location"`
-	Value            sql.NullString `db:"value"`
-	ValueFormat      sql.NullString `db:"value_format"`
-	ImageRef         sql.NullString `db:"image_ref"`
-	LocalImageSha256 sql.NullString `db:"local_image_sha256"`
-	SourceOutputId   sql.NullString `db:"source_output_id"`
-	SourceCommitSha  sql.NullString `db:"source_commit_sha"`
-	CreatedAt        time.Time      `db:"created_at"`
+	Id              string         `db:"id"`
+	ProjectId       sql.NullString `db:"project_id"`
+	PipelineRunId   string         `db:"pipeline_run_id"`
+	RepositoryId    string         `db:"repository_id"`
+	RepositoryName  string         `db:"repository_name"`
+	PipelineId      string         `db:"pipeline_id"`
+	PipelineName    string         `db:"pipeline_name"`
+	PipelineStageId string         `db:"pipeline_stage_id"`
+	StageName       string         `db:"stage_name"`
+	Collector       string         `db:"collector"`
+	Name            string         `db:"name"`
+	Location        sql.NullString `db:"location"`
+	Value           sql.NullString `db:"value"`
+	ValueFormat     sql.NullString `db:"value_format"`
+	CreatedAt       time.Time      `db:"created_at"`
 }
 
 func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]ListPipelineRunOutputsByRunRow, error) {
@@ -732,10 +713,6 @@ func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipel
 			&i.Location,
 			&i.Value,
 			&i.ValueFormat,
-			&i.ImageRef,
-			&i.LocalImageSha256,
-			&i.SourceOutputId,
-			&i.SourceCommitSha,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

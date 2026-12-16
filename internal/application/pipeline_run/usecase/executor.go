@@ -393,13 +393,9 @@ func (e Executor) archiveContainerImageArtifact(ctx context.Context, run model.P
 	if err != nil {
 		return err
 	}
-	resolvedProjectId := projectId
-	if resolvedProjectId == "" && run.ProjectId != nil {
-		resolvedProjectId = *run.ProjectId
-	}
 	created := model.RegistryArtifact{
 		Id:               idutil.NewId(),
-		ProjectId:        resolvedProjectId,
+		ProjectId:        projectId,
 		LocalImageSha256: imageId,
 		Name:             artifact.Name,
 		PipelineRunId:    run.Id,
@@ -514,14 +510,6 @@ func (e Executor) forkBuildVersion(ctx context.Context, projectId string, run mo
 	return forkBuildVersion(ctx, e.store, e.transactionRunner, e.versionForker, projectId, run, stages, runtimeDatetime)
 }
 
-type buildImageCandidate struct {
-	artifactId       *string
-	name             string
-	imageRef         string
-	localImageSha256 string
-	sourceCommitSha  string
-}
-
 func forkBuildVersion(ctx context.Context, store forkBuildVersionStore, transactionRunner pipelinerunport.TransactionRunner, versionForker applicationport.BuildVersionForker, projectId string, run model.PipelineRun, stages []model.StageDefinition, runtimeDatetime string) error {
 	binding, err := store.PipelineRunVersionBinding(ctx, projectId, run.Id)
 	if err != nil {
@@ -540,33 +528,26 @@ func forkBuildVersion(ctx context.Context, store forkBuildVersionStore, transact
 	if err != nil {
 		return fmt.Errorf("load pipeline registry artifacts: %w", err)
 	}
-	byStageOutput := make(map[string]buildImageCandidate, len(artifacts))
+	byStageOutput := make(map[string]model.RegistryArtifact, len(artifacts))
 	for _, artifact := range artifacts {
 		if artifact.ImageRef == "" || artifact.LocalImageSha256 == "" || artifact.SourceCommitSha == nil {
 			continue
 		}
-		artifactId := artifact.Id
-		byStageOutput[artifact.PipelineStageId+"\x00"+artifact.Name] = buildImageCandidate{
-			artifactId:       &artifactId,
-			name:             artifact.Name,
-			imageRef:         artifact.ImageRef,
-			localImageSha256: artifact.LocalImageSha256,
-			sourceCommitSha:  *artifact.SourceCommitSha,
-		}
+		byStageOutput[artifact.PipelineStageId+"\x00"+artifact.Name] = artifact
 	}
 	updates := make([]applicationport.BuildVersionComponentUpdate, 0)
 	for _, mapping := range componentMappings(stages) {
-		candidate, exists := byStageOutput[mapping.Stage.Id+"\x00"+mapping.Artifact.Name]
+		artifact, exists := byStageOutput[mapping.Stage.Id+"\x00"+mapping.Artifact.Name]
 		if !exists {
 			return fmt.Errorf("component-bound artifact %s from stage %s was not collected", mapping.Artifact.Name, mapping.Stage.Name)
 		}
 		updates = append(updates, applicationport.BuildVersionComponentUpdate{
 			ComponentName:    mapping.ComponentName,
-			Image:            candidate.imageRef,
-			ArtifactId:       candidate.artifactId,
-			ArtifactName:     candidate.name,
-			LocalImageSha256: candidate.localImageSha256,
-			SourceCommitSha:  candidate.sourceCommitSha,
+			Image:            artifact.ImageRef,
+			ArtifactId:       artifact.Id,
+			ArtifactName:     artifact.Name,
+			LocalImageSha256: artifact.LocalImageSha256,
+			SourceCommitSha:  *artifact.SourceCommitSha,
 		})
 	}
 	if len(updates) == 0 {
@@ -660,11 +641,11 @@ func (e Executor) createPipelineRunOutput(ctx context.Context, output model.Pipe
 func validatePipelineRunOutputPayload(output model.PipelineRunOutput) error {
 	switch output.Collector {
 	case "file":
-		if output.Location == nil || output.Value != nil || output.ValueFormat != nil || output.ImageRef != nil || output.LocalImageSha256 != nil {
+		if output.Location == nil || output.Value != nil || output.ValueFormat != nil {
 			return fmt.Errorf("invalid file output payload")
 		}
 	case "command":
-		if output.Location != nil || output.Value == nil || output.ImageRef != nil || output.LocalImageSha256 != nil || output.ValueFormat == nil || (*output.ValueFormat != "text" && *output.ValueFormat != "git_object_id") {
+		if output.Location != nil || output.Value == nil || output.ValueFormat == nil || (*output.ValueFormat != "text" && *output.ValueFormat != "git_object_id") {
 			return fmt.Errorf("invalid command output payload")
 		}
 	default:

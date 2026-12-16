@@ -111,22 +111,11 @@
                 <AppTruncatedText :text="artifact.image_ref" />
               </td>
               <td class="overflow-hidden">
-                <AppTruncatedText
-                  v-if="artifact.pipeline_run_exists"
-                  :text="artifact.pipeline_run_id"
-                  as-child
-                >
-                  <router-link :to="`/pipeline-run/${artifact.pipeline_run_id}`" class="app-link">
-                    {{ artifact.pipeline_run_id }}
-                  </router-link>
-                </AppTruncatedText>
-                <div v-else class="flex items-center gap-1.5 min-w-0">
-                  <AppTruncatedText
-                    :text="artifact.pipeline_run_id"
-                    class="min-w-0 text-muted-foreground"
-                  />
-                  <AppBadge class="shrink-0">已删除</AppBadge>
-                </div>
+                <ArtifactPipelineRunLink
+                  :pipeline-run-id="artifact.pipeline_run_id"
+                  :pipeline-run-exists="artifact.pipeline_run_exists"
+                  truncate
+                />
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
@@ -196,7 +185,7 @@
   import { useRouter } from 'vue-router';
   import { artifactApi } from '@/api/artifact/artifact';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
-  import AppBadge from '@/components/ui/AppBadge.vue';
+  import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';

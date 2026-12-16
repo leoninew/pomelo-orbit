@@ -58,9 +58,6 @@ message PipelineRunOutputResp {
   optional string location = 11;
   optional string value = 12;
   optional string value_format = 13;
-  optional string image_ref = 14;
-  optional string local_image_sha256 = 15;
-  optional string source_commit_sha = 16;
   string created_at = 17;
 }
 

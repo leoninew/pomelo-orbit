@@ -39,11 +39,11 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	localRef, localSha, sourceId := "local-app:dev", "sha256:local111", "output-cmd"
+	reportLocation := "/artifacts/report.txt"
 	if err := repository.CreatePipelineRunOutput(ctx, model.PipelineRunOutput{
-		Id: "output-image", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
-		PipelineId: "pipeline-1", PipelineName: "Pipeline", PipelineStageId: "stage-1", StageName: "Build", Collector: "docker_image", Name: "image",
-		ImageRef: &localRef, LocalImageSha256: &localSha, SourceOutputId: &sourceId, CreatedAt: createdAt.Add(time.Second),
+		Id: "output-file", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
+		PipelineId: "pipeline-1", PipelineName: "Pipeline", PipelineStageId: "stage-1", StageName: "Build", Collector: "file", Name: "report",
+		Location: &reportLocation, CreatedAt: createdAt.Add(time.Second),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,11 +68,14 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list outputs by run: %v", err)
 	}
-	if len(runOutputs) != 2 || runOutputs[0].Id != "output-cmd" || runOutputs[1].Id != "output-image" {
+	if len(runOutputs) != 2 || runOutputs[0].Id != "output-cmd" || runOutputs[1].Id != "output-file" {
 		t.Fatalf("run outputs=%+v", runOutputs)
 	}
-	if runOutputs[1].SourceCommitSha == nil || *runOutputs[1].SourceCommitSha != commitVal {
-		t.Fatalf("local image output source commit sha=%v, want %q", runOutputs[1].SourceCommitSha, commitVal)
+	if runOutputs[0].Value == nil || *runOutputs[0].Value != commitVal || runOutputs[0].ValueFormat == nil || *runOutputs[0].ValueFormat != commitFmt {
+		t.Fatalf("command run output=%+v", runOutputs[0])
+	}
+	if runOutputs[1].Collector != "file" || runOutputs[1].Location == nil || *runOutputs[1].Location != reportLocation {
+		t.Fatalf("file run output=%+v", runOutputs[1])
 	}
 	cmdOutput, err := repository.CommandOutputByRunStageAndName(ctx, projectId, "run-1", "stage-1", "commit")
 	if err != nil || cmdOutput.Id != "output-cmd" || cmdOutput.Value == nil || *cmdOutput.Value != commitVal {

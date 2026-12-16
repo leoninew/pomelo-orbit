@@ -15,7 +15,7 @@
         <ArtifactRegistrySelect
           :model-value="query.artifact_registry_id"
           :project-id="projectStore.activeProjectId"
-          :disabled="!projectStore.activeProjectId || isRegistryFilterDisabled(query.storage_type)"
+          :disabled="!projectStore.activeProjectId || query.storage_type === 'local'"
           placeholder="筛选制品仓库"
           width-class="app-toolbar-select"
           @update:model-value="handleRegistryChange"
@@ -68,51 +68,24 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="{ artifact, storage } in artifactRows" :key="artifact.id">
+            <tr v-for="artifact in artifacts" :key="artifact.id">
               <td class="break-all">
                 <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                   {{ artifact.id }}
                 </router-link>
               </td>
               <td class="overflow-hidden">
-                <AppBadge v-if="storage.kind === 'local'">本地镜像</AppBadge>
-                <AppTruncatedText
-                  v-else-if="storage.kind === 'registry'"
-                  :text="storage.registryName"
-                  as-child
-                >
-                  <router-link :to="`/artifact-registry/${storage.registryId}`" class="app-link">
-                    {{ storage.registryName }}
-                  </router-link>
-                </AppTruncatedText>
-                <div v-else class="flex min-w-0 items-center gap-1.5">
-                  <AppTruncatedText
-                    :text="storage.registryName"
-                    class="min-w-0 text-muted-foreground"
-                  />
-                  <AppBadge class="shrink-0">已删除</AppBadge>
-                </div>
+                <ArtifactStorageDisplay :artifact="artifact" truncate />
               </td>
               <td class="overflow-hidden text-foreground">
                 <AppTruncatedText :text="artifact.image_ref" />
               </td>
               <td class="overflow-hidden">
-                <AppTruncatedText
-                  v-if="artifact.pipeline_run_exists"
-                  :text="artifact.pipeline_run_id"
-                  as-child
-                >
-                  <router-link :to="`/pipeline-run/${artifact.pipeline_run_id}`" class="app-link">
-                    {{ artifact.pipeline_run_id }}
-                  </router-link>
-                </AppTruncatedText>
-                <div v-else class="flex min-w-0 items-center gap-1.5">
-                  <AppTruncatedText
-                    :text="artifact.pipeline_run_id"
-                    class="min-w-0 text-muted-foreground"
-                  />
-                  <AppBadge class="shrink-0">已删除</AppBadge>
-                </div>
+                <ArtifactPipelineRunLink
+                  :pipeline-run-id="artifact.pipeline_run_id"
+                  :pipeline-run-exists="artifact.pipeline_run_exists"
+                  truncate
+                />
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
@@ -150,9 +123,10 @@
 <script setup lang="ts">
   import { computed, reactive, ref, watch } from 'vue';
   import { artifactApi } from '@/api/artifact/artifact';
+  import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
+  import ArtifactStorageDisplay from '@/components/artifact/ArtifactStorageDisplay.vue';
   import ArtifactRegistrySelect from '@/components/artifact_registry/ArtifactRegistrySelect.vue';
   import RepositorySelect from '@/components/repository/RepositorySelect.vue';
-  import AppBadge from '@/components/ui/AppBadge.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
@@ -167,20 +141,12 @@
     applyRegistryFilter,
     applyStorageTypeFilter,
     createDefaultArtifactFilter,
-    isRegistryFilterDisabled,
-    resolveArtifactStorageDisplay,
     toArtifactListFilterParams,
     type ArtifactStorageFilter,
   } from './artifactFilter';
 
   const projectStore = useProjectStore();
   const artifacts = ref<ArtifactResp[]>([]);
-  const artifactRows = computed(() =>
-    artifacts.value.map((artifact) => ({
-      artifact,
-      storage: resolveArtifactStorageDisplay(artifact),
-    }))
-  );
   const listLoading = ref(false);
   const listError = ref('');
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });

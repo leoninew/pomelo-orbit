@@ -1618,7 +1618,7 @@ export default {
     invalidViewMode: 'Invalid view mode',
     variableSnapshot: 'Variable Snapshot',
     artifacts: 'Artifacts',
-    registryArtifacts: 'Image Artifacts',
+    imageArtifacts: 'Image Artifacts',
     outputs: 'Run Outputs',
     log: 'Log',
     logLoading: 'Loading logs...',

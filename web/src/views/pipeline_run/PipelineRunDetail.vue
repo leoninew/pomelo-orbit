@@ -290,7 +290,7 @@
         <VariableDeclarationsTable :variables="runVariables" :readonly="true" />
       </DetailInfoCard>
 
-      <DetailInfoCard :title="t('pipelineRun.registryArtifacts')">
+      <DetailInfoCard :title="t('pipelineRun.imageArtifacts')">
         <template #actions>
           <SearchControl
             v-model="artifactSearchText"
@@ -321,30 +321,14 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="{ artifact, storage } in filteredArtifactRows" :key="artifact.id">
+              <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
                 <td class="break-all">
                   <router-link :to="`/artifact/${artifact.id}`" class="app-link">
                     {{ artifact.id }}
                   </router-link>
                 </td>
                 <td class="overflow-hidden">
-                  <AppBadge v-if="storage.kind === 'local'">本地镜像</AppBadge>
-                  <AppTruncatedText
-                    v-else-if="storage.kind === 'registry'"
-                    :text="storage.registryName"
-                    as-child
-                  >
-                    <router-link :to="`/artifact-registry/${storage.registryId}`" class="app-link">
-                      {{ storage.registryName }}
-                    </router-link>
-                  </AppTruncatedText>
-                  <div v-else class="flex min-w-0 items-center gap-1.5">
-                    <AppTruncatedText
-                      :text="storage.registryName"
-                      class="min-w-0 text-muted-foreground"
-                    />
-                    <AppBadge class="shrink-0">已删除</AppBadge>
-                  </div>
+                  <ArtifactStorageDisplay :artifact="artifact" truncate />
                 </td>
                 <td class="overflow-hidden text-foreground">
                   <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
@@ -503,9 +487,9 @@
   import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
+  import ArtifactStorageDisplay from '@/components/artifact/ArtifactStorageDisplay.vue';
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
-  import { resolveArtifactStorageDisplay } from '../artifact/artifactFilter';
   import { archiveImageRef } from '../pipeline/archiveBindings';
   import { artifactOutput, filterRunArtifacts, filterRunOutputs } from './artifactOutput';
 
@@ -609,12 +593,6 @@
 
   const filteredArtifacts = computed(() =>
     filterRunArtifacts(artifacts.value, appliedArtifactSearch.value)
-  );
-  const filteredArtifactRows = computed(() =>
-    filteredArtifacts.value.map((artifact) => ({
-      artifact,
-      storage: resolveArtifactStorageDisplay(artifact),
-    }))
   );
 
   const filteredOutputs = computed(() =>

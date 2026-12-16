@@ -53,10 +53,10 @@ func TestForkBuildVersionCompletesBindingInForkTransaction(t *testing.T) {
 		t.Fatalf("fork input=%+v", forker.input)
 	}
 	pushedUpdate, localUpdate := forker.input.Components[0], forker.input.Components[1]
-	if pushedUpdate.ComponentName != "api" || pushedUpdate.Image != "registry.example/team/api:run-1" || pushedUpdate.ArtifactId == nil || *pushedUpdate.ArtifactId != "artifact-1" {
+	if pushedUpdate.ComponentName != "api" || pushedUpdate.Image != "registry.example/team/api:run-1" || pushedUpdate.ArtifactId != "artifact-1" {
 		t.Fatalf("pushed update=%+v", pushedUpdate)
 	}
-	if localUpdate.ComponentName != "worker" || localUpdate.Image != "local-worker:dev" || localUpdate.ArtifactId == nil || *localUpdate.ArtifactId != "artifact-local" || localUpdate.LocalImageSha256 != "sha256:def" || localUpdate.SourceCommitSha != "0123456789012345678901234567890123456789" {
+	if localUpdate.ComponentName != "worker" || localUpdate.Image != "local-worker:dev" || localUpdate.ArtifactId != "artifact-local" || localUpdate.LocalImageSha256 != "sha256:def" || localUpdate.SourceCommitSha != "0123456789012345678901234567890123456789" {
 		t.Fatalf("local update=%+v", localUpdate)
 	}
 }
@@ -257,10 +257,8 @@ func TestValidatePipelineRunOutputPayload(t *testing.T) {
 			},
 		},
 		{
-			name: "docker image is rejected as run output",
-			output: model.PipelineRunOutput{
-				Collector: "docker_image", ImageRef: stringRef("local/api:build"), LocalImageSha256: stringRef("sha256:abc"),
-			},
+			name:    "docker image is rejected as run output",
+			output:  model.PipelineRunOutput{Collector: "docker_image"},
 			wantErr: true,
 		},
 		{

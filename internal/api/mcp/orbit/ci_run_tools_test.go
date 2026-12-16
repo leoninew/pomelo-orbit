@@ -142,6 +142,12 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 		len(outputs) != 1 || outputs[0].(map[string]any)["id"] != "output" || outputs[0].(map[string]any)["collector"] != "command" {
 		t.Fatalf("run artifacts/outputs = %#v", runOutputs)
 	}
+	outputMap := outputs[0].(map[string]any)
+	for _, removedKey := range []string{"image_ref", "local_image_sha256", "source_output_id", "source_commit_sha"} {
+		if _, exists := outputMap[removedKey]; exists {
+			t.Fatalf("run output unexpectedly included removed image key %q: %#v", removedKey, outputMap)
+		}
+	}
 	list = callToolOutput(t, session, "orbit_list_artifacts", map[string]any{"storage_type": "registry", "artifact_registry_id": "reg-1", "pipeline_id": "pipeline", "repository_id": "repo", "image_name": "api", "page": 1, "per_page": 10, "search": "image"})
 	rec.check(t, false)
 	wantArtifacts := pipelinerundto.ArtifactListInput{ProjectId: "project-1", StorageType: "registry", ArtifactRegistryId: "reg-1", PipelineId: "pipeline", RepositoryId: "repo", ImageName: "api", Search: "image", Page: 1, PerPage: 10}

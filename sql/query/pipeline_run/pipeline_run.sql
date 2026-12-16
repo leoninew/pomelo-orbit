@@ -187,13 +187,11 @@ WHERE pipeline_stage_run.pipeline_run_id = sqlc.arg(pipeline_run_id)
 INSERT INTO pipeline_run_output (
   id, project_id, pipeline_run_id, repository_id, repository_name,
   pipeline_id, pipeline_name, pipeline_stage_id, stage_name, collector,
-  name, location, value, value_format, image_ref, local_image_sha256,
-  source_output_id, created_at
+  name, location, value, value_format, created_at
 ) VALUES (
   sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(pipeline_run_id), sqlc.arg(repository_id), sqlc.arg(repository_name),
   sqlc.arg(pipeline_id), sqlc.arg(pipeline_name), sqlc.arg(pipeline_stage_id), sqlc.arg(stage_name), sqlc.arg(collector),
-  sqlc.arg(name), sqlc.arg(location), sqlc.arg(value), sqlc.arg(value_format), sqlc.arg(image_ref), sqlc.arg(local_image_sha256),
-  sqlc.arg(source_output_id), sqlc.arg(created_at)
+  sqlc.arg(name), sqlc.arg(location), sqlc.arg(value), sqlc.arg(value_format), sqlc.arg(created_at)
 );
 
 -- name: CommandOutputByRunStageAndName :one
@@ -222,29 +220,22 @@ WHERE pipeline_run_id = sqlc.arg(pipeline_run_id)
 
 -- name: ListPipelineRunOutputsByRun :many
 SELECT
-  o.id,
-  o.project_id,
-  o.pipeline_run_id,
-  o.repository_id,
-  o.repository_name,
-  o.pipeline_id,
-  o.pipeline_name,
-  o.pipeline_stage_id,
-  o.stage_name,
-  o.collector,
-  o.name,
-  o.location,
-  o.value,
-  o.value_format,
-  o.image_ref,
-  o.local_image_sha256,
-  o.source_output_id,
-  source_output.value AS source_commit_sha,
-  o.created_at
-FROM pipeline_run_output AS o
-LEFT JOIN pipeline_run_output AS source_output
-  ON source_output.id = o.source_output_id
-  AND source_output.value_format = 'git_object_id'
-WHERE o.pipeline_run_id = sqlc.arg(pipeline_run_id)
-  AND o.project_id = sqlc.arg(project_id)
-ORDER BY o.created_at, o.id;
+  id,
+  project_id,
+  pipeline_run_id,
+  repository_id,
+  repository_name,
+  pipeline_id,
+  pipeline_name,
+  pipeline_stage_id,
+  stage_name,
+  collector,
+  name,
+  location,
+  value,
+  value_format,
+  created_at
+FROM pipeline_run_output
+WHERE pipeline_run_id = sqlc.arg(pipeline_run_id)
+  AND project_id = sqlc.arg(project_id)
+ORDER BY created_at, id;

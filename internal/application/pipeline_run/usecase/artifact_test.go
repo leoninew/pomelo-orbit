@@ -62,21 +62,15 @@ func TestServiceListArtifactsAndRunOutputs(t *testing.T) {
 		run:     model.PipelineRun{Id: "run-1"},
 		outputs: []model.PipelineRunOutput{{Id: "out-1", PipelineRunId: "run-1", Collector: "file"}},
 	}
-	service := Service{
-		store: stores{
-			project:          pipelineRunDeletionProjectStore{},
-			pipelineRun:      runStore,
-			registryArtifact: regStore,
-		},
-	}
+	service := New(nil, regStore, pipelineRunDeletionProjectStore{}, nil, nil, runStore, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	page, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
-		ProjectId: "project-1", StorageType: "local", ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1", Page: 2, PerPage: 15,
+		ProjectId: "project-1", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1", Page: 2, PerPage: 15,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFilter := repository.RegistryArtifactFilter{ProjectId: "project-1", StorageType: model.ArtifactStorageTypeLocal, ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1"}
+	wantFilter := repository.RegistryArtifactFilter{ProjectId: "project-1", StorageType: model.ArtifactStorageTypeRegistry, ArtifactRegistryId: "reg-1", ImageName: "api", Search: "run-1"}
 	if regStore.lastFilter != wantFilter || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != "art-1" {
 		t.Fatalf("list artifacts: filter=%+v page=%+v", regStore.lastFilter, page)
 	}
@@ -103,6 +97,12 @@ func TestServiceListArtifactsAndRunOutputs(t *testing.T) {
 		ProjectId: "project-1", StorageType: "invalid",
 	}); !apperror.IsKind(err, apperror.KindValidation) {
 		t.Fatalf("invalid storage_type err = %v, want KindValidation", err)
+	}
+
+	if _, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+		ProjectId: "project-1", StorageType: " local ", ArtifactRegistryId: " reg-1 ",
+	}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("local storage_type with artifact_registry_id err = %v, want KindValidation", err)
 	}
 
 	detail, err := service.ArtifactForUser(t.Context(), "user-1", "project-1", "art-1")

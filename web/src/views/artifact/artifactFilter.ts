@@ -1,5 +1,4 @@
 import type { ArtifactListParams, ArtifactStorageType } from '@/api/artifact/artifact';
-import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
 
 export type ArtifactStorageFilter = '' | ArtifactStorageType;
 
@@ -9,11 +8,6 @@ export interface ArtifactFilterState {
   repository_id: string;
   search: string;
 }
-
-export type ArtifactStorageDisplay =
-  | { kind: 'local' }
-  | { kind: 'registry'; registryId: string; registryName: string }
-  | { kind: 'deleted_registry'; registryName: string };
 
 export const ARTIFACT_STORAGE_TYPE_OPTIONS: { value: ArtifactStorageType; label: string }[] = [
   { value: 'registry', label: '远程仓库' },
@@ -27,29 +21,6 @@ export function createDefaultArtifactFilter(): ArtifactFilterState {
     repository_id: '',
     search: '',
   };
-}
-
-export function resolveArtifactStorageDisplay(
-  artifact: Pick<ArtifactResp, 'storage_type' | 'artifact_registry_id' | 'artifact_registry_name'>
-): ArtifactStorageDisplay {
-  if (artifact.storage_type === 'local') {
-    return { kind: 'local' };
-  }
-  if (artifact.artifact_registry_id) {
-    return {
-      kind: 'registry',
-      registryId: artifact.artifact_registry_id,
-      registryName: artifact.artifact_registry_name,
-    };
-  }
-  return {
-    kind: 'deleted_registry',
-    registryName: artifact.artifact_registry_name,
-  };
-}
-
-export function isRegistryFilterDisabled(storageType: ArtifactStorageFilter): boolean {
-  return storageType === 'local';
 }
 
 export function applyStorageTypeFilter(

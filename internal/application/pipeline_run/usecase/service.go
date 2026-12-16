@@ -49,7 +49,6 @@ type pipelineExecutionStore interface {
 	CompletePipelineStageRun(ctx context.Context, projectId string, stage model.PipelineStageRun) (bool, error)
 	CreatePipelineRunOutput(ctx context.Context, output model.PipelineRunOutput) error
 	CommandOutputByRunStageAndName(ctx context.Context, projectId string, pipelineRunId string, pipelineStageId string, name string) (model.PipelineRunOutput, error)
-	ListPipelineRunOutputsByRun(ctx context.Context, projectId string, runId string) ([]model.PipelineRunOutput, error)
 	CreateRegistryArtifact(ctx context.Context, artifact model.RegistryArtifact) error
 	ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error)
 	PipelineRunVersionBinding(ctx context.Context, projectId string, pipelineRunId string) (model.PipelineRunVersionBinding, error)

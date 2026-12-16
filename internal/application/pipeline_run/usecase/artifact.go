@@ -20,6 +20,9 @@ func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelin
 	if storageType != "" && storageType != model.ArtifactStorageTypeRegistry && storageType != model.ArtifactStorageTypeLocal {
 		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "storage_type must be registry or local")
 	}
+	if storageType == model.ArtifactStorageTypeLocal && strings.TrimSpace(input.ArtifactRegistryId) != "" {
+		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "artifact_registry_id cannot be used with local storage_type")
+	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[model.RegistryArtifact]{}, err
 	}

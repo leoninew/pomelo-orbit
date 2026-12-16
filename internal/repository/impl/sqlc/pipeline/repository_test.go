@@ -11,6 +11,7 @@ import (
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -131,6 +132,137 @@ func TestListPipelineStageTemplatesScopesGlobally(t *testing.T) {
 	}
 	if stage.Id != "stage-template" || stage.ProjectId != "" {
 		t.Fatalf("global stage template = %+v", stage)
+	}
+}
+
+func TestRepositoryTranslatesDuplicateAndForeignKeyErrors(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	if _, err := database.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	store := NewRepository(database)
+	ctx := context.Background()
+	projectId := "project-1"
+
+	if err := store.CreatePipeline(ctx, model.Pipeline{
+		Id: "pipeline-1", ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Build", VariableDeclarations: "[]", Version: 1,
+	}); err != nil {
+		t.Fatalf("create first pipeline: %v", err)
+	}
+	if err := store.CreatePipeline(ctx, model.Pipeline{
+		Id: "pipeline-2", ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Build", VariableDeclarations: "[]", Version: 1,
+	}); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate CreatePipeline error = %v, want ErrDuplicate", err)
+	}
+
+	if err := store.CreatePipeline(ctx, model.Pipeline{
+		Id: "pipeline-2", ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Deploy", VariableDeclarations: "[]", Version: 1,
+	}); err != nil {
+		t.Fatalf("create second pipeline: %v", err)
+	}
+	if err := store.UpdatePipeline(ctx, projectId, model.Pipeline{
+		Id: "pipeline-2", ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Build", VariableDeclarations: "[]", Version: 2,
+	}); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate UpdatePipeline error = %v, want ErrDuplicate", err)
+	}
+
+	missingRegistryArtifacts := `[{"name":"image","collector":"docker_image","reference":"app:latest","registry_id":"missing-registry","image_name":"org/app"}]`
+	dependsOn := "[]"
+	pipelineId := "pipeline-missing-fk"
+	if err := store.CreateApplicationPipelineWithStages(ctx, model.Pipeline{
+		Id: pipelineId, ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Archive build", VariableDeclarations: "[]", Version: 1,
+	}, []model.PipelineStage{{
+		Id: "stage-missing-fk", ProjectId: projectId, Kind: model.PipelineStageKindApplication,
+		PipelineId: &pipelineId, Name: "build", Image: "docker:27", Script: "echo ok",
+		Artifacts: &missingRegistryArtifacts, DependsOn: &dependsOn, SortOrder: 0,
+	}}); !errors.Is(err, repository.ErrMissingReference) {
+		t.Fatalf("missing archive registry error = %v, want ErrMissingReference", err)
+	}
+
+	version := 1
+	if err := store.CreatePipelineStageTemplate(ctx, model.PipelineStage{
+		Id: "template-stage-1", Kind: model.PipelineStageKindTemplate,
+		Name: "Template build", Image: "docker:27", Script: "echo ok", Version: &version,
+	}); err != nil {
+		t.Fatalf("create stage template: %v", err)
+	}
+	if _, err := database.Exec(`
+		CREATE TABLE test_pipeline_ref (
+			pipeline_id TEXT NOT NULL REFERENCES pipeline(id)
+		);
+		CREATE TABLE test_stage_ref (
+			stage_id TEXT NOT NULL REFERENCES pipeline_stage(id)
+		);
+		INSERT INTO test_pipeline_ref (pipeline_id) VALUES ('pipeline-1');
+		INSERT INTO test_stage_ref (stage_id) VALUES ('template-stage-1');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeletePipeline(ctx, projectId, "pipeline-1"); !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("referenced DeletePipeline error = %v, want ErrReferenced", err)
+	}
+	if err := store.DeletePipelineStageTemplate(ctx, projectId, "template-stage-1"); !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("referenced DeletePipelineStageTemplate error = %v, want ErrReferenced", err)
+	}
+}
+
+func TestListPipelinesAndStageTemplatesUseTrimmedSearchPattern(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	store := NewRepository(database)
+	ctx := context.Background()
+	projectId := "project-1"
+
+	for _, name := range []string{"Build API", "Deploy Web"} {
+		if err := store.CreatePipeline(ctx, model.Pipeline{
+			Id: "id-" + name, ProjectId: &projectId, Kind: model.PipelineKindApplication,
+			Name: name, VariableDeclarations: "[]", Version: 1,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	version := 1
+	for _, name := range []string{"Docker Build", "Go Test"} {
+		if err := store.CreatePipelineStageTemplate(ctx, model.PipelineStage{
+			Id: "stage-" + name, Kind: model.PipelineStageKindTemplate,
+			Name: name, Image: "alpine", Script: "echo ok", Version: &version,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	allPipelines, err := store.ListPipelines(ctx, projectId, model.PipelineKindApplication, 1, 20, "   ")
+	if err != nil {
+		t.Fatalf("list pipelines with blank search: %v", err)
+	}
+	if allPipelines.Total != 2 {
+		t.Fatalf("blank search pipeline total = %d, want 2", allPipelines.Total)
+	}
+	trimmedPipelines, err := store.ListPipelines(ctx, projectId, model.PipelineKindApplication, 1, 20, "  Build  ")
+	if err != nil {
+		t.Fatalf("list pipelines with padded search: %v", err)
+	}
+	if trimmedPipelines.Total != 1 || trimmedPipelines.Items[0].Name != "Build API" {
+		t.Fatalf("padded search pipelines = %+v", trimmedPipelines)
+	}
+
+	allStages, err := store.ListPipelineStageTemplates(ctx, projectId, 1, 20, "   ")
+	if err != nil {
+		t.Fatalf("list stage templates with blank search: %v", err)
+	}
+	if allStages.Total != 2 {
+		t.Fatalf("blank search stage total = %d, want 2", allStages.Total)
+	}
+	trimmedStages, err := store.ListPipelineStageTemplates(ctx, projectId, 1, 20, "  Docker  ")
+	if err != nil {
+		t.Fatalf("list stage templates with padded search: %v", err)
+	}
+	if trimmedStages.Total != 1 || trimmedStages.Items[0].Name != "Docker Build" {
+		t.Fatalf("padded search stages = %+v", trimmedStages)
 	}
 }
 func openRepositoryTestDatabase(t *testing.T) *sql.DB {

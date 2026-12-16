@@ -10,7 +10,6 @@
     >
       <Background pattern-color="hsl(var(--muted-foreground) / 0.2)" :gap="16" />
       <Controls class="vue-flow-controls-custom" />
-      <MiniMap v-if="showMinimap" class="vue-flow-minimap-custom" />
     </VueFlow>
   </div>
 </template>
@@ -20,9 +19,8 @@
   import { Controls } from '@vue-flow/controls';
   import type { Edge, Node, NodeComponent, NodeTypesObject } from '@vue-flow/core';
   import { useVueFlow, VueFlow } from '@vue-flow/core';
-  import { MiniMap } from '@vue-flow/minimap';
   import { graphlib, layout } from 'dagre';
-  import { computed, markRaw, nextTick, ref, watch } from 'vue';
+  import { computed, markRaw, nextTick, onBeforeUnmount, ref, watch } from 'vue';
   import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
   import type { SnapshotStageResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import { statusColor } from '@/utils/status';
@@ -33,11 +31,10 @@
   interface Props {
     stages: DAGStage[];
     stageRuns?: PipelineStageRunResp[];
-    showMinimap?: boolean;
     animated?: boolean;
   }
 
-  const props = withDefaults(defineProps<Props>(), { showMinimap: false, animated: false });
+  const props = withDefaults(defineProps<Props>(), { animated: false });
   const emit = defineEmits<(e: 'view-stage', stageRun: PipelineStageRunResp) => void>();
 
   const { fitView, updateNodeData } = useVueFlow();
@@ -103,9 +100,24 @@
   });
 
   let layoutRequest = 0;
+  let layoutTimer: ReturnType<typeof setTimeout> | undefined;
+  let layoutFrame: number | undefined;
+  let active = true;
+
+  function cancelPendingLayout() {
+    if (layoutTimer !== undefined) {
+      clearTimeout(layoutTimer);
+      layoutTimer = undefined;
+    }
+    if (layoutFrame !== undefined) {
+      cancelAnimationFrame(layoutFrame);
+      layoutFrame = undefined;
+    }
+  }
 
   async function refreshLayout() {
     const request = ++layoutRequest;
+    cancelPendingLayout();
     isReady.value = false;
     initialNodes.value = buildLayoutedNodes(props.stages);
     if (initialNodes.value.length === 0) {
@@ -114,13 +126,18 @@
 
     await nextTick();
     await nextTick();
-    setTimeout(() => {
-      if (request !== layoutRequest) {
+    if (!active || request !== layoutRequest) {
+      return;
+    }
+    layoutTimer = setTimeout(() => {
+      layoutTimer = undefined;
+      if (!active || request !== layoutRequest) {
         return;
       }
       fitView({ padding: 0.15, duration: 0 });
-      requestAnimationFrame(() => {
-        if (request === layoutRequest) {
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = undefined;
+        if (active && request === layoutRequest) {
           isReady.value = true;
         }
       });
@@ -138,6 +155,9 @@
   // ── 状态更新：用 updateNodeData，不重新布局 ───────────────────────────────────
 
   function syncStatus() {
+    if (!active) {
+      return;
+    }
     const map = new Map<string, PipelineStageRunResp>();
     for (const sr of props.stageRuns ?? []) {
       map.set(sr.stage_id, sr);
@@ -153,7 +173,7 @@
 
   // isReady 变为 true 时同步一次初始状态（此时 Vue Flow store 已就绪）
   watch(isReady, (ready) => {
-    if (ready) {
+    if (ready && active) {
       syncStatus();
     }
   });
@@ -162,12 +182,18 @@
   watch(
     () => props.stageRuns,
     () => {
-      if (isReady.value) {
+      if (isReady.value && active) {
         syncStatus();
       }
     },
     { deep: true, immediate: true }
   );
+
+  onBeforeUnmount(() => {
+    active = false;
+    layoutRequest += 1;
+    cancelPendingLayout();
+  });
 
   // ── 交互 ─────────────────────────────────────────────────────────────────────
 
@@ -209,12 +235,5 @@
 
   :deep(.vue-flow-controls-custom button:hover) {
     background-color: var(--orbit-hover-surface);
-  }
-
-  :deep(.vue-flow-minimap-custom) {
-    background-color: hsl(var(--card));
-    border: 1px solid hsl(var(--border));
-    border-radius: 0.5rem;
-    box-shadow: var(--orbit-shadow-card);
   }
 </style>

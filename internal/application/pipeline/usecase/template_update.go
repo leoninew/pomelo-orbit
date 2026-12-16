@@ -17,10 +17,9 @@ import (
 )
 
 const (
-	pipelineTemplateUpdateStatusUpdate   = "update"
-	pipelineTemplateUpdateStatusAdded    = "added"
-	pipelineTemplateUpdateStatusKeep     = "keep"
-	pipelineTemplateUpdateStatusConflict = "conflict"
+	pipelineTemplateUpdateStatusUpdate = "update"
+	pipelineTemplateUpdateStatusAdded  = "added"
+	pipelineTemplateUpdateStatusKeep   = "keep"
 )
 
 func (s Service) PipelineTemplateUpdatePreviewForUser(ctx context.Context, userId, projectId, pipelineId string) (pipelinedto.PipelineTemplateUpdatePreview, error) {
@@ -42,7 +41,7 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 	if pipeline.Version != input.ExpectedPipelineVersion || *pipeline.SourceTemplateVersion != input.ExpectedSourceTemplateVersion {
 		return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline changed; reload the template update preview")
 	}
-	template, err := s.store.Pipeline(ctx, projectId, *pipeline.SourcePipelineId)
+	template, err := s.pipeline.Pipeline(ctx, projectId, *pipeline.SourcePipelineId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "source template pipeline no longer exists")
@@ -65,26 +64,37 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 		pipelineId := pipeline.Id
 		stages[index].PipelineId = &pipelineId
 	}
-	if err := s.validatePipelineConfiguration(ctx, projectId, pipeline, stages); err != nil {
+	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{})
+	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if err := s.store.UpdateApplicationPipelineWithStagesIfVersion(ctx, projectId, pipeline, stages, input.ExpectedPipelineVersion); err != nil {
+	if _, err := GetOrCreatePipelineSnapshot(ctx, s.pipeline, projectId, template, model.Repository{}); err != nil {
+		return pipelinedto.PipelineDetail{}, err
+	}
+	if err := s.pipeline.UpdateApplicationPipelineWithStagesIfVersion(ctx, projectId, pipeline, stages, input.ExpectedPipelineVersion); err != nil {
 		if errors.Is(err, repository.ErrStateConflict) {
 			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline changed; reload the template update preview")
 		}
+		if errors.Is(err, repository.ErrDuplicate) {
+			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+		}
+		if errors.Is(err, repository.ErrMissingReference) {
+			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
+		}
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update application pipeline", err)
 	}
-	if _, err := GetOrCreatePipelineSnapshot(ctx, s.store, projectId, template, model.Repository{}); err != nil {
-		return pipelinedto.PipelineDetail{}, err
-	}
-	return s.pipelineDetail(ctx, projectId, pipeline)
+	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
+		repo:      repo,
+		stages:    stages,
+		hasStages: true,
+	})
 }
 
 func (s Service) pipelineTemplateUpdatePreview(ctx context.Context, projectId string, pipeline model.Pipeline) (pipelinedto.PipelineTemplateUpdatePreview, error) {
 	if pipeline.Kind != model.PipelineKindApplication || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateVersion == nil {
 		return pipelinedto.PipelineTemplateUpdatePreview{}, apperror.New(apperror.KindValidation, "only application pipelines created from a template can be updated")
 	}
-	template, err := s.store.Pipeline(ctx, projectId, *pipeline.SourcePipelineId)
+	template, err := s.pipeline.Pipeline(ctx, projectId, *pipeline.SourcePipelineId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return pipelinedto.PipelineTemplateUpdatePreview{Available: false, Conflicts: []string{"source template pipeline no longer exists"}}, nil
@@ -114,7 +124,7 @@ func (s Service) buildPipelineTemplateUpdate(ctx context.Context, projectId stri
 		preview.Conflicts = []string{"source template version cannot move backwards"}
 		return preview, nil, "", nil
 	}
-	oldSnapshot, err := s.store.PipelineSnapshotAtVersion(ctx, projectId, template.Id, *pipeline.SourceTemplateVersion)
+	oldSnapshot, err := s.pipeline.PipelineSnapshotAtVersion(ctx, projectId, template.Id, *pipeline.SourceTemplateVersion)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			preview.Available = false
@@ -131,14 +141,14 @@ func (s Service) buildPipelineTemplateUpdate(ctx context.Context, projectId stri
 	if err != nil {
 		return preview, nil, "", err
 	}
-	references, err := s.store.TemplatePipelineStageReferences(ctx, projectId, template.Id)
+	references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, template.Id)
 	if err != nil {
 		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load source template stage references", err)
 	}
 	if err := validateTemplatePipelineConfiguration(template, references); err != nil {
 		return preview, nil, "", err
 	}
-	currentStages, err := s.store.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
+	currentStages, err := s.pipeline.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
 	if err != nil {
 		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load application pipeline stages", err)
 	}
@@ -222,9 +232,7 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			dependsOn := stage.DependsOn
 			stage.Artifacts = mergedArtifacts
-			stage.DependsOn = dependsOn
 			status = pipelineTemplateUpdateStatusUpdate
 		}
 		updates = append(updates, pipelinedto.PipelineTemplateStageUpdate{StageId: stage.Id, SourceTemplateStageId: sourceId, Status: status, CurrentVersion: currentVersion, TargetVersion: target.SourceTemplateStageVersion})

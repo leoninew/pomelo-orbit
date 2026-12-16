@@ -24,7 +24,7 @@ type Querier interface {
 	InsertStageRegistry(ctx context.Context, arg InsertStageRegistryParams) error
 	InsertTemplatePipelineStageReference(ctx context.Context, arg InsertTemplatePipelineStageReferenceParams) error
 	LatestPipelineSnapshot(ctx context.Context, arg LatestPipelineSnapshotParams) (PipelineSnapshot, error)
-	ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]ListPipelineStageTemplatesRow, error)
+	ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStage, error)
 	ListPipelines(ctx context.Context, arg ListPipelinesParams) ([]Pipeline, error)
 	// Serialize run creation and deletion; callers require one matched row.
 	LockApplicationPipeline(ctx context.Context, arg LockApplicationPipelineParams) (int64, error)
@@ -32,8 +32,8 @@ type Querier interface {
 	PipelineByName(ctx context.Context, arg PipelineByNameParams) (Pipeline, error)
 	PipelineSnapshotAtVersion(ctx context.Context, arg PipelineSnapshotAtVersionParams) (PipelineSnapshot, error)
 	PipelineSnapshotById(ctx context.Context, arg PipelineSnapshotByIdParams) (PipelineSnapshot, error)
-	PipelineStageTemplateById(ctx context.Context, id string) (PipelineStageTemplateByIdRow, error)
-	PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStageTemplateByNameRow, error)
+	PipelineStageTemplateById(ctx context.Context, id string) (PipelineStage, error)
+	PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStage, error)
 	TemplatePipelineStageReferences(ctx context.Context, pipelineID string) ([]PipelineStageReference, error)
 	UpdateApplicationPipelineIfVersion(ctx context.Context, arg UpdateApplicationPipelineIfVersionParams) (int64, error)
 	UpdatePipeline(ctx context.Context, arg UpdatePipelineParams) error

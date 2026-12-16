@@ -3,6 +3,7 @@ package pipelinesvc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -290,10 +291,10 @@ func TestUpdatePipelineRejectsInvalidNestedVariableBeforePersisting(t *testing.T
 		Version:              3,
 	}
 	pipelineStore := &nestedVariableUpdatePipelineStore{pipeline: stored}
-	service := Service{store: stores{
+	service := Service{
 		project:  nestedVariableUpdateProjectStore{},
 		pipeline: pipelineStore,
-	}}
+	}
 	variables := []map[string]any{{"name": "IMAGE", "value": "{{ MISSING }}"}}
 	_, err := service.UpdatePipeline(context.Background(), "user-1", projectId, stored.Id, pipelinedto.PipelineUpdateInput{VariableDeclarations: &variables})
 	if err == nil || !strings.Contains(err.Error(), "MISSING") {
@@ -310,7 +311,7 @@ func TestUpdatePipelineRejectsInvalidNestedVariableBeforePersisting(t *testing.T
 func TestEnsurePipelineNameAvailableScopesConflictsToProject(t *testing.T) {
 	projectId := "project-1"
 	store := &pipelineNameCheckStore{pipeline: model.Pipeline{Id: "pipeline-1"}}
-	service := Service{store: stores{pipeline: store}}
+	service := Service{pipeline: store}
 
 	err := service.ensurePipelineNameAvailable(context.Background(), projectId, model.PipelineKindApplication, "Build", "")
 	if err == nil || !apperror.IsKind(err, apperror.KindConflict) {
@@ -420,3 +421,499 @@ func TestTemplateDifferencesOnlyIncludesChangedFields(t *testing.T) {
 }
 
 func stringPointer(value string) *string { return &value }
+
+type countingProjectStore struct {
+	projectCalls    int
+	membershipCalls int
+}
+
+func (s *countingProjectStore) Project(context.Context, string) (model.Project, error) {
+	s.projectCalls++
+	return model.Project{Id: "project-1"}, nil
+}
+
+func (s *countingProjectStore) IsProjectMember(context.Context, string, string) (bool, error) {
+	s.membershipCalls++
+	return true, nil
+}
+
+type stubRepoStore struct {
+	repository.RepositoryStore
+	repo  model.Repository
+	calls int
+}
+
+func (s *stubRepoStore) Repository(context.Context, string) (model.Repository, error) {
+	s.calls++
+	return s.repo, nil
+}
+
+type stubAppStore struct {
+	repository.ApplicationStore
+	app          model.Application
+	version      model.Version
+	components   []model.VersionComponent
+	versionCalls int
+}
+
+func (s *stubAppStore) Application(context.Context, string, string) (model.Application, error) {
+	return s.app, nil
+}
+
+func (s *stubAppStore) Version(context.Context, string, string) (model.Version, error) {
+	s.versionCalls++
+	return s.version, nil
+}
+
+func (s *stubAppStore) VersionComponentsByVersion(context.Context, string, string) ([]model.VersionComponent, error) {
+	return s.components, nil
+}
+
+type usecasePipelineStoreStub struct {
+	repository.PipelineStore
+	pipelines                map[string]model.Pipeline
+	listPage                 repository.Page[model.Pipeline]
+	referencesByPipeline     map[string][]model.PipelineStageReference
+	stagesByPipeline         map[string][]model.PipelineStage
+	stageTemplates           map[string]model.PipelineStage
+	snapshotsByVersion       map[int]model.PipelineSnapshot
+	stageTemplateCalls       int
+	applicationStagesCalls   int
+	createPipelineErr        error
+	updatePipelineErr        error
+	deletePipelineErr        error
+	createStageTemplateErr   error
+	updateStageTemplateErr   error
+	deleteStageTemplateErr   error
+	createAppPipelineErr     error
+	updateAppStagesErr       error
+	updateAppIfVersionErr    error
+	createSnapshotErr        error
+	updateAppIfVersionCalled bool
+	createSnapshotCalls      int
+	callOrder                []string
+}
+
+func (s *usecasePipelineStoreStub) Pipeline(_ context.Context, _ string, id string) (model.Pipeline, error) {
+	if item, ok := s.pipelines[id]; ok {
+		return item, nil
+	}
+	return model.Pipeline{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) PipelineByName(context.Context, string, string, string) (model.Pipeline, error) {
+	return model.Pipeline{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) ListPipelines(context.Context, string, string, int, int, string) (repository.Page[model.Pipeline], error) {
+	return s.listPage, nil
+}
+
+func (s *usecasePipelineStoreStub) CreatePipeline(_ context.Context, item model.Pipeline) error {
+	if s.createPipelineErr != nil {
+		return s.createPipelineErr
+	}
+	if s.pipelines == nil {
+		s.pipelines = map[string]model.Pipeline{}
+	}
+	s.pipelines[item.Id] = item
+	return nil
+}
+
+func (s *usecasePipelineStoreStub) UpdatePipeline(_ context.Context, _ string, item model.Pipeline) error {
+	if s.updatePipelineErr != nil {
+		return s.updatePipelineErr
+	}
+	if s.pipelines == nil {
+		s.pipelines = map[string]model.Pipeline{}
+	}
+	s.pipelines[item.Id] = item
+	return nil
+}
+
+func (s *usecasePipelineStoreStub) DeletePipeline(context.Context, string, string) error {
+	return s.deletePipelineErr
+}
+
+func (s *usecasePipelineStoreStub) PipelineStageTemplate(_ context.Context, _ string, id string) (model.PipelineStage, error) {
+	s.stageTemplateCalls++
+	if item, ok := s.stageTemplates[id]; ok {
+		return item, nil
+	}
+	return model.PipelineStage{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) PipelineStageTemplateByName(context.Context, string, string) (model.PipelineStage, error) {
+	return model.PipelineStage{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) CreatePipelineStageTemplate(context.Context, model.PipelineStage) error {
+	return s.createStageTemplateErr
+}
+
+func (s *usecasePipelineStoreStub) UpdatePipelineStageTemplate(context.Context, string, model.PipelineStage) error {
+	return s.updateStageTemplateErr
+}
+
+func (s *usecasePipelineStoreStub) DeletePipelineStageTemplate(context.Context, string, string) error {
+	return s.deleteStageTemplateErr
+}
+
+func (s *usecasePipelineStoreStub) TemplatePipelineStageReferences(_ context.Context, _ string, pipelineId string) ([]model.PipelineStageReference, error) {
+	return append([]model.PipelineStageReference(nil), s.referencesByPipeline[pipelineId]...), nil
+}
+
+func (s *usecasePipelineStoreStub) ApplicationPipelineStages(_ context.Context, _ string, pipelineId string) ([]model.PipelineStage, error) {
+	s.applicationStagesCalls++
+	return append([]model.PipelineStage(nil), s.stagesByPipeline[pipelineId]...), nil
+}
+
+func (s *usecasePipelineStoreStub) UpdateTemplatePipelineWithReferences(_ context.Context, _ string, pipeline model.Pipeline, references []model.PipelineStageReference) error {
+	if s.referencesByPipeline == nil {
+		s.referencesByPipeline = map[string][]model.PipelineStageReference{}
+	}
+	s.referencesByPipeline[pipeline.Id] = references
+	return nil
+}
+
+func (s *usecasePipelineStoreStub) CreateApplicationPipelineWithStages(context.Context, model.Pipeline, []model.PipelineStage) error {
+	return s.createAppPipelineErr
+}
+
+func (s *usecasePipelineStoreStub) UpdateApplicationPipelineWithStages(context.Context, string, model.Pipeline, []model.PipelineStage) error {
+	return s.updateAppStagesErr
+}
+
+func (s *usecasePipelineStoreStub) UpdateApplicationPipelineWithStagesIfVersion(context.Context, string, model.Pipeline, []model.PipelineStage, int) error {
+	s.updateAppIfVersionCalled = true
+	s.callOrder = append(s.callOrder, "update_app_if_version")
+	return s.updateAppIfVersionErr
+}
+
+func (s *usecasePipelineStoreStub) PipelineSnapshotAtVersion(_ context.Context, _ string, _ string, version int) (model.PipelineSnapshot, error) {
+	if snap, ok := s.snapshotsByVersion[version]; ok {
+		return snap, nil
+	}
+	return model.PipelineSnapshot{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) LatestPipelineSnapshot(context.Context, string, string) (model.PipelineSnapshot, error) {
+	return model.PipelineSnapshot{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) CreatePipelineSnapshot(_ context.Context, snapshot model.PipelineSnapshot) error {
+	s.createSnapshotCalls++
+	s.callOrder = append(s.callOrder, "create_snapshot")
+	if s.createSnapshotErr != nil {
+		return s.createSnapshotErr
+	}
+	if s.snapshotsByVersion == nil {
+		s.snapshotsByVersion = map[int]model.PipelineSnapshot{}
+	}
+	s.snapshotsByVersion[snapshot.PipelineVersion] = snapshot
+	return nil
+}
+
+func (s *usecasePipelineStoreStub) PipelineSnapshot(_ context.Context, _ string, _ string) (model.PipelineSnapshot, error) {
+	for _, snap := range s.snapshotsByVersion {
+		return snap, nil
+	}
+	return model.PipelineSnapshot{}, repository.ErrNotFound
+}
+
+func TestImportPipelineStageAuthenticatesProjectMembershipOnce(t *testing.T) {
+	t.Parallel()
+
+	version := 1
+	projectStore := &countingProjectStore{}
+	pipelineStore := &usecasePipelineStoreStub{
+		pipelines: map[string]model.Pipeline{
+			"template-1": {Id: "template-1", Kind: model.PipelineKindTemplate, Name: "Template", VariableDeclarations: "[]", Version: 1},
+		},
+		stageTemplates: map[string]model.PipelineStage{
+			"stage-tpl-1": {Id: "stage-tpl-1", Kind: model.PipelineStageKindTemplate, Name: "Build", Image: "docker:27", Script: "echo ok", Version: &version},
+		},
+	}
+	service := Service{project: projectStore, pipeline: pipelineStore}
+
+	detail, err := service.ImportPipelineStage(context.Background(), "user-1", "project-1", "template-1", pipelinedto.PipelineStageImportInput{
+		SourceTemplateStageId: "stage-tpl-1",
+		SortOrder:             0,
+	})
+	if err != nil {
+		t.Fatalf("import pipeline stage: %v", err)
+	}
+	if len(detail.StageNodes) != 1 {
+		t.Fatalf("stage nodes = %+v", detail.StageNodes)
+	}
+	if projectStore.projectCalls != 1 || projectStore.membershipCalls != 1 {
+		t.Fatalf("auth calls = (project:%d, member:%d), want (1, 1)", projectStore.projectCalls, projectStore.membershipCalls)
+	}
+	if pipelineStore.stageTemplateCalls != 1 {
+		t.Fatalf("stageTemplateCalls = %d, want 1", pipelineStore.stageTemplateCalls)
+	}
+}
+
+func TestListPipelinesSharesStageTemplateCacheAcrossPipelinesAndStages(t *testing.T) {
+	t.Parallel()
+
+	version := 3
+	projectStore := &countingProjectStore{}
+	pipelineStore := &usecasePipelineStoreStub{
+		listPage: repository.Page[model.Pipeline]{
+			Items: []model.Pipeline{
+				{Id: "tpl-1", Kind: model.PipelineKindTemplate, Name: "T1", VariableDeclarations: "[]", Version: 1},
+				{Id: "tpl-2", Kind: model.PipelineKindTemplate, Name: "T2", VariableDeclarations: "[]", Version: 1},
+			},
+			Total: 2, Page: 1, PerPage: 20,
+		},
+		referencesByPipeline: map[string][]model.PipelineStageReference{
+			"tpl-1": {
+				{Id: "ref-1", PipelineId: "tpl-1", SourceTemplateStageId: "shared-tpl", SourceTemplateStageName: "Build", SourceTemplateStageVersion: 1, Name: "Build A", Image: "alpine", Script: "echo a", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+				{Id: "ref-2", PipelineId: "tpl-1", SourceTemplateStageId: "shared-tpl", SourceTemplateStageName: "Build", SourceTemplateStageVersion: 2, Name: "Build B", Image: "alpine", Script: "echo b", Artifacts: "[]", DependsOn: "[]", SortOrder: 1},
+			},
+			"tpl-2": {
+				{Id: "ref-3", PipelineId: "tpl-2", SourceTemplateStageId: "shared-tpl", SourceTemplateStageName: "Build", SourceTemplateStageVersion: 1, Name: "Build C", Image: "alpine", Script: "echo c", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+			},
+		},
+		stageTemplates: map[string]model.PipelineStage{
+			"shared-tpl": {Id: "shared-tpl", Kind: model.PipelineStageKindTemplate, Name: "Build", Image: "alpine", Script: "echo", Version: &version},
+		},
+	}
+	service := Service{project: projectStore, pipeline: pipelineStore}
+
+	page, err := service.ListPipelines(context.Background(), "user-1", "project-1", model.PipelineKindTemplate, 1, 20, "")
+	if err != nil {
+		t.Fatalf("list pipelines: %v", err)
+	}
+	if len(page.Items) != 2 || len(page.Items[0].StageNodes) != 2 || len(page.Items[1].StageNodes) != 1 {
+		t.Fatalf("unexpected page items: %+v", page.Items)
+	}
+	if pipelineStore.stageTemplateCalls != 1 {
+		t.Fatalf("stageTemplateCalls = %d, want 1 (shared across all stages and pipelines)", pipelineStore.stageTemplateCalls)
+	}
+	if got := page.Items[1].StageNodes[0].LatestTemplateStageVersion; got == nil || *got != 3 {
+		t.Fatalf("latest template version = %v, want 3", got)
+	}
+}
+
+func TestApplyPipelineStageTemplateUpdateMapsMissingReferenceAndAvoidsRedundantLoads(t *testing.T) {
+	t.Parallel()
+
+	projectId, pipelineId, sourcePipelineId, sourceTemplateName, repoId, repoName := "project-1", "app-1", "tpl-1", "Template", "repo-1", "Repo"
+	sourcePipelineVersion, currentStageVersion, latestStageVersion := 1, 1, 2
+	stageTplId, stageTplName, stageTplDesc := "stage-tpl-1", "Build", "desc"
+	artifacts, dependsOn := "[]", "[]"
+	pipelineStore := &usecasePipelineStoreStub{
+		pipelines: map[string]model.Pipeline{
+			pipelineId: {
+				Id: pipelineId, ProjectId: &projectId, Kind: model.PipelineKindApplication,
+				SourcePipelineId: &sourcePipelineId, SourceTemplateName: &sourceTemplateName, SourceTemplateVersion: &sourcePipelineVersion,
+				RepositoryId: &repoId, RepositoryName: &repoName, Name: "App", VariableDeclarations: "[]", Version: 1,
+			},
+		},
+		stagesByPipeline: map[string][]model.PipelineStage{
+			pipelineId: {{
+				Id: "stage-1", ProjectId: projectId, Kind: model.PipelineStageKindApplication, PipelineId: &pipelineId,
+				Name: "Build", Image: "docker:26", Script: "echo old", Artifacts: &artifacts, DependsOn: &dependsOn,
+				SourceTemplateStageId: &stageTplId, SourceTemplateStageName: &stageTplName,
+				SourceTemplateStageVersion: &currentStageVersion, SourceTemplateStageDescription: &stageTplDesc,
+			}},
+		},
+		stageTemplates: map[string]model.PipelineStage{
+			stageTplId: {
+				Id: stageTplId, Kind: model.PipelineStageKindTemplate, Name: stageTplName, Image: "docker:27",
+				Script: "echo new", Description: stageTplDesc, Artifacts: &artifacts, Version: &latestStageVersion,
+			},
+		},
+		updateAppStagesErr: repository.ErrMissingReference,
+	}
+	service := Service{
+		project:    &countingProjectStore{},
+		pipeline:   pipelineStore,
+		repository: &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+	}
+
+	_, err := service.ApplyPipelineStageTemplateUpdate(context.Background(), "user-1", projectId, pipelineId, "stage-1", pipelinedto.PipelineStageTemplateApplyUpdateInput{
+		ExpectedSourceTemplateStageVersion: 1,
+		TargetTemplateStageVersion:         2,
+	})
+	if err == nil || !apperror.IsKind(err, apperror.KindValidation) || !strings.Contains(err.Error(), "Archive registry does not exist") {
+		t.Fatalf("error = %v, want KindValidation archive registry message", err)
+	}
+	if pipelineStore.stageTemplateCalls != 1 || pipelineStore.applicationStagesCalls != 1 {
+		t.Fatalf("calls = (template:%d, stages:%d), want (1, 1)", pipelineStore.stageTemplateCalls, pipelineStore.applicationStagesCalls)
+	}
+}
+
+func TestApplyPipelineTemplateUpdateCreatesSnapshotBeforeUpdatingPipeline(t *testing.T) {
+	t.Parallel()
+
+	projectId, pipelineId, sourcePipelineId, sourceTemplateName, repoId, repoName := "project-1", "app-1", "tpl-1", "Template", "repo-1", "Repo"
+	sourcePipelineVersion := 1
+	pipelineStore := &usecasePipelineStoreStub{
+		pipelines: map[string]model.Pipeline{
+			pipelineId: {
+				Id: pipelineId, ProjectId: &projectId, Kind: model.PipelineKindApplication,
+				SourcePipelineId: &sourcePipelineId, SourceTemplateName: &sourceTemplateName, SourceTemplateVersion: &sourcePipelineVersion,
+				RepositoryId: &repoId, RepositoryName: &repoName, Name: "App", VariableDeclarations: "[]", Version: 1,
+			},
+			sourcePipelineId: {
+				Id: sourcePipelineId, Kind: model.PipelineKindTemplate, Name: sourceTemplateName,
+				VariableDeclarations: "[]", Version: 2,
+			},
+		},
+		snapshotsByVersion: map[int]model.PipelineSnapshot{
+			1: {Id: "snap-1", PipelineId: sourcePipelineId, PipelineVersion: 1, StagesSnapshot: "[]", VariablesSnapshot: "[]"},
+		},
+		createSnapshotErr: errors.New("snapshot write failed"),
+	}
+	service := Service{
+		project:    &countingProjectStore{},
+		pipeline:   pipelineStore,
+		repository: &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+	}
+
+	_, err := service.ApplyPipelineTemplateUpdate(context.Background(), "user-1", projectId, pipelineId, pipelinedto.PipelineTemplateApplyUpdateInput{
+		ExpectedPipelineVersion:       1,
+		ExpectedSourceTemplateVersion: 1,
+		TargetSourceTemplateVersion:   2,
+	})
+	if err == nil {
+		t.Fatal("expected snapshot creation failure")
+	}
+	if pipelineStore.updateAppIfVersionCalled {
+		t.Fatal("UpdateApplicationPipelineWithStagesIfVersion must not run before template snapshot succeeds")
+	}
+	if pipelineStore.createSnapshotCalls != 1 {
+		t.Fatalf("createSnapshotCalls = %d, want 1", pipelineStore.createSnapshotCalls)
+	}
+}
+
+func TestWriteAndDeletePathsMapDuplicateAndReferencedRepositoryErrors(t *testing.T) {
+	t.Parallel()
+
+	projectId := "project-1"
+	version := 1
+	templatePipeline := model.Pipeline{Id: "tpl-1", Kind: model.PipelineKindTemplate, Name: "Template", VariableDeclarations: "[]", Version: 1}
+	stageTemplate := model.PipelineStage{Id: "stage-1", Kind: model.PipelineStageKindTemplate, Name: "Build", Image: "alpine", Script: "echo ok", Version: &version}
+
+	store := &usecasePipelineStoreStub{
+		pipelines:              map[string]model.Pipeline{templatePipeline.Id: templatePipeline},
+		stageTemplates:         map[string]model.PipelineStage{stageTemplate.Id: stageTemplate},
+		createPipelineErr:      repository.ErrDuplicate,
+		updatePipelineErr:      repository.ErrDuplicate,
+		deletePipelineErr:      repository.ErrReferenced,
+		createStageTemplateErr: repository.ErrDuplicate,
+		updateStageTemplateErr: repository.ErrDuplicate,
+		deleteStageTemplateErr: repository.ErrReferenced,
+		createAppPipelineErr:   repository.ErrDuplicate,
+	}
+	service := Service{
+		project:    &countingProjectStore{},
+		pipeline:   store,
+		repository: &stubRepoStore{repo: model.Repository{Id: "repo-1", Name: "Repo"}},
+	}
+
+	if _, err := service.CreatePipeline(context.Background(), "user-1", pipelinedto.PipelineCreateInput{
+		ProjectId: projectId, Kind: model.PipelineKindTemplate, Name: "New Template",
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("CreatePipeline ErrDuplicate = %v, want KindConflict", err)
+	}
+	updatedName := "Renamed Template"
+	if _, err := service.UpdatePipeline(context.Background(), "user-1", projectId, templatePipeline.Id, pipelinedto.PipelineUpdateInput{
+		Name: &updatedName,
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("UpdatePipeline ErrDuplicate = %v, want KindConflict", err)
+	}
+	if _, err := service.InstantiatePipeline(context.Background(), "user-1", projectId, templatePipeline.Id, pipelinedto.PipelineInstantiateInput{
+		Name: "App Pipeline", RepositoryId: "repo-1",
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("InstantiatePipeline ErrDuplicate = %v, want KindConflict", err)
+	}
+	if err := service.DeletePipeline(context.Background(), "user-1", projectId, templatePipeline.Id); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("DeletePipeline ErrReferenced = %v, want KindValidation", err)
+	}
+	if _, err := service.CreatePipelineStageTemplate(context.Background(), "user-1", pipelinedto.PipelineStageTemplateCreateInput{
+		ProjectId: projectId, Name: "New Stage", Image: "alpine", Script: "echo ok",
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("CreatePipelineStageTemplate ErrDuplicate = %v, want KindConflict", err)
+	}
+	updatedStageName := "Renamed Stage"
+	if _, err := service.UpdatePipelineStageTemplate(context.Background(), "user-1", projectId, stageTemplate.Id, pipelinedto.PipelineStageTemplateUpdateInput{
+		Name: &updatedStageName,
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("UpdatePipelineStageTemplate ErrDuplicate = %v, want KindConflict", err)
+	}
+	if err := service.DeletePipelineStageTemplate(context.Background(), "user-1", projectId, stageTemplate.Id); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("DeletePipelineStageTemplate ErrReferenced = %v, want KindValidation", err)
+	}
+}
+
+func TestInstantiatePipelineReusesLoadedRepositoryVersionAndStages(t *testing.T) {
+	t.Parallel()
+
+	projectId, appId, versionId, repoId := "project-1", "app-1", "ver-1", "repo-1"
+	template := model.Pipeline{Id: "tpl-1", Kind: model.PipelineKindTemplate, Name: "Template", VariableDeclarations: "[]", Version: 1}
+	stageTplVersion := 1
+	pipelineStore := &usecasePipelineStoreStub{
+		pipelines: map[string]model.Pipeline{template.Id: template},
+		referencesByPipeline: map[string][]model.PipelineStageReference{
+			template.Id: {
+				{
+					Id: "ref-src", PipelineId: template.Id, SourceTemplateStageId: "tpl-src", SourceTemplateStageName: "Source", SourceTemplateStageVersion: 1,
+					Name: "source", Image: "alpine", Script: "git rev-parse HEAD",
+					Artifacts: `[{"name":"commit","collector":"command","command":"git rev-parse HEAD","format":"git_object_id"}]`,
+					DependsOn: "[]", SortOrder: 0,
+				},
+				{
+					Id: "ref-build", PipelineId: template.Id, SourceTemplateStageId: "tpl-build", SourceTemplateStageName: "Build", SourceTemplateStageVersion: 1,
+					Name: "build", Image: "docker:27", Script: "docker build .",
+					Artifacts: `[{"name":"image","collector":"docker_image","reference":"registry.example/app:latest"}]`,
+					DependsOn: `["ref-src"]`, SortOrder: 1,
+				},
+			},
+		},
+		stageTemplates: map[string]model.PipelineStage{
+			"tpl-src":   {Id: "tpl-src", Kind: model.PipelineStageKindTemplate, Name: "Source", Image: "alpine", Version: &stageTplVersion},
+			"tpl-build": {Id: "tpl-build", Kind: model.PipelineStageKindTemplate, Name: "Build", Image: "docker:27", Version: &stageTplVersion},
+		},
+	}
+	repoStore := &stubRepoStore{repo: model.Repository{Id: repoId, Name: "Repo", DefaultBranch: "main"}}
+	appStore := &stubAppStore{
+		app:        model.Application{Id: appId, Name: "App"},
+		version:    model.Version{Id: versionId, ApplicationId: appId, Label: "v1.0.0"},
+		components: []model.VersionComponent{{Name: "api"}},
+	}
+	service := Service{
+		project:     &countingProjectStore{},
+		pipeline:    pipelineStore,
+		application: appStore,
+		repository:  repoStore,
+	}
+
+	strategy := model.VersionForkStrategyFixed
+	detail, err := service.InstantiatePipeline(context.Background(), "user-1", projectId, template.Id, pipelinedto.PipelineInstantiateInput{
+		Name:                "App Build",
+		RepositoryId:        repoId,
+		ApplicationId:       &appId,
+		VersionForkStrategy: &strategy,
+		FixedVersionId:      &versionId,
+		ArtifactBindings:    []pipelinedto.PipelineArtifactBinding{{StageId: "ref-build", ArtifactName: "image", ComponentName: "api"}},
+	})
+	if err != nil {
+		t.Fatalf("instantiate pipeline: %v", err)
+	}
+	if len(detail.StageNodes) != 2 {
+		t.Fatalf("stage nodes = %d, want 2", len(detail.StageNodes))
+	}
+	if repoStore.calls != 1 {
+		t.Fatalf("repository lookups = %d, want 1", repoStore.calls)
+	}
+	if appStore.versionCalls != 1 {
+		t.Fatalf("fixed version lookups = %d, want 1", appStore.versionCalls)
+	}
+	if pipelineStore.applicationStagesCalls != 0 {
+		t.Fatalf("applicationStagesCalls = %d, want 0 (reused materialized stages)", pipelineStore.applicationStagesCalls)
+	}
+}

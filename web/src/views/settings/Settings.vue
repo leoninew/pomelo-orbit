@@ -9,8 +9,11 @@
       />
     </ToolbarRoot>
 
-    <div v-if="config?.pending_restart" class="app-tip bg-amber-50 dark:bg-amber-500/10">
-      <p class="text-sm text-amber-800 dark:text-amber-300">{{ t('settings.restartWarning') }}</p>
+    <div
+      v-if="config?.pending_restart"
+      class="app-tip border-[var(--orbit-signal-warning-border)] bg-[var(--orbit-signal-warning-soft)] text-[var(--orbit-signal-warning-ink)]"
+    >
+      <p class="text-sm">{{ t('settings.restartWarning') }}</p>
     </div>
     <p v-if="config?.next_config_error" class="app-field-error" role="alert">
       {{ config.next_config_error }}
@@ -109,7 +112,9 @@
                   v-else
                   class="min-w-0"
                   :class="
-                    item.is_overridden ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'
+                    item.is_overridden
+                      ? 'text-[var(--orbit-signal-warning-ink)]'
+                      : 'text-foreground'
                   "
                 >
                   <SensitiveValue
@@ -120,7 +125,10 @@
                     :hide-label="t('settings.hideValue')"
                   />
                   <AppTruncatedText v-else :text="displayConfigValue(item.value)" />
-                  <p v-if="resetKeys.has(item.key)" class="mt-1 text-sm text-amber-700">
+                  <p
+                    v-if="resetKeys.has(item.key)"
+                    class="mt-1 text-sm text-[var(--orbit-signal-warning-ink)]"
+                  >
                     {{ t('settings.resetPending') }}
                   </p>
                 </div>

@@ -40,13 +40,13 @@ func NewRuntime() *Runtime {
 }
 
 func (r *Runtime) ServiceDir(target environmentport.Target, location deploymentport.ServiceLocation) (string, error) {
-	if !target.Environment.IsSSH() {
+	if !target.IsSSH() {
 		return "", errors.New("SSH deployment runtime received a non-SSH environment")
 	}
 	if !safePathSegment(location.Code) {
 		return "", errors.New("invalid service code")
 	}
-	return workspacepath.NormalizeServiceDirectory(location.Directory, target.Environment.SSH.Platform)
+	return workspacepath.NormalizeServiceDirectory(location.Directory, target.Environment.Platform)
 }
 func (r *Runtime) ResolveDirectory(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation) (string, error) {
 	serviceDir, err := r.ServiceDir(target, location)
@@ -58,7 +58,7 @@ func (r *Runtime) ResolveDirectory(ctx context.Context, target environmentport.T
 		return "", err
 	}
 	defer cleanup()
-	return newSFTPPathResolver(client, target.Environment.SSH.Platform).canonical(serviceDir)
+	return newSFTPPathResolver(client, target.Environment.Platform).canonical(serviceDir)
 }
 
 func (r *Runtime) ComposeMountSourceDir(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation) (string, error) {
@@ -75,7 +75,7 @@ func (r *Runtime) ServiceDirExists(ctx context.Context, target environmentport.T
 		return false, err
 	}
 	defer cleanup()
-	serviceDir, err = newSFTPPathResolver(client, target.Environment.SSH.Platform).resolve(serviceDir)
+	serviceDir, err = newSFTPPathResolver(client, target.Environment.Platform).resolve(serviceDir)
 	if err != nil {
 		return false, err
 	}
@@ -105,7 +105,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 		return err
 	}
 	defer cleanup()
-	pathResolver := newSFTPPathResolver(client, target.Environment.SSH.Platform)
+	pathResolver := newSFTPPathResolver(client, target.Environment.Platform)
 	serviceDir, err := pathResolver.canonical(logicalServiceDir)
 	if err != nil {
 		return err
@@ -130,7 +130,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 		if err != nil {
 			return err
 		}
-		if err := writeWorkspaceFile(ctx, client, target.Environment.SSH.Platform, file.Path, file.Content, file.Mode, file.IgnoreIfExists, workspace.DeploymentId); err != nil {
+		if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, file.Path, file.Content, file.Mode, file.IgnoreIfExists, workspace.DeploymentId); err != nil {
 			return err
 		}
 	}
@@ -138,7 +138,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 	if err != nil {
 		return err
 	}
-	if err := writeWorkspaceFile(ctx, client, target.Environment.SSH.Platform, composePath, []byte(workspace.Compose), 0o644, false, workspace.DeploymentId); err != nil {
+	if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, composePath, []byte(workspace.Compose), 0o644, false, workspace.DeploymentId); err != nil {
 		return err
 	}
 	return nil
@@ -149,7 +149,7 @@ func (r *Runtime) Run(ctx context.Context, target environmentport.Target, locati
 	if err != nil {
 		return err
 	}
-	command, display, err := remoteCommand(target.Environment.SSH.Platform, serviceDir, name, args...)
+	command, display, err := remoteCommand(target.Environment.Platform, serviceDir, name, args...)
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func (r *Runtime) Run(ctx context.Context, target environmentport.Target, locati
 	}
 	defer func() { _ = session.Close() }()
 	var output bytes.Buffer
-	writer := io.MultiWriter(log, &output)
+	writer := &synchronizedWriter{writer: io.MultiWriter(&output, log)}
 	session.Stdout = writer
 	session.Stderr = writer
 	if err := session.Run(command); err != nil {
@@ -192,7 +192,7 @@ func (r *Runtime) QueryAtEnvironmentRoot(ctx context.Context, target environment
 }
 
 func (r *Runtime) QueryAtEnvironmentRootInput(ctx context.Context, target environmentport.Target, stdin []byte, name string, args ...string) (string, error) {
-	if !target.Environment.IsSSH() {
+	if !target.IsSSH() {
 		return "", errors.New("SSH deployment runtime received a non-SSH environment")
 	}
 	root := normalizeRemotePath(target.Environment.WorkspaceRoot)
@@ -203,10 +203,10 @@ func (r *Runtime) QueryAtEnvironmentRootInput(ctx context.Context, target enviro
 }
 
 func (r *Runtime) queryAt(ctx context.Context, target environmentport.Target, workingDirectory string, stdin []byte, name string, args ...string) (string, error) {
-	if !target.Environment.IsSSH() {
+	if !target.IsSSH() {
 		return "", errors.New("SSH deployment runtime received a non-SSH environment")
 	}
-	command, _, err := remoteCommand(target.Environment.SSH.Platform, workingDirectory, name, args...)
+	command, _, err := remoteCommand(target.Environment.Platform, workingDirectory, name, args...)
 	if err != nil {
 		return "", err
 	}
@@ -290,27 +290,27 @@ func (r *Runtime) dialSSHWithHostKey(ctx context.Context, target environmentport
 	if r == nil || r.dialContext == nil {
 		return nil, errors.New("SSH runtime dialer is not configured")
 	}
-	if !target.Environment.IsSSH() || target.PrivateKey == nil {
+	if !target.IsSSH() || target.PrivateKey == nil {
 		return nil, errors.New("SSH deployment runtime received an invalid SSH target")
 	}
 	signer, err := parseSigner(*target.PrivateKey)
 	if err != nil {
 		return nil, err
 	}
-	environment := target.Environment.SSH
-	address := net.JoinHostPort(strings.TrimSpace(environment.Host), strconv.Itoa(environment.Port))
+	sshTarget := target.Access.SSH
+	address := net.JoinHostPort(strings.TrimSpace(sshTarget.Host), strconv.Itoa(sshTarget.Port))
 	connection, err := r.dialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("dial SSH target: %w", err)
 	}
 	stopCancelClose := context.AfterFunc(ctx, func() { _ = connection.Close() })
 	clientConfig := &ssh.ClientConfig{
-		User:            environment.Username,
+		User:            sshTarget.Username,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: strictHostKeyCallback(environment.HostKeyFingerprint, environment.HostIdentityPolicy),
+		HostKeyCallback: strictHostKeyCallback(sshTarget.HostKeyFingerprint, sshTarget.HostIdentityPolicy),
 	}
 	if observed != nil {
-		clientConfig.HostKeyCallback = probeHostKeyCallback(environment.HostKeyFingerprint, environment.HostIdentityPolicy, observed)
+		clientConfig.HostKeyCallback = probeHostKeyCallback(sshTarget.HostKeyFingerprint, sshTarget.HostIdentityPolicy, observed)
 	}
 	clientConnection, channels, requests, err := ssh.NewClientConn(connection, address, clientConfig)
 	if err != nil {
@@ -673,6 +673,28 @@ func remoteQueryDiagnostic(stdout string, stderr string) string {
 	return stdout + "\n" + stderr
 }
 
+func formatRemoteCommandError(prefix string, err error, stderr string, stdout string) error {
+	detail := boundedRemoteOutput(stderr)
+	if detail == "" {
+		detail = boundedRemoteOutput(stdout)
+	}
+	if detail != "" {
+		return fmt.Errorf("%s: %w: %s", prefix, err, detail)
+	}
+	return fmt.Errorf("%s: %w", prefix, err)
+}
+
+type synchronizedWriter struct {
+	mu     sync.Mutex
+	writer io.Writer
+}
+
+func (w *synchronizedWriter) Write(content []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writer.Write(content)
+}
+
 func boundedRemoteOutput(output string) string {
 	output = strings.TrimSpace(output)
 	if len(output) <= maxRemoteErrorOutputBytes {
@@ -696,7 +718,7 @@ func (r *Runtime) SyncFiles(ctx context.Context, target environmentport.Target, 
 		return err
 	}
 	defer cleanup()
-	pathResolver := newSFTPPathResolver(client, target.Environment.SSH.Platform)
+	pathResolver := newSFTPPathResolver(client, target.Environment.Platform)
 	directory, err = pathResolver.scoped(target.FileScope, directory)
 	if err != nil {
 		return err
@@ -714,7 +736,7 @@ func (r *Runtime) SyncFiles(ctx context.Context, target environmentport.Target, 
 			return errors.New("remote sync file must be a direct child of the sync directory")
 		}
 		keep[path.Base(file.Path)] = struct{}{}
-		if err := writeWorkspaceFile(ctx, client, target.Environment.SSH.Platform, file.Path, file.Content, file.Mode, file.IgnoreIfExists, "sync"); err != nil {
+		if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, file.Path, file.Content, file.Mode, file.IgnoreIfExists, "sync"); err != nil {
 			return err
 		}
 	}

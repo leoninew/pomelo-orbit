@@ -84,13 +84,17 @@ WHERE project_id = sqlc.arg(project_id);
 DELETE FROM pipeline
 WHERE project_id = sqlc.arg(project_id);
 
--- name: ClearProjectArtifactSourceReferences :exec
-UPDATE artifact
-SET source_artifact_id = NULL
+-- name: ClearProjectPipelineRunOutputSourceReferences :exec
+UPDATE pipeline_run_output
+SET source_output_id = NULL
 WHERE project_id = sqlc.arg(project_id);
 
--- name: DeleteProjectArtifacts :exec
-DELETE FROM artifact
+-- name: DeleteProjectPipelineRunOutputs :exec
+DELETE FROM pipeline_run_output
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: DeleteProjectRegistryArtifacts :exec
+DELETE FROM registry_artifact
 WHERE project_id = sqlc.arg(project_id);
 
 -- name: ClearProjectDeploymentRollbackReferences :exec
@@ -114,11 +118,28 @@ WHERE project_id = sqlc.arg(project_id);
 DELETE FROM repository_credential
 WHERE project_id = sqlc.arg(project_id);
 
+-- name: DeleteProjectEnvironmentNodeAccesses :exec
+DELETE FROM environment_node_access
+WHERE EXISTS (
+  SELECT 1 FROM environment
+  WHERE environment.id = environment_node_access.environment_id
+    AND environment.project_id = sqlc.arg(project_id)
+);
+
 -- name: DeleteProjectEnvironmentCredentials :exec
 DELETE FROM environment_credential
 WHERE EXISTS (
+  SELECT 1 FROM environment_access
+  JOIN environment ON environment.id = environment_access.environment_id
+  WHERE environment_access.id = environment_credential.access_id
+    AND environment.project_id = sqlc.arg(project_id)
+);
+
+-- name: DeleteProjectEnvironmentAccesses :exec
+DELETE FROM environment_access
+WHERE EXISTS (
   SELECT 1 FROM environment
-  WHERE environment.id = environment_credential.environment_id
+  WHERE environment.id = environment_access.environment_id
     AND environment.project_id = sqlc.arg(project_id)
 );
 

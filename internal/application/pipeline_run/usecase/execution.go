@@ -64,7 +64,7 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 	if err != nil {
 		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Load repository failed: %v", err))
 	}
-	if target.Environment.IsSSH() {
+	if target.IsSSH() {
 		if repo.RepositoryType == model.RepositoryTypeLocalDirectory {
 			return s.failRun(ctx, projectId, run.Id, "Local directory repositories cannot run on SSH environments; retry with an HTTPS Git repository")
 		}

@@ -29,16 +29,21 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	`, "run-1", "project-1", "repository-1", "Repository", "snapshot-1", "pipeline-1", "Pipeline", 1, "manual", "main", "{}", "waiting_to_run", createdAt); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO repository_credential (id,name,type,encrypted_data) VALUES ('push','Push','registry','encrypted');
-		INSERT INTO artifact_registry (id,name,host,namespace,credential_id) VALUES ('registry','Builds','registry.example.test','','push')`); err != nil {
+	repository := NewRepository(database)
+	projectId := "project-1"
+	commitVal, commitFmt := "0123456789abcdef0123456789abcdef01234567", "git_object_id"
+	if err := repository.CreatePipelineRunOutput(ctx, model.PipelineRunOutput{
+		Id: "output-cmd", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
+		PipelineId: "pipeline-1", PipelineName: "Pipeline", PipelineStageId: "stage-1", StageName: "Build", Collector: "command", Name: "commit",
+		Value: &commitVal, ValueFormat: &commitFmt, CreatedAt: createdAt,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	repository := NewRepository(database)
-	projectId, registryId, registryName := "project-1", "registry", "Builds"
-	if err := repository.CreateArtifact(ctx, model.Artifact{
-		Id: "artifact-1", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
+	localRef, localSha, sourceId := "local-app:dev", "sha256:local111", "output-cmd"
+	if err := repository.CreatePipelineRunOutput(ctx, model.PipelineRunOutput{
+		Id: "output-image", ProjectId: &projectId, PipelineRunId: "run-1", RepositoryId: "repository-1", RepositoryName: "Repository",
 		PipelineId: "pipeline-1", PipelineName: "Pipeline", PipelineStageId: "stage-1", StageName: "Build", Collector: "docker_image", Name: "image",
-		ArtifactRegistryId: &registryId, ArtifactRegistryName: &registryName, CreatedAt: createdAt,
+		ImageRef: &localRef, LocalImageSha256: &localSha, SourceOutputId: &sourceId, CreatedAt: createdAt.Add(time.Second),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -59,29 +64,19 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 		t.Fatalf("filtered pipeline runs=%+v", filteredRuns)
 	}
 
-	artifacts, err := repository.ListArtifacts(ctx, "project-1", "", "", 1, 20, "")
+	runOutputs, err := repository.ListPipelineRunOutputsByRun(ctx, projectId, "run-1")
 	if err != nil {
-		t.Fatalf("list artifacts: %v", err)
+		t.Fatalf("list outputs by run: %v", err)
 	}
-	if len(artifacts.Items) != 1 || artifacts.Items[0].Id != "artifact-1" {
-		t.Fatalf("artifacts=%+v", artifacts.Items)
+	if len(runOutputs) != 2 || runOutputs[0].Id != "output-cmd" || runOutputs[1].Id != "output-image" {
+		t.Fatalf("run outputs=%+v", runOutputs)
 	}
-
-	runArtifacts, err := repository.ListArtifactsByRun(ctx, projectId, "run-1")
-	if err != nil {
-		t.Fatalf("list artifacts by run: %v", err)
+	if runOutputs[1].SourceCommitSha == nil || *runOutputs[1].SourceCommitSha != commitVal {
+		t.Fatalf("local image output source commit sha=%v, want %q", runOutputs[1].SourceCommitSha, commitVal)
 	}
-	if len(runArtifacts) != 1 || runArtifacts[0].Id != "artifact-1" {
-		t.Fatalf("run artifacts=%+v", runArtifacts)
-	}
-	detail, err := repository.Artifact(ctx, projectId, "artifact-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, artifact := range []model.Artifact{artifacts.Items[0], runArtifacts[0], detail} {
-		if artifact.ArtifactRegistryId == nil || *artifact.ArtifactRegistryId != registryId || artifact.ArtifactRegistryName == nil || *artifact.ArtifactRegistryName != registryName {
-			t.Fatalf("artifact registry lineage: %+v", artifact)
-		}
+	cmdOutput, err := repository.CommandOutputByRunStageAndName(ctx, projectId, "run-1", "stage-1", "commit")
+	if err != nil || cmdOutput.Id != "output-cmd" || cmdOutput.Value == nil || *cmdOutput.Value != commitVal {
+		t.Fatalf("command output=%+v err=%v", cmdOutput, err)
 	}
 }
 
@@ -124,13 +119,20 @@ func TestBeginPipelineStageRunRequiresRunningParentRun(t *testing.T) {
 	}
 }
 
-func TestDeletePipelineRunDeletesRelatedRecords(t *testing.T) {
+func TestDeletePipelineRunDeletesOutputsAndPreservesRegistryArtifacts(t *testing.T) {
 	database := openRepositoryTestDatabase(t)
 	if _, err := database.Exec(`
 		INSERT INTO pipeline_run (id, project_id, status, repository_id, snapshot_id, pipeline_id, pipeline_name, pipeline_version, trigger, repository_ref) VALUES ('run-1', 'project-1', 'ran_to_completion', 'repository-1', 'snapshot-1', 'pipeline-1', 'Build', 1, 'manual', 'main');
 		INSERT INTO pipeline_stage_run (id, pipeline_run_id, stage_id, stage_name, status) VALUES ('stage-run-1', 'run-1', 'stage-1', 'Build', 'ran_to_completion');
 		INSERT INTO pipeline_run_version_binding (pipeline_run_id, application_id, application_name, source_version_id, source_version_label) VALUES ('run-1', 'application-1', 'Application', 'version-1', 'v1');
-		INSERT INTO artifact (id, project_id, pipeline_run_id, pipeline_stage_id, stage_name, name, collector) VALUES ('artifact-1', 'project-1', 'run-1', 'stage-1', 'Build', 'report', 'file');
+		INSERT INTO pipeline_run_output (id, project_id, pipeline_run_id, pipeline_stage_id, stage_name, name, collector) VALUES ('output-1', 'project-1', 'run-1', 'stage-1', 'Build', 'report', 'file');
+		INSERT INTO registry_artifact (
+			id, project_id, artifact_registry_name, registry_host, registry_namespace, image_name, tag, image_ref,
+			local_image_sha256, name, pipeline_run_id, pipeline_stage_id, stage_name
+		) VALUES (
+			'artifact-1', 'project-1', 'Builds', 'registry.example.test', 'team', 'api', 'run-1', 'registry.example.test/team/api:run-1',
+			'sha256:abc', 'api', 'run-1', 'stage-1', 'Build'
+		);
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +151,7 @@ func TestDeletePipelineRunDeletesRelatedRecords(t *testing.T) {
 	if err := repoStore.DeletePipelineRun(context.Background(), "project-1", "run-1"); err != nil {
 		t.Fatalf("DeletePipelineRun returned error: %v", err)
 	}
-	for _, table := range []string{"pipeline_run", "pipeline_stage_run", "pipeline_run_version_binding", "artifact"} {
+	for _, table := range []string{"pipeline_run", "pipeline_stage_run", "pipeline_run_version_binding", "pipeline_run_output"} {
 		var count int
 		if err := database.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
 			t.Fatalf("count %s: %v", table, err)
@@ -157,6 +159,13 @@ func TestDeletePipelineRunDeletesRelatedRecords(t *testing.T) {
 		if count != 0 {
 			t.Fatalf("%s count = %d, want 0", table, count)
 		}
+	}
+	var artifactCount int
+	if err := database.QueryRow("SELECT COUNT(*) FROM registry_artifact WHERE id = 'artifact-1'").Scan(&artifactCount); err != nil {
+		t.Fatal(err)
+	}
+	if artifactCount != 1 {
+		t.Fatalf("registry_artifact count = %d, want 1 (must survive pipeline run deletion)", artifactCount)
 	}
 }
 
@@ -168,8 +177,8 @@ func TestPipelineRunDerivedQueriesRequireMatchingProject(t *testing.T) {
 		VALUES ('stage-run-1', 'run-1', 'stage-1', 'Build', 'waiting_to_run');
 		INSERT INTO pipeline_run_version_binding (pipeline_run_id, application_id, application_name, source_version_id, source_version_label)
 		VALUES ('run-1', 'application-1', 'Application', 'version-1', 'v1');
-		INSERT INTO artifact (id, pipeline_run_id, pipeline_stage_id, stage_name, name, collector, value, value_format)
-		VALUES ('artifact-1', 'run-1', 'stage-1', 'Build', 'commit', 'command', '0123456789012345678901234567890123456789', 'git_object_id');
+		INSERT INTO pipeline_run_output (id, project_id, pipeline_run_id, pipeline_stage_id, stage_name, name, collector, value, value_format)
+		VALUES ('output-1', 'project-1', 'run-1', 'stage-1', 'Build', 'commit', 'command', '0123456789012345678901234567890123456789', 'git_object_id');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -192,19 +201,20 @@ func TestPipelineRunDerivedQueriesRequireMatchingProject(t *testing.T) {
 	if _, err := repoStore.PipelineRunVersionBinding(context.Background(), "project-2", "run-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("cross-project version binding error=%v, want not found", err)
 	}
-	if _, err := repoStore.CommandArtifactByRunStageAndName(context.Background(), "project-2", "run-1", "stage-1", "commit"); !errors.Is(err, repository.ErrNotFound) {
-		t.Fatalf("cross-project command artifact error=%v, want not found", err)
+	if _, err := repoStore.CommandOutputByRunStageAndName(context.Background(), "project-2", "run-1", "stage-1", "commit"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("cross-project command output error=%v, want not found", err)
 	}
 }
 
 func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 	database := openRepositoryTestDatabase(t)
-	projectId, environmentId, targetType, credentialId := "project-1", "environment-1", model.EnvironmentTargetTypeSSH, "credential-1"
-	targetRevision, credentialRevision := int64(3), int64(5)
+	projectId, environmentId, targetType, accessId, credentialId := "project-1", "environment-1", model.EnvironmentTargetTypeSSH, "access-1", "credential-1"
+	targetRevision, accessRevision, credentialRevision := int64(3), int64(4), int64(5)
 	run := model.PipelineRun{Id: "run-1", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "repo",
 		SnapshotId: "snapshot-1", PipelineId: "pipeline-1", PipelineName: "pipeline", PipelineVersion: 1,
 		Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusWaitingToRun,
 		EnvironmentId: &environmentId, EnvironmentTargetType: &targetType, EnvironmentTargetRevision: &targetRevision,
+		EnvironmentAccessId: &accessId, EnvironmentAccessRevision: &accessRevision,
 		SSHCredentialId: &credentialId, SSHCredentialRevision: &credentialRevision}
 	run.ArchiveTargets = []model.RunArchiveTarget{{StageId: "build", ArtifactName: "app", RegistryId: "registry", RegistryName: "Builds", Host: "registry.example.test", ImageName: "api", Tag: "run-1", CredentialId: "private"}}
 	store := NewRepository(database)
@@ -218,6 +228,8 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 	if !slices.Equal(loaded.ArchiveTargets, run.ArchiveTargets) || loaded.EnvironmentId == nil || *loaded.EnvironmentId != environmentId ||
 		loaded.EnvironmentTargetType == nil || *loaded.EnvironmentTargetType != targetType ||
 		loaded.EnvironmentTargetRevision == nil || *loaded.EnvironmentTargetRevision != targetRevision ||
+		loaded.EnvironmentAccessId == nil || *loaded.EnvironmentAccessId != accessId ||
+		loaded.EnvironmentAccessRevision == nil || *loaded.EnvironmentAccessRevision != accessRevision ||
 		loaded.SSHCredentialId == nil || *loaded.SSHCredentialId != credentialId ||
 		loaded.SSHCredentialRevision == nil || *loaded.SSHCredentialRevision != credentialRevision {
 		t.Fatalf("persisted run target = %+v", loaded)

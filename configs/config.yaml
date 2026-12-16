@@ -39,6 +39,7 @@ route:
 
 orbit:
   root: .
+  node_id: ""
 
 jwt:
   # Set through .env.release or POMELO_ORBIT_JWT__SECRET_KEY at runtime.

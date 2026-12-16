@@ -29,12 +29,19 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 	}
 	forker := &buildVersionForkerStoreAdapter{store: store}
 	before := time.Now().UTC()
+	artifactId := "artifact-1"
 	version, err := forkVersionForBuild(context.Background(), forker, applicationport.BuildVersionForkInput{
 		ProjectId: "project-1", SourceVersionId: "version-source", Label: "build-1",
-		Components: []applicationport.BuildVersionComponentUpdate{{
-			ComponentName: "api", Image: "example/api:build", ArtifactId: "artifact-1", ArtifactName: "image",
-			LocalImageSha256: "sha256:abc", SourceCommitSha: "0123456789012345678901234567890123456789",
-		}},
+		Components: []applicationport.BuildVersionComponentUpdate{
+			{
+				ComponentName: "api", Image: "example/api:build", ArtifactId: &artifactId, ArtifactName: "image",
+				LocalImageSha256: "sha256:abc", SourceCommitSha: "0123456789012345678901234567890123456789",
+			},
+			{
+				ComponentName: "worker", Image: "local-worker:dev", ArtifactId: nil, ArtifactName: "worker-image",
+				LocalImageSha256: "sha256:def", SourceCommitSha: "0123456789012345678901234567890123456789",
+			},
+		},
 	})
 	after := time.Now().UTC()
 	if err != nil {
@@ -68,6 +75,15 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 	}
 	if store.components[0].CreatedAt != sourceTime || store.components[1].CreatedAt != sourceTime.Add(2*time.Hour) {
 		t.Fatal("source component timestamps were mutated")
+	}
+	if store.createdComponents[0].ArtifactId == nil || *store.createdComponents[0].ArtifactId != "artifact-1" ||
+		store.createdComponents[0].Artifact == nil || store.createdComponents[0].Artifact.ArtifactId != "artifact-1" {
+		t.Fatalf("registry-backed component artifact = %+v", store.createdComponents[0])
+	}
+	if store.createdComponents[1].ArtifactId != nil || store.createdComponents[1].Artifact == nil ||
+		store.createdComponents[1].Artifact.ArtifactId != "" || store.createdComponents[1].Artifact.ArtifactName != "worker-image" ||
+		store.createdComponents[1].Artifact.ImageRef != "local-worker:dev" || store.createdComponents[1].Artifact.LocalImageSha256 != "sha256:def" {
+		t.Fatalf("local-image component artifact = %+v", store.createdComponents[1])
 	}
 }
 

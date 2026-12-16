@@ -16,6 +16,7 @@ import (
 
 	credentialdto "github.com/leoninew/pomelo-orbit/internal/application/credential/dto"
 	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
 	pipelinesvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline/usecase"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
@@ -68,10 +69,11 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	repositories := vcsrepo.NewRepository(database)
 	pipelines := pipelinerepo.NewRepository(database)
 	runs := pipelinerunrepo.NewRepository(database)
+	artifactRegistries := artifactregistryrepo.NewRepository(database)
 	applications := applicationrepo.NewRepository(database)
 	credentialService := credentialsvc.New(projects, credentials, secretKey)
 	repositoryService := repositorysvc.New(projects, credentials, repositories, nil, nil)
-	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, artifactregistryrepo.NewRepository(database), nil)
+	pipelineService := pipelinesvc.New(projects, pipelines, runs, applications, repositories, artifactRegistries, nil)
 	credential, err := credentialService.CreateCredential(ctx, userId, credentialdto.CredentialCreateInput{
 		ProjectId: projectA, Name: "Shared run token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: secretData,
 	})
@@ -110,9 +112,9 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runService := func(environment model.Environment, dispatcher pipelinerunport.PipelineRunDispatcher) Service {
-		return New(nil, projects, repositories, pipelines, runs, applications,
-			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
+	runService := func(target environmentport.Target, dispatcher pipelinerunport.PipelineRunDispatcher) Service {
+		return New(artifactRegistries, artifactRegistries, projects, repositories, pipelines, runs, applications,
+			&runTargetEnvironmentStore{target: target}, directTriggerTargetResolver{target: target},
 			tx.NewTransactionRunner(database), dispatcher, directTriggerWorkspace{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: &remoteRunnerStub{}, logs: &remoteLogStub{}})
 	}
@@ -124,16 +126,17 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 		if err != nil {
 			t.Fatalf("instantiate in %s: %v", projectId, err)
 		}
-		environment := readySSHTarget()
-		environment.Id = "env-" + projectId
-		environment.ProjectId = projectId
+		target := readySSHTarget()
+		target.Environment.Id = "env-" + projectId
+		target.Environment.ProjectId = projectId
+		target.Access.EnvironmentId = target.Environment.Id
 		runner := &remoteRunnerStub{}
-		executor := NewExecutionService(credentials, repositories, pipelines, runs,
-			&runTargetEnvironmentStore{environment: environment}, directTriggerTargetResolver{environment: environment},
+		executor := NewExecutionService(credentials, repositories, pipelines, runs, artifactRegistries,
+			&runTargetEnvironmentStore{target: target}, directTriggerTargetResolver{target: target},
 			nil, nil, directTriggerWorkspace{}, secretKey, slog.New(slog.NewTextHandler(io.Discard, nil)),
 			30*time.Second, time.Second, nil, nil, nil,
 		).WithRemoteRuntime(remoteResourcesStub{workspace: &remoteWorkspaceStub{}, runner: runner, logs: &remoteLogStub{}})
-		service := runService(environment, nil)
+		service := runService(target, nil)
 		created, err := service.TriggerPipeline(ctx, userId, projectId, instance.Pipeline.Id, "main")
 		if err != nil {
 			t.Fatalf("trigger in %s: %v", projectId, err)
@@ -146,7 +149,7 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 			t.Fatal(err)
 		}
 		if stored.Status != status.WorkStatusRanToCompletion || stored.ProjectId == nil || *stored.ProjectId != projectId ||
-			stored.RepositoryId != repo.Repository.Id || stored.EnvironmentId == nil || *stored.EnvironmentId != environment.Id {
+			stored.RepositoryId != repo.Repository.Id || stored.EnvironmentId == nil || *stored.EnvironmentId != target.Environment.Id {
 			t.Fatalf("run in %s has wrong scope or status: %+v", projectId, stored)
 		}
 		if !strings.Contains(strings.Join(runner.environment, "\n"), secretData+"@git.example.test") {
@@ -161,10 +164,11 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 		t.Fatalf("Project B loaded Project A run: %v", err)
 	}
 	t.Run("failed retry enqueue leaves repository available", func(t *testing.T) {
-		environment := readySSHTarget()
-		environment.Id, environment.ProjectId = "env-"+projectA, projectA
+		target := readySSHTarget()
+		target.Environment.Id, target.Environment.ProjectId = "env-"+projectA, projectA
+		target.Access.EnvironmentId = target.Environment.Id
 		queueErr := errors.New("queue write failed")
-		service := runService(environment, rejectingRunDispatcher{err: queueErr})
+		service := runService(target, rejectingRunDispatcher{err: queueErr})
 		if _, err := service.RetryPipelineRun(t.Context(), userId, projectA, runIds[projectA]); !errors.Is(err, queueErr) {
 			t.Fatalf("retry error = %v, want %v", err, queueErr)
 		}
@@ -175,9 +179,10 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	})
 	t.Run("cancel commits or rolls back run and stage together", func(t *testing.T) {
 		ctx := t.Context()
-		environment := readySSHTarget()
-		environment.Id, environment.ProjectId = "env-"+projectA, projectA
-		service := runService(environment, nil)
+		target := readySSHTarget()
+		target.Environment.Id, target.Environment.ProjectId = "env-"+projectA, projectA
+		target.Access.EnvironmentId = target.Environment.Id
+		service := runService(target, nil)
 		created, err := service.RetryPipelineRun(ctx, userId, projectA, runIds[projectA])
 		if err != nil {
 			t.Fatal(err)

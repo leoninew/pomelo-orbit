@@ -22,7 +22,7 @@
 | `repository_code` | 仓库编码 |
 | `repository_url` | 源码位置 |
 | `repository_ref` | 本次选择的 ref，未另选时用默认分支 |
-| `runtime_datetime` | 本次运行 UTC 时间，`YYYYmmdd-HHmmss` |
+| `runtime_datetime` | 本次运行 UTC 时间，`YYYYmmdd-HHmmss`（同时用作制品仓库推送镜像的 Tag） |
 
 内建值不接受普通自定义变量覆盖。ref 在运行对话框中选择，其余值提前在仓库或流水线配置。
 

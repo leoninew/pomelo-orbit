@@ -25,7 +25,7 @@ func TestMigrateHostIdentityPolicyPreservesExistingPins(t *testing.T) {
 	for _, id := range []string{"local", "ssh"} {
 		var policy, pin string
 		var revision int
-		if err := database.QueryRow(`SELECT host_identity_policy, host_key_fingerprint, target_revision FROM environment WHERE id = ?`, id).Scan(&policy, &pin, &revision); err != nil {
+		if err := database.QueryRow(`SELECT host_identity_policy, COALESCE(host_key_fingerprint, ''), revision FROM environment_access WHERE id = ?`, id).Scan(&policy, &pin, &revision); err != nil {
 			t.Fatal(err)
 		}
 		if policy != "negotiated" || (id == "ssh" && (pin != "SHA256:existing" || revision != 4)) || (id == "local" && pin != "") {
@@ -33,15 +33,15 @@ func TestMigrateHostIdentityPolicyPreservesExistingPins(t *testing.T) {
 		}
 	}
 	for _, statement := range []string{
-		`UPDATE environment SET host_identity_policy = '' WHERE id = 'ssh'`,
-		`UPDATE environment SET host_identity_policy = 'unknown' WHERE id = 'ssh'`,
-		`UPDATE environment SET host_identity_policy = NULL WHERE id = 'ssh'`,
+		`UPDATE environment_access SET host_identity_policy = '' WHERE id = 'ssh'`,
+		`UPDATE environment_access SET host_identity_policy = 'unknown' WHERE id = 'ssh'`,
+		`UPDATE environment_access SET host_identity_policy = NULL WHERE id = 'ssh'`,
 	} {
 		if _, err := database.Exec(statement); err == nil {
 			t.Fatalf("invalid policy accepted: %s", statement)
 		}
 	}
-	if _, err := database.Exec(`UPDATE environment SET host_identity_policy = 'stable' WHERE id = 'ssh'`); err != nil {
+	if _, err := database.Exec(`UPDATE environment_access SET host_identity_policy = 'stable' WHERE id = 'ssh'`); err != nil {
 		t.Fatal(err)
 	}
 	if err := MigrateTo(database, config.DatabaseDriverSQLite, 56); err != nil {

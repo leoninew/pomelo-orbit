@@ -62,9 +62,12 @@ func (s Service) SaveEnvironment(ctx context.Context, userId string, projectId s
 	if status.Status == initdto.StatusReady {
 		return initdto.StatusView{}, apperror.New(apperror.KindConflict, "Project environment is already ready")
 	}
-	targetType := strings.TrimSpace(input.TargetType)
-	if _, err := s.environments.SaveInitialization(ctx, userId, projectId, environmentdto.UpdateInput{
-		TargetType: &targetType, Local: input.Local, SSH: input.SSH,
+	if _, err := s.environments.SaveInitialization(ctx, userId, projectId, environmentdto.InitializationInput{
+		TargetType:    strings.TrimSpace(input.TargetType),
+		Platform:      strings.TrimSpace(input.Platform),
+		WorkspaceRoot: strings.TrimSpace(input.WorkspaceRoot),
+		AccessName:    strings.TrimSpace(input.AccessName),
+		SSH:           input.SSH,
 	}); err != nil {
 		return initdto.StatusView{}, err
 	}
@@ -78,8 +81,13 @@ func (s Service) PrepareSSHEnvironment(ctx context.Context, userId string, proje
 	if strings.TrimSpace(input.TargetType) != model.EnvironmentTargetTypeSSH || input.SSH == nil {
 		return initdto.SSHCommandView{}, apperror.New(apperror.KindValidation, "SSH initialization command requires an SSH target")
 	}
-	targetType := model.EnvironmentTargetTypeSSH
-	command, err := s.environments.PrepareSSHEnvironment(ctx, userId, projectId, environmentdto.UpdateInput{TargetType: &targetType, SSH: input.SSH})
+	command, err := s.environments.PrepareSSHInitialization(ctx, userId, projectId, environmentdto.InitializationInput{
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Platform:      strings.TrimSpace(input.Platform),
+		WorkspaceRoot: strings.TrimSpace(input.WorkspaceRoot),
+		AccessName:    strings.TrimSpace(input.AccessName),
+		SSH:           input.SSH,
+	})
 	if err != nil {
 		return initdto.SSHCommandView{}, err
 	}
@@ -97,7 +105,7 @@ func (s Service) ProbeEnvironment(ctx context.Context, userId string, projectId 
 	if _, err := s.projects.LoadForUser(ctx, projectId, userId); err != nil {
 		return initdto.StatusView{}, err
 	}
-	if _, err := s.environments.ProbeForUser(ctx, userId, projectId); err != nil {
+	if _, err := s.environments.ProbeForUser(ctx, userId, projectId, ""); err != nil {
 		return initdto.StatusView{}, err
 	}
 	return s.Status(ctx, userId, projectId)
@@ -156,6 +164,7 @@ func (s Service) defaultValues() initdto.Defaults {
 		AcmeProfile:             s.defaults.Gateway.AcmeProfile,
 		AcmeEmail:               s.defaults.Gateway.AcmeEmail,
 		DNSApiToken:             s.defaults.Gateway.DNSApiToken,
+		LocalNodeId:             s.localDisplay.NodeId,
 		LocalPlatform:           s.localDisplay.Platform,
 		LocalHost:               s.localDisplay.Host,
 		LocalUsername:           s.localDisplay.Username,

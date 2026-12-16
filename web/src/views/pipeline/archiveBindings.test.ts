@@ -54,20 +54,20 @@ describe('archive image name', () => {
 
 describe('archive image reference', () => {
   it('previews the destination with a lowercase host and a namespace', () => {
-    expect(archiveImageRef('Registry.Example:5000', 'team', 'orders', 'run-<runId>')).toBe(
-      'registry.example:5000/team/orders:run-<runId>'
+    expect(archiveImageRef('Registry.Example:5000', 'team', 'orders', '<runtime_datetime>')).toBe(
+      'registry.example:5000/team/orders:<runtime_datetime>'
     );
   });
 
   it('uses the frozen tag and skips an empty namespace', () => {
-    expect(archiveImageRef('Registry.Example', '', 'worker', 'run-01EXAMPLE')).toBe(
-      'registry.example/worker:run-01EXAMPLE'
+    expect(archiveImageRef('Registry.Example', '', 'worker', '20261215-120530')).toBe(
+      'registry.example/worker:20261215-120530'
     );
   });
 
   it.each(['docker.io', 'Index.Docker.IO'])('uses the Docker Hub library path for %s', (host) => {
-    expect(archiveImageRef(host, '', 'orders', 'run-01EXAMPLE')).toBe(
-      'docker.io/library/orders:run-01EXAMPLE'
+    expect(archiveImageRef(host, '', 'orders', '20261215-120530')).toBe(
+      'docker.io/library/orders:20261215-120530'
     );
   });
 
@@ -75,8 +75,8 @@ describe('archive image reference', () => {
     ['team', 'orders'],
     ['', 'team/orders'],
   ])('keeps a qualified Docker Hub path (namespace %j, image %j)', (namespace, imageName) => {
-    expect(archiveImageRef('index.docker.io', namespace, imageName, 'run-<runId>')).toBe(
-      'docker.io/team/orders:run-<runId>'
+    expect(archiveImageRef('index.docker.io', namespace, imageName, '<runtime_datetime>')).toBe(
+      'docker.io/team/orders:<runtime_datetime>'
     );
   });
 });

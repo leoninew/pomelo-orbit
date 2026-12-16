@@ -56,10 +56,7 @@ export function initialDeploymentDirectory(
   if (snapshot.deployment_directory) {
     return snapshot.deployment_directory;
   }
-  const root =
-    environment.target_type === 'ssh'
-      ? environment.ssh?.workspace_root
-      : environment.local?.workspace_root;
+  const root = environment.workspace_root;
   if (!root) {
     throw new Error('Environment workspace is unavailable');
   }
@@ -98,10 +95,7 @@ export function useDeploymentDirectory(currentProjectId: () => string | null) {
     }
     Object.assign(state, {
       directory: initialDeploymentDirectory(environment, snapshot, code),
-      platform:
-        environment.target_type === 'ssh'
-          ? (environment.ssh?.platform ?? '')
-          : (environment.local?.platform ?? ''),
+      platform: environment.platform ?? '',
       runtimeDirectory: snapshot.runtime_directory,
       targetRevision: environment.target_revision,
       projectId,

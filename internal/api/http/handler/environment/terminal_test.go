@@ -32,6 +32,7 @@ type terminalTestStore struct {
 	member      atomic.Bool
 	mu          sync.Mutex
 	environment model.Environment
+	access      model.EnvironmentAccess
 	credential  model.EnvironmentCredential
 }
 
@@ -46,7 +47,19 @@ func (s *terminalTestStore) IsProjectMember(context.Context, string, string) (bo
 func (s *terminalTestStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	item := s.environment
+	return s.environment, nil
+}
+
+func (s *terminalTestStore) EnvironmentNodeAccess(_ context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return model.EnvironmentNodeAccess{EnvironmentId: environmentId, NodeId: nodeId, AccessId: s.access.Id}, nil
+}
+
+func (s *terminalTestStore) EnvironmentAccess(context.Context, string) (model.EnvironmentAccess, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item := s.access
 	if item.SSH != nil {
 		ssh := *item.SSH
 		item.SSH = &ssh
@@ -54,18 +67,18 @@ func (s *terminalTestStore) EnvironmentByProject(context.Context, string) (model
 	return item, nil
 }
 
-func (s *terminalTestStore) EnvironmentCredentialByEnvironment(context.Context, string) (model.EnvironmentCredential, error) {
+func (s *terminalTestStore) EnvironmentCredentialByAccess(context.Context, string) (model.EnvironmentCredential, error) {
 	return s.credential, nil
 }
 
-func (s *terminalTestStore) RecordHostKey(_ context.Context, environment model.Environment, fingerprint string) (bool, error) {
+func (s *terminalTestStore) RecordAccessHostKey(_ context.Context, access model.EnvironmentAccess, fingerprint string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.environment.TargetRevision != environment.TargetRevision ||
-		(s.environment.SSH.HostKeyFingerprint != "" && s.environment.SSH.HostKeyFingerprint != fingerprint) {
+	if s.access.Id != access.Id || s.access.Revision != access.Revision || s.access.SSH == nil ||
+		(s.access.SSH.HostKeyFingerprint != "" && s.access.SSH.HostKeyFingerprint != fingerprint) {
 		return false, nil
 	}
-	s.environment.SSH.HostKeyFingerprint = fingerprint
+	s.access.SSH.HostKeyFingerprint = fingerprint
 	return true, nil
 }
 
@@ -137,22 +150,27 @@ func terminalHTTPFixture(t *testing.T, origins []string, monitorReason <-chan st
 	t.Helper()
 	revision := int64(1)
 	status := model.EnvironmentProbeStatusSucceeded
-	store := &terminalTestStore{environment: model.Environment{
-		Id: "environment", ProjectId: "project", Code: "project", TargetType: model.EnvironmentTargetTypeSSH,
-		WorkspaceRoot:  "/srv/orbit",
-		TargetRevision: revision, LastProbeRevision: &revision, LastProbeStatus: &status,
-		SSH: &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformLinux, Host: "remote-host", Port: 22, Username: "configured-user",
-			CredentialId: "credential", CredentialRevision: 1, HostKeyFingerprint: "SHA256:hostkey", HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated},
-	}}
+	store := &terminalTestStore{
+		environment: model.Environment{
+			Id: "environment", ProjectId: "project", Code: "project", Platform: model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
+		},
+		access: model.EnvironmentAccess{
+			Id: "access-1", EnvironmentId: "environment", Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH,
+			Revision: revision, LastProbeRevision: &revision, LastProbeStatus: &status,
+			SSH: &model.EnvironmentSSHTarget{Host: "remote-host", Port: 22, Username: "configured-user",
+				CredentialId: "credential", CredentialRevision: 1, HostKeyFingerprint: "SHA256:hostkey", HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated},
+		},
+	}
 	store.member.Store(true)
 	const secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	encrypted, err := security.EncryptString(secret, "managed-key")
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.credential = model.EnvironmentCredential{Id: "credential", EnvironmentId: "environment", Revision: 1, EncryptedPrivateKey: encrypted}
+	store.credential = model.EnvironmentCredential{Id: "credential", AccessId: "access-1", Revision: 1, EncryptedPrivateKey: encrypted}
 	service := environmentsvc.New(store, store, store, secret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{Platform: model.EnvironmentPlatformLinux, Username: "orbit"})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: model.EnvironmentPlatformLinux, Username: "orbit"})
 	terminal := environmentsvc.NewTerminalService(service)
 	runner := terminalTestRunner{session: newTerminalTestSession(), targets: make(chan environmentport.Target, 1), blockConnect: &atomic.Bool{}}
 	runner.session.fingerprint = "SHA256:hostkey"
@@ -222,7 +240,7 @@ func TestTerminalWebSocketTransfersInputOutputResizeAndExit(t *testing.T) {
 		t.Fatal("terminal protocol or SSH readiness was not established")
 	}
 	target := <-runner.targets
-	if target.Environment.SSH.Username != "configured-user" || target.Environment.SSH.Host != "remote-host" {
+	if target.Access.SSH.Username != "configured-user" || target.Access.SSH.Host != "remote-host" {
 		t.Fatal("WebSocket changed the configured SSH identity")
 	}
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte("echo input\n")); err != nil {
@@ -368,8 +386,9 @@ func TestTerminalClosesWhenSessionMonitorEndsWithoutClientInput(t *testing.T) {
 
 func TestLocalTerminalConnectsAndSurvivesDockerProbeFailure(t *testing.T) {
 	server, svc, store, runner, finished := terminalHTTPFixture(t, nil, nil)
-	store.environment.TargetType, store.environment.SSH = model.EnvironmentTargetTypeLocal, nil
-	store.environment.LastProbeRevision, store.environment.LastProbeStatus = nil, nil
+	nodeId := "node-a"
+	store.access.TargetType, store.access.LocalNodeId, store.access.SSH = model.EnvironmentTargetTypeLocal, &nodeId, nil
+	store.access.LastProbeRevision, store.access.LastProbeStatus = nil, nil
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	conn, _, err := dialTestTerminal(t, ctx, server, svc, server.URL)
@@ -380,12 +399,12 @@ func TestLocalTerminalConnectsAndSurvivesDockerProbeFailure(t *testing.T) {
 	if readTerminalControl(t, ctx, conn).Type != "ready" {
 		t.Fatal("local terminal was not ready without a probe")
 	}
-	if target := <-runner.targets; !target.Environment.IsLocal() || target.PrivateKey != nil {
+	if target := <-runner.targets; !target.IsLocal() || target.PrivateKey != nil {
 		t.Fatal("local terminal used an SSH target or private key")
 	}
 	store.mu.Lock()
 	failed := model.EnvironmentProbeStatusFailed
-	store.environment.LastProbeStatus = &failed
+	store.access.LastProbeStatus = &failed
 	store.mu.Unlock()
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte("local-input")); err != nil {
 		t.Fatal(err)
@@ -400,8 +419,8 @@ func TestLocalTerminalConnectsAndSurvivesDockerProbeFailure(t *testing.T) {
 
 func TestTerminalPinsFirstHostKeyWithoutProbeBeforeReady(t *testing.T) {
 	server, svc, store, _, finished := terminalHTTPFixture(t, nil, nil)
-	store.environment.SSH.HostKeyFingerprint = ""
-	store.environment.LastProbeRevision, store.environment.LastProbeStatus = nil, nil
+	store.access.SSH.HostKeyFingerprint = ""
+	store.access.LastProbeRevision, store.access.LastProbeStatus = nil, nil
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	conn, _, err := dialTestTerminal(t, ctx, server, svc, server.URL)
@@ -412,7 +431,7 @@ func TestTerminalPinsFirstHostKeyWithoutProbeBeforeReady(t *testing.T) {
 		t.Fatal("SSH terminal was not ready without Docker probe")
 	}
 	store.mu.Lock()
-	pin, status := store.environment.SSH.HostKeyFingerprint, store.environment.LastProbeStatus
+	pin, status := store.access.SSH.HostKeyFingerprint, store.access.LastProbeStatus
 	store.mu.Unlock()
 	if pin != "SHA256:hostkey" || status != nil {
 		t.Fatal("terminal readiness did not pin the host key independently of Probe")

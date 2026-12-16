@@ -16,10 +16,23 @@ export default {
           'Microsoft YaHei',
           ...fontFamily.sans,
         ],
+        mono: [
+          'JetBrains Mono',
+          'Cascadia Code',
+          'Consolas',
+          'ui-monospace',
+          'SFMono-Regular',
+          'Menlo',
+          'Monaco',
+          'monospace',
+        ],
       },
       fontSize: {
         xs: ['0.75rem', { lineHeight: '1.25rem' }],
         sm: ['0.875rem', { lineHeight: '1.375rem' }],
+        base: ['1rem', { lineHeight: '1.5rem' }],
+        lg: ['1.125rem', { lineHeight: '1.625rem' }],
+        metric: ['1.75rem', { lineHeight: '2.125rem' }],
       },
       colors: {
         border: 'hsl(var(--border))',

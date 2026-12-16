@@ -422,13 +422,22 @@ func TestMigrateToSQLiteAdoptsLegacyGatewayEnvironment(t *testing.T) {
 	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatalf("migrate current schema: %v", err)
 	}
-	var targetType, gatewayApplicationId string
+	var platform, gatewayApplicationId string
 	var workspaceRoot sql.NullString
-	if err := database.QueryRow(`SELECT target_type, workspace_root, gateway_application_id FROM environment WHERE project_id = '01KRRKK0K3T519ZQZES3M4QA9Z'`).Scan(&targetType, &workspaceRoot, &gatewayApplicationId); err != nil {
+	var environmentId string
+	if err := database.QueryRow(`SELECT id, platform, workspace_root, gateway_application_id FROM environment WHERE project_id = '01KRRKK0K3T519ZQZES3M4QA9Z'`).Scan(&environmentId, &platform, &workspaceRoot, &gatewayApplicationId); err != nil {
 		t.Fatalf("load adopted environment: %v", err)
 	}
-	if targetType != model.EnvironmentTargetTypeLocal || workspaceRoot.Valid || gatewayApplicationId != "01M2LEGACYGATEWAY0000000001" {
-		t.Fatalf("adopted environment = target_type:%q workspace:%v gateway:%q", targetType, workspaceRoot, gatewayApplicationId)
+	if platform != model.EnvironmentPlatformLinux || workspaceRoot.Valid || gatewayApplicationId != "01M2LEGACYGATEWAY0000000001" {
+		t.Fatalf("adopted environment = platform:%q workspace:%v gateway:%q", platform, workspaceRoot, gatewayApplicationId)
+	}
+	var targetType string
+	var localNodeId sql.NullString
+	if err := database.QueryRow(`SELECT target_type, local_node_id FROM environment_access WHERE environment_id = ?`, environmentId).Scan(&targetType, &localNodeId); err != nil {
+		t.Fatalf("load adopted environment access: %v", err)
+	}
+	if targetType != model.EnvironmentTargetTypeLocal || localNodeId.Valid {
+		t.Fatalf("adopted environment access = target_type:%q local_node_id:%v", targetType, localNodeId)
 	}
 }
 
@@ -656,5 +665,109 @@ func TestPipelineRunTargetMigrationPreservesExistingRuns(t *testing.T) {
 	}
 	if err := database.QueryRow(`SELECT status FROM pipeline_run WHERE id = 'existing'`).Scan(&status); err != nil || status != "ran_to_completion" {
 		t.Fatalf("historical run after rollback: status=%q err=%v", status, err)
+	}
+}
+
+func TestMigrateEnvironmentMultiAccessSQLite(t *testing.T) {
+	database := openMemoryDb(t)
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 66); err != nil {
+		t.Fatalf("migrate to 66: %v", err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-local', 'Local Project', 'proj-local')`,
+		`INSERT INTO project (id, name, code) VALUES ('proj-ssh', 'SSH Project', 'proj-ssh')`,
+		`INSERT INTO environment (id, project_id, code, target_type, platform, workspace_root, target_revision, last_probe_revision, last_probe_status) VALUES ('env-local', 'proj-local', 'proj-local', 'local', NULL, 'C:\orbit', 2, 2, 'succeeded')`,
+		`INSERT INTO environment (id, project_id, code, target_type, platform, host, port, username, workspace_root, host_key_fingerprint, host_identity_policy, target_revision, last_probe_revision, last_probe_status) VALUES ('env-ssh', 'proj-ssh', 'proj-ssh', 'ssh', 'linux', '192.0.2.10', 2222, 'deploy', '/srv/orbit', 'SHA256:abc123', 'stable', 3, 3, 'succeeded')`,
+		`INSERT INTO environment_credential (id, environment_id, public_key, encrypted_private_key, revision) VALUES ('cred-ssh', 'env-ssh', 'ssh-ed25519 AAAA', 'enc-key', 2)`,
+		`INSERT INTO deployment (id, project_id, application_name, operation_type, trigger_type, status, is_rollback, environment_id, environment_target_type, environment_target_revision, ssh_credential_id, ssh_credential_revision) VALUES ('dep-1', 'proj-ssh', 'App', 'deploy', 'manual', 'ran_to_completion', 0, 'env-ssh', 'ssh', 3, 'cred-ssh', 2)`,
+		`INSERT INTO pipeline_run (id, project_id, repository_id, repository_name, snapshot_id, pipeline_id, pipeline_name, pipeline_version, trigger, repository_ref, variables_snapshot, status, environment_id, environment_target_type, environment_target_revision) VALUES ('run-1', 'proj-local', 'repo-1', 'Repo', 'snap-1', 'pipe-1', 'Pipe', 1, 'manual', 'main', '[]', 'ran_to_completion', 'env-local', 'local', 2)`,
+		`INSERT INTO background_task (id, task_type, payload_json, status, attempts, max_attempts) VALUES ('task-1', 'deploy', '{}', 'pending', 0, 1)`,
+	} {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatalf("seed v66 data: %v", err)
+		}
+	}
+
+	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("migrate up to 67: %v", err)
+	}
+
+	var localPlatform, sshPlatform string
+	if err := database.QueryRow(`SELECT platform FROM environment WHERE id = 'env-local'`).Scan(&localPlatform); err != nil || localPlatform != model.EnvironmentPlatformWindows {
+		t.Fatalf("local environment platform = %q, err = %v", localPlatform, err)
+	}
+	if err := database.QueryRow(`SELECT platform FROM environment WHERE id = 'env-ssh'`).Scan(&sshPlatform); err != nil || sshPlatform != model.EnvironmentPlatformLinux {
+		t.Fatalf("ssh environment platform = %q, err = %v", sshPlatform, err)
+	}
+
+	var localName, localType string
+	var localSlot int64
+	var localNodeId sql.NullString
+	var localRev int64
+	if err := database.QueryRow(`SELECT name, target_type, local_slot, local_node_id, revision FROM environment_access WHERE id = 'env-local'`).Scan(&localName, &localType, &localSlot, &localNodeId, &localRev); err != nil {
+		t.Fatalf("load migrated local access: %v", err)
+	}
+	if localName != "Local" || localType != "local" || localSlot != 1 || localNodeId.Valid || localRev != 2 {
+		t.Fatalf("migrated local access = name:%q type:%q slot:%d node:%v rev:%d", localName, localType, localSlot, localNodeId, localRev)
+	}
+
+	var sshHost, sshPolicy, sshCredAccessId string
+	var sshPort int64
+	if err := database.QueryRow(`SELECT host, port, host_identity_policy FROM environment_access WHERE id = 'env-ssh'`).Scan(&sshHost, &sshPort, &sshPolicy); err != nil {
+		t.Fatalf("load migrated ssh access: %v", err)
+	}
+	if sshHost != "192.0.2.10" || sshPort != 2222 || sshPolicy != "stable" {
+		t.Fatalf("migrated ssh access = host:%q port:%d policy:%q", sshHost, sshPort, sshPolicy)
+	}
+	if err := database.QueryRow(`SELECT access_id FROM environment_credential WHERE id = 'cred-ssh'`).Scan(&sshCredAccessId); err != nil || sshCredAccessId != "env-ssh" {
+		t.Fatalf("migrated credential access_id = %q, err = %v", sshCredAccessId, err)
+	}
+
+	// Single-local constraint via local_slot while permitting multiple ssh accesses.
+	if _, err := database.Exec(`INSERT INTO environment_access (id, environment_id, name, target_type, local_slot, local_node_id, revision) VALUES ('env-local-2', 'env-local', 'Local 2', 'local', 1, 'node-a', 1)`); err == nil {
+		t.Fatal("expected unique constraint failure on second local access")
+	}
+	if _, err := database.Exec(`INSERT INTO environment_access (id, environment_id, name, target_type, host, port, username, revision) VALUES ('env-ssh-2', 'env-ssh', 'SSH LAN', 'ssh', '10.0.0.10', 22, 'deploy', 1)`); err != nil {
+		t.Fatalf("expected second ssh access to succeed, got %v", err)
+	}
+
+	var depAccessId string
+	var depAccessRev int64
+	if err := database.QueryRow(`SELECT environment_access_id, environment_access_revision FROM deployment WHERE id = 'dep-1'`).Scan(&depAccessId, &depAccessRev); err != nil || depAccessId != "env-ssh" || depAccessRev != 3 {
+		t.Fatalf("deployment snapshot backfill = %q/%d, err = %v", depAccessId, depAccessRev, err)
+	}
+	var runAccessId string
+	var runAccessRev int64
+	if err := database.QueryRow(`SELECT environment_access_id, environment_access_revision FROM pipeline_run WHERE id = 'run-1'`).Scan(&runAccessId, &runAccessRev); err != nil || runAccessId != "env-local" || runAccessRev != 2 {
+		t.Fatalf("pipeline_run snapshot backfill = %q/%d, err = %v", runAccessId, runAccessRev, err)
+	}
+	var taskNodeId string
+	if err := database.QueryRow(`SELECT target_node_id FROM background_task WHERE id = 'task-1'`).Scan(&taskNodeId); err != nil || taskNodeId != "" {
+		t.Fatalf("background_task target_node_id = %q, err = %v", taskNodeId, err)
+	}
+
+	// Verify foreign key integrity, downgrade to 66, and re-upgrade to 67.
+	rows, err := database.Query("PRAGMA foreign_key_check")
+	if err != nil {
+		t.Fatalf("foreign key check: %v", err)
+	}
+	if rows.Next() {
+		_ = rows.Close()
+		t.Fatal("foreign key check failed after 000067 up")
+	}
+	_ = rows.Close()
+
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 66); err != nil {
+		t.Fatalf("migrate down to 66: %v", err)
+	}
+	var restoredType, restoredHost, restoredCredEnvId string
+	if err := database.QueryRow(`SELECT target_type, host FROM environment WHERE id = 'env-ssh'`).Scan(&restoredType, &restoredHost); err != nil || restoredType != "ssh" || restoredHost != "192.0.2.10" {
+		t.Fatalf("restored ssh environment = %q/%q, err = %v", restoredType, restoredHost, err)
+	}
+	if err := database.QueryRow(`SELECT environment_id FROM environment_credential WHERE id = 'cred-ssh'`).Scan(&restoredCredEnvId); err != nil || restoredCredEnvId != "env-ssh" {
+		t.Fatalf("restored credential environment_id = %q, err = %v", restoredCredEnvId, err)
+	}
+	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("re-migrate up to 67: %v", err)
 	}
 }

@@ -12,13 +12,15 @@ import (
 
 const createEnvironmentCredential = `-- name: CreateEnvironmentCredential :exec
 INSERT INTO environment_credential (
-  id, environment_id, public_key, encrypted_private_key, revision, created_at
-) VALUES (?, ?, ?, ?, ?, ?)
+  id, access_id, public_key, encrypted_private_key, revision, created_at
+) VALUES (
+  ?, ?, ?, ?, ?, ?
+)
 `
 
 type CreateEnvironmentCredentialParams struct {
 	Id                  string    `db:"id"`
-	EnvironmentId       string    `db:"environment_id"`
+	AccessId            string    `db:"access_id"`
 	PublicKey           string    `db:"public_key"`
 	EncryptedPrivateKey string    `db:"encrypted_private_key"`
 	Revision            int64     `db:"revision"`
@@ -28,7 +30,7 @@ type CreateEnvironmentCredentialParams struct {
 func (q *Queries) CreateEnvironmentCredential(ctx context.Context, arg CreateEnvironmentCredentialParams) error {
 	_, err := q.db.ExecContext(ctx, createEnvironmentCredential,
 		arg.Id,
-		arg.EnvironmentId,
+		arg.AccessId,
 		arg.PublicKey,
 		arg.EncryptedPrivateKey,
 		arg.Revision,
@@ -39,26 +41,26 @@ func (q *Queries) CreateEnvironmentCredential(ctx context.Context, arg CreateEnv
 
 const deleteEnvironmentCredential = `-- name: DeleteEnvironmentCredential :exec
 DELETE FROM environment_credential
-WHERE environment_id = ?
+WHERE access_id = ?
 `
 
-func (q *Queries) DeleteEnvironmentCredential(ctx context.Context, environmentID string) error {
-	_, err := q.db.ExecContext(ctx, deleteEnvironmentCredential, environmentID)
+func (q *Queries) DeleteEnvironmentCredential(ctx context.Context, accessID string) error {
+	_, err := q.db.ExecContext(ctx, deleteEnvironmentCredential, accessID)
 	return err
 }
 
-const environmentCredentialByEnvironment = `-- name: EnvironmentCredentialByEnvironment :one
-SELECT id, environment_id, public_key, encrypted_private_key, revision, created_at
+const environmentCredentialByAccess = `-- name: EnvironmentCredentialByAccess :one
+SELECT id, access_id, public_key, encrypted_private_key, revision, created_at
 FROM environment_credential
-WHERE environment_id = ?
+WHERE access_id = ?
 `
 
-func (q *Queries) EnvironmentCredentialByEnvironment(ctx context.Context, environmentID string) (EnvironmentCredential, error) {
-	row := q.db.QueryRowContext(ctx, environmentCredentialByEnvironment, environmentID)
+func (q *Queries) EnvironmentCredentialByAccess(ctx context.Context, accessID string) (EnvironmentCredential, error) {
+	row := q.db.QueryRowContext(ctx, environmentCredentialByAccess, accessID)
 	var i EnvironmentCredential
 	err := row.Scan(
 		&i.Id,
-		&i.EnvironmentId,
+		&i.AccessId,
 		&i.PublicKey,
 		&i.EncryptedPrivateKey,
 		&i.Revision,

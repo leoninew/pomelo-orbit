@@ -22,7 +22,7 @@ func TestSSHPublishLoginKeepsCredentialOnStdin(t *testing.T) {
 	for _, platform := range []string{model.EnvironmentPlatformLinux, model.EnvironmentPlatformWindows} {
 		t.Run(platform, func(t *testing.T) {
 			stopAfterLogin := errors.New("stop after inspecting login")
-			err := pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string) error {
+			_, err := pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string, _, _ io.Writer) error {
 				command, display, err := remoteCommand(platform, "workspace", "docker", args...)
 				if err != nil {
 					return err
@@ -61,7 +61,7 @@ func TestSSHPublishImageRemovesTemporaryConfig(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	input := pipelinerunport.PublishImageInput{RunId: "run-1", ImageId: "sha256:local", TargetRef: "reg.example/api:run-1", RegistryHost: "reg.example", Username: "tester", LogWriter: &logs}
-	if err := runner.PublishImage(t.Context(), input); err != nil {
+	if _, err := runner.PublishImage(t.Context(), input); err != nil {
 		t.Fatal(err)
 	}
 	if logs.String() != "okokok" {
@@ -131,7 +131,10 @@ func TestWindowsPipelineWorkspacePathsAndSafety(t *testing.T) {
 }
 
 func TestWindowsPipelineDockerArgsKeepScriptOutOfShellCommand(t *testing.T) {
-	runner := &pipelineDockerRunner{root: "D:/Orbit Workspace/pipeline", target: environmentport.Target{Environment: model.Environment{SSH: &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformWindows}}}}
+	runner := &pipelineDockerRunner{root: "D:/Orbit Workspace/pipeline", target: environmentport.Target{
+		Environment: model.Environment{Platform: model.EnvironmentPlatformWindows},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeSSH, SSH: &model.EnvironmentSSHTarget{}},
+	}}
 	options := pipelinerunport.RunOptions{
 		ContainerName: "pomelo-orbit-stage-stage-1", Image: "alpine:latest", Script: "echo secret value",
 		Volumes: []pipelinerunport.VolumeMount{
@@ -167,5 +170,18 @@ func TestWindowsPipelineRejectsNonWindowsTargetBeforeConnection(t *testing.T) {
 	runtime := NewPipelineRuntime()
 	if _, _, _, err := runtime.RuntimeForTarget(context.Background(), environmentport.Target{}); err == nil {
 		t.Fatal("non-Windows or missing credential target must be rejected")
+	}
+}
+
+func TestFormatRemoteCommandErrorFallsBackWithoutTrailingColon(t *testing.T) {
+	baseErr := errors.New("Process exited with status 1")
+	if err := formatRemoteCommandError("inspect remote image", baseErr, "No such image\n", "ignored"); !errors.Is(err, baseErr) || err.Error() != "inspect remote image: Process exited with status 1: No such image" {
+		t.Fatalf("unexpected stderr error: %v", err)
+	}
+	if err := formatRemoteCommandError("inspect remote image", baseErr, "  ", "stdout detail\n"); !errors.Is(err, baseErr) || err.Error() != "inspect remote image: Process exited with status 1: stdout detail" {
+		t.Fatalf("unexpected stdout fallback error: %v", err)
+	}
+	if err := formatRemoteCommandError("inspect remote image", baseErr, "", ""); !errors.Is(err, baseErr) || err.Error() != "inspect remote image: Process exited with status 1" {
+		t.Fatalf("unexpected empty detail error: %v", err)
 	}
 }

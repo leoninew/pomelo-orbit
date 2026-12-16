@@ -32,8 +32,10 @@ describe('project readiness routing', () => {
     expect(isExecutionEnvironmentReady(unconfigured, 'cd')).toBe(false);
     const configured = {
       status: 'needs_gateway',
-      environment: { last_probe_status: 'failed' },
-    } as ProjectInitializationStatusResp;
+      environment: {
+        accesses: [{ last_probe_status: 'failed' }],
+      },
+    } as unknown as ProjectInitializationStatusResp;
     expect(isExecutionEnvironmentReady(configured, 'ci')).toBe(true);
     expect(isExecutionEnvironmentReady(configured, 'cd')).toBe(false);
     const ready = { status: 'ready' } as ProjectInitializationStatusResp;

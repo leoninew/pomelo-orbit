@@ -4,12 +4,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
+	environmenthandler "github.com/leoninew/pomelo-orbit/internal/api/http/handler/environment"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	initdto "github.com/leoninew/pomelo-orbit/internal/application/project_initialization/dto"
-	environmentv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/environment"
 	initv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/project_initialization"
 )
 
@@ -111,27 +110,12 @@ func initializationResponse(view initdto.StatusView) *initv1.ProjectInitializati
 			InternalDomain: view.Defaults.InternalDomain, ExternalDomain: view.Defaults.ExternalDomain, DefaultEntrypoint: view.Defaults.DefaultEntrypoint,
 			TlsMode: view.Defaults.TLSMode, AcmeProfile: view.Defaults.AcmeProfile,
 			AcmeEmail: view.Defaults.AcmeEmail, DnsApiToken: view.Defaults.DNSApiToken,
-			LocalPlatform: view.Defaults.LocalPlatform, LocalHost: view.Defaults.LocalHost,
-			LocalUsername: view.Defaults.LocalUsername,
+			LocalNodeId: view.Defaults.LocalNodeId, LocalPlatform: view.Defaults.LocalPlatform,
+			LocalHost: view.Defaults.LocalHost, LocalUsername: view.Defaults.LocalUsername,
 		},
 	}
 	if view.Environment != nil {
-		workspaceRoot := ""
-		if view.Environment.Local != nil {
-			workspaceRoot = view.Environment.Local.WorkspaceRoot
-		} else if view.Environment.SSH != nil {
-			workspaceRoot = view.Environment.SSH.WorkspaceRoot
-		}
-		resp.Environment = &initv1.ProjectInitializationEnvironmentSnapshot{
-			Id: view.Environment.Id, TargetType: view.Environment.TargetType, WorkspaceRoot: workspaceRoot,
-			TargetRevision:    view.Environment.TargetRevision,
-			TargetMayBeShared: view.Environment.TargetMayBeShared,
-			LastProbeRevision: view.Environment.LastProbeRevision, LastProbeStatus: view.Environment.LastProbeStatus,
-			LastProbeAt:         transport.FormatOptionalTime(view.Environment.LastProbeAt),
-			LastProbeDiagnostic: view.Environment.LastProbeDiagnostic,
-			Local:               localTargetResponse(view.Environment.Local),
-			Ssh:                 sshTargetResponse(view.Environment.SSH),
-		}
+		resp.Environment = environmenthandler.EnvironmentResponse(*view.Environment)
 	}
 	if view.Gateway != nil {
 		status := ""
@@ -148,36 +132,19 @@ func initializationResponse(view initdto.StatusView) *initv1.ProjectInitializati
 }
 
 func saveEnvironmentInput(req *initv1.ProjectInitializationEnvironmentReq) initdto.SaveEnvironmentInput {
-	input := initdto.SaveEnvironmentInput{TargetType: req.TargetType}
-	if req.Local != nil {
-		input.Local = &environmentdto.LocalTargetInput{WorkspaceRoot: req.Local.WorkspaceRoot}
+	input := initdto.SaveEnvironmentInput{
+		TargetType:    req.TargetType,
+		Platform:      req.Platform,
+		WorkspaceRoot: req.WorkspaceRoot,
+		AccessName:    req.AccessName,
 	}
 	if req.Ssh != nil {
-		input.SSH = &environmentdto.SSHTargetInput{
-			Platform: req.Ssh.Platform, Host: req.Ssh.Host, Port: int(req.Ssh.Port),
-			Username: req.Ssh.Username, WorkspaceRoot: req.Ssh.WorkspaceRoot,
+		input.SSH = &environmentdto.SSHAccessInput{
+			Host:               req.Ssh.Host,
+			Port:               int(req.Ssh.Port),
+			Username:           req.Ssh.Username,
 			HostIdentityPolicy: req.Ssh.HostIdentityPolicy,
 		}
 	}
 	return input
-}
-
-func localTargetResponse(item *environmentdto.LocalTargetView) *environmentv1.EnvironmentLocalTargetResp {
-	if item == nil {
-		return nil
-	}
-	return &environmentv1.EnvironmentLocalTargetResp{
-		WorkspaceRoot: item.WorkspaceRoot, Platform: item.Platform, Host: item.Host, Username: item.Username,
-	}
-}
-
-func sshTargetResponse(item *environmentdto.SSHTargetView) *environmentv1.EnvironmentSSHTargetResp {
-	if item == nil {
-		return nil
-	}
-	return &environmentv1.EnvironmentSSHTargetResp{
-		Platform: item.Platform, Host: item.Host, Port: int32(item.Port),
-		Username: item.Username, WorkspaceRoot: item.WorkspaceRoot, HostKeyFingerprint: item.HostKeyFingerprint,
-		HostIdentityPolicy: item.HostIdentityPolicy,
-	}
 }

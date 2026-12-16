@@ -37,7 +37,7 @@
                   <AppBadge
                     variant="status"
                     :tone="resultTone(row.result)"
-                    :class="row.result === 'failed' ? 'cursor-help gap-1' : undefined"
+                    :class="row.result === 'failed' ? 'cursor-help' : undefined"
                     :tabindex="row.result === 'failed' ? 0 : undefined"
                   >
                     {{ t(`service.statusCheck.results.${row.result}`) }}

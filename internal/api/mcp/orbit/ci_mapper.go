@@ -53,7 +53,7 @@ func credentialMetadata(value model.Credential) map[string]any {
 func repositoryOutput(value model.Repository) map[string]any {
 	return map[string]any{
 		"id": value.Id, "name": value.Name, "code": value.Code, "repository_type": value.RepositoryType, "repository_url": value.RepositoryUrl,
-		"git_credential_id": value.GitCredentialId, "default_branch": value.DefaultBranch, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
+		"git_credential_id": value.GitCredentialId, "git_credential_name": value.GitCredentialName, "default_branch": value.DefaultBranch, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
 	}
 }
 
@@ -170,17 +170,28 @@ func stageRunOutput(stage model.PipelineStageRun) map[string]any {
 	}
 }
 
-func ciArtifactOutput(item model.Artifact) map[string]any {
+func ciArtifactOutput(item model.RegistryArtifact) map[string]any {
+	return map[string]any{
+		"id": item.Id, "project_id": item.ProjectId, "artifact_registry_id": item.ArtifactRegistryId, "artifact_registry_name": item.ArtifactRegistryName,
+		"registry_host": item.RegistryHost, "registry_namespace": item.RegistryNamespace, "image_name": item.ImageName, "tag": item.Tag,
+		"image_ref": item.ImageRef, "remote_digest": item.RemoteDigest, "local_image_sha256": item.LocalImageSha256, "name": item.Name,
+		"pipeline_run_id": item.PipelineRunId, "pipeline_run_exists": item.PipelineRunExists, "repository_id": item.RepositoryId,
+		"repository_name": item.RepositoryName, "pipeline_id": item.PipelineId, "pipeline_name": item.PipelineName,
+		"pipeline_stage_id": item.PipelineStageId, "stage_name": item.StageName, "source_commit_sha": item.SourceCommitSha,
+		"application_id": item.ApplicationId, "application_name": item.ApplicationName, "source_version_id": item.SourceVersionId,
+		"source_version_label": item.SourceVersionLabel, "generated_version_id": item.GeneratedVersionId, "generated_version_label": item.GeneratedVersionLabel,
+		"version_component_id": item.VersionComponentId, "version_component_name": item.VersionComponentName, "created_at": formatTime(item.CreatedAt),
+	}
+}
+
+func ciPipelineRunOutputItem(item model.PipelineRunOutput) map[string]any {
 	return map[string]any{
 		"id": item.Id, "project_id": item.ProjectId, "pipeline_run_id": item.PipelineRunId, "repository_id": item.RepositoryId,
 		"repository_name": item.RepositoryName, "pipeline_id": item.PipelineId, "pipeline_name": item.PipelineName,
 		"pipeline_stage_id": item.PipelineStageId, "stage_name": item.StageName, "collector": item.Collector, "name": item.Name,
-		"location": item.Location, "value": item.Value, "value_format": item.ValueFormat, "created_at": formatTime(item.CreatedAt),
-		"image_ref": item.ImageRef, "local_image_sha256": item.LocalImageSha256, "source_artifact_id": item.SourceArtifactId,
-		"source_commit_sha": item.SourceCommitSha, "artifact_registry_id": item.ArtifactRegistryId, "artifact_registry_name": item.ArtifactRegistryName,
-		"application_id": item.ApplicationId, "application_name": item.ApplicationName, "source_version_id": item.SourceVersionId,
-		"source_version_label": item.SourceVersionLabel, "generated_version_id": item.GeneratedVersionId, "generated_version_label": item.GeneratedVersionLabel,
-		"version_component_id": item.VersionComponentId, "version_component_name": item.VersionComponentName,
+		"location": item.Location, "value": item.Value, "value_format": item.ValueFormat, "image_ref": item.ImageRef,
+		"local_image_sha256": item.LocalImageSha256, "source_output_id": item.SourceOutputId, "source_commit_sha": item.SourceCommitSha,
+		"created_at": formatTime(item.CreatedAt),
 	}
 }
 

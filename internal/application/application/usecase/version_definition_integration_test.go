@@ -94,9 +94,10 @@ func TestCreateVersionFromDefinitionCreatesMappedDraftVersion(t *testing.T) {
 	if len(forked.Components) != 1 || forked.Components[0].User == nil || *forked.Components[0].User != user || forked.Components[0].GroupAdd[0] != "988" || !forked.Components[0].Mounts[0].Shared {
 		t.Fatal("fork lost runtime identity or shared mount")
 	}
+	buildArtifactId := "build-artifact"
 	built, err := service.ForkVersionForBuild(ctx, applicationport.BuildVersionForkInput{
 		ProjectId: "project-1", SourceVersionId: created.Version.Id, Label: "build-1",
-		Components: []applicationport.BuildVersionComponentUpdate{{ComponentName: "api", Image: "example/api:build", ArtifactId: "build-artifact"}},
+		Components: []applicationport.BuildVersionComponentUpdate{{ComponentName: "api", Image: "example/api:build", ArtifactId: &buildArtifactId}},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@
 | 参数 | `["mcp"]` |
 | 工作目录 | 包含 `configs/config.yaml` 的实例配置根目录 |
 | Profile | `POMELO_ORBIT_APP__ENV`，与实例一致 |
+| 节点标识（可选） | `POMELO_ORBIT_ORBIT__NODE_ID`，省略时回退规范化宿主机名，用于决定当前节点启用接入 |
 | 认证 | 通过可信环境注入 `POMELO_ORBIT_MCP__ACCESS_TOKEN`，值为个人 PAT |
 
 配置优先级见[系统配置](../operations/configuration.md)，身份范围见[访问令牌](../guides/access-tokens.md)。更新配置后建立新 MCP 进程。
@@ -29,17 +30,17 @@
 | `orbit_get_current_project` | `{}`，回读项目、环境和网关摘要 |
 | `orbit_list_applications` | `{}`，读取该项目业务应用 |
 
-选择要求项目存在且当前用户是成员。选择与回读均返回 `project`、`environment_ready` 和 `gateway_ready`，并附上已有的环境、网关和网关服务摘要。就绪标志反映配置记录，运行状态可通过运行时工具查询。
+选择要求项目存在且当前用户是成员。选择与回读均返回 `project`、`environment_ready` 和 `gateway_ready`，并附上已有的环境、当前节点 ID（`current_node_id`）、当前节点启用接入（`active_access_id`）、网关和网关服务摘要。`environment_ready` 为 `true` 要求项目存在环境且**当前 Orbit 节点已启用一条接入方式**；就绪标志反映配置记录，运行状态可通过运行时工具查询。
 
 选择属于当前连接，新进程重新选择。切换项目后回读确认，再执行写入；浏览器的当前项目与该连接独立。
 
 | 调用前提 | 可用操作 |
 | --- | --- |
-| 项目成员 | CI 配置、运行与制品查询、删除终态运行。删除会按运行目标快照清理文件。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
-| 项目已配置环境 | CI 触发、重试、取消、等待与阶段日志，有环境即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
+| 项目成员 | CI 配置、运行、仓库制品与运行输出查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件，且保留已推送仓库制品）。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
+| 项目已配置环境且当前节点已启用接入 | CI 触发、重试、取消、等待与阶段日志，有环境且当前节点启用接入即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
 | 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
 
-后两级缺少所需配置时返回 `project_not_ready`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
+缺少环境本体或网关记录时返回 `project_not_ready`；环境本体已存在但当前节点尚未启用接入时，`orbit_get_current_project` 返回 `environment_ready: false`，仍可调用 `orbit_get_project_environment`、`orbit_create_environment_access`、`orbit_activate_environment_access` 完成当前节点配置与启用，而执行类工具会返回 `environment_access_not_selected`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
 
 ## 工具集与调用契约
 
@@ -47,7 +48,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 
 | 工具集 | 能力与常用工具 |
 | --- | --- |
-| `core` | 项目选择与回读、环境读取、更新与探测 |
+| `core` | 项目选择与回读、环境本体读取/更新、多接入增删改/节点启用与探测 |
 | `cd_config` | 应用与版本、组件声明、服务配置与状态核对 |
 | `cd_deploy` | 部署、停止、重启、取消、等待、日志、`orbit_runtime_*` 诊断与 `orbit_verify_deployment` |
 | `cd_ingress` | 网关、路由、证书、Traefik、DNS |
@@ -58,6 +59,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 
 | 操作 | 调用要点 |
 | --- | --- |
+| 环境与多接入 | `orbit_get_project_environment` 返回环境本体、`current_node_id`、`local_display`、`active_access_id` 与 `accesses`（永不返回 SSH 私钥）。`orbit_update_project_environment` 更新物理环境的 `platform` 与 `workspace_root`。`orbit_create_environment_access` 新增 `local` 或 `ssh` 接入（参数 `name`、`target_type`、可选 `ssh` 与 `activate`；单环境至多 1 条 `local`）；`orbit_update_environment_access` 按 `access_id` 修改名称、`ssh` 连接字段或通过 `bind_to_node` 认领未绑定的 `local` 接入；`orbit_delete_environment_access` 按 `access_id` 删除无活动任务的接入；`orbit_activate_environment_access` 按 `access_id` 设为当前节点启用接入（启用未绑定 `local` 时自动认领）。`orbit_probe_project_environment` 接收可选 `access_id`（省略时探测当前节点启用接入），属外部写工具，不在数据库事务内执行，`ReadOnly` 会话隐藏上述全部写与探测工具 |
 | 更新应用 | `orbit_update_application` 接收 `application_id` 及要更新的 `name` 或 `code` |
 | 版本生命周期 | `orbit_preview_version` 渲染 Compose，`orbit_fork_version` 接收来源 `version_id` 与新 `label`，`orbit_unpublish_version` 将版本改回草稿 |
 | 组件配置 | `orbit_delete_version_component` 接收 `version_id` 与 `component_id`。`orbit_update_version_component_advanced` 整组替换 `resources`、`tmpfs`、`ulimits`，应先读取当前版本并保留需要的值 |
@@ -79,7 +81,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | `orbit_trigger_pipeline`、`orbit_retry_pipeline_run` | 触发传 `pipeline_id` 和可选 `repository_ref`。重试前先读取来源运行，再传来源 `run_id`。两者都返回新运行的 `resource_ids.run_id` 和 `resource_ids.pipeline_id`，重试另返回 `source_run_id`。Web AI 助手每轮对同一流水线最多发起一次触发或重试 |
 | `orbit_wait_pipeline_run` | 每次触发或重试后，把新 `run_id` 传给等待工具。可选 `timeout_seconds` 默认 300，范围 1–1800。核对 `run_id`、`timed_out` 和 `status`。`ran_to_completion` 表示成功，`faulted` 或 `canceled` 是其他终态，超时则报告当前状态并保留原 ID 继续查询 |
 | `orbit_pipeline_stage_log` | 传 `run_id`、`stage_run_id` 和可选字节 `offset`、`max_bytes`（默认 65536，上限 262144）。用返回的 `offset` 续读。`truncated` 表示有剩余字节，`is_complete` 表示阶段终态。阶段终结且剩余日志读完后停止 |
-| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | 按 `run_id` 列出当次制品，或按项目分页检索（可选 `repository_id`、`pipeline_id`、`search`、`page`、`per_page`）。用 `artifact_id` 回读制品，核对镜像引用和生成版本后再决定部署 |
+| `orbit_list_pipeline_run_artifacts`、`orbit_list_artifacts`、`orbit_get_artifact` | `orbit_list_pipeline_run_artifacts` 按 `run_id` 同时返回本次推送的仓库制品 `artifacts` 与运行输出 `outputs`（`command`/`file`/未推送本地镜像）；`orbit_list_artifacts` 分页检索当前项目的仓库制品（可选 `artifact_registry_id`、`repository_id`、`pipeline_id`、`image_name`、`search`、`page`、`per_page`）；`orbit_get_artifact` 用 `artifact_id` 回读单条仓库制品（含仓库坐标、远端 digest、源码提交与生成版本血缘）后再决定部署 |
 | `orbit_cancel_pipeline_run`、`orbit_delete_pipeline_run` | 两者均传 `run_id`。取消用于等待中或运行中的记录，删除会移除终态记录及关联的本地或 SSH 运行文件 |
 
 ## 部署结果

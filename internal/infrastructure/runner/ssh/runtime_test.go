@@ -18,7 +18,10 @@ import (
 
 func TestCanceledWorkspaceDoesNotConnectWhileFileLockIsHeld(t *testing.T) {
 	runtime := NewRuntime()
-	target := environmentport.Target{Environment: model.Environment{Id: "environment-1", TargetType: model.EnvironmentTargetTypeSSH, SSH: &model.EnvironmentSSHTarget{Platform: model.EnvironmentPlatformLinux}}}
+	target := environmentport.Target{
+		Environment: model.Environment{Id: "environment-1", Platform: model.EnvironmentPlatformLinux},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeSSH, SSH: &model.EnvironmentSSHTarget{}},
+	}
 	directory := "/workspace/api"
 	unlock, err := runtime.lock(context.Background(), target.Environment.Id+"\x00"+directory)
 	if err != nil {
@@ -57,7 +60,7 @@ func TestRuntimeUpdatesExistingCompose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	directory, err := newSFTPPathResolver(client, target.Environment.SSH.Platform).resolve("~/workspace")
+	directory, err := newSFTPPathResolver(client, target.Environment.Platform).resolve("~/workspace")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +175,16 @@ func TestServiceDirUsesTargetPlatformPaths(t *testing.T) {
 		{"Windows", model.EnvironmentPlatformWindows, `D:\orbit\data`, "D:/orbit/data/deployment/traefik-default"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			target := environmentport.Target{Environment: model.Environment{
-				TargetType:    model.EnvironmentTargetTypeSSH,
-				WorkspaceRoot: testCase.root,
-				SSH:           &model.EnvironmentSSHTarget{Platform: testCase.platform},
-			}}
+			target := environmentport.Target{
+				Environment: model.Environment{
+					Platform:      testCase.platform,
+					WorkspaceRoot: testCase.root,
+				},
+				Access: model.EnvironmentAccess{
+					TargetType: model.EnvironmentTargetTypeSSH,
+					SSH:        &model.EnvironmentSSHTarget{},
+				},
+			}
 			got, err := runtime.ServiceDir(target, deploymentport.ServiceLocation{Code: "traefik-default", Directory: strings.TrimRight(target.Environment.WorkspaceRoot, "/") + "/deployment/traefik-default"})
 			if err != nil {
 				t.Fatalf("ComposeMountSourceDir returned error: %v", err)

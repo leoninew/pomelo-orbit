@@ -45,7 +45,7 @@
                   state === 'active'
                     ? 'border-primary bg-primary text-primary-foreground'
                     : state === 'completed'
-                      ? 'border-primary bg-primary/10 text-primary'
+                      ? 'border-[var(--workspace-brand-border)] bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]'
                       : 'border-border bg-background text-muted-foreground',
                   item.step > progressStep || (item.step === 3 && environmentHasUnsavedChanges)
                     ? 'opacity-60'
@@ -593,6 +593,7 @@
     emptyEnvironmentFormErrors,
     environmentFormDirty,
     environmentFormHasErrors,
+    findActiveEnvironmentAccess,
     hydrateEnvironmentForm,
     initializationEnvironmentRequestFromForm,
     validateEnvironmentForm,
@@ -660,10 +661,10 @@
   const localDisplay = computed(() => {
     const defaults = status.value?.defaults;
     if (!defaults) {
-      return status.value?.environment?.local;
+      return status.value?.environment?.local_display;
     }
     return {
-      workspace_root: defaults.local_workspace_root || '',
+      node_id: defaults.local_node_id || '',
       platform: defaults.local_platform || '',
       host: defaults.local_host || '',
       username: defaults.local_username || '',
@@ -698,16 +699,17 @@
       status.value?.environment && environmentFormDirty(environmentForm, status.value.environment)
     )
   );
+  const activeAccess = computed(() => findActiveEnvironmentAccess(status.value?.environment));
   const probeStatus = computed(() => {
-    const environment = status.value?.environment;
-    if (!environment || environment.last_probe_revision !== environment.target_revision) {
+    const access = activeAccess.value;
+    if (!access || access.last_probe_revision !== access.revision) {
       return '';
     }
-    return environment.last_probe_status || '';
+    return access.last_probe_status || '';
   });
   const isProbing = computed(() => activeOperation.value === 'probing');
-  const probeDiagnostic = computed(() => status.value?.environment?.last_probe_diagnostic || '');
-  const probeLastRun = computed(() => status.value?.environment?.last_probe_at);
+  const probeDiagnostic = computed(() => activeAccess.value?.last_probe_diagnostic || '');
+  const probeLastRun = computed(() => activeAccess.value?.last_probe_at);
   const probeChecks = computed(() => {
     const items = [
       {
@@ -745,10 +747,10 @@
   function probeCheckIconClass(index: number) {
     const state = probeCheckState(index);
     if (state === 'success') {
-      return 'bg-green-500/10 text-green-600 dark:text-green-400';
+      return 'bg-[var(--orbit-signal-success-soft)] text-[var(--orbit-signal-success-ink)]';
     }
     if (state === 'checking') {
-      return 'bg-primary/10 text-primary';
+      return 'bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]';
     }
     return 'bg-muted text-muted-foreground';
   }
@@ -783,7 +785,7 @@
         throw new Error(t('project.initialization.sshCommandFailed'));
       }
       hydrate(result.status);
-      if (result.status.environment?.target_may_be_shared) {
+      if (findActiveEnvironmentAccess(result.status.environment)?.target_may_be_shared) {
         toast.warning(t('project.environment.targetMayBeSharedWarning'), 8000);
       }
       selectedStep.value = 1;
@@ -909,7 +911,18 @@
     }
     Object.assign(
       environmentForm,
-      hydrateEnvironmentForm(view.environment, view.defaults?.local_workspace_root || '')
+      hydrateEnvironmentForm(
+        view.environment,
+        view.defaults?.local_workspace_root || '',
+        view.defaults
+          ? {
+              node_id: view.defaults.local_node_id || '',
+              platform: view.defaults.local_platform || '',
+              host: view.defaults.local_host || '',
+              username: view.defaults.local_username || '',
+            }
+          : view.environment?.local_display
+      )
     );
     if (!gatewayHydrated.value && view.defaults) {
       Object.assign(gatewayForm, gatewayConfigFormFromDefaults(view.defaults));
@@ -949,7 +962,7 @@
         );
         hydrate(view);
         selectedStep.value = 2;
-        if (view.environment?.target_may_be_shared) {
+        if (findActiveEnvironmentAccess(view.environment)?.target_may_be_shared) {
           toast.warning(t('project.environment.targetMayBeSharedWarning'), 8000);
         } else {
           toast.success(t('project.initialization.saved'));
@@ -981,12 +994,11 @@
         const view = await initializationStore.probeEnvironment(id);
         hydrate(view);
         selectedStep.value = 2;
-        if (view.environment?.last_probe_status === 'succeeded') {
+        const probed = findActiveEnvironmentAccess(view.environment);
+        if (probed?.last_probe_status === 'succeeded') {
           toast.success(t('project.initialization.probeSucceeded'));
         } else {
-          toast.error(
-            view.environment?.last_probe_diagnostic || t('project.initialization.probeFailed')
-          );
+          toast.error(probed?.last_probe_diagnostic || t('project.initialization.probeFailed'));
         }
       });
     } catch (error: unknown) {

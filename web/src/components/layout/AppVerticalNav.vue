@@ -1,7 +1,5 @@
 <template>
-  <nav
-    class="app-secondary-nav flex-1 overflow-x-auto overflow-y-hidden p-3 md:overflow-y-auto md:p-4"
-  >
+  <nav class="app-secondary-nav flex-1 overflow-x-auto overflow-y-hidden p-3 md:overflow-y-auto">
     <!-- Collapsed: level-1 only, jump to first child -->
     <div v-if="collapsed" class="flex gap-2 md:flex-col md:gap-1">
       <RouterLink
@@ -12,7 +10,7 @@
         :data-active="isBranchActive(branch) ? '' : undefined"
         :class="
           isBranchActive(branch)
-            ? 'text-foreground'
+            ? ''
             : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
         "
         :title="branch.label"
@@ -31,11 +29,11 @@
         @update:open="(open) => setOpen(branch.key, open)"
       >
         <CollapsibleTrigger
-          class="app-nav-group-trigger flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          class="app-nav-group-trigger flex w-full items-center gap-2 rounded-md px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           :class="
             isBranchActive(branch)
               ? 'text-foreground'
-              : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+              : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
           "
         >
           <component :is="branch.icon" class="size-4 shrink-0" />
@@ -49,17 +47,17 @@
         </CollapsibleTrigger>
 
         <CollapsibleContent class="overflow-hidden data-[state=closed]:animate-none">
-          <div class="app-nav-children mt-1 space-y-0.5 ml-5 pl-2">
+          <div class="app-nav-children mt-1 space-y-0.5">
             <RouterLink
               v-for="child in branch.children"
               :key="child.key"
               :to="child.path"
-              class="app-nav-item relative flex h-9 items-center rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              class="app-nav-item relative flex h-9 items-center rounded-md pr-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               :data-active="selectedKey === child.key ? '' : undefined"
               :class="
                 selectedKey === child.key
-                  ? 'text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                  ? ''
+                  : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
               "
             >
               <AppTruncatedText :text="child.label" as-child>

@@ -53,25 +53,26 @@ func (s Service) CreateRepository(ctx context.Context, userId string, input repo
 	if err := s.ensureRepositoryCodeAvailable(ctx, code); err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
-	if err := s.ensureCredential(ctx, credentialId); err != nil {
+	credentialName, err := s.ensureCredential(ctx, credentialId)
+	if err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
 	variables, err := marshalVariableOverrides(sanitizeRepositoryVariables(input.VariableOverrides))
 	if err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
-	item := model.Repository{Id: idutil.NewId(), Name: name, Code: code, RepositoryType: sourceType, RepositoryUrl: sourceUrl, GitCredentialId: credentialId, VariableOverrides: variables, DefaultBranch: branch}
+	item := model.Repository{Id: idutil.NewId(), Name: name, Code: code, RepositoryType: sourceType, RepositoryUrl: sourceUrl, GitCredentialId: credentialId, GitCredentialName: credentialName, VariableOverrides: variables, DefaultBranch: branch}
 	if err := s.store.CreateRepository(ctx, item); err != nil {
 		return repositorydto.RepositoryDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to create repository", err)
 	}
-	return s.repositoryDetail(ctx, item)
+	return s.repositoryDetail(item)
 }
 func (s Service) RepositoryForUser(ctx context.Context, userId string, projectId string, repositoryId string) (repositorydto.RepositoryDetail, error) {
 	item, err := s.loadRepositoryForUser(ctx, userId, projectId, repositoryId)
 	if err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
-	return s.repositoryDetail(ctx, item)
+	return s.repositoryDetail(item)
 }
 func (s Service) UpdateRepository(ctx context.Context, userId string, projectId string, repositoryId string, input repositorydto.RepositoryUpdateInput) (repositorydto.RepositoryDetail, error) {
 	item, err := s.loadRepositoryForUser(ctx, userId, projectId, repositoryId)
@@ -106,13 +107,15 @@ func (s Service) UpdateRepository(ctx context.Context, userId string, projectId 
 	if err := s.normalizeRepositorySource(ctx, &item); err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
-	if err := s.ensureCredential(ctx, item.GitCredentialId); err != nil {
+	credentialName, err := s.ensureCredential(ctx, item.GitCredentialId)
+	if err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
+	item.GitCredentialName = credentialName
 	if err := s.store.UpdateRepository(ctx, item); err != nil {
 		return repositorydto.RepositoryDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update repository", err)
 	}
-	return s.repositoryDetail(ctx, item)
+	return s.repositoryDetail(item)
 }
 func (s Service) DeleteRepository(ctx context.Context, userId string, projectId string, repositoryId string) error {
 	item, err := s.loadRepositoryForUser(ctx, userId, projectId, repositoryId)
@@ -174,39 +177,25 @@ func (s Service) ensureRepositoryCodeAvailable(ctx context.Context, code string)
 	}
 	return nil
 }
-func (s Service) ensureCredential(ctx context.Context, credentialId *string) error {
+func (s Service) ensureCredential(ctx context.Context, credentialId *string) (*string, error) {
 	if credentialId == nil {
-		return nil
+		return nil, nil
 	}
 	name, err := s.store.credential.GitCredentialName(ctx, *credentialId)
 	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check credential", err)
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to check credential", err)
 	}
 	if name == nil {
-		return apperror.New(apperror.KindValidation, "git_credential_id must reference a shared Git credential")
+		return nil, apperror.New(apperror.KindValidation, "git_credential_id must reference a shared Git credential")
 	}
-	return nil
+	return name, nil
 }
-func (s Service) repositoryDetail(ctx context.Context, item model.Repository) (repositorydto.RepositoryDetail, error) {
-	name, err := s.repositoryCredentialName(ctx, item.GitCredentialId)
-	if err != nil {
-		return repositorydto.RepositoryDetail{}, err
-	}
+func (s Service) repositoryDetail(item model.Repository) (repositorydto.RepositoryDetail, error) {
 	variables, err := variableview.Repository(item)
 	if err != nil {
 		return repositorydto.RepositoryDetail{}, err
 	}
-	return repositorydto.RepositoryDetail{Repository: item, GitCredentialName: name, Variables: variables}, nil
-}
-func (s Service) repositoryCredentialName(ctx context.Context, credentialId *string) (*string, error) {
-	if credentialId == nil {
-		return nil, nil
-	}
-	value, err := s.store.credential.GitCredentialName(ctx, *credentialId)
-	if err != nil {
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load repository credential", err)
-	}
-	return value, nil
+	return repositorydto.RepositoryDetail{Repository: item, GitCredentialName: item.GitCredentialName, Variables: variables}, nil
 }
 
 func normalizeRepositoryCreateInput(input repositorydto.RepositoryCreateInput) (string, string, string, string, string, *string, error) {

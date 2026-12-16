@@ -100,7 +100,7 @@ func TestDirectoryOwnershipUsesTargetMountPaths(t *testing.T) {
 			directory := current.DeploymentDirectory
 			if tc.platform != "" {
 				target = testSSHTarget(current.ProjectId)
-				target.Environment.SSH.Platform = tc.platform
+				target.Environment.Platform = tc.platform
 			}
 			if tc.platform == "windows" {
 				directory = "D:/Apps/b"

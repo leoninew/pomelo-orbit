@@ -20,20 +20,7 @@ message ProjectInitializationDefaults {
   string local_username = 13;
   string rest_api_host_url = 14;
   string external_domain = 15;
-}
-
-message ProjectInitializationEnvironmentSnapshot {
-  string id = 1;
-  string target_type = 2;
-  string workspace_root = 3;
-  int64 target_revision = 5;
-  optional int64 last_probe_revision = 6;
-  optional string last_probe_status = 7;
-  optional string last_probe_at = 8;
-  optional string last_probe_diagnostic = 9;
-  orbit.v1.environment.EnvironmentLocalTargetResp local = 10;
-  orbit.v1.environment.EnvironmentSSHTargetResp ssh = 11;
-  bool target_may_be_shared = 12;
+  string local_node_id = 16;
 }
 
 message ProjectInitializationGatewaySnapshot {
@@ -50,14 +37,16 @@ message ProjectInitializationGatewaySnapshot {
 message ProjectInitializationStatusResp {
   string status = 1;
   ProjectInitializationDefaults defaults = 2;
-  ProjectInitializationEnvironmentSnapshot environment = 3;
+  orbit.v1.environment.EnvironmentResp environment = 3;
   ProjectInitializationGatewaySnapshot gateway = 4;
 }
 
 message ProjectInitializationEnvironmentReq {
   string target_type = 1;
-  optional orbit.v1.environment.EnvironmentLocalTargetReq local = 2;
-  optional orbit.v1.environment.EnvironmentSSHTargetReq ssh = 3;
+  string platform = 2;
+  string workspace_root = 3;
+  string access_name = 4;
+  optional orbit.v1.environment.EnvironmentSSHAccessReq ssh = 5;
 }
 
 message ProjectInitializationSSHCommandResp {

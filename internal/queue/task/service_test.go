@@ -11,8 +11,8 @@ type taskRepositoryStub struct {
 	task Task
 }
 
-func (s *taskRepositoryStub) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int) error {
-	s.task = Task{Id: id, TaskType: taskType, PayloadJSON: payloadJSON, MaxAttempts: maxAttempts}
+func (s *taskRepositoryStub) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error {
+	s.task = Task{Id: id, TaskType: taskType, PayloadJSON: payloadJSON, MaxAttempts: maxAttempts, TargetNodeId: targetNodeId}
 	return nil
 }
 
@@ -20,9 +20,9 @@ func (s *taskRepositoryStub) FindById(_ context.Context, _ string) (*Task, error
 	return &s.task, nil
 }
 
-func TestCreateGeneratesULID(t *testing.T) {
+func TestCreateGeneratesULIDAndAppliesNodeId(t *testing.T) {
 	repo := &taskRepositoryStub{}
-	service := New(repo, 2)
+	service := New(repo, 2, "Node-A")
 
 	task, err := service.Create(context.Background(), CreateInput{TaskType: "test"})
 	if err != nil {
@@ -33,5 +33,8 @@ func TestCreateGeneratesULID(t *testing.T) {
 	}
 	if task.MaxAttempts != 2 {
 		t.Fatalf("max attempts = %d, want 2", task.MaxAttempts)
+	}
+	if task.TargetNodeId != "node-a" {
+		t.Fatalf("target_node_id = %q, want %q", task.TargetNodeId, "node-a")
 	}
 }

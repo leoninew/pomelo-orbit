@@ -26,12 +26,13 @@ func (p *terminalProjectReader) IsProjectMember(context.Context, string, string)
 
 func newTestTerminalService(t *testing.T) (*TerminalService, *targetEnvironmentStore, *terminalProjectReader, *memoryEnvironmentCredentials) {
 	t.Helper()
-	store := &targetEnvironmentStore{environment: readyTargetEnvironment()}
-	store.environment.Code = "project"
+	env, access := readyTargetEnvironment()
+	env.Code = "project"
+	store := &targetEnvironmentStore{environment: env, access: access}
 	projects := &terminalProjectReader{member: true}
-	credentials := credentialsForEnvironment(t, store.environment, "managed-private-key")
+	credentials := credentialsForAccess(t, store.access, "managed-private-key")
 	environments := New(store, projects, credentials, testCredentialSecret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{Platform: model.EnvironmentPlatformLinux, Username: "orbit"})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: model.EnvironmentPlatformLinux, Username: "orbit"})
 	return NewTerminalService(environments), store, projects, credentials
 }
 
@@ -47,8 +48,8 @@ func TestTerminalTicketBindsManagedIdentityAndCannotBeReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	if grant.ActorId != "orbit-user" || grant.Target.Environment.SSH.Username != "orbit" ||
-		grant.Target.Environment.SSH.Host != store.environment.SSH.Host || grant.Target.PrivateKey.PrivateKey != "managed-private-key" {
+	if grant.ActorId != "orbit-user" || grant.Target.Access.SSH.Username != "orbit" ||
+		grant.Target.Access.SSH.Host != store.access.SSH.Host || grant.Target.PrivateKey.PrivateKey != "managed-private-key" {
 		t.Fatal("terminal did not bind the actor and managed SSH identity")
 	}
 	if _, _, err := svc.RedeemTicket(ctx, store.environment.ProjectId, ticket); !apperror.IsKind(err, apperror.KindUnauthorized) {
@@ -62,14 +63,16 @@ func TestTerminalConnectsIndependentlyOfDockerProbe(t *testing.T) {
 			svc, store, _, _ := newTestTerminalService(t)
 			switch scenario {
 			case "local":
-				store.environment.TargetType = model.EnvironmentTargetTypeLocal
-				store.environment.SSH = nil
+				nodeId := testNodeId
+				store.access.TargetType = model.EnvironmentTargetTypeLocal
+				store.access.LocalNodeId = &nodeId
+				store.access.SSH = nil
 			case "stale probe":
 				store.environment.TargetRevision++
 			case "failed probe":
-				store.environment.LastProbeStatus = stringPointer(model.EnvironmentProbeStatusFailed)
+				store.access.LastProbeStatus = policyPointer(model.EnvironmentProbeStatusFailed)
 			case "never probed":
-				store.environment.LastProbeStatus, store.environment.LastProbeRevision = nil, nil
+				store.access.LastProbeStatus, store.access.LastProbeRevision = nil, nil
 			}
 			ctx := context.Background()
 			ticket, err := svc.IssueTicket(ctx, "actor", store.environment.ProjectId)
@@ -81,7 +84,7 @@ func TestTerminalConnectsIndependentlyOfDockerProbe(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer release()
-			store.environment.LastProbeStatus = stringPointer(model.EnvironmentProbeStatusFailed)
+			store.access.LastProbeStatus = policyPointer(model.EnvironmentProbeStatusFailed)
 			if err := svc.ValidateSession(ctx, grant); err != nil {
 				t.Fatal(err)
 			}
@@ -113,7 +116,7 @@ func TestTerminalTicketExpiresAndPinsTargetRevision(t *testing.T) {
 				}
 			case "target changed":
 				store.environment.TargetRevision++
-				store.environment.LastProbeRevision = &store.environment.TargetRevision
+				store.access.LastProbeRevision = &store.access.Revision
 			case "credential changed":
 				credentials.items[0].Revision++
 			case "membership removed":

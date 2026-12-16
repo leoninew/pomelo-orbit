@@ -57,20 +57,26 @@ func (c *core) registerPipelineRunTools(reg toolRegistry) {
 }
 
 func (c *core) registerRunArtifactTools(reg toolRegistry) {
-	addReadTool(reg, "orbit_list_pipeline_run_artifacts", "List artifacts produced by one Project pipeline run.", memberScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
-		items, err := c.deps.PipelineRun.ListPipelineRunArtifacts(ctx, actor, project, input.RunId)
+	addReadTool(reg, "orbit_list_pipeline_run_artifacts", "List pushed registry artifacts and run outputs produced by one Project pipeline run.", memberScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
+		result, err := c.deps.PipelineRun.ListPipelineRunOutputs(ctx, actor, project, input.RunId)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"artifacts": mapItems(items, ciArtifactOutput)}, nil
+		return map[string]any{
+			"artifacts": mapItems(result.Artifacts, ciArtifactOutput),
+			"outputs":   mapItems(result.Outputs, ciPipelineRunOutputItem),
+		}, nil
 	}))
-	addReadTool(reg, "orbit_list_artifacts", "List Project artifacts with pagination, repository, pipeline and search filters.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
+	addReadTool(reg, "orbit_list_artifacts", "List Project registry artifacts with pagination, artifact registry, repository, pipeline, image name and search filters.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
 		ciListInput
-		RepositoryId string `json:"repository_id,omitempty"`
-		PipelineId   string `json:"pipeline_id,omitempty"`
+		ArtifactRegistryId string `json:"artifact_registry_id,omitempty"`
+		RepositoryId       string `json:"repository_id,omitempty"`
+		PipelineId         string `json:"pipeline_id,omitempty"`
+		ImageName          string `json:"image_name,omitempty"`
 	}) (map[string]any, error) {
 		page, err := c.deps.PipelineRun.ListArtifacts(ctx, actor, pipelinerundto.ArtifactListInput{
-			ProjectId: project, RepositoryId: input.RepositoryId, PipelineId: input.PipelineId,
+			ProjectId: project, ArtifactRegistryId: input.ArtifactRegistryId,
+			RepositoryId: input.RepositoryId, PipelineId: input.PipelineId, ImageName: input.ImageName,
 			Search: input.Search, Page: input.Page, PerPage: input.PerPage,
 		})
 		if err != nil {
@@ -78,7 +84,7 @@ func (c *core) registerRunArtifactTools(reg toolRegistry) {
 		}
 		return ciPageOutput("artifacts", page, ciArtifactOutput), nil
 	}))
-	addReadTool(reg, "orbit_get_artifact", "Read a Project artifact and its provenance.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
+	addReadTool(reg, "orbit_get_artifact", "Read a Project registry artifact and its provenance.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
 		ArtifactId string `json:"artifact_id"`
 	}) (map[string]any, error) {
 		item, err := c.deps.PipelineRun.ArtifactForUser(ctx, actor, project, input.ArtifactId)

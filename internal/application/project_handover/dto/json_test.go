@@ -16,12 +16,15 @@ import (
 func TestEncodeDecodePreservesStableHostIdentitySnapshot(t *testing.T) {
 	revision, status := int64(9), model.EnvironmentProbeStatusSucceeded
 	environment := environmentdto.TargetDefinition{
-		TargetType: model.EnvironmentTargetTypeSSH, WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
-		LastProbeRevision: &revision, LastProbeStatus: &status,
-		SSH: &environmentdto.SSHDefinition{
-			Platform: model.EnvironmentPlatformLinux, Host: "host", Port: 22, Username: "orbit", CredentialRevision: 3,
-			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable, HostKeyFingerprint: "SHA256:stable",
-		},
+		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: revision,
+		Accesses: []environmentdto.AccessDefinition{{
+			Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 4,
+			LastProbeRevision: &revision, LastProbeStatus: &status,
+			SSH: &environmentdto.SSHDefinition{
+				Host: "host", Port: 22, Username: "orbit", CredentialRevision: 3,
+				HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable, HostKeyFingerprint: "SHA256:stable",
+			},
+		}},
 	}
 	document, err := Encode(Package{Format: Format, Version: FormatVersion, Environment: environment})
 	if err != nil {

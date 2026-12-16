@@ -5,12 +5,14 @@
         v-for="(card, index) in overviewCards"
         :key="card.label"
         :aria-label="`查看${card.label}详情，当前${card.value}个`"
+        :data-accent="card.accent"
         class="home-metric text-left"
         @click="router.push(card.path)"
       >
         <div class="home-metric-copy">
+          <span class="home-metric-tick" aria-hidden="true" />
           <p class="text-sm text-muted-foreground">{{ card.label }}</p>
-          <span class="home-metric-value text-base tabular-nums text-foreground">
+          <span class="home-metric-value text-metric font-semibold tabular-nums text-foreground">
             {{ card.value }}
           </span>
           <span class="text-sm text-muted-foreground">{{ card.description }}</span>
@@ -22,7 +24,7 @@
     <div class="home-records">
       <section class="min-w-0">
         <div class="home-record-header">
-          <h2 class="text-base font-normal text-foreground">{{ t('home.recentBuilds') }}</h2>
+          <h2 class="text-base font-medium text-foreground">{{ t('home.recentBuilds') }}</h2>
           <button
             class="home-view-all app-link inline-flex items-center gap-1 text-sm"
             @click="router.push('/pipeline-run')"
@@ -54,9 +56,7 @@
               <tr v-for="run in recentRuns" :key="run.id">
                 <td class="overflow-hidden">
                   <div class="flex min-w-0 items-center gap-2">
-                    <span class="home-entity-icon" aria-hidden="true">
-                      <FolderGit2 class="size-4" />
-                    </span>
+                    <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <AppTruncatedText :text="run.repository_name" class="min-w-0" as-child>
                       <button
                         class="app-link home-entity-link"
@@ -83,7 +83,7 @@
 
       <section class="min-w-0">
         <div class="home-record-header">
-          <h2 class="text-base font-normal text-foreground">{{ t('home.recentDeploys') }}</h2>
+          <h2 class="text-base font-medium text-foreground">{{ t('home.recentDeploys') }}</h2>
           <button
             class="home-view-all app-link inline-flex items-center gap-1 text-sm"
             @click="router.push('/deployments')"
@@ -115,9 +115,7 @@
               <tr v-for="deployment in recentDeploys" :key="deployment.id">
                 <td class="overflow-hidden">
                   <div class="flex min-w-0 items-center gap-2">
-                    <span class="home-entity-icon" aria-hidden="true">
-                      <Server class="size-4" />
-                    </span>
+                    <Server class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <AppTruncatedText :text="deployment.application_name" class="min-w-0" as-child>
                       <button
                         class="app-link home-entity-link"
@@ -192,24 +190,28 @@
       value: pipelineStats.projectCount,
       description: t('home.repositoriesDesc'),
       path: '/repository',
+      accent: 'brand',
     },
     {
       label: t('home.todayBuilds'),
       value: pipelineStats.todayRuns,
       description: t('home.todayBuildsDesc'),
       path: '/pipeline-run',
+      accent: 'info',
     },
     {
       label: t('home.applications'),
       value: deploymentStats.applicationCount,
       description: t('home.applicationsDesc'),
       path: '/applications',
+      accent: 'success',
     },
     {
       label: t('home.todayDeploys'),
       value: deploymentStats.todayDeploys,
       description: t('home.todayDeploysDesc'),
       path: '/deployments',
+      accent: 'warning',
     },
   ]);
 

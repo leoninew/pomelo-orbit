@@ -16,16 +16,16 @@ type memoryEnvironmentCredentials struct {
 	items []model.EnvironmentCredential
 }
 
-func (m *memoryEnvironmentCredentials) EnvironmentCredentialByEnvironment(_ context.Context, environmentId string) (model.EnvironmentCredential, error) {
+func (m *memoryEnvironmentCredentials) EnvironmentCredentialByAccess(_ context.Context, accessId string) (model.EnvironmentCredential, error) {
 	for _, item := range m.items {
-		if item.EnvironmentId == environmentId {
+		if item.AccessId == accessId {
 			return item, nil
 		}
 	}
 	return model.EnvironmentCredential{}, repository.ErrNotFound
 }
 
-func credentialsForEnvironment(t *testing.T, environment model.Environment, privateKey string) *memoryEnvironmentCredentials {
+func credentialsForAccess(t *testing.T, access model.EnvironmentAccess, privateKey string) *memoryEnvironmentCredentials {
 	t.Helper()
 	encrypted, err := security.EncryptString(testCredentialSecret, privateKey)
 	if err != nil {
@@ -33,13 +33,12 @@ func credentialsForEnvironment(t *testing.T, environment model.Environment, priv
 	}
 	revision := int64(1)
 	id := "credential-1"
-	environmentId := environment.Id
-	if environment.SSH != nil {
-		id = environment.SSH.CredentialId
-		revision = environment.SSH.CredentialRevision
+	if access.SSH != nil {
+		id = access.SSH.CredentialId
+		revision = access.SSH.CredentialRevision
 	}
 	return &memoryEnvironmentCredentials{items: []model.EnvironmentCredential{{
-		Id: id, EnvironmentId: environmentId, PublicKey: "ssh-ed25519 test",
+		Id: id, AccessId: access.Id, PublicKey: "ssh-ed25519 test",
 		EncryptedPrivateKey: encrypted, Revision: revision,
 	}}}
 }
@@ -52,9 +51,9 @@ func (m *memoryEnvironmentCredentials) CreateEnvironmentCredential(_ context.Con
 	return nil
 }
 
-func (m *memoryEnvironmentCredentials) DeleteEnvironmentCredential(_ context.Context, environmentId string) error {
+func (m *memoryEnvironmentCredentials) DeleteEnvironmentCredential(_ context.Context, accessId string) error {
 	for index := range m.items {
-		if m.items[index].EnvironmentId != environmentId {
+		if m.items[index].AccessId != accessId {
 			continue
 		}
 		m.items = append(m.items[:index], m.items[index+1:]...)

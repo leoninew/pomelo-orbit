@@ -21,19 +21,34 @@ type statusCheckProject struct{ repository.ProjectReader }
 type statusCheckEnvironmentStore struct {
 	repository.EnvironmentStore
 	environment model.Environment
+	access      model.EnvironmentAccess
 }
 
 func (s statusCheckEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
 	return s.environment, nil
 }
 
-func statusCheckResolver(environment model.Environment) environmentsvc.TargetResolver {
-	return environmentsvc.NewTargetResolver(statusCheckEnvironmentStore{environment: environment}, nil, "")
+func (s statusCheckEnvironmentStore) EnvironmentNodeAccess(context.Context, string, string) (model.EnvironmentNodeAccess, error) {
+	return model.EnvironmentNodeAccess{EnvironmentId: s.environment.Id, NodeId: "node-a", AccessId: s.access.Id}, nil
 }
 
-func statusCheckEnvironment() model.Environment {
-	return model.Environment{Id: "environment-1", ProjectId: "project-1", Code: "example", TargetRevision: 1,
-		TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: "/srv/orbit"}
+func (s statusCheckEnvironmentStore) EnvironmentAccess(context.Context, string) (model.EnvironmentAccess, error) {
+	return s.access, nil
+}
+
+func statusCheckResolver(environment model.Environment, access model.EnvironmentAccess) environmentsvc.TargetResolver {
+	return environmentsvc.NewTargetResolver(statusCheckEnvironmentStore{environment: environment, access: access}, nil, "", "node-a")
+}
+
+func statusCheckEnvironment() (model.Environment, model.EnvironmentAccess) {
+	nodeId := "node-a"
+	return model.Environment{
+			Id: "environment-1", ProjectId: "project-1", Code: "example", Platform: model.EnvironmentPlatformLinux,
+			WorkspaceRoot: "/srv/orbit", TargetRevision: 1,
+		}, model.EnvironmentAccess{
+			Id: "access-1", EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal,
+			LocalNodeId: &nodeId, Revision: 1,
+		}
 }
 
 func (statusCheckProject) Project(context.Context, string) (model.Project, error) {
@@ -79,7 +94,8 @@ func newStatusCheckTestService() (*StatusCheckService, *statusCheckStore, *statu
 		{Id: "service-2", ProjectId: "project-1", Code: "other", Status: status.ServiceStatusRunning, VersionId: "version-1"},
 	}}
 	inventory := &statusCheckInventory{containers: map[string][]deploymentport.ContainerState{"example": {{State: "running"}}, "other": {{State: "exited"}}}}
-	resolver := statusCheckResolver(statusCheckEnvironment())
+	environment, access := statusCheckEnvironment()
+	resolver := statusCheckResolver(environment, access)
 	return NewStatusCheckService(statusCheckProject{}, store, resolver, inventory), store, inventory
 }
 
@@ -97,9 +113,10 @@ func TestServiceStatusCheckReadsContainersRegardlessOfProbeHistory(t *testing.T)
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, store, inventory := newStatusCheckTestService()
-			environment := statusCheckEnvironment()
-			environment.TargetRevision, environment.LastProbeStatus, environment.LastProbeRevision = currentRevision, test.status, test.revision
-			service.targetResolver = statusCheckResolver(environment)
+			environment, access := statusCheckEnvironment()
+			environment.TargetRevision = currentRevision
+			access.Revision, access.LastProbeStatus, access.LastProbeRevision = currentRevision, test.status, test.revision
+			service.targetResolver = statusCheckResolver(environment, access)
 			preview, err := service.PreviewServiceStatusCheck(context.Background(), "user-1", "project-1")
 			if err != nil {
 				t.Fatal(err)

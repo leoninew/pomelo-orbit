@@ -1,13 +1,13 @@
 :root {
-  --vp-c-brand-1: #526fe8;
-  --vp-c-brand-2: #3d59c9;
-  --vp-c-brand-3: #344eb8;
+  --vp-c-brand-1: #2663ff;
+  --vp-c-brand-2: #1d52db;
+  --vp-c-brand-3: #1844ba;
 }
 
 .dark {
-  --vp-c-brand-1: #9daeff;
-  --vp-c-brand-2: #b5c1ff;
-  --vp-c-brand-3: #cad2ff;
+  --vp-c-brand-1: #4d8bff;
+  --vp-c-brand-2: #70a6ff;
+  --vp-c-brand-3: #96bfff;
 }
 
 .vp-doc :not(pre) > code,

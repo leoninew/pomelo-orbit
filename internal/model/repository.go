@@ -14,6 +14,7 @@ type Repository struct {
 	RepositoryType    string    `db:"repository_type"`
 	RepositoryUrl     string    `db:"repository_url"`
 	GitCredentialId   *string   `db:"git_credential_id"`
+	GitCredentialName *string   `db:"git_credential_name"`
 	VariableOverrides string    `db:"variable_overrides"`
 	DefaultBranch     string    `db:"default_branch"`
 	CreatedAt         time.Time `db:"created_at"`

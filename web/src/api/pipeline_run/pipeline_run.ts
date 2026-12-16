@@ -1,5 +1,5 @@
+import type { PipelineRunOutputsResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
 import type {
-  PipelineRunArtifactListResp,
   PipelineRunCancelReq,
   PipelineRunPaginatedResp,
   PipelineRunResp,
@@ -48,8 +48,8 @@ export const pipelineRunApi = {
     });
   },
 
-  listArtifacts(projectId: string, runId: string): Promise<PipelineRunArtifactListResp> {
-    return request.get(`/api/pipeline-run/${runId}/artifact`, {
+  listOutputs(projectId: string, runId: string): Promise<PipelineRunOutputsResp> {
+    return request.get(`/api/pipeline-run/${runId}/output`, {
       params: { project_id: projectId },
     });
   },

@@ -70,10 +70,7 @@ func (s Service) deployService(ctx context.Context, userId string, projectId str
 	if input.EnvironmentTargetRevision != target.Environment.TargetRevision {
 		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindConflict, "Environment changed. Confirm the deployment directory again.")
 	}
-	platform := ""
-	if target.Environment.IsSSH() {
-		platform = target.Environment.SSH.Platform
-	}
+	platform := target.Environment.Platform
 	directory, err := workspacepath.NormalizeServiceDirectory(input.DeploymentDirectory, platform)
 	if err != nil {
 		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindValidation, err.Error())

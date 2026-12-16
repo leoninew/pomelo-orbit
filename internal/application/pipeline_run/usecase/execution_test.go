@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinevariable "github.com/leoninew/pomelo-orbit/internal/application/pipeline/rule/pipelinevariable"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
@@ -36,18 +37,18 @@ func TestExecutionReadFailuresCompleteRunWithBoundedCleanup(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			environment := readyLocalTarget()
+			target := readyLocalTarget()
 			variables, err := pipelinevariable.MarshalRuntimeVariableSnapshot(pipelinevariable.RuntimeVariables{Global: map[string]any{"repository_ref": "main"}}, []model.VariableDeclaration{{Name: "repository_ref", Value: "main", Source: "runtime", Editable: true}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			store := &executionFailureStore{failRead: test.failRead, readErr: readFailure, snapshotErr: test.snapshotErr, completeErr: test.completeErr,
 				run: model.PipelineRun{Id: "run-1", RepositoryId: "repo-1", RepositoryRef: "main", VariablesSnapshot: variables, Status: status.WorkStatusRunning}}
-			applyRunTargetSnapshot(&store.run, structTarget(environment))
+			applyRunTargetSnapshot(&store.run, target)
 			if test.cancel {
 				store.beforeRead = cancel
 			}
-			service := ExecutionService{executionStore: store, environments: &runTargetEnvironmentStore{environment: environment}, targetResolver: directTriggerTargetResolver{environment: environment}, workspace: executionWorkspace{}, executionTimeout: time.Minute, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			service := ExecutionService{executionStore: store, environments: &runTargetEnvironmentStore{target: target}, targetResolver: directTriggerTargetResolver{target: target}, workspace: executionWorkspace{}, executionTimeout: time.Minute, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 			err = service.ExecutePipelineRun(ctx, pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-1", Attempt: 1})
 			if !errors.Is(err, readFailure) {
 				t.Fatalf("execution error=%v", err)
@@ -79,7 +80,7 @@ type executionFailureStore struct {
 type executionWorkspace struct{ pipelinerunport.Workspace }
 
 func (executionWorkspace) CreateRunDirectories(string, string) error { return nil }
-func (w executionWorkspace) WorkspaceForTarget(context.Context, model.Environment) (pipelinerunport.Workspace, error) {
+func (w executionWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
 	return w, nil
 }
 

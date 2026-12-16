@@ -5,9 +5,9 @@
 ## 边界与裁决规则
 
 - **不搬运非数据库资源**：仅同步 PostgreSQL 业务数据，不搬运磁盘工作区或 Docker 镜像。
-- **按库保留环境配置**：`environment` 的执行目标配置与 `environment_credential` 各自原样保留，不在两库间同步。
+- **按库保留环境配置**：`environment` 本体、`environment_access`、`environment_node_access` 与 `environment_credential` 各自原样保留，不在两库间同步（当同名项目两侧 `environment.id` 需要对齐时，仅就地更新本侧保留记录的 `environment_id` 引用）。
 - **不合并账号与权限表**：`user`、`user_role`、`role`、`role_permission`、`permission`、`login_history`、`mcp_access_token`、`schema_migrations` 排除在外。
-- **按最后操作时间裁决**：不依赖部署、流水线运行或后台任务的当前状态；每条记录依次取 `updated_at`、`finished_at`、`started_at`、`created_at` 中首个非空时间。时间相同且内容不同则阻断。`version`、`service`、`gateway_config`、`pipeline`、`pipeline_run` 的关联子配置随胜出父记录整体选取。
+- **按最后操作时间裁决**：不依赖部署、流水线运行或后台任务的当前状态；每条记录依次取 `updated_at`、`finished_at`、`started_at`、`created_at` 中首个非空时间。时间相同且内容不同则阻断。`version`、`service`、`gateway_config`、`pipeline`、`pipeline_run` 的关联子配置（如 `pipeline_run_output`）随胜出父记录整体选取；仓库制品记录 `registry_artifact` 生命周期独立于 `pipeline_run`，按自身主键合并并保留已删除运行的历史溯源快照。
 - **Schema 一致性检查**：仅比对 `public.schema_migrations`（要求两边版本一致且无 `dirty` 标记），不做完整索引/DDL 比对。
 - **凭据按库重加密**：两库可共用或各自使用独立的 `POMELO_ORBIT_JWT__SECRET_KEY`（Fernet 密钥）。合并时仅在内存用胜出方密钥解密 `repository_credential.encrypted_data` 并按对端密钥重加密写回，明文不写入终端输出、日志或 JSON 报告。
 
@@ -38,7 +38,7 @@ uv run scripts/merge_orbit_databases.py run \
 
 - 若存在任何前置阻塞（网络超时、密码鉴权失败、连到同一实例、迁移版本落后、密钥无法解密等），命令返回退出码 `1`，并在输出中列出每项阻塞原因与建议操作（`--json` 模式对应 `blockers` 数组）。
 - 若仅提示 `migration_mismatch` 或 `migration_behind_repo`，说明需要升级落后库，第 2 步传入 `--no-dry-run` 时会自动升级。
-- 若状态为 `ready`，核对变更表详情与按库保留表变更（`environment` / `environment_credential` 变更数应为 0）。
+- 若状态为 `ready`，核对变更表详情与按库保留表变更（`environment` / `environment_access` / `environment_node_access` / `environment_credential` 变更数应为 0，除非两侧同项目的 `environment.id` 需要对齐）。
 
 ### 第 2 步：一键执行迁移对齐、合并与核验
 
@@ -76,7 +76,7 @@ uv run scripts/merge_orbit_databases.py run \
 - 命令退出码为 `0` 且状态为 `ok`（`--json` 对应 `status == "ok"`）；
 - `apply` 两侧均为 `verified`，核验差异数均为 `0`（`--json` 对应 `apply.sides` 与 `apply.verification_differences_count`）；
 - 业务表一致且无非预期差异表（`--json` 对应 `verify.business_identical == true` 且 `verify.unexpected_different_tables == []`）；
-- 按库保留差异表仅允许出现 `environment` / `environment_credential`（`--json` 对应 `verify.preserved_different_tables`）；
+- 按库保留差异表仅允许出现 `environment` / `environment_access` / `environment_node_access` / `environment_credential`（`--json` 对应 `verify.preserved_different_tables`）；
 - 两侧凭据解密成功且失败数为 `0`（`--json` 对应 `verify.credentials_decrypted` 两侧 `failed == 0` 且 `decrypted == encrypted`）。
 
 ## 两侧使用不同密钥或单项目合并
@@ -208,6 +208,6 @@ dbtalk postgres restore \
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 成功；对于 `verify` 与 `run`，表示全部业务/CI/CD 表已一致（按库保留的 `environment` / `environment_credential` 差异不视为失败） |
+| `0` | 成功；对于 `verify` 与 `run`，表示全部业务/CI/CD 表已一致（按库保留的 `environment` / `environment_access` / `environment_node_access` / `environment_credential` 差异不视为失败） |
 | `1` | 输入、预检阻塞、连接、迁移、审计或执行失败，查看终端失败原因（或 `--json` 下的 `blockers` / `stderr`） |
 | `2` | `verify` 发现非保留业务表仍存在差异，查看 `unexpected_different_tables` 与核验报告 |

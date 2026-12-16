@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomelo Orbit · 设计语言规范归档（Orbit Cloud A）</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    .index-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .page-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .page-card:hover {
+      border-color: var(--workspace-brand-border);
+      background: var(--muted);
+    }
+
+    .page-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .page-card-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      background: var(--workspace-brand-soft);
+      border: 1px solid var(--workspace-brand-border);
+      color: var(--workspace-brand-ink);
+    }
+
+    .page-card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .ref-item {
+      padding: 16px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    @media (max-width: 900px) {
+      .index-grid,
+      .ref-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      if (localStorage.getItem('orbit-design-theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="design-topbar">
+    <div class="design-topbar-inner">
+      <div class="design-topbar-left">
+        <a class="design-brand" href="index.html" aria-current="page">
+          <span class="design-brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-28 12 12)"></ellipse>
+            </svg>
+          </span>
+          <span class="design-brand-name">Pomelo Orbit</span>
+        </a>
+        <nav class="design-nav" aria-label="设计语言页面">
+          <a class="design-nav-link" href="01-foundations-components.html">01 基础与组件</a>
+          <a class="design-nav-link" href="02-interactions-states.html">02 交互与状态</a>
+          <a class="design-nav-link" href="03-confirmations.html">03 确认框</a>
+          <a class="design-nav-link" href="04-logs-overlays.html">04 日志与弹层状态</a>
+        </nav>
+      </div>
+      <div class="design-topbar-right">
+        <span class="scheme-pill">方案 A · Orbit Cloud A</span>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="切换亮暗主题">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+          <span id="themeLabel">深色主题</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="design-main">
+    <section class="page-hero">
+      <div class="page-hero-copy">
+        <span class="page-kicker">Pomelo Orbit 设计系统本地归档</span>
+        <h1 class="text-page-title">现代云原生 DevOps 设计语言（Orbit Cloud A）</h1>
+        <p class="text-secondary" style="margin: 0;">
+          依据 Ardot 设计系统文件（01–04 页）与已锁定的方案 A 变量集、生产 CSS（web/src/style.css）及前端规范文档（docs/frontend-design.md）复刻为离线可浏览的静态 HTML。
+        </p>
+      </div>
+      <span class="app-status-badge" data-tone="success">
+        <span class="app-status-dot"></span>
+        方案 A 已定稿
+      </span>
+    </section>
+
+    <section class="home-overview" aria-label="设计系统关键指标">
+      <div class="home-metric" data-accent="brand">
+        <span class="home-metric-tick"></span>
+        <div class="home-metric-label-row">
+          <svg class="home-metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          </svg>
+          <span>设计语言归档页</span>
+        </div>
+        <span class="text-metric">4</span>
+      </div>
+
+      <div class="home-metric" data-accent="info">
+        <span class="home-metric-tick"></span>
+        <div class="home-metric-label-row">
+          <svg class="home-metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3v18"></path>
+          </svg>
+          <span>亮 / 暗主题表面</span>
+        </div>
+        <span class="text-metric">2</span>
+      </div>
+
+      <div class="home-metric" data-accent="success">
+        <span class="home-metric-tick"></span>
+        <div class="home-metric-label-row">
+          <svg class="home-metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+          </svg>
+          <span>运行态信号色系</span>
+        </div>
+        <span class="text-metric">5</span>
+      </div>
+
+      <div class="home-metric" data-accent="warning">
+        <span class="home-metric-tick"></span>
+        <div class="home-metric-label-row">
+          <svg class="home-metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h16M4 17h16M7 4v16"></path>
+          </svg>
+          <span>标准控件高度</span>
+        </div>
+        <span class="text-metric">36px</span>
+      </div>
+    </section>
+
+    <section class="page-section">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">设计语言目录（01 – 04）</h2>
+          <p class="text-muted" style="margin: 0;">所有页面均支持顶部导航互链与亮暗双主题实时切换，零外网资源依赖。</p>
+        </div>
+      </div>
+
+      <div class="index-grid">
+        <a class="page-card" href="01-foundations-components.html">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="page-card-head">
+              <span class="page-card-num code-token-strong">01</span>
+              <span class="code-token text-muted">01-foundations-components.html</span>
+            </div>
+            <h3 class="text-section-title">01 · 基础与组件</h3>
+            <p class="text-secondary" style="margin: 0;">
+              方案 A（Orbit Cloud A）双主题色彩系统与变量映射、字阶与 12px 等宽边界、外壳密度与圆角阴影规范，以及按钮、表单、运行态胶囊、DAG 节点、日志终端与开放表格的双主题对照。
+            </p>
+          </div>
+          <div class="page-card-meta">
+            <span class="text-muted">来源：Ardot 0:1（19:40 / 19:279 / 19:401）</span>
+            <span class="app-link">查看页面 →</span>
+          </div>
+        </a>
+
+        <a class="page-card" href="02-interactions-states.html">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="page-card-head">
+              <span class="page-card-num code-token-strong">02</span>
+              <span class="code-token text-muted">02-interactions-states.html</span>
+            </div>
+            <h3 class="text-section-title">02 · 交互与状态</h3>
+            <p class="text-secondary" style="margin: 0;">
+              命令面板快速跳转、字段就地校验、路由空态引导、加载骨架 / 读取失败 / 权限受限三种系统状态，以及 Reka UI 组件映射、焦点返回与动效降级契约。
+            </p>
+          </div>
+          <div class="page-card-meta">
+            <span class="text-muted">来源：Ardot 2:41（2:479）</span>
+            <span class="app-link">查看页面 →</span>
+          </div>
+        </a>
+
+        <a class="page-card" href="03-confirmations.html">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="page-card-head">
+              <span class="page-card-num code-token-strong">03</span>
+              <span class="code-token text-muted">03-confirmations.html</span>
+            </div>
+            <h3 class="text-section-title">03 · 确认框</h3>
+            <p class="text-secondary" style="margin: 0;">
+              删除服务与停止服务两类高风险确认框示例、默认聚焦取消策略、同时删除 volumes 的就地持久化数据警示，以及提交中 / 提交失败 / 任务已受理三种确认后反馈。
+            </p>
+          </div>
+          <div class="page-card-meta">
+            <span class="text-muted">来源：Ardot 2:42（2:490）</span>
+            <span class="app-link">查看页面 →</span>
+          </div>
+        </a>
+
+        <a class="page-card" href="04-logs-overlays.html">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="page-card-head">
+              <span class="page-card-num code-token-strong">04</span>
+              <span class="code-token text-muted">04-logs-overlays.html</span>
+            </div>
+            <h3 class="text-section-title">04 · 日志与弹层状态</h3>
+            <p class="text-secondary" style="margin: 0;">
+              弹层核心图标与度量组件栏、日志流六大连接状态（connecting / streaming / waiting / reconnecting / complete / error）、历史缺口与缓冲截断提示，以及尺寸、键盘与 Reka UI 规则。
+            </p>
+          </div>
+          <div class="page-card-meta">
+            <span class="text-muted">来源：Ardot 2:43（2:506）</span>
+            <span class="app-link">查看页面 →</span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="page-section">
+      <div class="section-header">
+        <div class="section-header-copy">
+          <h2 class="text-section-title">权威校准基线</h2>
+          <p class="text-muted" style="margin: 0;">颜色、字阶、圆角与控件高度 100% 对齐当前生产前端与锁定方案 A。</p>
+        </div>
+      </div>
+
+      <div class="ref-grid">
+        <div class="ref-item">
+          <span class="text-emphasis">浅色开放画布</span>
+          <span class="code-token text-muted">#FFFFFF / #E5E7EB / #D8DCE3</span>
+          <span class="text-muted">100% 纯白画布与壳体，无色偏中性发丝线，画布零装饰阴影。</span>
+        </div>
+        <div class="ref-item">
+          <span class="text-emphasis">Obsidian Carbon 深色</span>
+          <span class="code-token text-muted">#0A0A0D / #0F1014 / #23262E</span>
+          <span class="text-muted">深邃炭黑主画布与深色终端底色，浮层 #14161B 配高对比描边。</span>
+        </div>
+        <div class="ref-item">
+          <span class="text-emphasis">统一轨道钴蓝</span>
+          <span class="code-token text-muted">Light #2663FF · Dark #4D8BFF</span>
+          <span class="text-muted">主按钮、顶栏指示条、侧栏导轨、交互链接与选中页码统一收束。</span>
+        </div>
+        <div class="ref-item">
+          <span class="text-emphasis">克制的排版边界</span>
+          <span class="code-token text-muted">14px Sans · 12px Mono (Code)</span>
+          <span class="text-muted">正文与表格用 14px 无衬线常规体；12px 等宽严格限代码、命令、日志与终端。</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var sun = document.getElementById('themeIconSun');
+      var moon = document.getElementById('themeIconMoon');
+      var label = document.getElementById('themeLabel');
+
+      function sync() {
+        var isDark = document.documentElement.classList.contains('dark');
+        sun.style.display = isDark ? 'inline' : 'none';
+        moon.style.display = isDark ? 'none' : 'inline';
+        label.textContent = isDark ? '浅色主题' : '深色主题';
+      }
+
+      btn.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('orbit-design-theme', isDark ? 'dark' : 'light');
+        sync();
+      });
+
+      sync();
+    })();
+  </script>
+</body>
+</html>

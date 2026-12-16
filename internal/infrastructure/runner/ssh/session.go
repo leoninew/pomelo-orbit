@@ -25,11 +25,11 @@ func (r *Runtime) OpenSession(ctx context.Context, target environmentport.Target
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	if !target.Environment.IsSSH() || target.PrivateKey == nil {
+	if !target.IsSSH() || target.PrivateKey == nil {
 		return nil, nil, errors.New("SSH runtime session received an invalid target")
 	}
-	sshTarget := *target.Environment.SSH
-	target.Environment.SSH = &sshTarget
+	sshTarget := *target.Access.SSH
+	target.Access.SSH = &sshTarget
 	privateKey := *target.PrivateKey
 	target.PrivateKey = &privateKey
 	session := &runtimeSession{runtime: r, target: target}
@@ -38,7 +38,9 @@ func (r *Runtime) OpenSession(ctx context.Context, target environmentport.Target
 
 func (s *runtimeSession) matches(r *Runtime, target environmentport.Target) bool {
 	a, b := s.target.Environment, target.Environment
-	return s.runtime == r && a.Id == b.Id && a.ProjectId == b.ProjectId && a.TargetRevision == b.TargetRevision && a.WorkspaceRoot == b.WorkspaceRoot && b.IsSSH() && *a.SSH == *b.SSH
+	aa, ba := s.target.Access, target.Access
+	return s.runtime == r && a.Id == b.Id && a.ProjectId == b.ProjectId && a.Platform == b.Platform && a.TargetRevision == b.TargetRevision && a.WorkspaceRoot == b.WorkspaceRoot &&
+		aa.Id == ba.Id && aa.Revision == ba.Revision && ba.IsSSH() && *aa.SSH == *ba.SSH
 }
 
 func (s *runtimeSession) acquire(ctx context.Context) (*ssh.Client, error) {

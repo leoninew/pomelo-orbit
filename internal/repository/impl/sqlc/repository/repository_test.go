@@ -30,9 +30,16 @@ func TestListRepositoriesUsesNamedSQLiteParameters(t *testing.T) {
 	defer func() { _ = database.Close() }()
 
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `
+		INSERT INTO repository_credential (id, name, type, subtype, encrypted_data, revision)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, "cred-1", "Gitea Token", "git", "token", "ciphertext", 1); err != nil {
+		t.Fatal(err)
+	}
+	credentialId := "cred-1"
 	repo := NewRepository(database)
 	for _, item := range []model.Repository{
-		{Id: "repository-1", Name: "Repository One", Code: "repository-one", RepositoryUrl: "https://example.test/one.git", VariableOverrides: "[]", DefaultBranch: "main"},
+		{Id: "repository-1", Name: "Repository One", Code: "repository-one", RepositoryUrl: "https://example.test/one.git", GitCredentialId: &credentialId, VariableOverrides: "[]", DefaultBranch: "main"},
 		{Id: "repository-2", Name: "Repository Two", Code: "repository-two", RepositoryUrl: "https://example.test/two.git", VariableOverrides: "[]", DefaultBranch: "main"},
 	} {
 		if err := repo.CreateRepository(ctx, item); err != nil {
@@ -47,6 +54,17 @@ func TestListRepositoriesUsesNamedSQLiteParameters(t *testing.T) {
 	if filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].Id != "repository-1" {
 		t.Fatalf("unexpected filtered page: %+v", filtered)
 	}
+	if filtered.Items[0].GitCredentialName == nil || *filtered.Items[0].GitCredentialName != "Gitea Token" {
+		t.Fatalf("list git_credential_name = %v, want %q", filtered.Items[0].GitCredentialName, "Gitea Token")
+	}
+
+	loaded, err := repo.Repository(ctx, "repository-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.GitCredentialName == nil || *loaded.GitCredentialName != "Gitea Token" {
+		t.Fatalf("detail git_credential_name = %v, want %q", loaded.GitCredentialName, "Gitea Token")
+	}
 
 	all, err := repo.ListRepositories(ctx, 1, 100, "Repository")
 	if err != nil {
@@ -54,6 +72,9 @@ func TestListRepositoriesUsesNamedSQLiteParameters(t *testing.T) {
 	}
 	if all.Total != 2 || len(all.Items) != 2 {
 		t.Fatalf("unexpected global page: %+v", all)
+	}
+	if all.Items[0].Id == "repository-2" && all.Items[0].GitCredentialName != nil {
+		t.Fatalf("unbound repository git_credential_name = %v, want nil", all.Items[0].GitCredentialName)
 	}
 }
 

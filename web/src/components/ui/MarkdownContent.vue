@@ -53,7 +53,9 @@
     border-radius: 0.25rem;
     background: hsl(var(--muted));
     padding: 0.125rem 0.25rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family:
+      'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco,
+      monospace;
     font-size: 0.75rem;
     line-height: 1.25rem;
   }
@@ -84,7 +86,7 @@
 
   .markdown-content :deep(th) {
     border: 1px solid hsl(var(--border));
-    background: hsl(var(--muted) / 0.5);
+    background: transparent;
     padding: 0.375rem 0.5rem;
     vertical-align: top;
     color: hsl(var(--foreground));

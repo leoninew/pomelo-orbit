@@ -4,6 +4,7 @@
     :class="$attrs.class as HTMLAttributes['class']"
     :style="$attrs.style as StyleValue"
     :data-disabled="disabled ? '' : undefined"
+    :data-readonly="readonly ? '' : undefined"
   >
     <textarea
       ref="textarea"

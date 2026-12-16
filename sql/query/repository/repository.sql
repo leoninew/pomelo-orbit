@@ -1,16 +1,24 @@
 -- name: RepositoryById :one
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL;
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.id = sqlc.arg(id)
+  AND r.project_id IS NULL;
 
 -- name: RepositoryByCode :one
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE code = sqlc.arg(code)
-  AND project_id IS NULL;
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.code = sqlc.arg(code)
+  AND r.project_id IS NULL;
 
 -- name: CountRepositories :one
 SELECT COUNT(*)
@@ -24,17 +32,21 @@ WHERE project_id IS NULL
   );
 
 -- name: ListRepositories :many
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE project_id IS NULL
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.project_id IS NULL
   AND (
     CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
-    OR name LIKE sqlc.narg(search_pattern)
-    OR code LIKE sqlc.narg(search_pattern)
-    OR repository_url LIKE sqlc.narg(search_pattern)
+    OR r.name LIKE sqlc.narg(search_pattern)
+    OR r.code LIKE sqlc.narg(search_pattern)
+    OR r.repository_url LIKE sqlc.narg(search_pattern)
   )
-ORDER BY id DESC
+ORDER BY r.id DESC
 LIMIT ? OFFSET ?;
 
 -- name: CreateRepository :exec

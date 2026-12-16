@@ -10,7 +10,7 @@
       >
         <div :class="headerClass">
           <div class="min-w-0">
-            <DialogTitle class="break-words text-base font-normal text-foreground">
+            <DialogTitle class="break-words text-base font-medium text-foreground">
               <slot name="title">{{ title }}</slot>
             </DialogTitle>
             <DialogDescription v-if="description" class="mt-1 text-sm text-muted-foreground">

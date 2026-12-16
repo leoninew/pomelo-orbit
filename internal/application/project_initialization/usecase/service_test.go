@@ -38,7 +38,7 @@ func TestProbeResultsDoNotChangeInitializationProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.Local.WorkspaceRoot != "/srv/orbit" {
+	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.WorkspaceRoot != "/srv/orbit" {
 		t.Fatalf("after save = %#v", view)
 	}
 
@@ -47,7 +47,7 @@ func TestProbeResultsDoNotChangeInitializationProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.LastProbeStatus == nil || *view.Environment.LastProbeStatus != model.EnvironmentProbeStatusFailed {
+	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || len(view.Environment.Accesses) == 0 || view.Environment.Accesses[0].LastProbeStatus == nil || *view.Environment.Accesses[0].LastProbeStatus != model.EnvironmentProbeStatusFailed {
 		t.Fatalf("after failed probe = %#v", view)
 	}
 
@@ -95,7 +95,7 @@ func TestInitializedProjectStaysReadyAfterWorkspaceMigrationOrFailedProbe(t *tes
 	if _, err := service.CreateGateway(ctx, "user-1", "project-1", testGatewayInput()); err != nil {
 		t.Fatal(err)
 	}
-	environments.item.Local.WorkspaceRoot = "D:/Documents/orbit"
+	environments.item.WorkspaceRoot = "D:/Documents/orbit"
 	environments.item.TargetRevision++
 	failed, succeeded := model.EnvironmentProbeStatusFailed, model.EnvironmentProbeStatusSucceeded
 	for _, test := range []struct {
@@ -107,12 +107,12 @@ func TestInitializedProjectStaysReadyAfterWorkspaceMigrationOrFailedProbe(t *tes
 		{name: "no probe history"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			environments.item.LastProbeStatus = test.status
+			environments.item.Accesses[0].LastProbeStatus = test.status
 			view, err := service.Status(ctx, "user-1", "project-1")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if view.Status != initdto.StatusReady || view.Gateway == nil || view.Gateway.Service == nil || view.Environment.Local.WorkspaceRoot != "D:/Documents/orbit" || view.Environment.LastProbeStatus != test.status {
+			if view.Status != initdto.StatusReady || view.Gateway == nil || view.Gateway.Service == nil || view.Environment.WorkspaceRoot != "D:/Documents/orbit" || view.Environment.Accesses[0].LastProbeStatus != test.status {
 				t.Fatalf("initialized status = %#v", view)
 			}
 		})
@@ -132,7 +132,7 @@ func TestSaveEnvironmentAfterSuccessfulProbeAllowsWizardRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.Local.WorkspaceRoot != "/srv/orbit-next" {
+	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.WorkspaceRoot != "/srv/orbit-next" {
 		t.Fatalf("rollback save = %#v", view)
 	}
 }
@@ -140,20 +140,21 @@ func TestSaveEnvironmentAfterSuccessfulProbeAllowsWizardRollback(t *testing.T) {
 func TestSaveEnvironmentPersistsSSHTarget(t *testing.T) {
 	service, _ := newInitializationService(t)
 	view, err := service.SaveEnvironment(context.Background(), "user-1", "project-1", initdto.SaveEnvironmentInput{
-		TargetType: model.EnvironmentTargetTypeSSH,
-		SSH: &environmentdto.SSHTargetInput{
-			Platform: model.EnvironmentPlatformLinux, Host: "192.0.2.10", Port: 22,
-			Username: "deploy", WorkspaceRoot: "/srv/orbit",
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Platform:      model.EnvironmentPlatformLinux,
+		WorkspaceRoot: "/srv/orbit",
+		SSH: &environmentdto.SSHAccessInput{
+			Host: "192.0.2.10", Port: 22, Username: "deploy",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || view.Environment.TargetType != model.EnvironmentTargetTypeSSH {
+	if view.Status != initdto.StatusNeedsGateway || view.Environment == nil || len(view.Environment.Accesses) != 1 || view.Environment.Accesses[0].TargetType != model.EnvironmentTargetTypeSSH {
 		t.Fatalf("after ssh save = %#v", view)
 	}
-	if view.Environment.SSH == nil || view.Environment.SSH.Host != "192.0.2.10" || view.Environment.SSH.WorkspaceRoot != "/srv/orbit" {
-		t.Fatalf("ssh target = %#v", view.Environment.SSH)
+	if view.Environment.WorkspaceRoot != "/srv/orbit" || view.Environment.Accesses[0].SSH == nil || view.Environment.Accesses[0].SSH.Host != "192.0.2.10" {
+		t.Fatalf("ssh target = %#v", view.Environment)
 	}
 }
 
@@ -163,10 +164,11 @@ func TestPrepareSSHEnvironmentPersistsTargetBeforeProbe(t *testing.T) {
 	environments.keyCreatedAt = time.Date(2026, time.October, 15, 1, 2, 3, 0, time.UTC)
 	environments.sourceHost = "orbit-control"
 	result, err := service.PrepareSSHEnvironment(context.Background(), "user-1", "project-1", initdto.SaveEnvironmentInput{
-		TargetType: model.EnvironmentTargetTypeSSH,
-		SSH: &environmentdto.SSHTargetInput{
-			Platform: model.EnvironmentPlatformWindows, Host: "192.0.2.10", Port: 22,
-			Username: "orbit", WorkspaceRoot: `C:\\orbit`,
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Platform:      model.EnvironmentPlatformWindows,
+		WorkspaceRoot: `C:\\orbit`,
+		SSH: &environmentdto.SSHAccessInput{
+			Host: "192.0.2.10", Port: 22, Username: "orbit",
 		},
 	})
 	if err != nil {
@@ -175,15 +177,16 @@ func TestPrepareSSHEnvironmentPersistsTargetBeforeProbe(t *testing.T) {
 	if result.PublicKey != environments.publicKey || !result.KeyCreatedAt.Equal(environments.keyCreatedAt) || result.SourceHost != environments.sourceHost || result.Status.Status != initdto.StatusNeedsGateway {
 		t.Fatalf("prepare result = %#v", result)
 	}
-	if environments.item == nil || environments.item.SSH == nil || environments.item.SSH.Host != "192.0.2.10" {
+	if environments.item == nil || len(environments.item.Accesses) == 0 || environments.item.Accesses[0].SSH == nil || environments.item.Accesses[0].SSH.Host != "192.0.2.10" {
 		t.Fatalf("prepared environment = %#v", environments.item)
 	}
 }
 
 func localSaveInput(workspaceRoot string) initdto.SaveEnvironmentInput {
 	return initdto.SaveEnvironmentInput{
-		TargetType: model.EnvironmentTargetTypeLocal,
-		Local:      &environmentdto.LocalTargetInput{WorkspaceRoot: workspaceRoot},
+		TargetType:    model.EnvironmentTargetTypeLocal,
+		Platform:      model.EnvironmentPlatformLinux,
+		WorkspaceRoot: workspaceRoot,
 	}
 }
 
@@ -237,55 +240,57 @@ func (f *fakeInitEnvironment) EnvironmentForUser(context.Context, string, string
 	return *f.item, nil
 }
 
-func (f *fakeInitEnvironment) PrepareSSHEnvironment(_ context.Context, _ string, projectId string, input environmentdto.UpdateInput) (environmentdto.SSHCommandView, error) {
+func (f *fakeInitEnvironment) PrepareSSHInitialization(_ context.Context, _ string, projectId string, input environmentdto.InitializationInput) (environmentdto.SSHCommandView, error) {
 	view, err := f.SaveInitialization(context.Background(), "", projectId, input)
 	if err != nil {
 		return environmentdto.SSHCommandView{}, err
 	}
-	return environmentdto.SSHCommandView{Environment: view, PublicKey: f.publicKey, KeyCreatedAt: f.keyCreatedAt, SourceHost: f.sourceHost}, nil
+	return environmentdto.SSHCommandView{Environment: view, Access: view.Accesses[0], PublicKey: f.publicKey, KeyCreatedAt: f.keyCreatedAt, SourceHost: f.sourceHost}, nil
 }
 
-func (f *fakeInitEnvironment) SaveInitialization(_ context.Context, _ string, projectId string, input environmentdto.UpdateInput) (environmentdto.View, error) {
+func (f *fakeInitEnvironment) SaveInitialization(_ context.Context, _ string, projectId string, input environmentdto.InitializationInput) (environmentdto.View, error) {
 	if f.item != nil && f.item.GatewayApplicationId != nil {
 		return environmentdto.View{}, apperror.New(apperror.KindConflict, "Project environment is already bound to a gateway")
 	}
-	targetType := ""
-	if input.TargetType != nil {
-		targetType = *input.TargetType
+	accessId := "access-1"
+	access := environmentdto.AccessView{
+		Id:             accessId,
+		EnvironmentId:  "environment-1",
+		Name:           input.TargetType,
+		TargetType:     input.TargetType,
+		IsActiveOnNode: true,
+		Revision:       1,
+	}
+	if input.TargetType == model.EnvironmentTargetTypeSSH && input.SSH != nil {
+		access.SSH = &environmentdto.SSHAccessView{
+			Host: input.SSH.Host, Port: input.SSH.Port, Username: input.SSH.Username,
+		}
 	}
 	view := environmentdto.View{
 		Id: "environment-1", ProjectId: projectId, Code: "demo",
-		TargetType: targetType, TargetRevision: 1,
-	}
-	if targetType == model.EnvironmentTargetTypeLocal && input.Local != nil {
-		view.Local = &environmentdto.LocalTargetView{WorkspaceRoot: input.Local.WorkspaceRoot}
-	}
-	if targetType == model.EnvironmentTargetTypeSSH && input.SSH != nil {
-		view.SSH = &environmentdto.SSHTargetView{
-			Platform: input.SSH.Platform, Host: input.SSH.Host, Port: input.SSH.Port,
-			Username: input.SSH.Username, WorkspaceRoot: input.SSH.WorkspaceRoot,
-		}
+		Platform: input.Platform, WorkspaceRoot: input.WorkspaceRoot, TargetRevision: 1,
+		ActiveAccessId: &accessId, Accesses: []environmentdto.AccessView{access},
 	}
 	f.item = &view
 	return view, nil
 }
 
-func (f *fakeInitEnvironment) ProbeForUser(context.Context, string, string) (environmentdto.View, error) {
-	if f.item == nil {
+func (f *fakeInitEnvironment) ProbeForUser(_ context.Context, _ string, _ string, _ string) (environmentdto.View, error) {
+	if f.item == nil || len(f.item.Accesses) == 0 {
 		return environmentdto.View{}, apperror.New(apperror.KindNotFound, "Project environment not found")
 	}
-	revision := f.item.TargetRevision
-	f.item.LastProbeRevision = &revision
+	revision := f.item.Accesses[0].Revision
+	f.item.Accesses[0].LastProbeRevision = &revision
 	if f.failNextProbe {
 		f.failNextProbe = false
 		status := model.EnvironmentProbeStatusFailed
 		diagnostic := "Local Docker and Docker Compose prerequisites failed."
-		f.item.LastProbeStatus = &status
-		f.item.LastProbeDiagnostic = &diagnostic
+		f.item.Accesses[0].LastProbeStatus = &status
+		f.item.Accesses[0].LastProbeDiagnostic = &diagnostic
 		return *f.item, nil
 	}
 	status := model.EnvironmentProbeStatusSucceeded
-	f.item.LastProbeStatus = &status
+	f.item.Accesses[0].LastProbeStatus = &status
 	return *f.item, nil
 }
 

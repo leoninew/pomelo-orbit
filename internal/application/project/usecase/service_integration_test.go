@@ -127,10 +127,16 @@ func TestProjectServiceCreateUpdateMembersAndDeprecate(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `DELETE FROM application WHERE project_id = ?`, updated.Id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO environment (id, project_id, code, target_type, target_revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "env-1", updated.Id, "second-env", "ssh", 1); err != nil {
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment (id, project_id, code, platform, target_revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "env-1", updated.Id, "second-env", "linux", 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO environment_credential (id, environment_id, public_key, encrypted_private_key, revision, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`, "env-cred-1", "env-1", "ssh-ed25519 AAAA", "encrypted", 1); err != nil {
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment_access (id, environment_id, name, target_type, host, port, username, host_identity_policy, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`, "env-acc-1", "env-1", "ssh-primary", "ssh", "10.0.0.10", 22, "orbit", "negotiated", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment_node_access (environment_id, node_id, access_id, updated_at) VALUES (?, ?, ?, datetime('now'))`, "env-1", "node-a", "env-acc-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment_credential (id, access_id, public_key, encrypted_private_key, revision, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`, "env-cred-1", "env-acc-1", "ssh-ed25519 AAAA", "encrypted", 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO route (id, project_id, name, protocol, domain, path_prefix, target_url, enabled, cert_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "route-1", updated.Id, "route", "http", "example.test", "/", "http://localhost:8080", 1, "none"); err != nil {

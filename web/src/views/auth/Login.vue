@@ -1,10 +1,17 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-muted p-4">
+  <div class="flex min-h-screen items-center justify-center bg-background p-4">
     <div class="w-full max-w-md">
       <div class="app-surface rounded-xl p-8">
-        <div class="text-center mb-8">
-          <h1 class="text-base font-normal text-foreground mb-2">{{ t('login.title') }}</h1>
-          <p class="text-muted-foreground">{{ t('login.subtitle') }}</p>
+        <div class="mb-8 flex flex-col items-center text-center">
+          <img
+            src="/logo-128.png"
+            alt="Pomelo Orbit Logo"
+            class="mb-4 size-10 rounded-lg"
+            width="40"
+            height="40"
+          />
+          <h1 class="mb-2 text-lg font-medium text-foreground">{{ t('login.title') }}</h1>
+          <p class="text-sm text-muted-foreground">{{ t('login.subtitle') }}</p>
         </div>
 
         <form class="space-y-4" @submit.prevent="handleLogin">
@@ -99,7 +106,7 @@
               <div class="w-full border-t border-border"></div>
             </div>
             <div class="relative flex justify-center text-sm uppercase">
-              <span class="bg-background px-2 text-muted-foreground">{{ t('login.or') }}</span>
+              <span class="bg-card px-2 text-muted-foreground">{{ t('login.or') }}</span>
             </div>
           </div>
 

@@ -15,7 +15,7 @@ func (r *Runtime) workspaceFileClient(ctx context.Context, target environmentpor
 	if err != nil {
 		return nil, "", nil, err
 	}
-	resolver := newSFTPPathResolver(client, target.Environment.SSH.Platform)
+	resolver := newSFTPPathResolver(client, target.Environment.Platform)
 	root, err := resolver.resolve(target.FileScope)
 	if err == nil {
 		value, err = resolver.scoped(root, value)

@@ -14,9 +14,14 @@ type Querier interface {
 	ArtifactRegistryById(ctx context.Context, id string) (ArtifactRegistryByIdRow, error)
 	ArtifactRegistryCredentialExists(ctx context.Context, id string) (int64, error)
 	CountArtifactRegistries(ctx context.Context, arg CountArtifactRegistriesParams) (int64, error)
+	CountRegistryArtifacts(ctx context.Context, arg CountRegistryArtifactsParams) (int64, error)
 	CreateArtifactRegistry(ctx context.Context, arg CreateArtifactRegistryParams) error
 	DeleteArtifactRegistry(ctx context.Context, id string) (int64, error)
+	InsertRegistryArtifact(ctx context.Context, arg InsertRegistryArtifactParams) error
 	ListArtifactRegistries(ctx context.Context, arg ListArtifactRegistriesParams) ([]ListArtifactRegistriesRow, error)
+	ListRegistryArtifacts(ctx context.Context, arg ListRegistryArtifactsParams) ([]ListRegistryArtifactsRow, error)
+	ListRegistryArtifactsByRun(ctx context.Context, arg ListRegistryArtifactsByRunParams) ([]ListRegistryArtifactsByRunRow, error)
+	RegistryArtifactById(ctx context.Context, arg RegistryArtifactByIdParams) (RegistryArtifactByIdRow, error)
 	UpdateArtifactRegistry(ctx context.Context, arg UpdateArtifactRegistryParams) (int64, error)
 }
 

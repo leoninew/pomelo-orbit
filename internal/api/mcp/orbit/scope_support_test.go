@@ -27,11 +27,22 @@ func readyProbe(revision int64) (int64, string) {
 
 func readyEnvironmentView(projectId string) environmentdto.View {
 	revision, status := readyProbe(1)
+	nodeId := "node-a"
+	activeAccessId := "access-local-1"
 	return environmentdto.View{
 		Id: "environment-1", ProjectId: projectId, Code: "demo",
-		TargetType: model.EnvironmentTargetTypeLocal, TargetRevision: 1,
-		LastProbeRevision: &revision, LastProbeStatus: &status,
-		Local: &environmentdto.LocalTargetView{WorkspaceRoot: "/srv/orbit"},
+		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit",
+		TargetRevision: 1, CurrentNodeId: nodeId,
+		LocalDisplay: environmentdto.LocalDisplaySnapshot{
+			NodeId: nodeId, Platform: model.EnvironmentPlatformLinux, Host: "orbit-host", Username: "orbit",
+		},
+		ActiveAccessId: &activeAccessId,
+		Accesses: []environmentdto.AccessView{{
+			Id: activeAccessId, EnvironmentId: "environment-1", Name: "local",
+			TargetType: model.EnvironmentTargetTypeLocal, LocalNodeId: &nodeId,
+			IsActiveOnNode: true, CanActivateOnNode: true, Revision: 1,
+			LastProbeRevision: &revision, LastProbeStatus: &status,
+		}},
 	}
 }
 

@@ -8,62 +8,89 @@
 
 export const protobufPackage = "orbit.v1.environment";
 
-export interface EnvironmentSSHTargetResp {
+export interface EnvironmentLocalDisplayResp {
+  node_id: string;
   platform: string;
+  host: string;
+  username: string;
+}
+
+export interface EnvironmentSSHAccessResp {
   host: string;
   port: number;
   username: string;
-  workspace_root: string;
+  has_credential: boolean;
   host_key_fingerprint: string;
   host_identity_policy: string;
 }
 
-export interface EnvironmentSSHTargetReq {
-  platform: string;
+export interface EnvironmentSSHAccessReq {
   host: string;
   port: number;
   username: string;
-  workspace_root: string;
   host_identity_policy?: string | undefined;
 }
 
-export interface EnvironmentLocalTargetResp {
-  workspace_root: string;
-  platform: string;
-  host: string;
-  username: string;
+export interface EnvironmentAccessResp {
+  id: string;
+  environment_id: string;
+  name: string;
+  target_type: string;
+  local_node_id?: string | undefined;
+  ssh: EnvironmentSSHAccessResp | undefined;
+  target_may_be_shared: boolean;
+  is_active_on_node: boolean;
+  can_activate_on_node: boolean;
+  needs_local_claim: boolean;
+  revision: number;
+  last_probe_revision?: number | undefined;
+  last_probe_status?: string | undefined;
+  last_probe_at?: string | undefined;
+  last_probe_diagnostic?: string | undefined;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface EnvironmentResp {
   id: string;
   project_id: string;
   code: string;
-  target_type: string;
-  ssh: EnvironmentSSHTargetResp | undefined;
+  platform: string;
+  workspace_root: string;
   target_revision: number;
-  last_probe_revision?: number | undefined;
-  last_probe_status?: string | undefined;
-  last_probe_at?: string | undefined;
-  last_probe_diagnostic?: string | undefined;
   gateway_application_id?: string | undefined;
+  current_node_id: string;
+  local_display: EnvironmentLocalDisplayResp | undefined;
+  active_access_id?: string | undefined;
+  accesses: EnvironmentAccessResp[];
   created_at: string;
   updated_at: string;
-  local: EnvironmentLocalTargetResp | undefined;
-  target_may_be_shared: boolean;
 }
 
 export interface ProjectEnvironmentUpdateReq {
-  target_type?: string | undefined;
-  ssh?: EnvironmentSSHTargetReq | undefined;
-  local?: EnvironmentLocalTargetReq | undefined;
-}
-
-export interface EnvironmentLocalTargetReq {
+  platform: string;
   workspace_root: string;
 }
 
-export interface ProjectEnvironmentSSHCommandResp {
+export interface EnvironmentAccessCreateReq {
+  name: string;
+  target_type: string;
+  ssh?: EnvironmentSSHAccessReq | undefined;
+  activate?: boolean | undefined;
+}
+
+export interface EnvironmentAccessUpdateReq {
+  name: string;
+  bind_to_node: boolean;
+  ssh?: EnvironmentSSHAccessReq | undefined;
+}
+
+export interface EnvironmentAccessActivateReq {
+}
+
+export interface EnvironmentAccessSSHCommandResp {
   environment: EnvironmentResp | undefined;
+  access: EnvironmentAccessResp | undefined;
   public_key: string;
   key_created_at: string;
   source_host: string;

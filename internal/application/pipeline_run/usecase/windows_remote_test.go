@@ -123,7 +123,7 @@ func (resources remoteResourcesStub) RuntimeForTarget(_ context.Context, target 
 	if platform == "" {
 		platform = model.EnvironmentPlatformWindows
 	}
-	if target.Environment.SSH.Platform != platform {
+	if target.Environment.Platform != platform {
 		return nil, nil, nil, errors.New("unexpected platform")
 	}
 	return resources.workspace, resources.runner, resources.logs, nil
@@ -131,8 +131,9 @@ func (resources remoteResourcesStub) RuntimeForTarget(_ context.Context, target 
 
 type remoteExecutionStore struct {
 	pipelineExecutionStore
-	artifacts []model.Artifact
-	statuses  map[string]string
+	outputs           []model.PipelineRunOutput
+	registryArtifacts []model.RegistryArtifact
+	statuses          map[string]string
 }
 
 func (*remoteExecutionStore) BeginPipelineStageRun(context.Context, string, string) (bool, error) {
@@ -145,8 +146,12 @@ func (store *remoteExecutionStore) CompletePipelineStageRun(_ context.Context, _
 	store.statuses[stage.StageId] = stage.Status
 	return true, nil
 }
-func (store *remoteExecutionStore) CreateArtifact(_ context.Context, artifact model.Artifact) error {
-	store.artifacts = append(store.artifacts, artifact)
+func (store *remoteExecutionStore) CreatePipelineRunOutput(_ context.Context, output model.PipelineRunOutput) error {
+	store.outputs = append(store.outputs, output)
+	return nil
+}
+func (store *remoteExecutionStore) CreateRegistryArtifact(_ context.Context, artifact model.RegistryArtifact) error {
+	store.registryArtifacts = append(store.registryArtifacts, artifact)
 	return nil
 }
 func (*remoteExecutionStore) PipelineRunVersionBinding(context.Context, string, string) (model.PipelineRunVersionBinding, error) {
@@ -183,11 +188,11 @@ func TestWindowsRuntimeExecutesDAGAndStoresRemoteArtifacts(t *testing.T) {
 	if len(runner.stages) != 2 || !strings.HasSuffix(runner.stages[0], "stage-run-1") || !strings.HasSuffix(runner.stages[1], "stage-run-2") {
 		t.Fatalf("remote DAG order = %v", runner.stages)
 	}
-	if len(store.artifacts) != 3 || store.artifacts[0].Location == nil ||
-		*store.artifacts[0].Location != "D:/remote/pipeline/runs/run-1/artifacts/report.txt" ||
-		store.artifacts[1].Value == nil || *store.artifacts[1].Value != "collected" ||
-		store.artifacts[2].LocalImageSha256 == nil || *store.artifacts[2].LocalImageSha256 != "sha256:remote-image" {
-		t.Fatalf("remote artifacts = %+v", store.artifacts)
+	if len(store.outputs) != 3 || store.outputs[0].Location == nil ||
+		*store.outputs[0].Location != "D:/remote/pipeline/runs/run-1/artifacts/report.txt" ||
+		store.outputs[1].Value == nil || *store.outputs[1].Value != "collected" ||
+		store.outputs[2].LocalImageSha256 == nil || *store.outputs[2].LocalImageSha256 != "sha256:remote-image" {
+		t.Fatalf("remote outputs = %+v", store.outputs)
 	}
 	if store.statuses["stage-1"] != status.WorkStatusRanToCompletion || store.statuses["stage-2"] != status.WorkStatusRanToCompletion {
 		t.Fatalf("remote stages = %v", store.statuses)
@@ -216,12 +221,11 @@ func TestWindowsRuntimeStageFailureStopsDependentStage(t *testing.T) {
 }
 
 func TestWindowsRuntimeSelectionAndSafeRemoteCleanup(t *testing.T) {
-	environment := readySSHTarget()
+	target := readySSHTarget()
 	workspace := &remoteWorkspaceStub{removeError: errors.New("SFTP unavailable")}
 	resources := remoteResourcesStub{workspace: workspace, runner: &remoteRunnerStub{}, logs: &remoteLogStub{}}
-	target := structTarget(environment)
-	service := Service{remoteRuntime: resources, targetResolver: directTriggerTargetResolver{environment: environment},
-		environments: &runTargetEnvironmentStore{environment: environment}, workspace: directTriggerWorkspace{}}
+	service := Service{remoteRuntime: resources, targetResolver: directTriggerTargetResolver{target: target},
+		environments: &runTargetEnvironmentStore{target: target}, workspace: directTriggerWorkspace{}}
 	runtime, err := (ExecutionService{remoteRuntime: resources}).runtimeForTarget(context.Background(), target)
 	if err != nil || runtime.workspace != workspace || runtime.runner != resources.runner || runtime.writer != resources.logs {
 		t.Fatalf("selected remote runtime=%+v err=%v", runtime, err)
@@ -247,31 +251,32 @@ func TestWindowsRuntimeSelectionAndSafeRemoteCleanup(t *testing.T) {
 }
 
 func TestWindowsSSHTriggerRetryAndIncrementalLog(t *testing.T) {
-	environment := readySSHTarget()
-	environmentStore := &runTargetEnvironmentStore{environment: environment}
+	target := readySSHTarget()
+	environmentStore := &runTargetEnvironmentStore{target: target}
 	repository := model.Repository{Id: "repo-1", Code: "repository", RepositoryType: model.RepositoryTypeRemoteGit,
 		RepositoryUrl: "https://git.example.test/repository.git", DefaultBranch: "main"}
 	service, runStore := targetTestService(environmentStore, repository)
 	workspace, logs, runner := &remoteWorkspaceStub{}, &remoteLogStub{}, &remoteRunnerStub{}
-	service.targetResolver = directTriggerTargetResolver{environment: environment}
+	service.targetResolver = directTriggerTargetResolver{target: target}
 	service.remoteRuntime = remoteResourcesStub{workspace: workspace, logs: logs, runner: runner}
 	first, err := service.TriggerPipeline(context.Background(), "user-1", "project-1", "pipeline-1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Run.EnvironmentTargetType == nil || *first.Run.EnvironmentTargetType != model.EnvironmentTargetTypeSSH ||
-		first.Run.SSHCredentialId == nil || *first.Run.SSHCredentialId != environment.SSH.CredentialId {
+		first.Run.SSHCredentialId == nil || *first.Run.SSHCredentialId != target.Access.SSH.CredentialId {
 		t.Fatalf("Windows SSH run target = %+v", first.Run)
 	}
 	runStore.run = first.Run
-	environmentStore.environment.TargetRevision++
-	environmentStore.environment.LastProbeRevision = &environmentStore.environment.TargetRevision
-	service.targetResolver = directTriggerTargetResolver{environment: environmentStore.environment}
+	environmentStore.target.Environment.TargetRevision++
+	environmentStore.target.Access.Revision++
+	environmentStore.target.Access.LastProbeRevision = &environmentStore.target.Access.Revision
+	service.targetResolver = directTriggerTargetResolver{target: environmentStore.target}
 	second, err := service.RetryPipelineRun(context.Background(), "user-1", "project-1", first.Run.Id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.Run.EnvironmentTargetRevision == nil || *second.Run.EnvironmentTargetRevision != environmentStore.environment.TargetRevision ||
+	if second.Run.EnvironmentTargetRevision == nil || *second.Run.EnvironmentTargetRevision != environmentStore.target.Environment.TargetRevision ||
 		second.Run.RetryOf == nil || *second.Run.RetryOf != first.Run.Id {
 		t.Fatalf("Windows SSH Retry target = %+v", second.Run)
 	}
@@ -303,14 +308,14 @@ func TestWindowsSSHTriggerRetryAndIncrementalLog(t *testing.T) {
 }
 
 func TestLinuxSSHTriggerRetryAndRuntimeSelection(t *testing.T) {
-	environment := readySSHTarget()
-	environment.SSH.Platform = model.EnvironmentPlatformLinux
-	environmentStore := &runTargetEnvironmentStore{environment: environment}
+	target := readySSHTarget()
+	target.Environment.Platform = model.EnvironmentPlatformLinux
+	environmentStore := &runTargetEnvironmentStore{target: target}
 	repo := model.Repository{Id: "repo-1", Code: "repository", RepositoryType: model.RepositoryTypeRemoteGit,
 		RepositoryUrl: "https://git.example.test/repository.git", DefaultBranch: "main"}
 	service, runStore := targetTestService(environmentStore, repo)
 	workspace, logs, runner := &remoteWorkspaceStub{}, &remoteLogStub{}, &remoteRunnerStub{}
-	service.targetResolver = directTriggerTargetResolver{environment: environment}
+	service.targetResolver = directTriggerTargetResolver{target: target}
 	service.remoteRuntime = remoteResourcesStub{workspace: workspace, logs: logs, runner: runner, platform: model.EnvironmentPlatformLinux}
 	first, err := service.TriggerPipeline(context.Background(), "user-1", "project-1", "pipeline-1", "")
 	if err != nil {

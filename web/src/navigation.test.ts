@@ -55,7 +55,8 @@ describe('domain navigation declarations', () => {
     ['/pipeline/example', 'pipeline'],
     ['/artifact-registry', 'pipeline'],
     ['/artifact-registry/example', 'pipeline'],
-    ['/pipeline-run/artifact', 'pipeline'],
+    ['/artifact', 'pipeline'],
+    ['/artifact/example', 'pipeline'],
     ['/application/example', 'deployment'],
     ['/gateway', 'deployment'],
     ['/dns', 'deployment'],
@@ -72,6 +73,7 @@ describe('domain navigation declarations', () => {
         children: [
           expect.objectContaining({ key: 'repository', path: '/repository' }),
           expect.objectContaining({ key: 'artifact-registries', path: '/artifact-registry' }),
+          expect.objectContaining({ key: 'artifacts', path: '/artifact' }),
           expect.objectContaining({ key: 'credentials', path: '/repository-credential' }),
         ],
       }),
@@ -81,7 +83,6 @@ describe('domain navigation declarations', () => {
           expect.objectContaining({ key: 'pipelines', path: '/pipeline' }),
           expect.objectContaining({ key: 'pipelinestages', path: '/pipeline-stage' }),
           expect.objectContaining({ key: 'pipelineruns', path: '/pipeline-run' }),
-          expect.objectContaining({ key: 'artifacts', path: '/pipeline-run/artifact' }),
         ],
       }),
     ]);
@@ -111,8 +112,8 @@ describe('domain navigation declarations', () => {
 
   it('builds continuous integration and deployment titles from the selected menu path', () => {
     const labels: Record<string, string> = {
-      'nav.groups.code': '代码仓库',
-      'nav.repositories': '仓库',
+      'nav.groups.code': '集成资源',
+      'nav.repositories': '代码仓库',
       'nav.groups.ingress': '网络接入',
       'nav.gateway': '网关',
       'nav.groups.project': '项目',
@@ -122,7 +123,7 @@ describe('domain navigation declarations', () => {
     };
     const t = (key: string) => labels[key] || key;
 
-    expect(getSecondaryNavigationTitle('pipeline', 'repository', t)).toBe('代码仓库 仓库');
+    expect(getSecondaryNavigationTitle('pipeline', 'repository', t)).toBe('集成资源 代码仓库');
     expect(getSecondaryNavigationTitle('deployment', 'gateway', t)).toBe('网络接入 网关');
     expect(getSecondaryNavigationTitle('settings', 'settings', t)).toBe('系统管理 系统设置');
     expect(getSecondaryNavigationTitle('settings', 'environment', t)).toBe('项目 环境');

@@ -159,30 +159,62 @@ func projectOutput(value model.Project) map[string]any {
 }
 
 func environmentOutput(value environmentdto.View) map[string]any {
-	result := map[string]any{
-		"id": value.Id, "project_id": value.ProjectId, "code": value.Code,
-		"target_type": value.TargetType, "target_revision": value.TargetRevision,
-		"target_may_be_shared": value.TargetMayBeShared,
-		"last_probe_revision":  value.LastProbeRevision, "last_probe_status": value.LastProbeStatus,
-		"last_probe_at": formatTimePointer(value.LastProbeAt), "last_probe_diagnostic": value.LastProbeDiagnostic,
+	accesses := make([]map[string]any, 0, len(value.Accesses))
+	for _, access := range value.Accesses {
+		accesses = append(accesses, environmentAccessOutput(access))
+	}
+	return map[string]any{
+		"id":                     value.Id,
+		"project_id":             value.ProjectId,
+		"code":                   value.Code,
+		"platform":               value.Platform,
+		"workspace_root":         value.WorkspaceRoot,
+		"target_revision":        value.TargetRevision,
 		"gateway_application_id": value.GatewayApplicationId,
-		"created_at":             formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
+		"current_node_id":        value.CurrentNodeId,
+		"local_display": map[string]any{
+			"node_id":  value.LocalDisplay.NodeId,
+			"platform": value.LocalDisplay.Platform,
+			"host":     value.LocalDisplay.Host,
+			"username": value.LocalDisplay.Username,
+		},
+		"active_access_id": value.ActiveAccessId,
+		"accesses":         accesses,
+		"created_at":       formatTime(value.CreatedAt),
+		"updated_at":       formatTime(value.UpdatedAt),
 	}
-	if value.SSH != nil {
-		result["ssh"] = map[string]any{
-			"platform": value.SSH.Platform, "host": value.SSH.Host, "port": value.SSH.Port,
-			"username": value.SSH.Username, "workspace_root": value.SSH.WorkspaceRoot,
-			"host_key_fingerprint": value.SSH.HostKeyFingerprint,
-			"host_identity_policy": value.SSH.HostIdentityPolicy,
+}
+
+func environmentAccessOutput(access environmentdto.AccessView) map[string]any {
+	item := map[string]any{
+		"id":                    access.Id,
+		"environment_id":        access.EnvironmentId,
+		"name":                  access.Name,
+		"target_type":           access.TargetType,
+		"local_node_id":         access.LocalNodeId,
+		"target_may_be_shared":  access.TargetMayBeShared,
+		"is_active_on_node":     access.IsActiveOnNode,
+		"can_activate_on_node":  access.CanActivateOnNode,
+		"needs_local_claim":     access.NeedsLocalClaim,
+		"revision":              access.Revision,
+		"last_probe_revision":   access.LastProbeRevision,
+		"last_probe_status":     access.LastProbeStatus,
+		"last_probe_at":         formatTimePointer(access.LastProbeAt),
+		"last_probe_diagnostic": access.LastProbeDiagnostic,
+		"created_at":            formatTime(access.CreatedAt),
+		"updated_at":            formatTime(access.UpdatedAt),
+	}
+	if access.SSH != nil {
+		item["ssh"] = map[string]any{
+			"host":                 access.SSH.Host,
+			"port":                 access.SSH.Port,
+			"username":             access.SSH.Username,
+			"has_credential":       access.SSH.HasCredential,
+			"host_key_fingerprint": access.SSH.HostKeyFingerprint,
+			"host_identity_policy": access.SSH.HostIdentityPolicy,
 		}
 	}
-	if value.Local != nil {
-		result["local"] = map[string]any{
-			"workspace_root": value.Local.WorkspaceRoot, "platform": value.Local.Platform,
-			"host": value.Local.Host, "username": value.Local.Username,
-		}
-	}
-	return result
+	return item
 }
 
 func versionOutput(value applicationdto.VersionView) map[string]any {

@@ -70,21 +70,28 @@ func (h Handler) DeletePipelineRun(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
-func (h Handler) ListPipelineRunArtifacts(c *gin.Context) {
+func (h Handler) ListPipelineRunOutputs(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
 	}
-	items, err := h.service.ListPipelineRunArtifacts(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("run_id"))
+	result, err := h.service.ListPipelineRunOutputs(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("run_id"))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	response := make([]pipelinerunv1.ArtifactResp, 0, len(items))
-	for _, item := range items {
-		response = append(response, artifactResponse(item))
+	outputs := make([]pipelinerunv1.PipelineRunOutputResp, 0, len(result.Outputs))
+	for _, item := range result.Outputs {
+		outputs = append(outputs, pipelineRunOutputResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &pipelinerunv1.PipelineRunArtifactListResp{Items: transport.Ptrs(response)})
+	artifacts := make([]pipelinerunv1.ArtifactResp, 0, len(result.Artifacts))
+	for _, item := range result.Artifacts {
+		artifacts = append(artifacts, artifactResponse(item))
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, &pipelinerunv1.PipelineRunOutputsResp{
+		Outputs:   transport.Ptrs(outputs),
+		Artifacts: transport.Ptrs(artifacts),
+	})
 }
 func (h Handler) CancelPipelineRun(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)

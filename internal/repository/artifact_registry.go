@@ -19,3 +19,21 @@ type ArtifactRegistryStore interface {
 	UpdateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error
 	DeleteArtifactRegistry(ctx context.Context, id string) error
 }
+
+type RegistryArtifactFilter struct {
+	ProjectId          string
+	ArtifactRegistryId string
+	RepositoryId       string
+	PipelineId         string
+	ImageName          string
+	Search             string
+}
+
+// RegistryArtifactStore persists and queries pushed container image artifacts.
+// Registry artifacts are append-only historical records and do not expose deletion.
+type RegistryArtifactStore interface {
+	ListRegistryArtifacts(ctx context.Context, filter RegistryArtifactFilter, page, perPage int) (Page[model.RegistryArtifact], error)
+	ListRegistryArtifactsByRun(ctx context.Context, projectId string, runId string) ([]model.RegistryArtifact, error)
+	RegistryArtifact(ctx context.Context, projectId string, artifactId string) (model.RegistryArtifact, error)
+	CreateRegistryArtifact(ctx context.Context, item model.RegistryArtifact) error
+}

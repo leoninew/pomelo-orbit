@@ -38,3 +38,28 @@ func TestPipelineRunResponseArchiveTargets(t *testing.T) {
 		t.Fatalf("public archive targets: %v", response.ArchiveTargets)
 	}
 }
+
+func TestArtifactAndRunOutputResponses(t *testing.T) {
+	registryId, digest, commit := "reg-1", "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	artifactResp := artifactResponse(model.RegistryArtifact{
+		Id: "art-1", ProjectId: "proj-1", ArtifactRegistryId: &registryId, ArtifactRegistryName: "Builds",
+		RegistryHost: "registry.example.test:5000", RegistryNamespace: "team", ImageName: "api", Tag: "run-1",
+		ImageRef: "registry.example.test:5000/team/api:run-1", RemoteDigest: &digest, LocalImageSha256: "sha256:local",
+		Name: "api-image", PipelineRunId: "run-1", PipelineRunExists: false, PipelineStageId: "stage-1", StageName: "Build",
+		SourceCommitSha: &commit,
+	})
+	if artifactResp.Id != "art-1" || artifactResp.ProjectId != "proj-1" || artifactResp.GetArtifactRegistryId() != registryId ||
+		artifactResp.ArtifactRegistryName != "Builds" || artifactResp.RegistryHost != "registry.example.test:5000" ||
+		artifactResp.RegistryNamespace != "team" || artifactResp.ImageName != "api" || artifactResp.Tag != "run-1" ||
+		artifactResp.GetRemoteDigest() != digest || artifactResp.PipelineRunExists {
+		t.Fatalf("artifact response = %+v", &artifactResp)
+	}
+	localRef, localSha := "local:dev", "sha256:local"
+	outputResp := pipelineRunOutputResponse(model.PipelineRunOutput{
+		Id: "out-1", PipelineRunId: "run-1", PipelineStageId: "stage-1", StageName: "Build",
+		Collector: "docker_image", Name: "local", ImageRef: &localRef, LocalImageSha256: &localSha, SourceCommitSha: &commit,
+	})
+	if outputResp.Id != "out-1" || outputResp.Collector != "docker_image" || outputResp.GetImageRef() != localRef || outputResp.GetSourceCommitSha() != commit {
+		t.Fatalf("output response = %+v", &outputResp)
+	}
+}

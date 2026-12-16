@@ -54,13 +54,7 @@ func (s CopyService) Copy(ctx context.Context, userId, sourceProjectId, serviceI
 	if input.EnvironmentTargetRevision != environment.TargetRevision {
 		return model.Service{}, apperror.New(apperror.KindConflict, "Environment changed. Confirm the deployment directory again.")
 	}
-	var platform string
-	if environment.TargetType == model.EnvironmentTargetTypeSSH {
-		platform = environment.SSH.Platform
-	} else {
-		platform = environment.Local.Platform
-	}
-	directory, err := workspacepath.NormalizeServiceDirectory(input.DeploymentDirectory, platform)
+	directory, err := workspacepath.NormalizeServiceDirectory(input.DeploymentDirectory, environment.Platform)
 	if err != nil {
 		return model.Service{}, apperror.New(apperror.KindValidation, err.Error())
 	}

@@ -94,7 +94,7 @@
   .monaco-editor-wrapper {
     height: 100%;
     overflow: hidden;
-    border: 1px solid hsl(var(--border) / 0.5);
+    border: 1px solid hsl(var(--border));
     border-radius: 0.375rem;
     background: hsl(var(--card));
   }

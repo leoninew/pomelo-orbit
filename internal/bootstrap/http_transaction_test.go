@@ -21,7 +21,7 @@ func TestHTTPTransactionAssemblyExcludesFileAndCertificateOperations(t *testing.
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = database.Close() })
-	deps := newHTTPServerDependencies(config.Config{Runtime: &config.Runtime{}}, slog.New(slog.NewTextHandler(io.Discard, nil)), database, taskrepo.NewRepository(database))
+	deps := newHTTPServerDependencies(config.Config{Runtime: &config.Runtime{}}, slog.New(slog.NewTextHandler(io.Discard, nil)), database, taskrepo.NewRepository(database), "node-a")
 	for _, test := range []struct {
 		method, pattern, path string
 		transaction           bool
@@ -34,6 +34,10 @@ func TestHTTPTransactionAssemblyExcludesFileAndCertificateOperations(t *testing.
 		{http.MethodPost, "/api/application", "/api/application", true},
 		{http.MethodPost, "/api/service/:service_id/copy", "/api/service/service-1/copy", true},
 		{http.MethodPost, "/api/auth/google/callback", "/api/auth/google/callback", false},
+		{http.MethodPut, "/api/environment", "/api/environment", true},
+		{http.MethodPost, "/api/environment/access", "/api/environment/access", true},
+		{http.MethodPost, "/api/environment/access/:access_id/activate", "/api/environment/access/acc-1/activate", true},
+		{http.MethodPost, "/api/environment/access/:access_id/probe", "/api/environment/access/acc-1/probe", false},
 	} {
 		t.Run(test.method+test.path, func(t *testing.T) {
 			if test.transaction {

@@ -16,7 +16,7 @@ func TestBuildPipelineRunVariablesIgnoresSnapshotVariableValues(t *testing.T) {
 		VariablesSnapshot: `[{"name":"IMAGE_TAG","value":"stale-snapshot","source":"pipeline","editable":true}]`,
 	}
 
-	data, ref, err := buildPipelineRunVariables(repo, pipeline, snapshot, pipelinevariable.RuntimeVariableOverrides{Global: map[string]string{
+	data, ref, runtimeDatetime, err := buildPipelineRunVariables(repo, pipeline, snapshot, pipelinevariable.RuntimeVariableOverrides{Global: map[string]string{
 		"repository_ref": "release",
 		"IMAGE_TAG":      "submitted",
 	}})
@@ -27,8 +27,8 @@ func TestBuildPipelineRunVariablesIgnoresSnapshotVariableValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode run variable snapshot: %v", err)
 	}
-	if ref != "release" || values.Global["repository_ref"] != "release" || values.Global["IMAGE_TAG"] != "submitted" {
-		t.Fatalf("run values=%#v, ref=%q", values, ref)
+	if ref != "release" || runtimeDatetime == "" || values.Global["repository_ref"] != "release" || values.Global["runtime_datetime"] != runtimeDatetime || values.Global["IMAGE_TAG"] != "submitted" {
+		t.Fatalf("run values=%#v, ref=%q, runtimeDatetime=%q", values, ref, runtimeDatetime)
 	}
 }
 

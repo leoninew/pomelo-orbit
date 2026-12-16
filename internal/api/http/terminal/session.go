@@ -98,7 +98,7 @@ func Serve(c *gin.Context, grant environmentsvc.TerminalGrant, application Appli
 	}
 	started := time.Now()
 	logger.Info("environment terminal connected", "actor_id", grant.ActorId, "project_id", grant.ProjectId,
-		"environment_id", grant.Target.Environment.Id, "target_type", grant.Target.Environment.TargetType,
+		"environment_id", grant.Target.Environment.Id, "access_id", grant.Target.Access.Id, "target_type", grant.Target.Access.TargetType,
 		"runtime_username", application.RuntimeUsername(grant))
 	var lastActivity atomic.Int64
 	lastActivity.Store(started.UnixNano())
@@ -201,7 +201,7 @@ func Serve(c *gin.Context, grant environmentsvc.TerminalGrant, application Appli
 	cancel()
 	_ = session.Close()
 	logger.Info("environment terminal disconnected", "actor_id", grant.ActorId, "project_id", grant.ProjectId,
-		"environment_id", grant.Target.Environment.Id, "target_type", grant.Target.Environment.TargetType,
+		"environment_id", grant.Target.Environment.Id, "access_id", grant.Target.Access.Id, "target_type", grant.Target.Access.TargetType,
 		"runtime_username", application.RuntimeUsername(grant),
 		"duration_ms", time.Since(started).Milliseconds(), "reason", reason)
 }

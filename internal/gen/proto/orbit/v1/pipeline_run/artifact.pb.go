@@ -24,32 +24,35 @@ const (
 type ArtifactResp struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Id                    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	PipelineRunId         string                 `protobuf:"bytes,2,opt,name=pipeline_run_id,json=pipelineRunId,proto3" json:"pipeline_run_id,omitempty"`
-	RepositoryId          string                 `protobuf:"bytes,3,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
-	RepositoryName        string                 `protobuf:"bytes,4,opt,name=repository_name,json=repositoryName,proto3" json:"repository_name,omitempty"`
-	PipelineId            string                 `protobuf:"bytes,5,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
-	PipelineName          string                 `protobuf:"bytes,6,opt,name=pipeline_name,json=pipelineName,proto3" json:"pipeline_name,omitempty"`
-	PipelineStageId       string                 `protobuf:"bytes,7,opt,name=pipeline_stage_id,json=pipelineStageId,proto3" json:"pipeline_stage_id,omitempty"`
-	StageName             string                 `protobuf:"bytes,8,opt,name=stage_name,json=stageName,proto3" json:"stage_name,omitempty"`
-	Collector             string                 `protobuf:"bytes,9,opt,name=collector,proto3" json:"collector,omitempty"`
-	Name                  string                 `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
-	Location              *string                `protobuf:"bytes,11,opt,name=location,proto3,oneof" json:"location,omitempty"`
-	Value                 *string                `protobuf:"bytes,12,opt,name=value,proto3,oneof" json:"value,omitempty"`
-	ValueFormat           *string                `protobuf:"bytes,13,opt,name=value_format,json=valueFormat,proto3,oneof" json:"value_format,omitempty"`
-	CreatedAt             string                 `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	ImageRef              *string                `protobuf:"bytes,15,opt,name=image_ref,json=imageRef,proto3,oneof" json:"image_ref,omitempty"`
-	LocalImageSha256      *string                `protobuf:"bytes,16,opt,name=local_image_sha256,json=localImageSha256,proto3,oneof" json:"local_image_sha256,omitempty"`
-	SourceCommitSha       *string                `protobuf:"bytes,17,opt,name=source_commit_sha,json=sourceCommitSha,proto3,oneof" json:"source_commit_sha,omitempty"`
-	ApplicationId         *string                `protobuf:"bytes,18,opt,name=application_id,json=applicationId,proto3,oneof" json:"application_id,omitempty"`
-	ApplicationName       *string                `protobuf:"bytes,19,opt,name=application_name,json=applicationName,proto3,oneof" json:"application_name,omitempty"`
-	SourceVersionId       *string                `protobuf:"bytes,20,opt,name=source_version_id,json=sourceVersionId,proto3,oneof" json:"source_version_id,omitempty"`
-	SourceVersionLabel    *string                `protobuf:"bytes,21,opt,name=source_version_label,json=sourceVersionLabel,proto3,oneof" json:"source_version_label,omitempty"`
-	GeneratedVersionId    *string                `protobuf:"bytes,22,opt,name=generated_version_id,json=generatedVersionId,proto3,oneof" json:"generated_version_id,omitempty"`
-	GeneratedVersionLabel *string                `protobuf:"bytes,23,opt,name=generated_version_label,json=generatedVersionLabel,proto3,oneof" json:"generated_version_label,omitempty"`
-	VersionComponentId    *string                `protobuf:"bytes,24,opt,name=version_component_id,json=versionComponentId,proto3,oneof" json:"version_component_id,omitempty"`
-	VersionComponentName  *string                `protobuf:"bytes,25,opt,name=version_component_name,json=versionComponentName,proto3,oneof" json:"version_component_name,omitempty"`
-	ArtifactRegistryId    *string                `protobuf:"bytes,26,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
-	ArtifactRegistryName  *string                `protobuf:"bytes,27,opt,name=artifact_registry_name,json=artifactRegistryName,proto3,oneof" json:"artifact_registry_name,omitempty"`
+	ProjectId             string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ArtifactRegistryId    *string                `protobuf:"bytes,3,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactRegistryName  string                 `protobuf:"bytes,4,opt,name=artifact_registry_name,json=artifactRegistryName,proto3" json:"artifact_registry_name,omitempty"`
+	RegistryHost          string                 `protobuf:"bytes,5,opt,name=registry_host,json=registryHost,proto3" json:"registry_host,omitempty"`
+	RegistryNamespace     string                 `protobuf:"bytes,6,opt,name=registry_namespace,json=registryNamespace,proto3" json:"registry_namespace,omitempty"`
+	ImageName             string                 `protobuf:"bytes,7,opt,name=image_name,json=imageName,proto3" json:"image_name,omitempty"`
+	Tag                   string                 `protobuf:"bytes,8,opt,name=tag,proto3" json:"tag,omitempty"`
+	ImageRef              string                 `protobuf:"bytes,9,opt,name=image_ref,json=imageRef,proto3" json:"image_ref,omitempty"`
+	RemoteDigest          *string                `protobuf:"bytes,10,opt,name=remote_digest,json=remoteDigest,proto3,oneof" json:"remote_digest,omitempty"`
+	LocalImageSha256      string                 `protobuf:"bytes,11,opt,name=local_image_sha256,json=localImageSha256,proto3" json:"local_image_sha256,omitempty"`
+	Name                  string                 `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
+	PipelineRunId         string                 `protobuf:"bytes,13,opt,name=pipeline_run_id,json=pipelineRunId,proto3" json:"pipeline_run_id,omitempty"`
+	PipelineRunExists     bool                   `protobuf:"varint,14,opt,name=pipeline_run_exists,json=pipelineRunExists,proto3" json:"pipeline_run_exists,omitempty"`
+	RepositoryId          string                 `protobuf:"bytes,15,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	RepositoryName        string                 `protobuf:"bytes,16,opt,name=repository_name,json=repositoryName,proto3" json:"repository_name,omitempty"`
+	PipelineId            string                 `protobuf:"bytes,17,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
+	PipelineName          string                 `protobuf:"bytes,18,opt,name=pipeline_name,json=pipelineName,proto3" json:"pipeline_name,omitempty"`
+	PipelineStageId       string                 `protobuf:"bytes,19,opt,name=pipeline_stage_id,json=pipelineStageId,proto3" json:"pipeline_stage_id,omitempty"`
+	StageName             string                 `protobuf:"bytes,20,opt,name=stage_name,json=stageName,proto3" json:"stage_name,omitempty"`
+	SourceCommitSha       *string                `protobuf:"bytes,21,opt,name=source_commit_sha,json=sourceCommitSha,proto3,oneof" json:"source_commit_sha,omitempty"`
+	ApplicationId         *string                `protobuf:"bytes,22,opt,name=application_id,json=applicationId,proto3,oneof" json:"application_id,omitempty"`
+	ApplicationName       *string                `protobuf:"bytes,23,opt,name=application_name,json=applicationName,proto3,oneof" json:"application_name,omitempty"`
+	SourceVersionId       *string                `protobuf:"bytes,24,opt,name=source_version_id,json=sourceVersionId,proto3,oneof" json:"source_version_id,omitempty"`
+	SourceVersionLabel    *string                `protobuf:"bytes,25,opt,name=source_version_label,json=sourceVersionLabel,proto3,oneof" json:"source_version_label,omitempty"`
+	GeneratedVersionId    *string                `protobuf:"bytes,26,opt,name=generated_version_id,json=generatedVersionId,proto3,oneof" json:"generated_version_id,omitempty"`
+	GeneratedVersionLabel *string                `protobuf:"bytes,27,opt,name=generated_version_label,json=generatedVersionLabel,proto3,oneof" json:"generated_version_label,omitempty"`
+	VersionComponentId    *string                `protobuf:"bytes,28,opt,name=version_component_id,json=versionComponentId,proto3,oneof" json:"version_component_id,omitempty"`
+	VersionComponentName  *string                `protobuf:"bytes,29,opt,name=version_component_name,json=versionComponentName,proto3,oneof" json:"version_component_name,omitempty"`
+	CreatedAt             string                 `protobuf:"bytes,30,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -91,11 +94,95 @@ func (x *ArtifactResp) GetId() string {
 	return ""
 }
 
+func (x *ArtifactResp) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetArtifactRegistryName() string {
+	if x != nil {
+		return x.ArtifactRegistryName
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetRegistryHost() string {
+	if x != nil {
+		return x.RegistryHost
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetRegistryNamespace() string {
+	if x != nil {
+		return x.RegistryNamespace
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetImageName() string {
+	if x != nil {
+		return x.ImageName
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetImageRef() string {
+	if x != nil {
+		return x.ImageRef
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetRemoteDigest() string {
+	if x != nil && x.RemoteDigest != nil {
+		return *x.RemoteDigest
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetLocalImageSha256() string {
+	if x != nil {
+		return x.LocalImageSha256
+	}
+	return ""
+}
+
+func (x *ArtifactResp) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 func (x *ArtifactResp) GetPipelineRunId() string {
 	if x != nil {
 		return x.PipelineRunId
 	}
 	return ""
+}
+
+func (x *ArtifactResp) GetPipelineRunExists() bool {
+	if x != nil {
+		return x.PipelineRunExists
+	}
+	return false
 }
 
 func (x *ArtifactResp) GetRepositoryId() string {
@@ -136,62 +223,6 @@ func (x *ArtifactResp) GetPipelineStageId() string {
 func (x *ArtifactResp) GetStageName() string {
 	if x != nil {
 		return x.StageName
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetCollector() string {
-	if x != nil {
-		return x.Collector
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetLocation() string {
-	if x != nil && x.Location != nil {
-		return *x.Location
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetValue() string {
-	if x != nil && x.Value != nil {
-		return *x.Value
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetValueFormat() string {
-	if x != nil && x.ValueFormat != nil {
-		return *x.ValueFormat
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetCreatedAt() string {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetImageRef() string {
-	if x != nil && x.ImageRef != nil {
-		return *x.ImageRef
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetLocalImageSha256() string {
-	if x != nil && x.LocalImageSha256 != nil {
-		return *x.LocalImageSha256
 	}
 	return ""
 }
@@ -259,16 +290,9 @@ func (x *ArtifactResp) GetVersionComponentName() string {
 	return ""
 }
 
-func (x *ArtifactResp) GetArtifactRegistryId() string {
-	if x != nil && x.ArtifactRegistryId != nil {
-		return *x.ArtifactRegistryId
-	}
-	return ""
-}
-
-func (x *ArtifactResp) GetArtifactRegistryName() string {
-	if x != nil && x.ArtifactRegistryName != nil {
-		return *x.ArtifactRegistryName
+func (x *ArtifactResp) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
 	}
 	return ""
 }
@@ -349,12 +373,291 @@ func (x *ArtifactPaginatedResp) GetPages() int32 {
 	return 0
 }
 
+type PipelineRunOutputResp struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	PipelineRunId    string                 `protobuf:"bytes,2,opt,name=pipeline_run_id,json=pipelineRunId,proto3" json:"pipeline_run_id,omitempty"`
+	RepositoryId     string                 `protobuf:"bytes,3,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	RepositoryName   string                 `protobuf:"bytes,4,opt,name=repository_name,json=repositoryName,proto3" json:"repository_name,omitempty"`
+	PipelineId       string                 `protobuf:"bytes,5,opt,name=pipeline_id,json=pipelineId,proto3" json:"pipeline_id,omitempty"`
+	PipelineName     string                 `protobuf:"bytes,6,opt,name=pipeline_name,json=pipelineName,proto3" json:"pipeline_name,omitempty"`
+	PipelineStageId  string                 `protobuf:"bytes,7,opt,name=pipeline_stage_id,json=pipelineStageId,proto3" json:"pipeline_stage_id,omitempty"`
+	StageName        string                 `protobuf:"bytes,8,opt,name=stage_name,json=stageName,proto3" json:"stage_name,omitempty"`
+	Collector        string                 `protobuf:"bytes,9,opt,name=collector,proto3" json:"collector,omitempty"`
+	Name             string                 `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
+	Location         *string                `protobuf:"bytes,11,opt,name=location,proto3,oneof" json:"location,omitempty"`
+	Value            *string                `protobuf:"bytes,12,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	ValueFormat      *string                `protobuf:"bytes,13,opt,name=value_format,json=valueFormat,proto3,oneof" json:"value_format,omitempty"`
+	ImageRef         *string                `protobuf:"bytes,14,opt,name=image_ref,json=imageRef,proto3,oneof" json:"image_ref,omitempty"`
+	LocalImageSha256 *string                `protobuf:"bytes,15,opt,name=local_image_sha256,json=localImageSha256,proto3,oneof" json:"local_image_sha256,omitempty"`
+	SourceCommitSha  *string                `protobuf:"bytes,16,opt,name=source_commit_sha,json=sourceCommitSha,proto3,oneof" json:"source_commit_sha,omitempty"`
+	CreatedAt        string                 `protobuf:"bytes,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PipelineRunOutputResp) Reset() {
+	*x = PipelineRunOutputResp{}
+	mi := &file_orbit_v1_pipeline_run_artifact_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PipelineRunOutputResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PipelineRunOutputResp) ProtoMessage() {}
+
+func (x *PipelineRunOutputResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_pipeline_run_artifact_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PipelineRunOutputResp.ProtoReflect.Descriptor instead.
+func (*PipelineRunOutputResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_pipeline_run_artifact_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PipelineRunOutputResp) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetPipelineRunId() string {
+	if x != nil {
+		return x.PipelineRunId
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetRepositoryName() string {
+	if x != nil {
+		return x.RepositoryName
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetPipelineId() string {
+	if x != nil {
+		return x.PipelineId
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetPipelineName() string {
+	if x != nil {
+		return x.PipelineName
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetPipelineStageId() string {
+	if x != nil {
+		return x.PipelineStageId
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetStageName() string {
+	if x != nil {
+		return x.StageName
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetCollector() string {
+	if x != nil {
+		return x.Collector
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetLocation() string {
+	if x != nil && x.Location != nil {
+		return *x.Location
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetValue() string {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetValueFormat() string {
+	if x != nil && x.ValueFormat != nil {
+		return *x.ValueFormat
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetImageRef() string {
+	if x != nil && x.ImageRef != nil {
+		return *x.ImageRef
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetLocalImageSha256() string {
+	if x != nil && x.LocalImageSha256 != nil {
+		return *x.LocalImageSha256
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetSourceCommitSha() string {
+	if x != nil && x.SourceCommitSha != nil {
+		return *x.SourceCommitSha
+	}
+	return ""
+}
+
+func (x *PipelineRunOutputResp) GetCreatedAt() string {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return ""
+}
+
+type PipelineRunOutputsResp struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Outputs       []*PipelineRunOutputResp `protobuf:"bytes,1,rep,name=outputs,proto3" json:"outputs,omitempty"`
+	Artifacts     []*ArtifactResp          `protobuf:"bytes,2,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PipelineRunOutputsResp) Reset() {
+	*x = PipelineRunOutputsResp{}
+	mi := &file_orbit_v1_pipeline_run_artifact_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PipelineRunOutputsResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PipelineRunOutputsResp) ProtoMessage() {}
+
+func (x *PipelineRunOutputsResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_pipeline_run_artifact_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PipelineRunOutputsResp.ProtoReflect.Descriptor instead.
+func (*PipelineRunOutputsResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_pipeline_run_artifact_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PipelineRunOutputsResp) GetOutputs() []*PipelineRunOutputResp {
+	if x != nil {
+		return x.Outputs
+	}
+	return nil
+}
+
+func (x *PipelineRunOutputsResp) GetArtifacts() []*ArtifactResp {
+	if x != nil {
+		return x.Artifacts
+	}
+	return nil
+}
+
 var File_orbit_v1_pipeline_run_artifact_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	"\n" +
-	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\xd3\v\n" +
+	"$orbit/v1/pipeline_run/artifact.proto\x12\x15orbit.v1.pipeline_run\"\xea\v\n" +
 	"\fArtifactResp\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x125\n" +
+	"\x14artifact_registry_id\x18\x03 \x01(\tH\x00R\x12artifactRegistryId\x88\x01\x01\x124\n" +
+	"\x16artifact_registry_name\x18\x04 \x01(\tR\x14artifactRegistryName\x12#\n" +
+	"\rregistry_host\x18\x05 \x01(\tR\fregistryHost\x12-\n" +
+	"\x12registry_namespace\x18\x06 \x01(\tR\x11registryNamespace\x12\x1d\n" +
+	"\n" +
+	"image_name\x18\a \x01(\tR\timageName\x12\x10\n" +
+	"\x03tag\x18\b \x01(\tR\x03tag\x12\x1b\n" +
+	"\timage_ref\x18\t \x01(\tR\bimageRef\x12(\n" +
+	"\rremote_digest\x18\n" +
+	" \x01(\tH\x01R\fremoteDigest\x88\x01\x01\x12,\n" +
+	"\x12local_image_sha256\x18\v \x01(\tR\x10localImageSha256\x12\x12\n" +
+	"\x04name\x18\f \x01(\tR\x04name\x12&\n" +
+	"\x0fpipeline_run_id\x18\r \x01(\tR\rpipelineRunId\x12.\n" +
+	"\x13pipeline_run_exists\x18\x0e \x01(\bR\x11pipelineRunExists\x12#\n" +
+	"\rrepository_id\x18\x0f \x01(\tR\frepositoryId\x12'\n" +
+	"\x0frepository_name\x18\x10 \x01(\tR\x0erepositoryName\x12\x1f\n" +
+	"\vpipeline_id\x18\x11 \x01(\tR\n" +
+	"pipelineId\x12#\n" +
+	"\rpipeline_name\x18\x12 \x01(\tR\fpipelineName\x12*\n" +
+	"\x11pipeline_stage_id\x18\x13 \x01(\tR\x0fpipelineStageId\x12\x1d\n" +
+	"\n" +
+	"stage_name\x18\x14 \x01(\tR\tstageName\x12/\n" +
+	"\x11source_commit_sha\x18\x15 \x01(\tH\x02R\x0fsourceCommitSha\x88\x01\x01\x12*\n" +
+	"\x0eapplication_id\x18\x16 \x01(\tH\x03R\rapplicationId\x88\x01\x01\x12.\n" +
+	"\x10application_name\x18\x17 \x01(\tH\x04R\x0fapplicationName\x88\x01\x01\x12/\n" +
+	"\x11source_version_id\x18\x18 \x01(\tH\x05R\x0fsourceVersionId\x88\x01\x01\x125\n" +
+	"\x14source_version_label\x18\x19 \x01(\tH\x06R\x12sourceVersionLabel\x88\x01\x01\x125\n" +
+	"\x14generated_version_id\x18\x1a \x01(\tH\aR\x12generatedVersionId\x88\x01\x01\x12;\n" +
+	"\x17generated_version_label\x18\x1b \x01(\tH\bR\x15generatedVersionLabel\x88\x01\x01\x125\n" +
+	"\x14version_component_id\x18\x1c \x01(\tH\tR\x12versionComponentId\x88\x01\x01\x129\n" +
+	"\x16version_component_name\x18\x1d \x01(\tH\n" +
+	"R\x14versionComponentName\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\x1e \x01(\tR\tcreatedAtB\x17\n" +
+	"\x15_artifact_registry_idB\x10\n" +
+	"\x0e_remote_digestB\x14\n" +
+	"\x12_source_commit_shaB\x11\n" +
+	"\x0f_application_idB\x13\n" +
+	"\x11_application_nameB\x14\n" +
+	"\x12_source_version_idB\x17\n" +
+	"\x15_source_version_labelB\x17\n" +
+	"\x15_generated_version_idB\x1a\n" +
+	"\x18_generated_version_labelB\x17\n" +
+	"\x15_version_component_idB\x19\n" +
+	"\x17_version_component_name\"\xad\x01\n" +
+	"\x15ArtifactPaginatedResp\x129\n" +
+	"\x05items\x18\x01 \x03(\v2#.orbit.v1.pipeline_run.ArtifactRespR\x05items\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
+	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x19\n" +
+	"\bper_page\x18\x04 \x01(\x05R\aperPage\x12\x14\n" +
+	"\x05pages\x18\x05 \x01(\x05R\x05pages\"\xcc\x05\n" +
+	"\x15PipelineRunOutputResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\x0fpipeline_run_id\x18\x02 \x01(\tR\rpipelineRunId\x12#\n" +
 	"\rrepository_id\x18\x03 \x01(\tR\frepositoryId\x12'\n" +
@@ -370,46 +673,22 @@ const file_orbit_v1_pipeline_run_artifact_proto_rawDesc = "" +
 	" \x01(\tR\x04name\x12\x1f\n" +
 	"\blocation\x18\v \x01(\tH\x00R\blocation\x88\x01\x01\x12\x19\n" +
 	"\x05value\x18\f \x01(\tH\x01R\x05value\x88\x01\x01\x12&\n" +
-	"\fvalue_format\x18\r \x01(\tH\x02R\vvalueFormat\x88\x01\x01\x12\x1d\n" +
+	"\fvalue_format\x18\r \x01(\tH\x02R\vvalueFormat\x88\x01\x01\x12 \n" +
+	"\timage_ref\x18\x0e \x01(\tH\x03R\bimageRef\x88\x01\x01\x121\n" +
+	"\x12local_image_sha256\x18\x0f \x01(\tH\x04R\x10localImageSha256\x88\x01\x01\x12/\n" +
+	"\x11source_commit_sha\x18\x10 \x01(\tH\x05R\x0fsourceCommitSha\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\x0e \x01(\tR\tcreatedAt\x12 \n" +
-	"\timage_ref\x18\x0f \x01(\tH\x03R\bimageRef\x88\x01\x01\x121\n" +
-	"\x12local_image_sha256\x18\x10 \x01(\tH\x04R\x10localImageSha256\x88\x01\x01\x12/\n" +
-	"\x11source_commit_sha\x18\x11 \x01(\tH\x05R\x0fsourceCommitSha\x88\x01\x01\x12*\n" +
-	"\x0eapplication_id\x18\x12 \x01(\tH\x06R\rapplicationId\x88\x01\x01\x12.\n" +
-	"\x10application_name\x18\x13 \x01(\tH\aR\x0fapplicationName\x88\x01\x01\x12/\n" +
-	"\x11source_version_id\x18\x14 \x01(\tH\bR\x0fsourceVersionId\x88\x01\x01\x125\n" +
-	"\x14source_version_label\x18\x15 \x01(\tH\tR\x12sourceVersionLabel\x88\x01\x01\x125\n" +
-	"\x14generated_version_id\x18\x16 \x01(\tH\n" +
-	"R\x12generatedVersionId\x88\x01\x01\x12;\n" +
-	"\x17generated_version_label\x18\x17 \x01(\tH\vR\x15generatedVersionLabel\x88\x01\x01\x125\n" +
-	"\x14version_component_id\x18\x18 \x01(\tH\fR\x12versionComponentId\x88\x01\x01\x129\n" +
-	"\x16version_component_name\x18\x19 \x01(\tH\rR\x14versionComponentName\x88\x01\x01\x125\n" +
-	"\x14artifact_registry_id\x18\x1a \x01(\tH\x0eR\x12artifactRegistryId\x88\x01\x01\x129\n" +
-	"\x16artifact_registry_name\x18\x1b \x01(\tH\x0fR\x14artifactRegistryName\x88\x01\x01B\v\n" +
+	"created_at\x18\x11 \x01(\tR\tcreatedAtB\v\n" +
 	"\t_locationB\b\n" +
 	"\x06_valueB\x0f\n" +
 	"\r_value_formatB\f\n" +
 	"\n" +
 	"_image_refB\x15\n" +
 	"\x13_local_image_sha256B\x14\n" +
-	"\x12_source_commit_shaB\x11\n" +
-	"\x0f_application_idB\x13\n" +
-	"\x11_application_nameB\x14\n" +
-	"\x12_source_version_idB\x17\n" +
-	"\x15_source_version_labelB\x17\n" +
-	"\x15_generated_version_idB\x1a\n" +
-	"\x18_generated_version_labelB\x17\n" +
-	"\x15_version_component_idB\x19\n" +
-	"\x17_version_component_nameB\x17\n" +
-	"\x15_artifact_registry_idB\x19\n" +
-	"\x17_artifact_registry_name\"\xad\x01\n" +
-	"\x15ArtifactPaginatedResp\x129\n" +
-	"\x05items\x18\x01 \x03(\v2#.orbit.v1.pipeline_run.ArtifactRespR\x05items\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
-	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x19\n" +
-	"\bper_page\x18\x04 \x01(\x05R\aperPage\x12\x14\n" +
-	"\x05pages\x18\x05 \x01(\x05R\x05pagesB\xe7\x01\n" +
+	"\x12_source_commit_sha\"\xa3\x01\n" +
+	"\x16PipelineRunOutputsResp\x12F\n" +
+	"\aoutputs\x18\x01 \x03(\v2,.orbit.v1.pipeline_run.PipelineRunOutputRespR\aoutputs\x12A\n" +
+	"\tartifacts\x18\x02 \x03(\v2#.orbit.v1.pipeline_run.ArtifactRespR\tartifactsB\xe7\x01\n" +
 	"\x19com.orbit.v1.pipeline_runB\rArtifactProtoP\x01ZIgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/pipeline_run\xa2\x02\x03OVP\xaa\x02\x14Orbit.V1.PipelineRun\xca\x02\x14Orbit\\V1\\PipelineRun\xe2\x02 Orbit\\V1\\PipelineRun\\GPBMetadata\xea\x02\x16Orbit::V1::PipelineRunb\x06proto3"
 
 var (
@@ -424,18 +703,22 @@ func file_orbit_v1_pipeline_run_artifact_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_pipeline_run_artifact_proto_rawDescData
 }
 
-var file_orbit_v1_pipeline_run_artifact_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_orbit_v1_pipeline_run_artifact_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_orbit_v1_pipeline_run_artifact_proto_goTypes = []any{
-	(*ArtifactResp)(nil),          // 0: orbit.v1.pipeline_run.ArtifactResp
-	(*ArtifactPaginatedResp)(nil), // 1: orbit.v1.pipeline_run.ArtifactPaginatedResp
+	(*ArtifactResp)(nil),           // 0: orbit.v1.pipeline_run.ArtifactResp
+	(*ArtifactPaginatedResp)(nil),  // 1: orbit.v1.pipeline_run.ArtifactPaginatedResp
+	(*PipelineRunOutputResp)(nil),  // 2: orbit.v1.pipeline_run.PipelineRunOutputResp
+	(*PipelineRunOutputsResp)(nil), // 3: orbit.v1.pipeline_run.PipelineRunOutputsResp
 }
 var file_orbit_v1_pipeline_run_artifact_proto_depIdxs = []int32{
 	0, // 0: orbit.v1.pipeline_run.ArtifactPaginatedResp.items:type_name -> orbit.v1.pipeline_run.ArtifactResp
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: orbit.v1.pipeline_run.PipelineRunOutputsResp.outputs:type_name -> orbit.v1.pipeline_run.PipelineRunOutputResp
+	0, // 2: orbit.v1.pipeline_run.PipelineRunOutputsResp.artifacts:type_name -> orbit.v1.pipeline_run.ArtifactResp
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_pipeline_run_artifact_proto_init() }
@@ -444,13 +727,14 @@ func file_orbit_v1_pipeline_run_artifact_proto_init() {
 		return
 	}
 	file_orbit_v1_pipeline_run_artifact_proto_msgTypes[0].OneofWrappers = []any{}
+	file_orbit_v1_pipeline_run_artifact_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_pipeline_run_artifact_proto_rawDesc), len(file_orbit_v1_pipeline_run_artifact_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

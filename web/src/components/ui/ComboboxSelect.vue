@@ -22,7 +22,8 @@
         :placeholder="placeholder"
         :disabled="disabled"
         class="min-w-0 grow bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
-        @update:model-value="emit('search', String($event))"
+        @input="handleSearchInput"
+        @compositionend="handleSearchCompositionEnd"
       />
       <AppClearButton
         v-if="(hasValue(modelValue) || searchTerm) && !disabled"
@@ -92,7 +93,7 @@
 
 <script setup lang="ts">
   import { Check, ChevronDown } from '@lucide/vue';
-  import { ref } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import AppClearButton from '@/components/ui/AppClearButton.vue';
   import {
@@ -158,6 +159,35 @@
   function displayValue(value: unknown) {
     const option = props.options.find((item) => item.value === value);
     return option?.label ?? '';
+  }
+
+  const selectedLabel = computed(() => displayValue(props.modelValue));
+
+  watch(
+    selectedLabel,
+    (label) => {
+      if (!open.value) {
+        searchTerm.value = label;
+      }
+    },
+    { immediate: true }
+  );
+
+  function handleSearchInput(event: Event) {
+    if ('isComposing' in event && event.isComposing) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      emit('search', target.value);
+    }
+  }
+
+  function handleSearchCompositionEnd(event: CompositionEvent) {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      emit('search', target.value);
+    }
   }
 
   function hasValue(value: unknown) {

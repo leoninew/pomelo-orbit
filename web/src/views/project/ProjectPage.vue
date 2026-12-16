@@ -73,7 +73,6 @@
                   {{ t('project.active') }}
                 </AppBadge>
                 <AppBadge v-else variant="status" tone="default">
-                  <CircleMinus class="size-4 shrink-0" aria-hidden="true" />
                   {{ t('project.deprecated') }}
                 </AppBadge>
               </td>
@@ -207,7 +206,7 @@
             @drop.prevent="handleHandoverFileDrop"
           >
             <span
-              class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"
+              class="flex size-9 shrink-0 items-center justify-center rounded-md bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]"
               aria-hidden="true"
             >
               <FileUp class="size-5" />
@@ -447,7 +446,7 @@
 
 <script setup lang="ts">
   import AppInput from '@/components/ui/AppInput.vue';
-  import { CircleMinus, FileUp, Plus, Upload, X } from '@lucide/vue';
+  import { FileUp, Plus, Upload, X } from '@lucide/vue';
   import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';

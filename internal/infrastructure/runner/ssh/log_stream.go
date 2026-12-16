@@ -5,20 +5,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/stream"
 )
 
 func (r *Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmentport.Target, output io.Writer, name string, args ...string) error {
-	if !target.Environment.IsSSH() {
+	if !target.IsSSH() {
 		return errors.New("SSH deployment runtime received a non-SSH environment")
 	}
 	directory := normalizeRemotePath(target.Environment.WorkspaceRoot)
 	if directory == "" {
 		return errors.New("environment workspace root is required")
 	}
-	command, _, err := remoteCommand(target.Environment.SSH.Platform, directory, name, args...)
+	command, _, err := remoteCommand(target.Environment.Platform, directory, name, args...)
 	if err != nil {
 		return err
 	}
@@ -35,7 +36,10 @@ func (r *Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmen
 	var diagnostic stream.Diagnostic
 	session.Stdout, session.Stderr = output, &diagnostic
 	if err := session.Run(command); err != nil {
-		return fmt.Errorf("follow SSH container logs: %w: %s", err, diagnostic.String())
+		if detail := strings.TrimSpace(diagnostic.String()); detail != "" {
+			return fmt.Errorf("follow SSH container logs: %w: %s", err, detail)
+		}
+		return fmt.Errorf("follow SSH container logs: %w", err)
 	}
 	return nil
 }

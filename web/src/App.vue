@@ -10,7 +10,7 @@
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <!-- Sidebar -->
         <aside
-          class="app-sidebar flex shrink-0 flex-col overflow-hidden border-b border-border bg-background transition-all duration-200 motion-reduce:transition-none md:border-b-0 md:border-r"
+          class="app-sidebar relative flex shrink-0 flex-col overflow-hidden bg-background transition-all duration-200 motion-reduce:transition-none"
           :class="collapsed ? 'md:w-16' : 'md:w-60'"
           :data-collapsed="collapsed ? '' : undefined"
         >
@@ -22,7 +22,7 @@
           />
 
           <div
-            class="app-sidebar-footer mt-auto hidden shrink-0 items-center gap-1 border-t border-border p-3 md:flex"
+            class="app-sidebar-footer relative mt-auto hidden shrink-0 items-center gap-1 p-3 md:flex"
             :class="collapsed ? 'flex-col' : ''"
           >
             <AppUserMenu :collapsed="collapsed" />
@@ -42,7 +42,7 @@
 
         <!-- Main content -->
         <main
-          class="app-workspace-main flex min-h-0 min-w-0 flex-1 flex-col p-4 md:p-6 xl:p-10"
+          class="app-workspace-main flex min-h-0 min-w-0 flex-1 flex-col p-4 md:px-8 md:py-7"
           :class="isAssistant ? 'overflow-visible' : 'overflow-x-hidden overflow-y-auto'"
         >
           <div class="min-h-0 flex-1">
@@ -50,7 +50,7 @@
           </div>
         </main>
       </div>
-      <div class="flex shrink-0 border-t border-border bg-muted px-3 py-2 md:hidden">
+      <div class="app-mobile-user-bar relative flex shrink-0 bg-background px-3 py-2 md:hidden">
         <AppUserMenu />
       </div>
     </div>

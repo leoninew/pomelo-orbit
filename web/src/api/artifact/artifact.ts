@@ -1,0 +1,29 @@
+import type {
+  ArtifactPaginatedResp,
+  ArtifactResp,
+} from '@/gen/proto/orbit/v1/pipeline_run/artifact';
+import request from '@/utils/request';
+
+const endpoint = '/api/ci/artifact';
+
+export interface ArtifactListParams {
+  page?: number;
+  per_page?: number;
+  artifact_registry_id?: string;
+  repository_id?: string;
+  pipeline_id?: string;
+  image_name?: string;
+  search?: string;
+}
+
+export const artifactApi = {
+  list(projectId: string, params?: ArtifactListParams): Promise<ArtifactPaginatedResp> {
+    return request.get(endpoint, {
+      params: { project_id: projectId, ...params },
+    });
+  },
+
+  get(projectId: string, id: string): Promise<ArtifactResp> {
+    return request.get(`${endpoint}/${id}`, { params: { project_id: projectId } });
+  },
+};

@@ -51,7 +51,9 @@
                   <AppTruncatedText :text="p.name" class="min-w-0" />
                 </router-link>
               </td>
-              <td class="repository-code text-sm"><AppTruncatedText :text="p.code" /></td>
+              <td class="repository-code text-sm">
+                <span class="app-code-chip"><AppTruncatedText :text="p.code" /></span>
+              </td>
               <td class="repository-location">
                 <AppTruncatedText :text="repositoryLocation(p)" />
               </td>

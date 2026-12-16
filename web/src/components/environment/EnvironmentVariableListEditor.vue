@@ -123,7 +123,9 @@
                 <span
                   class="min-w-0 flex-1 break-all"
                   :class="
-                    isResettable(row.id) ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'
+                    isResettable(row.id)
+                      ? 'text-[var(--orbit-signal-warning-ink)]'
+                      : 'text-foreground'
                   "
                 >
                   {{ displayValue(row) }}

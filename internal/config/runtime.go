@@ -174,6 +174,7 @@ func (r *Runtime) Resolve(overrides map[string]string) (Resolved, error) {
 func (r *Runtime) normalize(cfg *Config) error {
 	normalizeServerRuntimeOriginConfig(&cfg.Server)
 	normalizeLogHTTPConfig(&cfg.Logging.HTTP)
+	normalizeOrbitConfig(&cfg.Orbit)
 	orbitRoot := cfg.OrbitRoot()
 	if !filepath.IsAbs(orbitRoot) {
 		orbitRoot = filepath.Join(r.cwd, orbitRoot)

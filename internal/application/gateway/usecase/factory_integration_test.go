@@ -41,7 +41,7 @@ func TestCreateGatewayCreatesAtomicServiceBundle(t *testing.T) {
 	service, applications, services, database := newGatewayFactoryService(t, nil)
 	defer func() { _ = database.Close() }()
 
-	if _, err := database.Exec(`UPDATE environment SET last_probe_status = 'failed', last_probe_revision = target_revision - 1 WHERE project_id = ?`, gatewayFactoryProjectId); err != nil {
+	if _, err := database.Exec(`UPDATE environment_access SET last_probe_status = 'failed', last_probe_revision = revision - 1 WHERE environment_id IN (SELECT id FROM environment WHERE project_id = ?)`, gatewayFactoryProjectId); err != nil {
 		t.Fatal(err)
 	}
 	input := managedGatewayCreateInput()
@@ -321,23 +321,33 @@ func seedGatewayFactoryEnvironment(t *testing.T, database *sql.DB) {
 	probeRevision := int64(1)
 	probeStatus := model.EnvironmentProbeStatusSucceeded
 	environment := model.Environment{
-		Id:                "01KROUTEGATEWAYENV00000001",
-		ProjectId:         gatewayFactoryProjectId,
-		Code:              "gateway-factory",
+		Id:             "01KROUTEGATEWAYENV00000001",
+		ProjectId:      gatewayFactoryProjectId,
+		Code:           "gateway-factory",
+		Platform:       model.EnvironmentPlatformLinux,
+		WorkspaceRoot:  "/srv/pomelo-orbit",
+		TargetRevision: 1,
+	}
+	repo := environmentrepo.NewRepository(database)
+	if err := repo.CreateEnvironment(context.Background(), environment); err != nil {
+		t.Fatalf("seed gateway factory environment: %v", err)
+	}
+	if err := repo.CreateEnvironmentAccess(context.Background(), model.EnvironmentAccess{
+		Id:                "01KROUTEGATEWAYACC00000001",
+		EnvironmentId:     environment.Id,
+		Name:              "ssh-primary",
 		TargetType:        model.EnvironmentTargetTypeSSH,
-		WorkspaceRoot:     "/srv/pomelo-orbit",
-		TargetRevision:    1,
+		Revision:          1,
 		LastProbeRevision: &probeRevision,
 		LastProbeStatus:   &probeStatus,
 		SSH: &model.EnvironmentSSHTarget{
-			Platform: model.EnvironmentPlatformLinux, Host: "192.0.2.10", Port: 22, Username: "deploy",
+			Host: "192.0.2.10", Port: 22, Username: "deploy",
 			CredentialId: "gateway-factory-credential", CredentialRevision: 1,
 			HostKeyFingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated,
 		},
-	}
-	if err := environmentrepo.NewRepository(database).CreateEnvironment(context.Background(), environment); err != nil {
-		t.Fatalf("seed gateway factory environment: %v", err)
+	}); err != nil {
+		t.Fatalf("seed gateway factory environment access: %v", err)
 	}
 }
 

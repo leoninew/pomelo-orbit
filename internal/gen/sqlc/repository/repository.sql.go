@@ -99,17 +99,21 @@ func (q *Queries) DeleteRepository(ctx context.Context, id string) error {
 }
 
 const listRepositories = `-- name: ListRepositories :many
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE project_id IS NULL
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.project_id IS NULL
   AND (
     CAST(? AS CHAR) IS NULL
-    OR name LIKE ?
-    OR code LIKE ?
-    OR repository_url LIKE ?
+    OR r.name LIKE ?
+    OR r.code LIKE ?
+    OR r.repository_url LIKE ?
   )
-ORDER BY id DESC
+ORDER BY r.id DESC
 LIMIT ? OFFSET ?
 `
 
@@ -126,6 +130,7 @@ type ListRepositoriesRow struct {
 	RepositoryType    string         `db:"repository_type"`
 	RepositoryUrl     string         `db:"repository_url"`
 	GitCredentialId   sql.NullString `db:"git_credential_id"`
+	GitCredentialName sql.NullString `db:"git_credential_name"`
 	VariableOverrides string         `db:"variable_overrides"`
 	DefaultBranch     string         `db:"default_branch"`
 	CreatedAt         time.Time      `db:"created_at"`
@@ -155,6 +160,7 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 			&i.RepositoryType,
 			&i.RepositoryUrl,
 			&i.GitCredentialId,
+			&i.GitCredentialName,
 			&i.VariableOverrides,
 			&i.DefaultBranch,
 			&i.CreatedAt,
@@ -174,11 +180,15 @@ func (q *Queries) ListRepositories(ctx context.Context, arg ListRepositoriesPara
 }
 
 const repositoryByCode = `-- name: RepositoryByCode :one
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE code = ?
-  AND project_id IS NULL
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.code = ?
+  AND r.project_id IS NULL
 `
 
 type RepositoryByCodeRow struct {
@@ -188,6 +198,7 @@ type RepositoryByCodeRow struct {
 	RepositoryType    string         `db:"repository_type"`
 	RepositoryUrl     string         `db:"repository_url"`
 	GitCredentialId   sql.NullString `db:"git_credential_id"`
+	GitCredentialName sql.NullString `db:"git_credential_name"`
 	VariableOverrides string         `db:"variable_overrides"`
 	DefaultBranch     string         `db:"default_branch"`
 	CreatedAt         time.Time      `db:"created_at"`
@@ -204,6 +215,7 @@ func (q *Queries) RepositoryByCode(ctx context.Context, code string) (Repository
 		&i.RepositoryType,
 		&i.RepositoryUrl,
 		&i.GitCredentialId,
+		&i.GitCredentialName,
 		&i.VariableOverrides,
 		&i.DefaultBranch,
 		&i.CreatedAt,
@@ -213,11 +225,15 @@ func (q *Queries) RepositoryByCode(ctx context.Context, code string) (Repository
 }
 
 const repositoryById = `-- name: RepositoryById :one
-SELECT id, name, code, repository_type, repository_url, git_credential_id,
-       variable_overrides, default_branch, created_at, updated_at
-FROM repository
-WHERE id = ?
-  AND project_id IS NULL
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.project_id IS NULL
+ AND c.type = 'git'
+WHERE r.id = ?
+  AND r.project_id IS NULL
 `
 
 type RepositoryByIdRow struct {
@@ -227,6 +243,7 @@ type RepositoryByIdRow struct {
 	RepositoryType    string         `db:"repository_type"`
 	RepositoryUrl     string         `db:"repository_url"`
 	GitCredentialId   sql.NullString `db:"git_credential_id"`
+	GitCredentialName sql.NullString `db:"git_credential_name"`
 	VariableOverrides string         `db:"variable_overrides"`
 	DefaultBranch     string         `db:"default_branch"`
 	CreatedAt         time.Time      `db:"created_at"`
@@ -243,6 +260,7 @@ func (q *Queries) RepositoryById(ctx context.Context, id string) (RepositoryById
 		&i.RepositoryType,
 		&i.RepositoryUrl,
 		&i.GitCredentialId,
+		&i.GitCredentialName,
 		&i.VariableOverrides,
 		&i.DefaultBranch,
 		&i.CreatedAt,

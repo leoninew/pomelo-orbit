@@ -4,49 +4,97 @@
 @layer base {
   :root {
     --background: 0 0% 100%;
-    --foreground: 240 5.9% 10%;
+    --foreground: 216 33% 8%;
     --card: 0 0% 100%;
-    --card-foreground: 240 5.9% 10%;
+    --card-foreground: 216 33% 8%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 5.9% 10%;
-    --primary: 240 5.9% 10%;
+    --popover-foreground: 216 33% 8%;
+    --primary: 223 100% 57%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 25% 98.4%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 25% 98.4%;
-    --muted-foreground: 240 4.2% 42%;
-    --accent: 240 12% 96%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 240 13% 91.9%;
-    --input: 240 13% 91.9%;
-    --ring: 228.4 76.5% 61.6%;
-    --workspace-brand: #526fe8;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 216 33% 8%;
+    --muted: 220 14% 97%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 216 33% 8%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 91%;
+    --input: 220 13% 86%;
+    --ring: 223 100% 57%;
+    --workspace-brand: #2663ff;
+    --workspace-brand-ink: #2157eb;
+    --workspace-brand-soft: #eff4ff;
+    --workspace-brand-border: #b8d1ff;
+    --orbit-chip-bg: #f4f5f7;
+    --orbit-signal-info: #0094f0;
+    --orbit-signal-info-ink: #0075c7;
+    --orbit-signal-info-soft: #e6f6ff;
+    --orbit-signal-info-border: #8fd9ff;
+    --orbit-signal-success: #00b57d;
+    --orbit-signal-success-ink: #02875e;
+    --orbit-signal-success-soft: #e3fcf0;
+    --orbit-signal-success-border: #80ebbd;
+    --orbit-signal-warning: #f59e0b;
+    --orbit-signal-warning-ink: #bf6100;
+    --orbit-signal-warning-soft: #fff5d4;
+    --orbit-signal-warning-border: #fcd65c;
+    --orbit-signal-danger: #ef4444;
+    --orbit-signal-danger-ink: #d92626;
+    --orbit-signal-danger-soft: #ffe8e8;
+    --orbit-signal-danger-border: #fcb0b0;
+    --orbit-signal-neutral: #707a8c;
+    --orbit-signal-neutral-ink: #525c6e;
+    --orbit-signal-neutral-soft: #f4f5f7;
+    --orbit-signal-neutral-border: #dde1e8;
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 220 18% 7%;
-    --foreground: 240 5% 96%;
-    --card: 220 18% 7%;
-    --card-foreground: 240 5% 96%;
-    --popover: 220 17% 11%;
-    --popover-foreground: 240 5% 96%;
-    --primary: 240 5% 96%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 240 7% 15%;
-    --secondary-foreground: 240 5% 96%;
-    --muted: 240 8% 10%;
-    --muted-foreground: 240 5% 68%;
-    --accent: 240 7% 15%;
-    --accent-foreground: 240 5% 96%;
-    --destructive: 0 62.8% 50%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 240 7% 20%;
-    --input: 240 7% 25%;
-    --ring: 228 100% 80%;
-    --workspace-brand: #9daeff;
+    --background: 240 13% 4%;
+    --foreground: 210 20% 97%;
+    --card: 225 14% 7%;
+    --card-foreground: 210 20% 97%;
+    --popover: 225 14% 9%;
+    --popover-foreground: 210 20% 97%;
+    --primary: 220 100% 65%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 225 12% 13%;
+    --secondary-foreground: 210 20% 97%;
+    --muted: 225 12% 10%;
+    --muted-foreground: 220 10% 62%;
+    --accent: 225 12% 14%;
+    --accent-foreground: 210 20% 97%;
+    --destructive: 0 100% 61%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 225 12% 16%;
+    --input: 225 12% 21%;
+    --ring: 220 100% 65%;
+    --workspace-brand: #4d8bff;
+    --workspace-brand-ink: #70a6ff;
+    --workspace-brand-soft: #1a2b52;
+    --workspace-brand-border: #3059a8;
+    --orbit-chip-bg: #1c1f26;
+    --orbit-signal-info: #24c9ff;
+    --orbit-signal-info-ink: #61d9ff;
+    --orbit-signal-info-soft: #0d2e45;
+    --orbit-signal-info-border: #0f70a6;
+    --orbit-signal-success: #12db99;
+    --orbit-signal-success-ink: #40ebb2;
+    --orbit-signal-success-soft: #0a3326;
+    --orbit-signal-success-border: #0f8059;
+    --orbit-signal-warning: #ffb324;
+    --orbit-signal-warning-ink: #ffcc5c;
+    --orbit-signal-warning-soft: #382408;
+    --orbit-signal-warning-border: #9e630d;
+    --orbit-signal-danger: #ff5959;
+    --orbit-signal-danger-ink: #ff7d7d;
+    --orbit-signal-danger-soft: #3d121a;
+    --orbit-signal-danger-border: #a62933;
+    --orbit-signal-neutral: #949eb0;
+    --orbit-signal-neutral-ink: #c7cfdb;
+    --orbit-signal-neutral-soft: #1f2129;
+    --orbit-signal-neutral-border: #383d4a;
   }
 }
 
@@ -87,7 +135,12 @@
 
 @layer components {
   .app-nav-item[data-active]::before {
-    @apply absolute left-0 h-4 w-0.5 rounded-full bg-foreground;
+    position: absolute;
+    left: 0;
+    width: 3px;
+    height: 1.25rem;
+    border-radius: 2px;
+    background: var(--workspace-brand);
     content: '';
   }
 
@@ -100,21 +153,19 @@
   }
 
   .app-card {
-    @apply rounded-lg border border-border bg-card transition-colors hover:bg-muted;
+    @apply rounded-lg border border-border bg-card transition-colors hover:bg-muted/60;
   }
 
   .app-section-header {
-    @apply min-h-12 border-b border-border py-3;
+    @apply min-h-11 border-b border-border py-2.5;
   }
 
   .app-detail-card {
-    @apply min-w-0 border border-border px-4 pb-4 text-sm sm:px-5;
-    background: color-mix(in srgb, hsl(var(--muted)) 65%, hsl(var(--background)));
-    border-color: color-mix(in srgb, hsl(var(--border)) 45%, hsl(var(--muted)));
+    @apply min-w-0 rounded-lg border border-border bg-card px-4 pb-4 text-sm sm:px-5;
   }
 
   .app-detail-subsection {
-    @apply border-t border-border py-6;
+    @apply border-t border-border py-5;
   }
 
   .app-detail-section-header {
@@ -126,11 +177,11 @@
   }
 
   .app-detail-page-title {
-    @apply text-base font-normal text-foreground;
+    @apply text-lg font-medium text-foreground;
   }
 
   .app-detail-section-title {
-    @apply text-sm font-normal text-foreground;
+    @apply text-base font-medium text-foreground;
   }
 
   .app-detail-info-grid {
@@ -166,11 +217,11 @@
   }
 
   .app-detail-list-item {
-    @apply flex items-start gap-2 rounded-md border border-border bg-muted px-4 py-3 text-sm transition-colors hover:bg-accent;
+    @apply flex items-start gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/70;
   }
 
   .app-toolbar-simple {
-    @apply flex flex-wrap items-center justify-between gap-6;
+    @apply flex flex-wrap items-center justify-between gap-4;
   }
 
   .app-toolbar-scroll {
@@ -187,7 +238,7 @@
 
   :is(.app-toolbar-simple, .app-toolbar-scroll, [role='toolbar']),
   :is(.app-toolbar-simple, .app-toolbar-scroll, [role='toolbar'])
-    :is(button, input, select, label, a, [role='combobox']) {
+    :is(button:not(.app-button-primary), input, select, label, a, [role='combobox']) {
     @apply text-sm font-normal;
   }
 
@@ -200,11 +251,13 @@
   }
 
   .app-field-error {
-    @apply !text-sm !font-normal !text-destructive;
+    @apply !text-sm !font-normal;
+    color: var(--orbit-signal-danger-ink);
   }
 
   .app-field-warning {
-    @apply !text-sm !font-normal !text-amber-700 dark:!text-amber-400;
+    @apply !text-sm !font-normal;
+    color: var(--orbit-signal-warning-ink);
   }
 
   .app-field-hint {
@@ -212,7 +265,7 @@
   }
 
   .app-input {
-    @apply h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors hover:bg-muted focus-within:bg-background focus-within:outline-2 focus-within:outline-solid focus-within:-outline-offset-2 focus-within:outline-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted/50 data-[disabled]:text-muted-foreground;
+    @apply h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors hover:border-muted-foreground/50 focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20 data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted/60 data-[disabled]:text-muted-foreground data-[readonly]:bg-muted/60;
   }
 
   .app-input-control {
@@ -238,7 +291,7 @@
   }
 
   .app-clear-button {
-    @apply inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-search-control {
@@ -250,56 +303,101 @@
   }
 
   .app-search-button {
-    @apply inline-flex h-full min-w-16 shrink-0 items-center justify-center border-l border-input px-4 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-full min-w-15 shrink-0 items-center justify-center border-l border-border bg-background px-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-textarea {
-    @apply min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors hover:bg-muted focus-within:bg-background focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted/50 data-[disabled]:text-muted-foreground;
+    @apply min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors hover:border-muted-foreground/50 focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20 data-[disabled]:cursor-not-allowed data-[disabled]:bg-muted/60 data-[disabled]:text-muted-foreground data-[readonly]:bg-muted/60;
   }
 
   .app-button {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-sm text-secondary-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3.5 text-sm font-normal text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .app-button[aria-pressed='true'],
+  .app-button[aria-pressed='true']:hover {
+    background: var(--workspace-brand-soft);
+    border-color: var(--workspace-brand-border);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 
   .app-button-primary {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md border border-primary bg-primary px-4 text-sm text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-button-danger {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-sm text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border bg-background px-3.5 text-sm font-normal transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    border-color: var(--orbit-signal-danger-border);
+    color: var(--orbit-signal-danger-ink);
+  }
+
+  .app-button-danger:hover:not(:disabled) {
+    background: var(--orbit-signal-danger-soft);
   }
 
   .app-button-warning {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-sm text-amber-700 transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-400;
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border bg-background px-3.5 text-sm font-normal transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    border-color: var(--orbit-signal-warning-border);
+    color: var(--orbit-signal-warning-ink);
+  }
+
+  .app-button-warning:hover:not(:disabled) {
+    background: var(--orbit-signal-warning-soft);
   }
 
   .app-button-destructive {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md border border-destructive bg-destructive px-4 text-sm text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-destructive bg-destructive px-3.5 text-sm font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-icon-button {
-    @apply inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .app-icon-button[aria-pressed='true'],
+  .app-icon-button[aria-pressed='true']:hover {
+    background: var(--workspace-brand-soft);
+    color: var(--workspace-brand-ink);
+  }
+
+  .app-selectable-item {
+    @apply transition-colors hover:bg-muted/70;
+  }
+
+  .app-selectable-item[data-selected],
+  .app-selectable-item[data-selected]:hover {
+    background: var(--workspace-brand-soft);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 
   .app-segmented-control {
-    @apply inline-flex h-10 shrink-0 items-center gap-1 rounded-md border border-border p-0.5;
+    @apply inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-input bg-background p-0.5;
   }
 
   .app-segmented-item {
-    @apply inline-flex h-8 min-w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground data-[state=on]:bg-muted data-[state=on]:text-foreground;
+    @apply inline-flex h-7 min-w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground;
+  }
+
+  .app-segmented-item[data-state='on'] {
+    background: var(--workspace-brand-soft);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 
   .app-pagination-button {
-    @apply inline-flex size-9 items-center justify-center rounded-md border border-transparent text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40;
+    @apply inline-flex size-8 items-center justify-center rounded-md border border-transparent text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .app-pagination-button[aria-current='page'] {
-    border-color: color-mix(in srgb, var(--workspace-brand) 40%, transparent);
-    color: hsl(var(--foreground));
+    background: var(--workspace-brand-soft);
+    border-color: var(--workspace-brand-border);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 
   .app-pagination .app-select-trigger {
-    @apply bg-transparent hover:bg-muted;
+    @apply h-8 bg-background hover:bg-muted;
   }
 
   :is(
@@ -322,7 +420,7 @@
   }
 
   .app-action-item {
-    @apply block w-full rounded-md border border-border bg-muted p-4 text-left text-sm transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50;
+    @apply block w-full rounded-md border border-border bg-card p-4 text-left text-sm transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-checkbox {
@@ -330,24 +428,27 @@
   }
 
   .app-link {
-    @apply text-primary underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
-    color: var(--workspace-brand);
+    @apply underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    color: var(--workspace-brand-ink);
   }
 
   .app-link-danger {
-    @apply text-destructive underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    @apply underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    color: var(--orbit-signal-danger-ink);
   }
 
   .app-link-success {
-    @apply text-green-600 underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    @apply underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    color: var(--orbit-signal-success-ink);
   }
 
   .app-link-warning {
-    @apply text-amber-600 underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    @apply underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50;
+    color: var(--orbit-signal-warning-ink);
   }
 
   .app-select-trigger {
-    @apply flex h-10 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60;
+    @apply flex h-9 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors hover:border-muted-foreground/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .app-select-trigger[data-placeholder] {
@@ -363,23 +464,30 @@
   }
 
   .app-combobox-anchor {
-    @apply flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm text-foreground transition-colors hover:bg-muted focus-within:bg-background focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring;
+    @apply flex h-9 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm text-foreground transition-colors hover:border-muted-foreground/50 focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20;
   }
 
   .app-input-error {
-    @apply border-destructive focus:border-destructive focus-within:border-destructive focus-within:outline-destructive focus-within:ring-destructive focus-visible:ring-destructive;
+    @apply border-destructive focus:border-destructive focus-within:border-destructive focus-within:outline-destructive focus-within:ring-destructive/20 focus-visible:ring-destructive/20;
   }
 
   .app-popover-content {
-    @apply z-[60] max-h-64 rounded-lg border border-border/70 bg-popover p-1 text-sm font-normal text-popover-foreground shadow-md outline-none;
+    @apply z-[60] max-h-64 rounded-lg border border-border bg-popover p-1 text-sm font-normal text-popover-foreground shadow-md outline-none;
   }
 
   .app-option-item {
-    @apply flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm text-foreground outline-none transition-colors hover:bg-accent/50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-accent/50;
+    @apply flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm text-foreground outline-none transition-colors hover:bg-muted/70 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-muted/70;
+  }
+
+  .app-option-item:is([data-state='checked'], [data-selected]),
+  .app-option-item:is([data-state='checked'], [data-selected]):is(:hover, [data-highlighted]) {
+    background: var(--workspace-brand-soft);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 
   .app-tip {
-    @apply rounded-lg border border-border bg-muted px-4 py-3 text-sm text-muted-foreground;
+    @apply rounded-lg border border-border bg-muted/60 px-4 py-3 text-sm text-muted-foreground;
   }
 
   .app-tooltip-content {
@@ -387,7 +495,7 @@
   }
 
   .app-dialog-overlay {
-    @apply fixed inset-0 z-50 bg-slate-950/16 data-[state=open]:animate-overlayShow dark:bg-black/50;
+    @apply fixed inset-0 z-50 bg-slate-950/20 data-[state=open]:animate-overlayShow dark:bg-black/60;
   }
 
   .app-dialog-content {
@@ -402,30 +510,110 @@
     @apply flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg outline-none;
   }
 
+  .app-code-chip {
+    @apply inline-flex max-w-full items-center rounded px-2 py-0.5 text-sm text-foreground/85;
+    background: var(--orbit-chip-bg);
+  }
+
+  .app-status-badge {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-sm leading-5 font-normal;
+  }
+
+  .app-status-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 9999px;
+  }
+
+  .app-status-badge[data-tone='info'] {
+    background: var(--orbit-signal-info-soft);
+    border-color: var(--orbit-signal-info-border);
+    color: var(--orbit-signal-info-ink);
+  }
+
+  .app-status-badge[data-tone='info'] .app-status-dot {
+    background: var(--orbit-signal-info);
+  }
+
+  .app-status-badge[data-tone='success'] {
+    background: var(--orbit-signal-success-soft);
+    border-color: var(--orbit-signal-success-border);
+    color: var(--orbit-signal-success-ink);
+  }
+
+  .app-status-badge[data-tone='success'] .app-status-dot {
+    background: var(--orbit-signal-success);
+  }
+
+  .app-status-badge[data-tone='warning'] {
+    background: var(--orbit-signal-warning-soft);
+    border-color: var(--orbit-signal-warning-border);
+    color: var(--orbit-signal-warning-ink);
+  }
+
+  .app-status-badge[data-tone='warning'] .app-status-dot {
+    background: var(--orbit-signal-warning);
+  }
+
+  .app-status-badge[data-tone='error'] {
+    background: var(--orbit-signal-danger-soft);
+    border-color: var(--orbit-signal-danger-border);
+    color: var(--orbit-signal-danger-ink);
+  }
+
+  .app-status-badge[data-tone='error'] .app-status-dot {
+    background: var(--orbit-signal-danger);
+  }
+
+  .app-status-badge[data-tone='primary'] {
+    background: var(--workspace-brand-soft);
+    border-color: var(--workspace-brand-border);
+    color: var(--workspace-brand-ink);
+  }
+
+  .app-status-badge[data-tone='primary'] .app-status-dot {
+    background: var(--workspace-brand);
+  }
+
+  .app-status-badge[data-tone='default'] {
+    background: var(--orbit-signal-neutral-soft);
+    border-color: var(--orbit-signal-neutral-border);
+    color: var(--orbit-signal-neutral-ink);
+  }
+
+  .app-status-badge[data-tone='default'] .app-status-dot {
+    background: var(--orbit-signal-neutral);
+  }
+
   .app-data-table {
     @apply w-full text-sm;
   }
 
   .app-data-table thead {
-    @apply border-b border-border bg-muted;
+    @apply border-y border-border bg-transparent;
   }
 
   .app-data-table th {
-    @apply h-11 whitespace-nowrap px-3 py-3 text-left align-middle text-sm font-normal text-muted-foreground;
+    @apply h-10 whitespace-nowrap px-3 py-2 text-left align-middle text-sm font-normal text-muted-foreground;
   }
 
   .app-data-table tbody tr {
-    @apply transition-colors hover:bg-muted focus-within:bg-muted;
+    @apply transition-colors hover:bg-muted/70 focus-within:bg-muted/70;
   }
 
-  .app-detail-card .app-data-table thead,
+  .app-detail-card .app-data-table thead {
+    @apply border-y border-border bg-transparent;
+  }
+
   .app-detail-card .app-data-table tbody tr:hover,
   .app-detail-card .app-data-table tbody tr:focus-within {
-    @apply bg-accent;
+    @apply bg-muted/70;
   }
 
   .app-data-table td {
-    @apply h-13 border-b border-border px-3 py-2 align-middle text-sm;
+    height: 2.875rem;
+    @apply border-b border-border px-3 py-2 align-middle text-sm;
   }
 
   .app-data-table :is(button, input, select, textarea, [role='button'], [role='combobox']) {
@@ -443,16 +631,17 @@
 
   .app-code-content,
   .app-code-content :is(.app-input-element, .app-textarea-element) {
-    @apply text-xs;
+    @apply font-mono text-xs;
   }
 
   .app-tab {
-    @apply border-b-2 border-transparent px-4 py-3 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:border-primary aria-selected:text-foreground;
+    @apply border-b-2 border-transparent px-4 py-2.5 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring;
   }
 
-  .app-tab[aria-selected='true'] {
+  .app-tab:is([aria-selected='true'], [data-state='active']) {
     border-color: var(--workspace-brand);
-    color: var(--workspace-brand);
+    color: var(--workspace-brand-ink);
+    font-weight: 500;
   }
 }
 

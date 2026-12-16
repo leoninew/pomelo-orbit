@@ -20,6 +20,8 @@ type PipelineRun struct {
 	EnvironmentId             *string    `db:"environment_id"`
 	EnvironmentTargetType     *string    `db:"environment_target_type"`
 	EnvironmentTargetRevision *int64     `db:"environment_target_revision"`
+	EnvironmentAccessId       *string    `db:"environment_access_id"`
+	EnvironmentAccessRevision *int64     `db:"environment_access_revision"`
 	SSHCredentialId           *string    `db:"ssh_credential_id"`
 	SSHCredentialRevision     *int64     `db:"ssh_credential_revision"`
 	StartedAt                 *time.Time `db:"started_at"`
@@ -52,36 +54,27 @@ type PipelineStageRun struct {
 	ErrorMessage  *string    `db:"error_message"`
 }
 
-type Artifact struct {
-	Id                    string    `db:"id"`
-	ProjectId             *string   `db:"project_id"`
-	PipelineRunId         string    `db:"pipeline_run_id"`
-	RepositoryId          string    `db:"repository_id"`
-	RepositoryName        string    `db:"repository_name"`
-	PipelineId            string    `db:"pipeline_id"`
-	PipelineName          string    `db:"pipeline_name"`
-	PipelineStageId       string    `db:"pipeline_stage_id"`
-	StageName             string    `db:"stage_name"`
-	Collector             string    `db:"collector"`
-	Name                  string    `db:"name"`
-	Location              *string   `db:"location"`
-	Value                 *string   `db:"value"`
-	ValueFormat           *string   `db:"value_format"`
-	ImageRef              *string   `db:"image_ref"`
-	ArtifactRegistryId    *string   `db:"artifact_registry_id"`
-	ArtifactRegistryName  *string   `db:"artifact_registry_name"`
-	LocalImageSha256      *string   `db:"local_image_sha256"`
-	SourceArtifactId      *string   `db:"source_artifact_id"`
-	SourceCommitSha       *string   `db:"source_commit_sha"`
-	ApplicationId         *string   `db:"application_id"`
-	ApplicationName       *string   `db:"application_name"`
-	SourceVersionId       *string   `db:"source_version_id"`
-	SourceVersionLabel    *string   `db:"source_version_label"`
-	GeneratedVersionId    *string   `db:"generated_version_id"`
-	GeneratedVersionLabel *string   `db:"generated_version_label"`
-	VersionComponentId    *string   `db:"version_component_id"`
-	VersionComponentName  *string   `db:"version_component_name"`
-	CreatedAt             time.Time `db:"created_at"`
+// PipelineRunOutput records run-scoped stage outputs (command, file, or unpushed local docker_image).
+type PipelineRunOutput struct {
+	Id               string    `db:"id"`
+	ProjectId        *string   `db:"project_id"`
+	PipelineRunId    string    `db:"pipeline_run_id"`
+	RepositoryId     string    `db:"repository_id"`
+	RepositoryName   string    `db:"repository_name"`
+	PipelineId       string    `db:"pipeline_id"`
+	PipelineName     string    `db:"pipeline_name"`
+	PipelineStageId  string    `db:"pipeline_stage_id"`
+	StageName        string    `db:"stage_name"`
+	Collector        string    `db:"collector"`
+	Name             string    `db:"name"`
+	Location         *string   `db:"location"`
+	Value            *string   `db:"value"`
+	ValueFormat      *string   `db:"value_format"`
+	ImageRef         *string   `db:"image_ref"`
+	LocalImageSha256 *string   `db:"local_image_sha256"`
+	SourceOutputId   *string   `db:"source_output_id"`
+	SourceCommitSha  *string   `db:"source_commit_sha"`
+	CreatedAt        time.Time `db:"created_at"`
 }
 
 // PipelineRunVersionBinding records the single source Version and optional

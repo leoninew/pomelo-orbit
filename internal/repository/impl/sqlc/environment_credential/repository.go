@@ -30,10 +30,10 @@ func (r Repository) q(ctx context.Context) *environmentcredentialsqlc.Queries {
 	})
 }
 
-func (r Repository) EnvironmentCredentialByEnvironment(ctx context.Context, environmentId string) (model.EnvironmentCredential, error) {
-	row, err := r.q(ctx).EnvironmentCredentialByEnvironment(ctx, strings.TrimSpace(environmentId))
+func (r Repository) EnvironmentCredentialByAccess(ctx context.Context, accessId string) (model.EnvironmentCredential, error) {
+	row, err := r.q(ctx).EnvironmentCredentialByAccess(ctx, strings.TrimSpace(accessId))
 	if err != nil {
-		return model.EnvironmentCredential{}, fmt.Errorf("load environment credential for %s: %w", environmentId, sqlcommon.TranslateError(err))
+		return model.EnvironmentCredential{}, fmt.Errorf("load environment credential for access %s: %w", accessId, sqlcommon.TranslateError(err))
 	}
 	return environmentCredentialFrom(row), nil
 }
@@ -41,7 +41,7 @@ func (r Repository) EnvironmentCredentialByEnvironment(ctx context.Context, envi
 func (r Repository) CreateEnvironmentCredential(ctx context.Context, credential model.EnvironmentCredential) error {
 	err := r.q(ctx).CreateEnvironmentCredential(ctx, environmentcredentialsqlc.CreateEnvironmentCredentialParams{
 		Id:                  credential.Id,
-		EnvironmentId:       credential.EnvironmentId,
+		AccessId:            credential.AccessId,
 		PublicKey:           credential.PublicKey,
 		EncryptedPrivateKey: credential.EncryptedPrivateKey,
 		Revision:            credential.Revision,
@@ -53,9 +53,9 @@ func (r Repository) CreateEnvironmentCredential(ctx context.Context, credential 
 	return nil
 }
 
-func (r Repository) DeleteEnvironmentCredential(ctx context.Context, environmentId string) error {
-	if err := r.q(ctx).DeleteEnvironmentCredential(ctx, strings.TrimSpace(environmentId)); err != nil {
-		return fmt.Errorf("delete environment credential for %s: %w", environmentId, err)
+func (r Repository) DeleteEnvironmentCredential(ctx context.Context, accessId string) error {
+	if err := r.q(ctx).DeleteEnvironmentCredential(ctx, strings.TrimSpace(accessId)); err != nil {
+		return fmt.Errorf("delete environment credential for access %s: %w", accessId, err)
 	}
 	return nil
 }
@@ -63,7 +63,7 @@ func (r Repository) DeleteEnvironmentCredential(ctx context.Context, environment
 func environmentCredentialFrom(row environmentcredentialsqlc.EnvironmentCredential) model.EnvironmentCredential {
 	return model.EnvironmentCredential{
 		Id:                  row.Id,
-		EnvironmentId:       row.EnvironmentId,
+		AccessId:            row.AccessId,
 		PublicKey:           row.PublicKey,
 		EncryptedPrivateKey: row.EncryptedPrivateKey,
 		Revision:            row.Revision,

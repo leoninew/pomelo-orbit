@@ -79,7 +79,7 @@
                     :class="[
                       field.kind === 'textarea' ? 'app-code-content' : '',
                       runtimeFieldDiffers(field)
-                        ? 'text-amber-600 dark:text-amber-400'
+                        ? 'text-[var(--orbit-signal-warning-ink)]'
                         : 'text-foreground',
                     ]"
                   />
@@ -186,7 +186,7 @@
                     class="h-9 leading-9"
                     :class="
                       resourceDeleted || field.value !== field.base
-                        ? 'text-amber-600 dark:text-amber-400'
+                        ? 'text-[var(--orbit-signal-warning-ink)]'
                         : 'text-foreground'
                     "
                   />
@@ -263,7 +263,9 @@
                   </dl>
                 </td>
                 <td class="max-w-0">
-                  <span v-if="endpoint.deleted" class="text-amber-600 dark:text-amber-400">-</span>
+                  <span v-if="endpoint.deleted" class="text-[var(--orbit-signal-warning-ink)]">
+                    -
+                  </span>
                   <dl v-else class="space-y-1">
                     <div
                       v-for="field in endpointFields(endpoint.protocol, endpoint.value.mode)"
@@ -275,7 +277,7 @@
                         class="min-w-0"
                         :class="
                           endpoint.value[field.key] !== endpoint.base[field.key]
-                            ? 'text-amber-600 dark:text-amber-400'
+                            ? 'text-[var(--orbit-signal-warning-ink)]'
                             : 'text-foreground'
                         "
                       >
@@ -338,7 +340,7 @@
                   class="min-w-56 break-all"
                   :class="
                     mount.deleted || mountHasChanges(mount)
-                      ? 'text-amber-600 dark:text-amber-400'
+                      ? 'text-[var(--orbit-signal-warning-ink)]'
                       : 'text-foreground'
                   "
                 >
@@ -413,7 +415,6 @@
           </label>
           <AppInput
             :model-value="editingEndpointRow.protocol"
-            class="bg-muted"
             :aria-label="t('application.componentDetail.fields.protocol')"
             readonly
           />
@@ -424,7 +425,6 @@
           </label>
           <AppInput
             :model-value="editingEndpointRow.container_port"
-            class="bg-muted"
             :aria-label="t('application.componentDetail.fields.containerPort')"
             readonly
           />

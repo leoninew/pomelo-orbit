@@ -128,14 +128,14 @@ func (r Runtime) SyncFiles(ctx context.Context, target environmentport.Target, d
 }
 
 func (r Runtime) forTarget(target environmentport.Target) (deploymentport.Runtime, error) {
-	switch target.Environment.TargetType {
+	switch target.Access.TargetType {
 	case model.EnvironmentTargetTypeLocal:
-		if !target.Environment.IsLocal() || r.local == nil {
+		if !target.IsLocal() || r.local == nil {
 			return nil, errors.New("local deployment runtime is not configured")
 		}
 		return r.local, nil
 	case model.EnvironmentTargetTypeSSH:
-		if !target.Environment.IsSSH() || r.ssh == nil {
+		if !target.IsSSH() || r.ssh == nil {
 			return nil, errors.New("SSH deployment runtime is not configured")
 		}
 		return r.ssh, nil

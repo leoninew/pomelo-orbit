@@ -7,7 +7,7 @@
         :loading="status === 'loading'"
         @search="searchStages"
       />
-      <button class="app-button-primary h-10 px-4" @click="openCreate">
+      <button class="app-button-primary px-4" @click="openCreate">
         <Plus class="size-4" />
         新建阶段
       </button>

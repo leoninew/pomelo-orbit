@@ -7,7 +7,11 @@ import (
 
 func TestCommandHelpDoesNotRequireConfiguration(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{{"--help"}, {"serve", "--help"}, {"worker", "--help"}, {"mcp", "--help"}, {"cli", "env", "--help"}, {"cli", "env", "forward", "start", "--help"}} {
+	for _, args := range [][]string{
+		{"--help"}, {"serve", "--help"}, {"worker", "--help"}, {"mcp", "--help"},
+		{"cli", "env", "--help"}, {"cli", "env", "access", "--help"}, {"cli", "env", "access", "list", "--help"},
+		{"cli", "env", "access", "activate", "--help"}, {"cli", "env", "forward", "start", "--help"},
+	} {
 		command := newRootCommand()
 		var output bytes.Buffer
 		command.SetOut(&output)

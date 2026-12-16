@@ -32,12 +32,11 @@ GLOBAL_UNIQUE_COLUMNS = (
     ('artifact_registry', 'name'),
     ('repository', 'code'),
 )
-PRESERVE_SIDE_TABLES = {'environment', 'environment_credential'}
-HISTORICAL_STAGE_REF_TABLES = {'pipeline_snapshot', 'pipeline_stage_run', 'pipeline_run_archive', 'artifact'}
+PRESERVE_SIDE_TABLES = {'environment', 'environment_access', 'environment_node_access', 'environment_credential'}
+HISTORICAL_STAGE_REF_TABLES = {'pipeline_snapshot', 'pipeline_stage_run', 'pipeline_run_archive', 'registry_artifact', 'pipeline_run_output'}
 NATURAL_KEYS = [
     ('project', ('code',)),
     ('environment', ('project_id',)),
-    ('environment_credential', ('environment_id',)),
     ('repository_credential', ('name',)),
     ('artifact_registry', ('name',)),
     ('repository', ('code',)),
@@ -60,6 +59,8 @@ REFERENCES = {
     'application_id': 'application',
     'gateway_application_id': 'application',
     'environment_id': 'environment',
+    'access_id': 'environment_access',
+    'environment_access_id': 'environment_access',
     'ssh_credential_id': 'environment_credential',
     'service_id': 'service',
     'version_id': 'version',
@@ -83,8 +84,8 @@ REFERENCES = {
     'credential_id': 'repository_credential',
     'registry_id': 'artifact_registry',
     'artifact_registry_id': 'artifact_registry',
-    'artifact_id': 'artifact',
-    'source_artifact_id': 'artifact',
+    'artifact_id': 'registry_artifact',
+    'source_output_id': 'pipeline_run_output',
     'current_deployment_id': 'deployment',
     'rollback_from_deployment_id': 'deployment',
     'conversation_id': 'deployment_dialogue_conversation',
@@ -164,7 +165,7 @@ IDENTITY_SQL = (
     'pg_postmaster_start_time() AS server_started_at,'
     '(SELECT system_identifier FROM pg_control_system())::text AS system_identifier'
 )
-PREFLIGHT_COUNT_TABLES = (
+PREFLIGHT_CORE_COUNT_TABLES = (
     'project',
     'environment',
     'environment_credential',
@@ -173,7 +174,20 @@ PREFLIGHT_COUNT_TABLES = (
     'artifact_registry',
     'pipeline',
     'pipeline_run',
-    'artifact',
+)
+PREFLIGHT_COUNT_TABLES = (
+    'project',
+    'environment',
+    'environment_access',
+    'environment_node_access',
+    'environment_credential',
+    'repository',
+    'repository_credential',
+    'artifact_registry',
+    'pipeline',
+    'pipeline_run',
+    'registry_artifact',
+    'pipeline_run_output',
 )
 
 
@@ -538,7 +552,7 @@ def scopes(metadata, project_ids):
             conditions[table] = f'pipeline_id IN ({pipelines})'
         elif table == 'pipeline_stage_registry':
             conditions[table] = f'stage_id IN ({pipeline_stages})'
-        elif table == 'artifact':
+        elif table == 'pipeline_run_output':
             conditions[table] = f'({project_match}) OR pipeline_run_id IN ({runs})' if has_projects else 'false'
         elif 'project_id' in columns:
             conditions[table] = project_match
@@ -552,8 +566,13 @@ def scopes(metadata, project_ids):
             conditions[table] = f'service_id IN ({services})' if has_projects else 'false'
         elif table.startswith('service_component_'):
             conditions[table] = f'service_component_id IN ({service_components})' if has_projects else 'false'
-        elif table == 'environment_credential':
+        elif table in ('environment_access', 'environment_node_access'):
             conditions[table] = f'environment_id IN (SELECT id FROM public.environment WHERE {project_match})' if has_projects else 'false'
+        elif table == 'environment_credential':
+            conditions[table] = (
+                f'access_id IN (SELECT id FROM public.environment_access WHERE environment_id IN (SELECT id FROM public.environment WHERE {project_match}))'
+                if has_projects else 'false'
+            )
         elif table in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding'):
             conditions[table] = f'pipeline_run_id IN ({runs})' if has_projects else 'false'
         elif table == 'deployment_dialogue_message':
@@ -569,7 +588,7 @@ def expand_dependencies(databases, data, conditions):
     repository_ids = {
         row['repository_id']
         for tables in data.values()
-        for table in ('pipeline', 'pipeline_snapshot', 'pipeline_run', 'artifact')
+        for table in ('pipeline', 'pipeline_snapshot', 'pipeline_run', 'registry_artifact', 'pipeline_run_output')
         for row in tables.get(table, [])
         if row.get('repository_id')
     }
@@ -734,7 +753,7 @@ def merge_project(data, keys, codecs=None):
                     if owners['pipeline'][row['pipeline_id']] == side
                 ]
         if 'pipeline_run' in owners:
-            for child in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding', 'artifact'):
+            for child in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding', 'pipeline_run_output'):
                 if child in tables:
                     tables[child] = [
                         row for row in tables[child]
@@ -780,8 +799,14 @@ def merged_rows_by_side(data, merged, credential_winners, mapping, codecs):
             project = projects_by_id.get(environment['project_id'])
             if project:
                 environment['code'] = project['code']
-        for credential in result[side].get('environment_credential', []):
+        for access in result[side].get('environment_access', []):
             for field in ('id', 'environment_id'):
+                access[field] = mapping.get(access[field], access[field])
+        for binding in result[side].get('environment_node_access', []):
+            for field in ('environment_id', 'access_id'):
+                binding[field] = mapping.get(binding[field], binding[field])
+        for credential in result[side].get('environment_credential', []):
+            for field in ('id', 'access_id'):
                 credential[field] = mapping.get(credential[field], credential[field])
         if codecs and 'repository_credential' in result[side]:
             for credential in result[side]['repository_credential']:
@@ -841,7 +866,7 @@ def aggregate(tables, parent, parent_id):
     if parent == 'pipeline_run':
         return {
             child: sorted((row for row in tables.get(child, []) if row['pipeline_run_id'] == parent_id), key=encode)
-            for child in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding', 'artifact')
+            for child in ('pipeline_stage_run', 'pipeline_run_archive', 'pipeline_run_version_binding', 'pipeline_run_output')
         }
     raise MergeError(f'Unsupported aggregate parent: {parent}')
 
@@ -874,7 +899,11 @@ def audit(databases, before, merged, mapping, conditions):
         for table, entries in before[side].items():
             for row in entries:
                 for field, target in REFERENCES.items():
-                    if table in ('deployment', 'pipeline_run') and field in ('environment_id', 'ssh_credential_id'):
+                    if table in ('deployment', 'pipeline_run') and field in ('environment_id', 'environment_access_id', 'ssh_credential_id'):
+                        continue
+                    if table == 'registry_artifact' and field in ('pipeline_run_id', 'repository_id', 'pipeline_id', 'pipeline_stage_id'):
+                        continue
+                    if table == 'pipeline_run_output' and field in ('repository_id', 'pipeline_id', 'pipeline_stage_id'):
                         continue
                     if row.get(field) and row[field] not in catalogs[side][target]:
                         inherited.add((table, field, mapping.get(row[field], row[field])))
@@ -889,11 +918,15 @@ def audit(databases, before, merged, mapping, conditions):
                     value = row.get(field)
                     if not value:
                         continue
-                    if table in ('deployment', 'pipeline_run') and field == 'ssh_credential_id':
+                    if table in ('deployment', 'pipeline_run') and field in ('environment_access_id', 'ssh_credential_id'):
                         continue
                     if table in ('deployment', 'pipeline_run') and field == 'environment_id':
                         if value in all_environments:
                             continue
+                    if table == 'registry_artifact' and field in ('pipeline_run_id', 'repository_id', 'pipeline_id', 'pipeline_stage_id'):
+                        continue
+                    if table == 'pipeline_run_output' and field in ('repository_id', 'pipeline_id', 'pipeline_stage_id'):
+                        continue
                     if table in HISTORICAL_STAGE_REF_TABLES and target == 'pipeline_stage' and value in all_superseded_stage_ids:
                         continue
                     if value not in known[target]:
@@ -914,7 +947,7 @@ def semantic_audit(tables):
         for table in (
             'application', 'version', 'service', 'deployment',
             'repository', 'repository_credential', 'artifact_registry',
-            'pipeline', 'pipeline_stage', 'pipeline_snapshot', 'pipeline_run', 'artifact',
+            'pipeline', 'pipeline_stage', 'pipeline_snapshot', 'pipeline_run', 'registry_artifact', 'pipeline_run_output',
         )
     }
     for service in tables.get('service', []):
@@ -965,11 +998,14 @@ def semantic_audit(tables):
         generated_version = indexes['version'].get(binding.get('generated_version_id'))
         require(not source_version or source_version['application_id'] == binding['application_id'], 'Run version binding source version mismatch')
         require(not generated_version or generated_version['application_id'] == binding['application_id'], 'Run version binding generated version mismatch')
-    for artifact in tables.get('artifact', []):
+    for artifact in tables.get('registry_artifact', []):
         run = indexes['pipeline_run'].get(artifact.get('pipeline_run_id'))
-        source = indexes['artifact'].get(artifact.get('source_artifact_id'))
-        require(not run or run['project_id'] == artifact['project_id'], 'Artifact/pipeline run project mismatch')
-        require(not source or source['pipeline_run_id'] == artifact['pipeline_run_id'], 'Artifact source lineage run mismatch')
+        require(not run or run['project_id'] == artifact['project_id'], 'Registry artifact/pipeline run project mismatch')
+    for output in tables.get('pipeline_run_output', []):
+        run = indexes['pipeline_run'].get(output.get('pipeline_run_id'))
+        source = indexes['pipeline_run_output'].get(output.get('source_output_id'))
+        require(not run or not output.get('project_id') or run['project_id'] == output['project_id'], 'Pipeline run output/pipeline run project mismatch')
+        require(not source or source['pipeline_run_id'] == output['pipeline_run_id'], 'Pipeline run output source lineage run mismatch')
 
 
 def table_order(metadata, conditions):
@@ -1315,9 +1351,14 @@ def run_preflight(args, key_sources):
             })
             continue
 
+        count_tables = (
+            PREFLIGHT_CORE_COUNT_TABLES
+            if repo_latest is not None and current_ver < repo_latest
+            else PREFLIGHT_COUNT_TABLES
+        )
         count_sql = ' UNION ALL '.join(
             f"SELECT '{table}' AS tbl, COUNT(*)::int AS cnt FROM public.{ident(table)}"
-            for table in PREFLIGHT_COUNT_TABLES
+            for table in count_tables
         )
         try:
             count_rows = db.query(count_sql)
@@ -1781,7 +1822,12 @@ def _format_check_lines(summary, include_blockers=True):
             parts.append(f'凭据 {creds.get("decrypted", 0)}/{creds.get("encrypted", 0)} 解密成功 (失败 {creds.get("failed", 0)})')
         counts = info.get('counts')
         if counts:
-            parts.append(f'project={counts.get("project", 0)}, pipeline_run={counts.get("pipeline_run", 0)}, artifact={counts.get("artifact", 0)}')
+            count_parts = [f'project={counts.get("project", 0)}', f'pipeline_run={counts.get("pipeline_run", 0)}']
+            if 'registry_artifact' in counts:
+                count_parts.append(f'registry_artifact={counts["registry_artifact"]}')
+            if 'pipeline_run_output' in counts:
+                count_parts.append(f'pipeline_run_output={counts["pipeline_run_output"]}')
+            parts.append(', '.join(count_parts))
         suffix = f' | {" | ".join(parts)}' if parts else ''
         lines.append(f'  {side} ({info.get("dsn_env", "")}): {info.get("status", "unknown")}{suffix}')
     if include_blockers and summary.get('blockers'):

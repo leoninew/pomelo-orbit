@@ -26,6 +26,7 @@ type Defaults struct {
 	AcmeProfile             string
 	AcmeEmail               string
 	DNSApiToken             string
+	LocalNodeId             string
 	LocalPlatform           string
 	LocalHost               string
 	LocalUsername           string
@@ -39,9 +40,11 @@ type StatusView struct {
 }
 
 type SaveEnvironmentInput struct {
-	TargetType string
-	Local      *environmentdto.LocalTargetInput
-	SSH        *environmentdto.SSHTargetInput
+	TargetType    string
+	Platform      string
+	WorkspaceRoot string
+	AccessName    string
+	SSH           *environmentdto.SSHAccessInput
 }
 
 type SSHCommandView struct {

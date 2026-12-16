@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS background_task (
     status TEXT NOT NULL,
     attempts INTEGER NOT NULL,
     max_attempts INTEGER NOT NULL,
+    target_node_id TEXT NOT NULL DEFAULT '',
     locked_by TEXT,
     locked_at DATETIME,
     started_at DATETIME,
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS background_task (
 );
 
 CREATE INDEX IF NOT EXISTS idx_background_task_status_created ON background_task(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_background_task_node_status_created ON background_task(target_node_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_background_task_locked_at ON background_task(locked_at);
 CREATE INDEX IF NOT EXISTS idx_background_task_type ON background_task(task_type);
 
@@ -161,7 +163,7 @@ CREATE INDEX IF NOT EXISTS idx_artifact_registry_credential ON artifact_registry
 
 CREATE TABLE IF NOT EXISTS environment_credential (
     id TEXT PRIMARY KEY,
-    environment_id TEXT NOT NULL UNIQUE REFERENCES environment(id) ON DELETE RESTRICT,
+    access_id TEXT NOT NULL UNIQUE REFERENCES environment_access(id) ON DELETE RESTRICT,
     public_key TEXT NOT NULL,
     encrypted_private_key TEXT NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
@@ -304,6 +306,8 @@ CREATE TABLE IF NOT EXISTS pipeline_run (
     environment_id TEXT,
     environment_target_type TEXT,
     environment_target_revision INTEGER,
+    environment_access_id TEXT,
+    environment_access_revision BIGINT,
     ssh_credential_id TEXT,
     ssh_credential_revision INTEGER,
     started_at DATETIME,
@@ -361,7 +365,37 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_run_version_binding_source_version
 CREATE INDEX IF NOT EXISTS idx_pipeline_run_version_binding_generated_version
     ON pipeline_run_version_binding(generated_version_id);
 
-CREATE TABLE IF NOT EXISTS artifact (
+CREATE TABLE IF NOT EXISTS registry_artifact (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES project(id),
+    artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
+    artifact_registry_name TEXT NOT NULL,
+    registry_host TEXT NOT NULL,
+    registry_namespace TEXT NOT NULL DEFAULT '',
+    image_name TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    image_ref TEXT NOT NULL,
+    remote_digest TEXT,
+    local_image_sha256 TEXT NOT NULL,
+    name TEXT NOT NULL,
+    pipeline_run_id TEXT NOT NULL,
+    repository_id TEXT NOT NULL DEFAULT '',
+    repository_name TEXT NOT NULL DEFAULT '',
+    pipeline_id TEXT NOT NULL DEFAULT '',
+    pipeline_name TEXT NOT NULL DEFAULT '',
+    pipeline_stage_id TEXT NOT NULL,
+    stage_name TEXT NOT NULL,
+    source_commit_sha TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_project ON registry_artifact(project_id, id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_registry_project ON registry_artifact(artifact_registry_id, project_id, id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_run ON registry_artifact(pipeline_run_id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_repository ON registry_artifact(repository_id);
+CREATE INDEX IF NOT EXISTS idx_registry_artifact_pipeline ON registry_artifact(pipeline_id);
+
+CREATE TABLE IF NOT EXISTS pipeline_run_output (
     id TEXT PRIMARY KEY,
     project_id TEXT REFERENCES project(id),
     pipeline_run_id TEXT NOT NULL,
@@ -378,19 +412,13 @@ CREATE TABLE IF NOT EXISTS artifact (
     value_format TEXT,
     image_ref TEXT,
     local_image_sha256 TEXT,
-    artifact_registry_id TEXT REFERENCES artifact_registry(id) ON DELETE SET NULL,
-    artifact_registry_name TEXT,
-    source_artifact_id TEXT,
-    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (source_artifact_id) REFERENCES artifact(id) ON DELETE SET NULL
+    source_output_id TEXT REFERENCES pipeline_run_output(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_artifact_run ON artifact(pipeline_run_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_registry ON artifact(artifact_registry_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_run_stage ON artifact(pipeline_run_id, pipeline_stage_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_repository ON artifact(repository_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_project ON artifact(project_id);
-CREATE INDEX IF NOT EXISTS idx_artifact_pipeline ON artifact(pipeline_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_run ON pipeline_run_output(pipeline_run_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_run_stage ON pipeline_run_output(pipeline_run_id, pipeline_stage_id);
+CREATE INDEX IF NOT EXISTS idx_pipeline_run_output_project ON pipeline_run_output(project_id);
 
 CREATE TABLE IF NOT EXISTS application (
     id TEXT PRIMARY KEY,
@@ -715,6 +743,8 @@ CREATE TABLE IF NOT EXISTS deployment (
     environment_id TEXT,
     environment_target_type TEXT,
     environment_target_revision BIGINT,
+    environment_access_id TEXT,
+    environment_access_revision BIGINT,
     ssh_credential_id TEXT,
     ssh_credential_revision BIGINT,
     gateway_application_id TEXT,
@@ -789,20 +819,49 @@ CREATE TABLE IF NOT EXISTS environment (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL UNIQUE,
     code TEXT NOT NULL UNIQUE,
-    target_type TEXT NOT NULL CHECK (target_type IN ('local', 'ssh')),
-    platform TEXT CHECK (platform IS NULL OR platform IN ('linux', 'windows')),
-    host TEXT,
-    port INTEGER CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
-    username TEXT,
+    platform TEXT NOT NULL CHECK (platform IN ('linux', 'windows')),
     workspace_root TEXT,
-    host_key_fingerprint TEXT,
-    host_identity_policy TEXT NOT NULL DEFAULT 'negotiated' CHECK (host_identity_policy IN ('negotiated', 'stable')),
     target_revision INTEGER NOT NULL CHECK (target_revision >= 1),
-    last_probe_revision INTEGER,
-    last_probe_status TEXT,
-    last_probe_at DATETIME,
-    last_probe_diagnostic TEXT,
     gateway_application_id TEXT UNIQUE,
     created_at DATETIME NOT NULL DEFAULT (datetime('now')),
     updated_at DATETIME NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS environment_access (
+    id TEXT PRIMARY KEY,
+    environment_id TEXT NOT NULL REFERENCES environment(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    target_type TEXT NOT NULL CHECK (target_type IN ('local', 'ssh')),
+    local_slot INTEGER,
+    local_node_id TEXT,
+    host TEXT,
+    port INTEGER CHECK (port IS NULL OR port BETWEEN 1 AND 65535),
+    username TEXT,
+    host_key_fingerprint TEXT,
+    host_identity_policy TEXT NOT NULL DEFAULT 'negotiated' CHECK (host_identity_policy IN ('negotiated', 'stable')),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+    last_probe_revision INTEGER,
+    last_probe_status TEXT,
+    last_probe_at DATETIME,
+    last_probe_diagnostic TEXT,
+    created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (environment_id, name),
+    UNIQUE (environment_id, local_slot),
+    CHECK (
+        (target_type = 'local' AND local_slot = 1)
+        OR (target_type = 'ssh' AND local_slot IS NULL AND local_node_id IS NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_environment_access_environment ON environment_access(environment_id);
+
+CREATE TABLE IF NOT EXISTS environment_node_access (
+    environment_id TEXT NOT NULL REFERENCES environment(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL,
+    access_id TEXT NOT NULL REFERENCES environment_access(id) ON DELETE CASCADE,
+    updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (environment_id, node_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_environment_node_access_access ON environment_node_access(access_id);

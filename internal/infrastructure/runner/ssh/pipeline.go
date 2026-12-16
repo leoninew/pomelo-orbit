@@ -29,23 +29,23 @@ type PipelineRuntime struct{ ssh *Runtime }
 func NewPipelineRuntime() *PipelineRuntime { return &PipelineRuntime{ssh: NewRuntime()} }
 
 func (runtime *PipelineRuntime) RuntimeForTarget(ctx context.Context, target environmentport.Target) (pipelinerunport.Workspace, pipelinerunport.ContainerRunner, pipelinerunport.ExecutionLogStore, error) {
-	if !target.Environment.IsSSH() || target.PrivateKey == nil ||
-		(target.Environment.SSH.Platform != model.EnvironmentPlatformWindows && target.Environment.SSH.Platform != model.EnvironmentPlatformLinux) {
+	if !target.IsSSH() || target.PrivateKey == nil ||
+		(target.Environment.Platform != model.EnvironmentPlatformWindows && target.Environment.Platform != model.EnvironmentPlatformLinux) {
 		return nil, nil, nil, errors.New("SSH pipeline target requires a supported platform and managed credential")
 	}
 	client, closeClient, err := runtime.ssh.openSFTP(ctx, target)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	root, err := newSFTPPathResolver(client, target.Environment.SSH.Platform).resolve(target.Environment.WorkspaceRoot)
+	root, err := newSFTPPathResolver(client, target.Environment.Platform).resolve(target.Environment.WorkspaceRoot)
 	closeClient()
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if target.Environment.SSH.Platform == model.EnvironmentPlatformWindows && !windowsDrivePath.MatchString(root) {
+	if target.Environment.Platform == model.EnvironmentPlatformWindows && !windowsDrivePath.MatchString(root) {
 		return nil, nil, nil, errors.New("windows SSH pipeline workspace must resolve to a drive-absolute path")
 	}
-	if target.Environment.SSH.Platform == model.EnvironmentPlatformLinux && !path.IsAbs(root) {
+	if target.Environment.Platform == model.EnvironmentPlatformLinux && !path.IsAbs(root) {
 		return nil, nil, nil, errors.New("linux SSH pipeline workspace must resolve to an absolute path")
 	}
 	root = path.Join(root, workspacepath.PipelineDirName)
@@ -204,7 +204,7 @@ func (logs *pipelineLogs) Writer(logPath string) (io.WriteCloser, error) {
 		closeClient()
 		return nil, fmt.Errorf("open remote stage log: %w", err)
 	}
-	if logs.workspace.target.Environment.SSH.Platform == model.EnvironmentPlatformWindows {
+	if logs.workspace.target.Environment.Platform == model.EnvironmentPlatformWindows {
 		if err := file.Close(); err != nil {
 			closeClient()
 			return nil, fmt.Errorf("close remote stage log: %w", err)
@@ -223,7 +223,7 @@ func (logs *pipelineLogs) Read(logPath string, offset int) ([]byte, int, error) 
 		return nil, offset, err
 	}
 	defer closeClient()
-	file, err := openStageLogFile(logs.workspace.ctx, logs.workspace.target.Environment.SSH.Platform, func() (*sftp.File, error) {
+	file, err := openStageLogFile(logs.workspace.ctx, logs.workspace.target.Environment.Platform, func() (*sftp.File, error) {
 		return client.Open(logPath)
 	})
 	if os.IsNotExist(err) {
@@ -332,53 +332,38 @@ type pipelineDockerRunner struct {
 	root    string
 }
 
-func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (err error) {
+func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (result pipelinerunport.PublishImageResult, err error) {
 	workspace := pipelineWorkspace{root: runner.root}
 	runPath, err := workspace.runPath(input.RunId)
 	if err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
 	directory := path.Join(runPath, "docker-config-"+idutil.NewId())
 	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
 	if err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
 	defer closeClient()
 	if err := client.Mkdir(directory); err != nil {
-		return fmt.Errorf("create remote Docker configuration: %w", err)
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("create remote Docker configuration: %w", err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		err = errors.Join(err, runner.removeDockerConfig(cleanupCtx, directory))
 	}()
-	platform := runner.target.Environment.SSH.Platform
+	platform := runner.target.Environment.Platform
 	if platform == model.EnvironmentPlatformLinux {
 		if err := client.Chmod(directory, 0o700); err != nil {
-			return fmt.Errorf("secure remote Docker configuration: %w", err)
+			return pipelinerunport.PublishImageResult{}, fmt.Errorf("secure remote Docker configuration: %w", err)
 		}
 	}
 	if err := writeWorkspaceFile(ctx, client, platform, path.Join(directory, "config.json"), pipelinerunner.FileStoreConfig(input.RegistryHost), 0o600, false, input.RunId); err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	log := &publishLogWriter{writer: input.LogWriter}
-	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string) error {
-		return runner.runDocker(ctx, args, stdin, log, log)
+	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {
+		return runner.runDocker(ctx, args, stdin, stdout, stderr)
 	})
-}
-
-type publishLogWriter struct {
-	mu     sync.Mutex
-	writer io.Writer
-}
-
-func (log *publishLogWriter) Write(content []byte) (int, error) {
-	if log.writer == nil {
-		return len(content), nil
-	}
-	log.mu.Lock()
-	defer log.mu.Unlock()
-	return log.writer.Write(content)
 }
 
 func (runner *pipelineDockerRunner) removeDockerConfig(ctx context.Context, directory string) error {
@@ -404,7 +389,7 @@ func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, 
 	for _, volume := range opts.Volumes {
 		host := normalizeRemotePath(volume.HostPath)
 		validHost := windowsDrivePath.MatchString(host)
-		if runner.target.Environment.SSH.Platform == model.EnvironmentPlatformLinux {
+		if runner.target.Environment.Platform == model.EnvironmentPlatformLinux {
 			validHost = path.IsAbs(host)
 		}
 		if !validHost || strings.Contains(host, ",") || !strings.HasPrefix(volume.ContainerPath, "/") || strings.Contains(volume.ContainerPath, ",") {
@@ -421,7 +406,7 @@ func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, 
 }
 
 func (runner *pipelineDockerRunner) runDocker(ctx context.Context, args []string, script string, stdout io.Writer, stderr io.Writer) error {
-	command, _, err := remoteCommand(runner.target.Environment.SSH.Platform, runner.root, "docker", args...)
+	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", args...)
 	if err != nil {
 		return err
 	}
@@ -481,7 +466,7 @@ func (runner *pipelineDockerRunner) RunCommand(ctx context.Context, opts pipelin
 		return "", ctx.Err()
 	}
 	if err != nil {
-		return "", fmt.Errorf("run SSH command artifact: %w: %s", err, boundedRemoteOutput(stderr.String()))
+		return "", formatRemoteCommandError("run SSH command artifact", err, stderr.String(), stdout.String())
 	}
 	return stdout.String(), nil
 }
@@ -490,7 +475,7 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 	if strings.TrimSpace(imageRef) == "" {
 		return "", errors.New("image reference is required")
 	}
-	command, _, err := remoteCommand(runner.target.Environment.SSH.Platform, runner.root, "docker", "image", "inspect", "--format", "{{.Id}}", imageRef)
+	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", "image", "inspect", "--format", "{{.Id}}", imageRef)
 	if err != nil {
 		return "", err
 	}
@@ -507,7 +492,7 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 	var stdout, stderr bytes.Buffer
 	session.Stdout, session.Stderr = &stdout, &stderr
 	if err := session.Run(command); err != nil {
-		return "", fmt.Errorf("inspect remote image: %w: %s", err, boundedRemoteOutput(stderr.String()))
+		return "", formatRemoteCommandError("inspect remote image", err, stderr.String(), stdout.String())
 	}
 	imageId := strings.TrimSpace(stdout.String())
 	if !strings.HasPrefix(imageId, "sha256:") || len(imageId) <= len("sha256:") {
@@ -519,7 +504,7 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 func (runner *pipelineDockerRunner) removeContainer(containerName string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command, _, err := remoteCommand(runner.target.Environment.SSH.Platform, runner.root, "docker", "rm", "--force", containerName)
+	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", "rm", "--force", containerName)
 	if err != nil {
 		return err
 	}
@@ -533,10 +518,10 @@ func (runner *pipelineDockerRunner) removeContainer(containerName string) error 
 		return err
 	}
 	defer func() { _ = session.Close() }()
-	var output bytes.Buffer
-	session.Stdout, session.Stderr = &output, &output
-	if err := session.Run(command); err != nil && !strings.Contains(output.String(), "No such container") {
-		return fmt.Errorf("clean up remote stage container: %w: %s", err, boundedRemoteOutput(output.String()))
+	var stdout, stderr bytes.Buffer
+	session.Stdout, session.Stderr = &stdout, &stderr
+	if err := session.Run(command); err != nil && !strings.Contains(stdout.String()+stderr.String(), "No such container") {
+		return formatRemoteCommandError("clean up remote stage container", err, stderr.String(), stdout.String())
 	}
 	return nil
 }

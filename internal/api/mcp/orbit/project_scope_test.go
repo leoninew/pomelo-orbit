@@ -87,7 +87,7 @@ func TestProjectScopeDoesNotRequireSuccessfulProbe(t *testing.T) {
 	for _, probeStatus := range []*string{nil, &failed} {
 		environment := readyEnvironmentView("project-1")
 		environment.TargetRevision++
-		environment.LastProbeStatus = probeStatus
+		environment.Accesses[0].LastProbeStatus = probeStatus
 		c := core{deps: Dependencies{
 			ActorUserId: "actor", Project: &readyProjectService{},
 			Environment: &environmentToolService{environment: environment}, Gateway: &readyGatewayService{},
@@ -98,6 +98,23 @@ func TestProjectScopeDoesNotRequireSuccessfulProbe(t *testing.T) {
 		if projectId, _, err := c.requireReadyEnvironment(context.Background()); err != nil || projectId != "project-1" {
 			t.Fatalf("project scope = %q, %v", projectId, err)
 		}
+	}
+}
+
+func TestProjectSummaryMarksEnvironmentReadyOnlyWhenNodeHasActiveAccess(t *testing.T) {
+	env := readyEnvironmentView("project-1")
+	env.ActiveAccessId = nil
+	env.Accesses[0].IsActiveOnNode = false
+	session := connectInMemory(t, newScopedServer(t, Dependencies{
+		Environment: &environmentToolService{environment: env},
+	}))
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_get_current_project"})
+	if err != nil || result.IsError {
+		t.Fatalf("CallTool(current project) = %+v, %v", result, err)
+	}
+	out := structuredOutput(t, result)
+	if out["environment_ready"] != false || out["current_node_id"] != "node-a" || out["active_access_id"] != nil {
+		t.Fatalf("summary without active access = %#v", out)
 	}
 }
 
@@ -233,7 +250,11 @@ func TestProjectLevelToolSchemasOmitProjectId(t *testing.T) {
 	if _, ok := selectSchema.Properties["project_id"]; !ok {
 		t.Fatal("orbit_select_project must require project_id")
 	}
-	for _, name := range []string{"orbit_list_applications", "orbit_create_application", "orbit_list_routes", "orbit_create_route", "orbit_list_gateways", "orbit_provision_gateway", "orbit_get_project_environment"} {
+	for _, name := range []string{
+		"orbit_list_applications", "orbit_create_application", "orbit_list_routes", "orbit_create_route",
+		"orbit_list_gateways", "orbit_provision_gateway", "orbit_get_project_environment",
+		"orbit_create_environment_access", "orbit_update_environment_access", "orbit_delete_environment_access", "orbit_activate_environment_access",
+	} {
 		schema := toolInputSchema(t, byName[name])
 		if _, ok := schema.Properties["project_id"]; ok {
 			t.Fatalf("%s schema still has project_id", name)

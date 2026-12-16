@@ -13,6 +13,7 @@ sql:
         emit_interface: true
         rename: &go_identifier_renames
           id: Id
+          access_id: AccessId
           application_id: ApplicationId
           artifact_id: ArtifactId
           artifact_registry_id: ArtifactRegistryId
@@ -24,12 +25,15 @@ sql:
           created_from_version_id: CreatedFromVersionId
           deployment_id: DeploymentId
           current_deployment_id: CurrentDeploymentId
+          environment_access_id: EnvironmentAccessId
           environment_id: EnvironmentId
           fixed_version_id: FixedVersionId
           gateway_application_id: GatewayApplicationId
           generated_version_id: GeneratedVersionId
           git_credential_id: GitCredentialId
+          local_node_id: LocalNodeId
           mcp_access_token: MCPAccessToken
+          node_id: NodeId
           oauth_provider_id: OAuthProviderId
           permission_id: PermissionId
           pipeline_id: PipelineId
@@ -42,13 +46,14 @@ sql:
           service_component_id: ServiceComponentId
           service_id: ServiceId
           snapshot_id: SnapshotId
-          source_artifact_id: SourceArtifactId
+          source_output_id: SourceOutputId
           source_pipeline_id: SourcePipelineId
           source_template_stage_id: SourceTemplateStageId
           source_version_component_id: SourceVersionComponentId
           source_version_id: SourceVersionId
           ssh_credential_id: SSHCredentialId
           stage_id: StageId
+          target_node_id: TargetNodeId
           user_id: UserId
           version_component_id: VersionComponentId
           version_id: VersionId

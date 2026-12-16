@@ -10,31 +10,28 @@ import (
 )
 
 type Querier interface {
-	ArtifactById(ctx context.Context, arg ArtifactByIdParams) (ArtifactByIdRow, error)
 	BeginPipelineRun(ctx context.Context, arg BeginPipelineRunParams) (int64, error)
 	BeginPipelineStageRun(ctx context.Context, arg BeginPipelineStageRunParams) (int64, error)
 	CancelPipelineRun(ctx context.Context, arg CancelPipelineRunParams) (int64, error)
 	CancelRunningPipelineStageRuns(ctx context.Context, arg CancelRunningPipelineStageRunsParams) (int64, error)
-	CommandArtifactByRunStageAndName(ctx context.Context, arg CommandArtifactByRunStageAndNameParams) (CommandArtifactByRunStageAndNameRow, error)
+	CommandOutputByRunStageAndName(ctx context.Context, arg CommandOutputByRunStageAndNameParams) (CommandOutputByRunStageAndNameRow, error)
 	CompletePipelineRun(ctx context.Context, arg CompletePipelineRunParams) (int64, error)
 	CompletePipelineRunVersionBinding(ctx context.Context, arg CompletePipelineRunVersionBindingParams) error
 	CompletePipelineStageRun(ctx context.Context, arg CompletePipelineStageRunParams) (int64, error)
 	CountActivePipelineRunsByPipeline(ctx context.Context, arg CountActivePipelineRunsByPipelineParams) (int64, error)
 	CountActivePipelineRunsByRepository(ctx context.Context, arg CountActivePipelineRunsByRepositoryParams) (int64, error)
-	CountArtifacts(ctx context.Context, arg CountArtifactsParams) (int64, error)
 	CountCDConfigurationReferences(ctx context.Context, projectID sql.NullString) (int64, error)
 	CountPipelineRuns(ctx context.Context, arg CountPipelineRunsParams) (int64, error)
 	DeletePipelineRun(ctx context.Context, arg DeletePipelineRunParams) error
-	DeletePipelineRunArtifacts(ctx context.Context, arg DeletePipelineRunArtifactsParams) error
+	DeletePipelineRunOutputs(ctx context.Context, arg DeletePipelineRunOutputsParams) error
 	DeletePipelineRunVersionBinding(ctx context.Context, arg DeletePipelineRunVersionBindingParams) error
 	DeletePipelineStageRuns(ctx context.Context, arg DeletePipelineStageRunsParams) error
-	InsertArtifact(ctx context.Context, arg InsertArtifactParams) error
 	InsertPipelineRun(ctx context.Context, arg InsertPipelineRunParams) error
+	InsertPipelineRunOutput(ctx context.Context, arg InsertPipelineRunOutputParams) error
 	InsertPipelineRunVersionBinding(ctx context.Context, arg InsertPipelineRunVersionBindingParams) error
 	InsertPipelineStageRun(ctx context.Context, arg InsertPipelineStageRunParams) error
 	InsertRunArchive(ctx context.Context, arg InsertRunArchiveParams) error
-	ListArtifacts(ctx context.Context, arg ListArtifactsParams) ([]ListArtifactsRow, error)
-	ListArtifactsByRun(ctx context.Context, arg ListArtifactsByRunParams) ([]ListArtifactsByRunRow, error)
+	ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]ListPipelineRunOutputsByRunRow, error)
 	ListPipelineRuns(ctx context.Context, arg ListPipelineRunsParams) ([]ListPipelineRunsRow, error)
 	ListPipelineStageRuns(ctx context.Context, arg ListPipelineStageRunsParams) ([]PipelineStageRun, error)
 	PipelineRunById(ctx context.Context, arg PipelineRunByIdParams) (PipelineRunByIdRow, error)

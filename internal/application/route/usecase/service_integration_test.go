@@ -651,18 +651,27 @@ func seedRouteTestGateway(t *testing.T, database *sql.DB) {
 		Id:             "01KROUTEENVIRONMENT0000001",
 		ProjectId:      projectId,
 		Code:           "route-test",
-		TargetType:     model.EnvironmentTargetTypeSSH,
+		Platform:       model.EnvironmentPlatformLinux,
 		WorkspaceRoot:  "/srv/pomelo-orbit",
 		TargetRevision: 1,
+	}
+	if err := environmentRepo.CreateEnvironment(ctx, environment); err != nil {
+		t.Fatalf("seed route environment: %v", err)
+	}
+	if err := environmentRepo.CreateEnvironmentAccess(ctx, model.EnvironmentAccess{
+		Id:            "01KROUTEENVACCESS000000001",
+		EnvironmentId: environment.Id,
+		Name:          "ssh-primary",
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Revision:      1,
 		SSH: &model.EnvironmentSSHTarget{
-			Platform: model.EnvironmentPlatformLinux, Host: "192.0.2.10", Port: 22, Username: "deploy",
+			Host: "192.0.2.10", Port: 22, Username: "deploy",
 			CredentialId: "route-test-credential", CredentialRevision: 1,
 			HostKeyFingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated,
 		},
-	}
-	if err := environmentRepo.CreateEnvironment(ctx, environment); err != nil {
-		t.Fatalf("seed route environment: %v", err)
+	}); err != nil {
+		t.Fatalf("seed route environment access: %v", err)
 	}
 	bound, err := environmentRepo.BindGatewayApplication(ctx, environment.Id, app.Id)
 	if err != nil {

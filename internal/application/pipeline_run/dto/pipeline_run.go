@@ -48,10 +48,17 @@ type PipelineRunWaitResult struct {
 }
 
 type ArtifactListInput struct {
-	ProjectId    string
-	RepositoryId string
-	PipelineId   string
-	Search       string
-	Page         int
-	PerPage      int
+	ProjectId          string
+	ArtifactRegistryId string
+	RepositoryId       string
+	PipelineId         string
+	ImageName          string
+	Search             string
+	Page               int
+	PerPage            int
+}
+
+type PipelineRunOutputs struct {
+	Outputs   []model.PipelineRunOutput
+	Artifacts []model.RegistryArtifact
 }

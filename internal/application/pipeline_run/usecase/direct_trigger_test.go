@@ -58,8 +58,11 @@ func TestTriggerPipelineRejectsUnconfiguredWorkspaceBeforeCreatingSnapshot(t *te
 			pipeline:    pipelineStore,
 			pipelineRun: runStore,
 		},
-		targetResolver: directTriggerTargetResolver{environment: model.Environment{Id: "env-1", ProjectId: projectId, TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: "/srv/orbit", TargetRevision: 1}},
-		workspace:      directTriggerFailingWorkspace{err: errors.New("project environment is not configured")},
+		targetResolver: directTriggerTargetResolver{target: environmentport.Target{
+			Environment: model.Environment{Id: "env-1", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1},
+			Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "env-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
+		}},
+		workspace: directTriggerFailingWorkspace{err: errors.New("project environment is not configured")},
 	}
 
 	_, err := service.TriggerPipeline(context.Background(), "user-1", projectId, pipeline.Id, "release")
@@ -104,8 +107,11 @@ func TestRetryPipelineRunRejectsUnconfiguredWorkspaceBeforeCreatingSnapshot(t *t
 			pipeline:    pipelineStore,
 			pipelineRun: runStore,
 		},
-		targetResolver: directTriggerTargetResolver{environment: model.Environment{Id: "env-1", ProjectId: projectId, TargetType: model.EnvironmentTargetTypeLocal, WorkspaceRoot: "/srv/orbit", TargetRevision: 1}},
-		workspace:      directTriggerFailingWorkspace{err: errors.New("project environment is not configured")},
+		targetResolver: directTriggerTargetResolver{target: environmentport.Target{
+			Environment: model.Environment{Id: "env-1", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1},
+			Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "env-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
+		}},
+		workspace: directTriggerFailingWorkspace{err: errors.New("project environment is not configured")},
 	}
 
 	_, err := service.RetryPipelineRun(context.Background(), "user-1", projectId, "run-1")
@@ -207,14 +213,14 @@ func (directTriggerFailingWorkspace) DockerStageMounts(context.Context, string, 
 }
 
 type directTriggerTargetResolver struct {
-	environment model.Environment
-	err         error
+	target environmentport.Target
+	err    error
 }
 
 func (resolver directTriggerTargetResolver) ResolveProjectTarget(context.Context, string) (environmentport.Target, error) {
-	return environmentport.Target{Environment: resolver.environment}, resolver.err
+	return resolver.target, resolver.err
 }
 
-func (w directTriggerFailingWorkspace) WorkspaceForTarget(context.Context, model.Environment) (pipelinerunport.Workspace, error) {
+func (w directTriggerFailingWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
 	return nil, w.err
 }

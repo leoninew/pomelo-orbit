@@ -11,24 +11,30 @@ import (
 )
 
 type Repository interface {
-	Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int) error
+	Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error
 	FindById(ctx context.Context, id string) (*Task, error)
 }
 
 type Service struct {
 	repo               Repository
 	defaultMaxAttempts int
+	nodeId             string
 }
 
 type CreateInput struct {
-	Id          string
-	TaskType    string
-	Payload     json.RawMessage
-	PayloadJSON string
+	Id           string
+	TaskType     string
+	Payload      json.RawMessage
+	PayloadJSON  string
+	TargetNodeId string
 }
 
-func New(repo Repository, defaultMaxAttempts int) Service {
-	return Service{repo: repo, defaultMaxAttempts: defaultMaxAttempts}
+func New(repo Repository, defaultMaxAttempts int, nodeId string) Service {
+	return Service{
+		repo:               repo,
+		defaultMaxAttempts: defaultMaxAttempts,
+		nodeId:             strings.ToLower(strings.TrimSpace(nodeId)),
+	}
 }
 
 func (s Service) Create(ctx context.Context, input CreateInput) (*Task, error) {
@@ -54,7 +60,11 @@ func (s Service) Create(ctx context.Context, input CreateInput) (*Task, error) {
 	if id == "" {
 		id = idutil.NewId()
 	}
-	if err := s.repo.Enqueue(ctx, id, taskType, payloadJSON, s.defaultMaxAttempts); err != nil {
+	targetNodeId := strings.ToLower(strings.TrimSpace(input.TargetNodeId))
+	if targetNodeId == "" {
+		targetNodeId = s.nodeId
+	}
+	if err := s.repo.Enqueue(ctx, id, taskType, payloadJSON, s.defaultMaxAttempts, targetNodeId); err != nil {
 		return nil, fmt.Errorf("enqueue task: %w", err)
 	}
 	item, err := s.repo.FindById(ctx, id)

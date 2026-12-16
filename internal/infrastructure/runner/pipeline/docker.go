@@ -3,32 +3,38 @@ package pipelinerunner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 )
 
+var pushDigestPattern = regexp.MustCompile(`(?i)digest:\s*(sha256:[0-9a-f]{64})`)
+
 type DockerRunner struct{}
 
-func (DockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (err error) {
+func (DockerRunner) PublishImage(ctx context.Context, input pipelinerunport.PublishImageInput) (result pipelinerunport.PublishImageResult, err error) {
 	directory, err := os.MkdirTemp("", "pomelo-orbit-docker-config-*")
 	if err != nil {
-		return fmt.Errorf("create temporary Docker configuration: %w", err)
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("create temporary Docker configuration: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(directory)) }()
 	if err := os.WriteFile(filepath.Join(directory, "config.json"), FileStoreConfig(input.RegistryHost), 0o600); err != nil {
-		return err
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	return PublishWithDocker(input, directory, func(args []string, stdin string) error {
+	return PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {
 		cmd := exec.CommandContext(ctx, "docker", args...)
 		cmd.Stdin = strings.NewReader(stdin)
-		cmd.Stdout, cmd.Stderr = input.LogWriter, input.LogWriter
+		cmd.Stdout, cmd.Stderr = stdout, stderr
 		return cmd.Run()
 	})
 }
@@ -37,17 +43,159 @@ func FileStoreConfig(host string) []byte {
 	return fmt.Appendf(nil, `{"auths":{%q:{}}}`, host)
 }
 
-func PublishWithDocker(input pipelinerunport.PublishImageInput, directory string, run func(args []string, stdin string) error) error {
-	if err := run([]string{"--config", directory, "login", "--username", input.Username, "--password-stdin", input.RegistryHost}, input.Password+"\n"); err != nil {
-		return fmt.Errorf("docker login: %w", err)
+const (
+	maxPublishErrorLines = 5
+	maxPublishErrorRunes = 512
+)
+
+func PublishWithDocker(input pipelinerunport.PublishImageInput, directory string, run func(args []string, stdin string, stdout, stderr io.Writer) error) (pipelinerunport.PublishImageResult, error) {
+	logWriter := &syncWriter{writer: input.LogWriter}
+	if _, err := runPublishStep("docker login", []string{"--config", directory, "login", "--username", input.Username, "--password-stdin", input.RegistryHost}, input.Password+"\n", logWriter, run); err != nil {
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	if err := run([]string{"tag", input.ImageId, input.TargetRef}, ""); err != nil {
-		return fmt.Errorf("docker tag: %w", err)
+	if _, err := runPublishStep("docker tag", []string{"tag", input.ImageId, input.TargetRef}, "", logWriter, run); err != nil {
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	if err := run([]string{"--config", directory, "push", input.TargetRef}, ""); err != nil {
-		return fmt.Errorf("docker push: %w", err)
+	pushOutput, err := runPublishStep("docker push", []string{"--config", directory, "push", input.TargetRef}, "", logWriter, run)
+	if err != nil {
+		return pipelinerunport.PublishImageResult{}, err
 	}
-	return nil
+	digest := ExtractPushDigest(pushOutput)
+	if digest == "" && strings.TrimSpace(input.TargetRef) != "" {
+		var inspectOutput bytes.Buffer
+		if err := run([]string{"image", "inspect", "--format", "{{json .RepoDigests}}", input.TargetRef}, "", &inspectOutput, io.Discard); err == nil {
+			digest = MatchRepoDigest(inspectOutput.String(), input.TargetRef)
+		}
+	}
+	return pipelinerunport.PublishImageResult{RemoteDigest: digest}, nil
+}
+
+func runPublishStep(step string, args []string, stdin string, logWriter io.Writer, run func(args []string, stdin string, stdout, stderr io.Writer) error) (string, error) {
+	var stdoutBuf, stderrBuf bytes.Buffer
+	stdoutWriter := io.MultiWriter(&stdoutBuf, logWriter)
+	stderrWriter := io.MultiWriter(&stderrBuf, logWriter)
+	if err := run(args, stdin, stdoutWriter, stderrWriter); err != nil {
+		if detail := publishFailureDetail(stderrBuf.String(), stdoutBuf.String()); detail != "" {
+			return "", fmt.Errorf("%s: %w: %s", step, err, detail)
+		}
+		return "", fmt.Errorf("%s: %w", step, err)
+	}
+	return stdoutBuf.String() + "\n" + stderrBuf.String(), nil
+}
+
+func publishFailureDetail(stderrText, stdoutText string) string {
+	detail := tailMeaningfulLines(stderrText, maxPublishErrorLines, maxPublishErrorRunes)
+	if detail != "" {
+		return detail
+	}
+	return tailMeaningfulLines(stdoutText, maxPublishErrorLines, maxPublishErrorRunes)
+}
+
+func tailMeaningfulLines(output string, maxLines, maxRunes int) string {
+	normalized := strings.ReplaceAll(output, "\r\n", "\n")
+	rawLines := strings.Split(normalized, "\n")
+	lines := make([]string, 0, len(rawLines))
+	for _, rawLine := range rawLines {
+		// Progress bars overwrite the same line using '\r'; keep only the final segment.
+		if idx := strings.LastIndex(rawLine, "\r"); idx >= 0 {
+			rawLine = rawLine[idx+1:]
+		}
+		if trimmed := strings.TrimSpace(rawLine); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	joined := strings.Join(lines, " | ")
+	runes := []rune(joined)
+	if len(runes) > maxRunes {
+		return string(runes[len(runes)-maxRunes:])
+	}
+	return joined
+}
+
+func ExtractPushDigest(output string) string {
+	matches := pushDigestPattern.FindAllStringSubmatch(output, -1)
+	if len(matches) == 0 {
+		return ""
+	}
+	return strings.ToLower(matches[len(matches)-1][1])
+}
+
+func MatchRepoDigest(repoDigestsJSON string, targetRef string) string {
+	var digests []string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(repoDigestsJSON)), &digests); err != nil {
+		return ""
+	}
+	address := imageAddressWithoutTag(targetRef)
+	if address == "" {
+		return ""
+	}
+	candidates := []string{address}
+	if strings.HasPrefix(address, "docker.io/library/") {
+		candidates = append(candidates, strings.TrimPrefix(address, "docker.io/library/"), strings.TrimPrefix(address, "docker.io/"))
+	} else if strings.HasPrefix(address, "docker.io/") {
+		candidates = append(candidates, strings.TrimPrefix(address, "docker.io/"))
+	}
+	for _, prefix := range candidates {
+		needle := strings.ToLower(prefix) + "@sha256:"
+		for _, entry := range digests {
+			lower := strings.ToLower(strings.TrimSpace(entry))
+			if !strings.HasPrefix(lower, needle) {
+				continue
+			}
+			digest := lower[len(prefix)+1:]
+			if isValidSha256Digest(digest) {
+				return digest
+			}
+		}
+	}
+	return ""
+}
+
+func imageAddressWithoutTag(ref string) string {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return ""
+	}
+	if at := strings.Index(ref, "@"); at >= 0 {
+		ref = ref[:at]
+	}
+	lastSlash := strings.LastIndex(ref, "/")
+	if colon := strings.LastIndex(ref, ":"); colon > lastSlash {
+		return ref[:colon]
+	}
+	return ref
+}
+
+func isValidSha256Digest(value string) bool {
+	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+64 {
+		return false
+	}
+	for _, ch := range value[len("sha256:"):] {
+		if (ch < '0' || ch > '9') && (ch < 'a' || ch > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+type syncWriter struct {
+	mu     sync.Mutex
+	writer io.Writer
+}
+
+func (w *syncWriter) Write(content []byte) (int, error) {
+	if w.writer == nil {
+		return len(content), nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writer.Write(content)
 }
 
 func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, string, error) {
@@ -79,11 +227,17 @@ func (DockerRunner) ImageId(ctx context.Context, imageRef string) (string, error
 	if imageRef == "" {
 		return "", fmt.Errorf("image reference is required")
 	}
-	output, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", imageRef).Output()
-	if err != nil {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", imageRef)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if detail := publishFailureDetail(stderr.String(), stdout.String()); detail != "" {
+			return "", fmt.Errorf("inspect local image %s: %w: %s", imageRef, err, detail)
+		}
 		return "", fmt.Errorf("inspect local image %s: %w", imageRef, err)
 	}
-	imageId := strings.TrimSpace(string(output))
+	imageId := strings.TrimSpace(stdout.String())
 	if !strings.HasPrefix(imageId, "sha256:") || len(imageId) <= len("sha256:") {
 		return "", fmt.Errorf("inspect local image %s returned invalid image Id", imageRef)
 	}
@@ -104,9 +258,8 @@ func (DockerRunner) RunCommand(ctx context.Context, opts pipelinerunport.RunOpti
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr
 		}
-		message := strings.TrimSpace(stderr.String())
-		if message != "" {
-			return "", fmt.Errorf("run command collector: %w: %s", err, message)
+		if detail := publishFailureDetail(stderr.String(), stdout.String()); detail != "" {
+			return "", fmt.Errorf("run command collector: %w: %s", err, detail)
 		}
 		return "", fmt.Errorf("run command collector: %w", err)
 	}
@@ -161,6 +314,9 @@ func removeContainer(containerName string) error {
 	defer cancel()
 	output, err := exec.CommandContext(ctx, "docker", "rm", "--force", containerName).CombinedOutput()
 	if err != nil && !strings.Contains(string(output), "No such container") {
+		if detail := publishFailureDetail(string(output), ""); detail != "" {
+			return fmt.Errorf("docker rm --force %s: %w: %s", containerName, err, detail)
+		}
 		return fmt.Errorf("docker rm --force %s: %w", containerName, err)
 	}
 	return nil

@@ -51,7 +51,7 @@
           </thead>
           <tbody>
             <tr v-for="deployment in deployments" :key="deployment.id">
-              <td class="break-all font-mono text-sm">
+              <td class="break-all text-sm">
                 <router-link :to="`/deployment/${deployment.id}`" class="app-link">
                   {{ deployment.id }}
                 </router-link>

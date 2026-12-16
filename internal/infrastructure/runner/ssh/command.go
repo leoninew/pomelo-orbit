@@ -22,7 +22,7 @@ func (r *CommandRunner) Open(ctx context.Context, target environmentport.Target)
 	if err != nil {
 		return nil, err
 	}
-	return &commandSession{client: client, platform: target.Environment.SSH.Platform, fingerprint: fingerprint}, nil
+	return &commandSession{client: client, platform: target.Environment.Platform, fingerprint: fingerprint}, nil
 }
 
 type commandSession struct {

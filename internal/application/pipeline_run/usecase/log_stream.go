@@ -14,6 +14,7 @@ func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runI
 		return logstream.Subscription{}, err
 	}
 	environment := log.environment
+	initialTarget := log.target
 	source := logstream.SourceId(fmt.Sprintf("ci:%s:%s:%s:%s:%d:%s", projectId, log.stage.PipelineRunId, log.stage.Id, environment.Id, environment.TargetRevision, environment.WorkspaceRoot))
 	return logstream.File(source, cursor, log.stage.Status, log.reader, func(ctx context.Context) (string, error) {
 		currentRun, err := s.loadPipelineRunForUser(ctx, userId, projectId, runId)
@@ -24,14 +25,18 @@ func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runI
 		if err != nil || currentEnvironment.Id != environment.Id || currentEnvironment.TargetRevision != environment.TargetRevision {
 			return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
 		}
-		if environment.IsSSH() {
-			target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
-			if err != nil {
-				return "", err
-			}
-			if err := verifyRunTargetSnapshot(currentRun, target.Environment); err != nil {
-				return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
-			}
+		currentTarget, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
+		if err != nil {
+			return "", err
+		}
+		if currentTarget.Environment.Id != environment.Id ||
+			currentTarget.Environment.TargetRevision != environment.TargetRevision ||
+			currentTarget.Access.Id != initialTarget.Access.Id ||
+			currentTarget.Access.Revision != initialTarget.Access.Revision ||
+			(initialTarget.IsSSH() && (!currentTarget.IsSSH() ||
+				currentTarget.Access.SSH.CredentialId != initialTarget.Access.SSH.CredentialId ||
+				currentTarget.Access.SSH.CredentialRevision != initialTarget.Access.SSH.CredentialRevision)) {
+			return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
 		}
 		currentStage, err := s.stageForLog(ctx, projectId, currentRun.Id, stageId)
 		return currentStage.Status, err

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 	"github.com/leoninew/pomelo-orbit/internal/common/workspacepath"
-	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 type PhysicalWorkspaceResolver func(ctx context.Context, logicalWorkspaceRoot string) (string, error)
@@ -42,11 +42,11 @@ func NewWithProjectResolver(workspaceRoot string, resolver PhysicalWorkspaceReso
 	}
 }
 
-func (w *Workspace) WorkspaceForTarget(ctx context.Context, environment model.Environment) (pipelinerunport.Workspace, error) {
-	if !environment.IsLocal() {
+func (w *Workspace) WorkspaceForTarget(ctx context.Context, target environmentport.Target) (pipelinerunport.Workspace, error) {
+	if !target.IsLocal() {
 		return nil, fmt.Errorf("pipeline target requires a local Environment")
 	}
-	root := strings.TrimSpace(environment.WorkspaceRoot)
+	root := strings.TrimSpace(target.Environment.WorkspaceRoot)
 	if root == "" {
 		return nil, fmt.Errorf("project Environment workspace root is required")
 	}

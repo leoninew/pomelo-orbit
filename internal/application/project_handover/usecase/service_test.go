@@ -278,10 +278,13 @@ func TestRemapDefinitionsPreserveServiceAndRouteState(t *testing.T) {
 
 func testPackage() handoverdto.Package {
 	return handoverdto.Package{
-		Format:       handoverdto.Format,
-		Version:      handoverdto.FormatVersion,
-		Project:      projectdto.ProjectDefinition{Name: "Source", Code: "source", IsActive: true},
-		Environment:  environmentdto.TargetDefinition{TargetType: "local", WorkspaceRoot: "/srv/orbit", TargetRevision: 1},
+		Format:  handoverdto.Format,
+		Version: handoverdto.FormatVersion,
+		Project: projectdto.ProjectDefinition{Name: "Source", Code: "source", IsActive: true},
+		Environment: environmentdto.TargetDefinition{
+			Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1,
+			Accesses: []environmentdto.AccessDefinition{{Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1}},
+		},
 		Applications: []applicationdto.ApplicationDefinition{},
 		Services:     []servicedto.ServiceDefinition{},
 		Routes:       []routedto.RouteDefinitionInput{},
@@ -342,7 +345,10 @@ func TestImportDocumentRejectsInvalidEnvironmentCredentialKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item.Environment.Credential = &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: encrypted}
+	item.Environment.Accesses = []environmentdto.AccessDefinition{{
+		Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		Credential: &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: encrypted},
+	}}
 	document, err := handoverdto.Encode(item)
 	if err != nil {
 		t.Fatal(err)
@@ -364,16 +370,18 @@ func assertImportDocumentDecryptsCredential(t *testing.T, decryptionKey string, 
 	environment := &testEnvironmentDomain{calls: &calls}
 	service := newTestServiceWithEnvironment(&calls, environment)
 	item := testPackage()
-	item.Environment.TargetType = model.EnvironmentTargetTypeSSH
 	item.Environment.TargetRevision = 9
-	item.Environment.SSH = &environmentdto.SSHDefinition{
-		HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable, HostKeyFingerprint: "SHA256:stable", CredentialRevision: 3,
-	}
 	encrypted, err := security.EncryptString(encryptionKey, "PRIVATE KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	item.Environment.Credential = &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: encrypted}
+	item.Environment.Accesses = []environmentdto.AccessDefinition{{
+		Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 4,
+		SSH: &environmentdto.SSHDefinition{
+			HostIdentityPolicy: model.EnvironmentHostIdentityPolicyStable, HostKeyFingerprint: "SHA256:stable", CredentialRevision: 3,
+		},
+		Credential: &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: encrypted},
+	}}
 	document, err := handoverdto.Encode(item)
 	if err != nil {
 		t.Fatal(err)
@@ -387,24 +395,28 @@ func assertImportDocumentDecryptsCredential(t *testing.T, decryptionKey string, 
 	if len(calls) < 2 || calls[1] != "environment.handover.save" {
 		t.Fatalf("ImportDocument() calls = %v, want environment save", calls)
 	}
-	if environment.saved == nil || environment.saved.Credential == nil || environment.saved.Credential.PrivateKey != "PRIVATE KEY" || environment.saved.Credential.EncryptedPrivateKey != "" {
+	if environment.saved == nil || len(environment.saved.Accesses) != 1 || environment.saved.Accesses[0].Credential == nil || environment.saved.Accesses[0].Credential.PrivateKey != "PRIVATE KEY" || environment.saved.Accesses[0].Credential.EncryptedPrivateKey != "" {
 		t.Fatalf("saved environment credential = %+v", environment.saved)
 	}
-	if !reflect.DeepEqual(environment.saved.SSH, item.Environment.SSH) || environment.saved.TargetRevision != item.Environment.TargetRevision {
+	if !reflect.DeepEqual(environment.saved.Accesses[0].SSH, item.Environment.Accesses[0].SSH) || environment.saved.TargetRevision != item.Environment.TargetRevision {
 		t.Fatalf("handover changed host identity: %+v", environment.saved)
 	}
 }
 
 func TestEncryptPackagePrivateKeyRemovesPlaintext(t *testing.T) {
 	item := testPackage()
-	item.Environment.Credential = &environmentdto.SSHCredentialDefinition{PrivateKey: "PRIVATE KEY"}
+	item.Environment.Accesses = []environmentdto.AccessDefinition{{
+		Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		Credential: &environmentdto.SSHCredentialDefinition{PrivateKey: "PRIVATE KEY"},
+	}}
 	if err := encryptPackagePrivateKey(testHandoverSecretKey, &item); err != nil {
 		t.Fatal(err)
 	}
-	if item.Environment.Credential.PrivateKey != "" || item.Environment.Credential.EncryptedPrivateKey == "" {
-		t.Fatalf("encrypted package credential = %+v", item.Environment.Credential)
+	credential := item.Environment.Accesses[0].Credential
+	if credential.PrivateKey != "" || credential.EncryptedPrivateKey == "" {
+		t.Fatalf("encrypted package credential = %+v", credential)
 	}
-	plain, err := security.DecryptString(testHandoverSecretKey, item.Environment.Credential.EncryptedPrivateKey)
+	plain, err := security.DecryptString(testHandoverSecretKey, credential.EncryptedPrivateKey)
 	if err != nil || plain != "PRIVATE KEY" {
 		t.Fatalf("encrypted package credential decrypted = %q, %v", plain, err)
 	}
@@ -415,7 +427,10 @@ func TestImportDocumentSkipsEnvironmentAndCredentialWhenNotOverridden(t *testing
 	environment := &testEnvironmentDomain{calls: &calls}
 	service := newTestServiceWithEnvironment(&calls, environment)
 	item := testPackage()
-	item.Environment.Credential = &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: "not-a-valid-token"}
+	item.Environment.Accesses = []environmentdto.AccessDefinition{{
+		Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		Credential: &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: "not-a-valid-token"},
+	}}
 	document, err := handoverdto.Encode(item)
 	if err != nil {
 		t.Fatal(err)

@@ -95,17 +95,17 @@ export function statusTone(status: string): BadgeTone {
  */
 export function statusColor(status: string | undefined): string {
   if (!status) {
-    return '#94a3b8'; // slate-400，无状态时
+    return '#707a8c';
   }
 
   const colors: Record<string, string> = {
-    waiting_to_run: '#d97706', // amber-600
-    running: '#2563eb', // blue-600
-    ran_to_completion: '#16a34a', // green-600
-    faulted: '#dc2626', // red-600
-    canceled: '#9ca3af', // gray-400
+    waiting_to_run: '#f59e0b',
+    running: '#0094f0',
+    ran_to_completion: '#00b57d',
+    faulted: '#ef4444',
+    canceled: '#707a8c',
   };
-  return colors[status] ?? '#94a3b8';
+  return colors[status] ?? '#707a8c';
 }
 
 /**

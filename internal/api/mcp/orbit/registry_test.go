@@ -13,8 +13,15 @@ import (
 func TestSessionRegistersOnlySelectedTools(t *testing.T) {
 	catalog := map[Toolset]struct{ read, write []string }{
 		ToolsetCore: {
-			read:  []string{"orbit_list_projects", "orbit_select_project", "orbit_get_current_project", "orbit_get_project_environment"},
-			write: []string{"orbit_update_project_environment", "orbit_probe_project_environment"},
+			read: []string{"orbit_list_projects", "orbit_select_project", "orbit_get_current_project", "orbit_get_project_environment"},
+			write: []string{
+				"orbit_update_project_environment",
+				"orbit_create_environment_access",
+				"orbit_update_environment_access",
+				"orbit_delete_environment_access",
+				"orbit_activate_environment_access",
+				"orbit_probe_project_environment",
+			},
 		},
 		ToolsetCIConfig: {
 			read: []string{

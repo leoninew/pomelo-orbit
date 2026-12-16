@@ -7,7 +7,6 @@
           v-if="deployment && !isCompleteDeployment"
           type="button"
           class="app-icon-button size-9"
-          :class="isAutoRefreshing ? 'text-primary' : ''"
           :title="t(isAutoRefreshing ? 'logs.pauseDetailRefresh' : 'logs.resumeDetailRefresh')"
           :aria-label="t(isAutoRefreshing ? 'logs.pauseDetailRefresh' : 'logs.resumeDetailRefresh')"
           :aria-pressed="isAutoRefreshing"
@@ -55,7 +54,7 @@
         <dl class="app-detail-info-grid">
           <div class="flex gap-2">
             <dt>部署 ID</dt>
-            <dd class="min-w-0 break-all font-mono text-sm text-foreground">{{ deploymentId }}</dd>
+            <dd class="min-w-0 break-all text-sm text-foreground">{{ deploymentId }}</dd>
           </div>
           <div class="flex gap-2">
             <dt>{{ t('deployment.fields.service') }}</dt>
@@ -95,7 +94,7 @@
           <div v-if="deployment.error_message" class="flex gap-2 sm:col-span-2">
             <dt>错误信息</dt>
             <dd class="min-w-0 text-destructive">
-              <pre class="app-code-content whitespace-pre-wrap break-words font-sans">{{
+              <pre class="app-code-content whitespace-pre-wrap break-words">{{
                 deployment.error_message
               }}</pre>
             </dd>

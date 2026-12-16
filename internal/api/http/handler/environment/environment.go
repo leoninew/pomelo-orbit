@@ -4,9 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/environment"
 )
@@ -21,8 +20,7 @@ func (h Handler) GetProjectEnvironment(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := environmentResponse(item)
-	transport.WriteProtoJSON(c, http.StatusOK, response)
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
 }
 
 func (h Handler) UpdateProjectEnvironment(c *gin.Context) {
@@ -35,99 +33,198 @@ func (h Handler) UpdateProjectEnvironment(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.UpdateForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), projectEnvironmentUpdateInput(&req))
+	item, err := h.service.UpdateEnvironmentForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), environmentdto.UpdateEnvironmentInput{
+		Platform:      req.Platform,
+		WorkspaceRoot: req.WorkspaceRoot,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	response := environmentResponse(item)
-	transport.WriteProtoJSON(c, http.StatusOK, response)
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
 }
 
-func (h Handler) ProbeProjectEnvironment(c *gin.Context) {
+func (h Handler) CreateEnvironmentAccess(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
 		return
 	}
-	item, err := h.service.ProbeForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")))
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	response := environmentResponse(item)
-	transport.WriteProtoJSON(c, http.StatusOK, response)
-}
-
-func (h Handler) PrepareProjectEnvironmentSSHCommand(c *gin.Context) {
-	current, ok := h.authenticator.CurrentUser(c)
-	if !ok {
-		return
-	}
-	var req environmentv1.ProjectEnvironmentUpdateReq
+	var req environmentv1.EnvironmentAccessCreateReq
 	if err := transport.DecodeJSON(c, &req); err != nil {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	command, err := h.service.PrepareSSHEnvironment(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), projectEnvironmentUpdateInput(&req))
+	item, err := h.service.CreateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), createAccessInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	response := &environmentv1.ProjectEnvironmentSSHCommandResp{
-		Environment: environmentResponse(command.Environment), PublicKey: command.PublicKey,
-		KeyCreatedAt: transport.FormatTime(command.KeyCreatedAt), SourceHost: command.SourceHost,
-	}
-	transport.WriteProtoJSON(c, http.StatusOK, response)
+	transport.WriteProtoJSON(c, http.StatusCreated, EnvironmentResponse(item))
 }
 
-func projectEnvironmentUpdateInput(req *environmentv1.ProjectEnvironmentUpdateReq) environmentdto.UpdateInput {
-	input := environmentdto.UpdateInput{
-		TargetType: req.TargetType,
+func (h Handler) UpdateEnvironmentAccess(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
 	}
-	if req.Local != nil {
-		input.Local = &environmentdto.LocalTargetInput{WorkspaceRoot: req.Local.WorkspaceRoot}
+	var req environmentv1.EnvironmentAccessUpdateReq
+	if err := transport.DecodeJSON(c, &req); err != nil {
+		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+	item, err := h.service.UpdateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")), updateAccessInput(&req))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
+}
+
+func (h Handler) DeleteEnvironmentAccess(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	item, err := h.service.DeleteAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
+}
+
+func (h Handler) ActivateEnvironmentAccess(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	item, err := h.service.ActivateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
+}
+
+func (h Handler) PrepareEnvironmentAccessSSHCommand(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	command, err := h.service.PrepareSSHAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, &environmentv1.EnvironmentAccessSSHCommandResp{
+		Environment:  EnvironmentResponse(command.Environment),
+		Access:       AccessResponse(command.Access),
+		PublicKey:    command.PublicKey,
+		KeyCreatedAt: transport.FormatTime(command.KeyCreatedAt),
+		SourceHost:   command.SourceHost,
+	})
+}
+
+func (h Handler) ProbeEnvironmentAccess(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	item, err := h.service.ProbeForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, EnvironmentResponse(item))
+}
+
+func createAccessInput(req *environmentv1.EnvironmentAccessCreateReq) environmentdto.CreateAccessInput {
+	input := environmentdto.CreateAccessInput{
+		Name:       req.Name,
+		TargetType: req.TargetType,
+		Activate:   req.Activate,
 	}
 	if req.Ssh != nil {
-		input.SSH = &environmentdto.SSHTargetInput{
-			Platform: req.Ssh.Platform, Host: req.Ssh.Host, Port: int(req.Ssh.Port),
-			Username: req.Ssh.Username, WorkspaceRoot: req.Ssh.WorkspaceRoot,
-			HostIdentityPolicy: req.Ssh.HostIdentityPolicy,
-		}
+		input.SSH = sshAccessInput(req.Ssh)
 	}
 	return input
 }
 
-func environmentResponse(item environmentdto.View) *environmentv1.EnvironmentResp {
-	response := &environmentv1.EnvironmentResp{
+func updateAccessInput(req *environmentv1.EnvironmentAccessUpdateReq) environmentdto.UpdateAccessInput {
+	input := environmentdto.UpdateAccessInput{
+		Name:       req.Name,
+		BindToNode: req.BindToNode,
+	}
+	if req.Ssh != nil {
+		input.SSH = sshAccessInput(req.Ssh)
+	}
+	return input
+}
+
+func sshAccessInput(req *environmentv1.EnvironmentSSHAccessReq) *environmentdto.SSHAccessInput {
+	return &environmentdto.SSHAccessInput{
+		Host:               req.Host,
+		Port:               int(req.Port),
+		Username:           req.Username,
+		HostIdentityPolicy: req.HostIdentityPolicy,
+	}
+}
+
+func EnvironmentResponse(item environmentdto.View) *environmentv1.EnvironmentResp {
+	accesses := make([]*environmentv1.EnvironmentAccessResp, 0, len(item.Accesses))
+	for _, access := range item.Accesses {
+		accesses = append(accesses, AccessResponse(access))
+	}
+	return &environmentv1.EnvironmentResp{
 		Id:                   item.Id,
 		ProjectId:            item.ProjectId,
 		Code:                 item.Code,
-		TargetType:           item.TargetType,
-		TargetMayBeShared:    item.TargetMayBeShared,
+		Platform:             item.Platform,
+		WorkspaceRoot:        item.WorkspaceRoot,
 		TargetRevision:       item.TargetRevision,
-		LastProbeRevision:    item.LastProbeRevision,
-		LastProbeStatus:      item.LastProbeStatus,
-		LastProbeAt:          transport.FormatOptionalTime(item.LastProbeAt),
-		LastProbeDiagnostic:  item.LastProbeDiagnostic,
 		GatewayApplicationId: item.GatewayApplicationId,
-		CreatedAt:            transport.FormatTime(item.CreatedAt),
-		UpdatedAt:            transport.FormatTime(item.UpdatedAt),
+		CurrentNodeId:        item.CurrentNodeId,
+		LocalDisplay: &environmentv1.EnvironmentLocalDisplayResp{
+			NodeId:   item.LocalDisplay.NodeId,
+			Platform: item.LocalDisplay.Platform,
+			Host:     item.LocalDisplay.Host,
+			Username: item.LocalDisplay.Username,
+		},
+		ActiveAccessId: item.ActiveAccessId,
+		Accesses:       accesses,
+		CreatedAt:      transport.FormatTime(item.CreatedAt),
+		UpdatedAt:      transport.FormatTime(item.UpdatedAt),
 	}
-	if item.SSH != nil {
-		response.Ssh = &environmentv1.EnvironmentSSHTargetResp{
-			Platform: item.SSH.Platform, Host: item.SSH.Host, Port: int32(item.SSH.Port),
-			Username: item.SSH.Username, WorkspaceRoot: item.SSH.WorkspaceRoot,
-			HostKeyFingerprint: item.SSH.HostKeyFingerprint,
-			HostIdentityPolicy: item.SSH.HostIdentityPolicy,
+}
+
+func AccessResponse(access environmentdto.AccessView) *environmentv1.EnvironmentAccessResp {
+	resp := &environmentv1.EnvironmentAccessResp{
+		Id:                  access.Id,
+		EnvironmentId:       access.EnvironmentId,
+		Name:                access.Name,
+		TargetType:          access.TargetType,
+		LocalNodeId:         access.LocalNodeId,
+		TargetMayBeShared:   access.TargetMayBeShared,
+		IsActiveOnNode:      access.IsActiveOnNode,
+		CanActivateOnNode:   access.CanActivateOnNode,
+		NeedsLocalClaim:     access.NeedsLocalClaim,
+		Revision:            access.Revision,
+		LastProbeRevision:   access.LastProbeRevision,
+		LastProbeStatus:     access.LastProbeStatus,
+		LastProbeAt:         transport.FormatOptionalTime(access.LastProbeAt),
+		LastProbeDiagnostic: access.LastProbeDiagnostic,
+		CreatedAt:           transport.FormatTime(access.CreatedAt),
+		UpdatedAt:           transport.FormatTime(access.UpdatedAt),
+	}
+	if access.SSH != nil {
+		resp.Ssh = &environmentv1.EnvironmentSSHAccessResp{
+			Host:               access.SSH.Host,
+			Port:               int32(access.SSH.Port),
+			Username:           access.SSH.Username,
+			HasCredential:      access.SSH.HasCredential,
+			HostKeyFingerprint: access.SSH.HostKeyFingerprint,
+			HostIdentityPolicy: access.SSH.HostIdentityPolicy,
 		}
 	}
-	if item.Local != nil {
-		response.Local = &environmentv1.EnvironmentLocalTargetResp{
-			WorkspaceRoot: item.Local.WorkspaceRoot,
-			Platform:      item.Local.Platform,
-			Host:          item.Local.Host,
-			Username:      item.Local.Username,
-		}
-	}
-	return response
+	return resp
 }

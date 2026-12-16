@@ -165,7 +165,16 @@ type DeploymentConfig struct {
 }
 
 type OrbitConfig struct {
-	Root string `mapstructure:"root" yaml:"root"`
+	Root   string `mapstructure:"root" yaml:"root"`
+	NodeId string `mapstructure:"node_id" yaml:"node_id"`
+}
+
+func NormalizeNodeId(value string) (string, error) {
+	normalized, err := model.NormalizeNodeId(value)
+	if err != nil {
+		return "", fmt.Errorf("orbit.node_id: %w", err)
+	}
+	return normalized, nil
 }
 
 type JwtConfig struct {
@@ -326,6 +335,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := validateWorkspaceConfig(c.Workspace); err != nil {
+		return err
+	}
+	if err := validateOrbitConfig(c.Orbit); err != nil {
 		return err
 	}
 	if c.Worker.LeaseDuration <= c.PipelineRun.ExecutionTimeout {
@@ -507,6 +519,18 @@ func validateWorkspaceConfig(cfg WorkspaceConfig) error {
 		return errors.New("workspace.root is required")
 	}
 	return nil
+}
+
+func normalizeOrbitConfig(cfg *OrbitConfig) {
+	cfg.NodeId = strings.ToLower(strings.TrimSpace(cfg.NodeId))
+}
+
+func validateOrbitConfig(cfg OrbitConfig) error {
+	if strings.TrimSpace(cfg.NodeId) == "" {
+		return nil
+	}
+	_, err := NormalizeNodeId(cfg.NodeId)
+	return err
 }
 
 func validateLLMConfig(cfg LLMConfig) error {

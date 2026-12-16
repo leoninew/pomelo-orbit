@@ -35,6 +35,12 @@ func TestPublishedInputSchemasDeclareRequiredFields(t *testing.T) {
 		schemas[tool.Name] = &schema
 	}
 	for path, want := range map[string]string{
+		"orbit_update_project_environment":                         "platform workspace_root",
+		"orbit_create_environment_access":                          "name target_type",
+		"orbit_update_environment_access":                          "access_id name",
+		"orbit_delete_environment_access":                          "access_id",
+		"orbit_activate_environment_access":                        "access_id",
+		"orbit_probe_project_environment":                          "",
 		"orbit_list_pipeline_runs":                                 "",
 		"orbit_get_pipeline_run":                                   "run_id",
 		"orbit_list_pipeline_run_artifacts":                        "run_id",

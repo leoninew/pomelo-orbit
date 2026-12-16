@@ -88,12 +88,12 @@ func TestSharedWorkspaceOwnershipUsesLocalAndSSHPaths(t *testing.T) {
 		t.Run(targetType, func(t *testing.T) {
 			service, runtime, current := directoryMountTestService(t)
 			target := deploymentTestTarget(1)
-			target.Environment.TargetType = targetType
+			target.Access.TargetType = targetType
 			directory := "/app/b"
 			if targetType == model.EnvironmentTargetTypeLocal {
-				target.Environment.SSH = nil
+				target.Access.SSH = nil
 			} else {
-				target.Environment.SSH.Platform = model.EnvironmentPlatformLinux
+				target.Environment.Platform = model.EnvironmentPlatformLinux
 				directory = "/host/b"
 			}
 			runtime.mounts = []deploymentport.RunningBindMount{{Source: "/host", Shared: true}}

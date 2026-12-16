@@ -1,11 +1,6 @@
 <template>
-  <span :class="badgeClass">
-    <component
-      :is="statusIcon"
-      v-if="variant === 'status' && statusIcon"
-      class="size-4 shrink-0"
-      aria-hidden="true"
-    />
+  <span :class="badgeClass" :data-tone="variant === 'status' ? tone : undefined">
+    <span v-if="variant === 'status'" class="app-status-dot" aria-hidden="true" />
     <slot />
   </span>
 </template>
@@ -15,7 +10,6 @@
 </script>
 
 <script setup lang="ts">
-  import { CircleCheck, CircleX } from '@lucide/vue';
   import { computed } from 'vue';
 
   interface Props {
@@ -28,45 +22,41 @@
     tone: 'default',
   });
 
-  const statusIcon = computed(() => {
-    if (props.tone === 'success') {
-      return CircleCheck;
-    }
-    if (props.tone === 'error') {
-      return CircleX;
-    }
-    return null;
-  });
+  const toneTextClasses: Record<BadgeTone, string> = {
+    default: 'text-[var(--orbit-signal-neutral-ink)]',
+    primary: 'text-[var(--workspace-brand-ink)]',
+    success: 'text-[var(--orbit-signal-success-ink)]',
+    error: 'text-[var(--orbit-signal-danger-ink)]',
+    warning: 'text-[var(--orbit-signal-warning-ink)]',
+    info: 'text-[var(--orbit-signal-info-ink)]',
+  };
+
+  const toneBgClasses: Record<BadgeTone, string> = {
+    default: 'bg-[var(--orbit-signal-neutral-soft)]',
+    primary: 'bg-[var(--workspace-brand-soft)]',
+    success: 'bg-[var(--orbit-signal-success-soft)]',
+    error: 'bg-[var(--orbit-signal-danger-soft)]',
+    warning: 'bg-[var(--orbit-signal-warning-soft)]',
+    info: 'bg-[var(--orbit-signal-info-soft)]',
+  };
 
   const badgeClass = computed(() => {
+    if (props.variant === 'status') {
+      return 'app-status-badge';
+    }
+
     const base =
-      'inline-flex items-center gap-1.5 whitespace-nowrap rounded py-0.5 text-sm leading-5';
+      'inline-flex items-center gap-1.5 whitespace-nowrap rounded py-0.5 text-sm leading-5 font-normal';
 
     const variants = {
       default: 'px-2',
-      status: '',
       category: '',
       pill: 'rounded-full px-2',
     };
 
-    const tones: Record<BadgeTone, string> = {
-      default: 'text-muted-foreground',
-      primary: 'text-primary',
-      success: 'text-emerald-700 dark:text-emerald-300',
-      error: 'text-red-700 dark:text-red-300',
-      warning: 'text-amber-700 dark:text-amber-300',
-      info: 'text-blue-700 dark:text-blue-300',
-    };
-
-    const backgrounds: Record<BadgeTone, string> = {
-      default: 'bg-muted',
-      primary: 'bg-primary/10',
-      success: 'bg-emerald-50 dark:bg-emerald-500/10',
-      error: 'bg-red-50 dark:bg-red-500/10',
-      warning: 'bg-amber-50 dark:bg-amber-500/10',
-      info: 'bg-blue-50 dark:bg-blue-500/10',
-    };
-
-    return `${base} ${variants[props.variant]} ${tones[props.tone]} ${props.variant === 'status' || props.variant === 'category' ? '' : backgrounds[props.tone]}`;
+    const background = props.variant === 'category' ? '' : toneBgClasses[props.tone];
+    return [base, variants[props.variant], toneTextClasses[props.tone], background]
+      .filter(Boolean)
+      .join(' ');
   });
 </script>

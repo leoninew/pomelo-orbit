@@ -33,7 +33,7 @@ func NewRuntime(pathResolver PhysicalPathResolver) *Runtime {
 }
 
 func (r *Runtime) ServiceDir(target environmentport.Target, location deploymentport.ServiceLocation) (string, error) {
-	if !target.Environment.IsLocal() {
+	if !target.IsLocal() {
 		return "", errors.New("local deployment runtime received a non-local environment")
 	}
 	if !safePathSegment(location.Code) {
@@ -210,8 +210,8 @@ func (r *Runtime) SyncFiles(ctx context.Context, target environmentport.Target, 
 	return nil
 }
 
-func (r *Runtime) ProbeLocal(ctx context.Context, environment model.Environment) error {
-	root, err := r.localWorkspaceRoot(environmentport.Target{Environment: environment})
+func (r *Runtime) ProbeLocal(ctx context.Context, environment model.Environment, access model.EnvironmentAccess) error {
+	root, err := r.localWorkspaceRoot(environmentport.Target{Environment: environment, Access: access})
 	if err != nil {
 		return localProbeError{diagnostic: "Local Environment workspace_root must be configured."}
 	}
@@ -238,7 +238,7 @@ func (r *Runtime) localWorkspaceRoot(target environmentport.Target) (string, err
 	if r == nil {
 		return "", errors.New("local deployment runtime is not configured")
 	}
-	if !target.Environment.IsLocal() {
+	if !target.IsLocal() {
 		return "", errors.New("local deployment runtime received a non-local environment")
 	}
 	root := strings.TrimSpace(target.Environment.WorkspaceRoot)
@@ -353,15 +353,27 @@ func run(ctx context.Context, cwd string, log io.Writer, name string, args ...st
 		return err
 	}
 	var output bytes.Buffer
-	writer := io.MultiWriter(log, &output)
+	writer := io.MultiWriter(&output, log)
 	command := exec.CommandContext(ctx, name, args...)
 	command.Dir = cwd
 	command.Stdout = writer
 	command.Stderr = writer
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("run %s: %w\n%s", commandText, err, strings.TrimSpace(output.String()))
+		if detail := boundedLocalOutput(output.String()); detail != "" {
+			return fmt.Errorf("run %s: %w\n%s", commandText, err, detail)
+		}
+		return fmt.Errorf("run %s: %w", commandText, err)
 	}
 	return nil
+}
+
+func boundedLocalOutput(output string) string {
+	const maxLocalErrorOutputBytes = 4096
+	output = strings.TrimSpace(output)
+	if len(output) <= maxLocalErrorOutputBytes {
+		return output
+	}
+	return "...\n" + output[len(output)-maxLocalErrorOutputBytes:]
 }
 
 func query(ctx context.Context, cwd string, stdin []byte, name string, args ...string) (string, error) {

@@ -10,6 +10,47 @@ export const protobufPackage = "orbit.v1.pipeline_run";
 
 export interface ArtifactResp {
   id: string;
+  project_id: string;
+  artifact_registry_id?: string | undefined;
+  artifact_registry_name: string;
+  registry_host: string;
+  registry_namespace: string;
+  image_name: string;
+  tag: string;
+  image_ref: string;
+  remote_digest?: string | undefined;
+  local_image_sha256: string;
+  name: string;
+  pipeline_run_id: string;
+  pipeline_run_exists: boolean;
+  repository_id: string;
+  repository_name: string;
+  pipeline_id: string;
+  pipeline_name: string;
+  pipeline_stage_id: string;
+  stage_name: string;
+  source_commit_sha?: string | undefined;
+  application_id?: string | undefined;
+  application_name?: string | undefined;
+  source_version_id?: string | undefined;
+  source_version_label?: string | undefined;
+  generated_version_id?: string | undefined;
+  generated_version_label?: string | undefined;
+  version_component_id?: string | undefined;
+  version_component_name?: string | undefined;
+  created_at: string;
+}
+
+export interface ArtifactPaginatedResp {
+  items: ArtifactResp[];
+  total: number;
+  page: number;
+  per_page: number;
+  pages: number;
+}
+
+export interface PipelineRunOutputResp {
+  id: string;
   pipeline_run_id: string;
   repository_id: string;
   repository_name: string;
@@ -22,26 +63,13 @@ export interface ArtifactResp {
   location?: string | undefined;
   value?: string | undefined;
   value_format?: string | undefined;
-  created_at: string;
   image_ref?: string | undefined;
   local_image_sha256?: string | undefined;
   source_commit_sha?: string | undefined;
-  application_id?: string | undefined;
-  application_name?: string | undefined;
-  source_version_id?: string | undefined;
-  source_version_label?: string | undefined;
-  generated_version_id?: string | undefined;
-  generated_version_label?: string | undefined;
-  version_component_id?: string | undefined;
-  version_component_name?: string | undefined;
-  artifact_registry_id?: string | undefined;
-  artifact_registry_name?: string | undefined;
+  created_at: string;
 }
 
-export interface ArtifactPaginatedResp {
-  items: ArtifactResp[];
-  total: number;
-  page: number;
-  per_page: number;
-  pages: number;
+export interface PipelineRunOutputsResp {
+  outputs: PipelineRunOutputResp[];
+  artifacts: ArtifactResp[];
 }

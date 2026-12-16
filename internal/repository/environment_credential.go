@@ -7,7 +7,7 @@ import (
 )
 
 type EnvironmentCredentialStore interface {
-	EnvironmentCredentialByEnvironment(ctx context.Context, environmentId string) (model.EnvironmentCredential, error)
+	EnvironmentCredentialByAccess(ctx context.Context, accessId string) (model.EnvironmentCredential, error)
 	CreateEnvironmentCredential(ctx context.Context, credential model.EnvironmentCredential) error
-	DeleteEnvironmentCredential(ctx context.Context, environmentId string) error
+	DeleteEnvironmentCredential(ctx context.Context, accessId string) error
 }

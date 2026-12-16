@@ -59,24 +59,25 @@ func (r *commandRunnerFake) Run(ctx context.Context, c environmentport.Command, 
 }
 func newCommandTest(t *testing.T) (*CommandService, *probeEnvironmentStore, *terminalProjectReader, *commandRunnerFake) {
 	t.Helper()
-	environment := readyTargetEnvironment()
+	environment, access := readyTargetEnvironment()
 	environment.Code = "project"
-	environment.SSH.HostKeyFingerprint = ""
-	environment.LastProbeStatus = nil
+	access.SSH.HostKeyFingerprint = ""
+	access.LastProbeStatus = nil
 	environment.GatewayApplicationId = nil
-	store := &probeEnvironmentStore{environment: environment}
+	store := &probeEnvironmentStore{environment: environment, access: access}
 	projects := &terminalProjectReader{member: true}
-	service := New(store, projects, credentialsForEnvironment(t, environment, "managed-key"), testCredentialSecret, nil, nil)
-	access := NewAccessService(service, cliProjects{projects, []model.Project{{Id: environment.ProjectId, Code: "production"}}}, NewTerminalService(service))
+	service := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
+	accessService := NewAccessService(service, cliProjects{projects, []model.Project{{Id: environment.ProjectId, Code: "production"}}}, NewTerminalService(service))
 	runner := &commandRunnerFake{fingerprint: "SHA256:abcdefghijk"}
-	return NewCommandService(access, runner), store, projects, runner
+	return NewCommandService(accessService, runner), store, projects, runner
 }
 
 func TestCommandPinsSameConnectionBeforeLiteralExecutionAndPreservesExit(t *testing.T) {
 	service, store, _, runner := newCommandTest(t)
 	input := environmentdto.CommandInput{ProjectCode: "production", Argv: []string{"program", "$HOME", "~/file", "a b", "--help"}, Stdin: []byte{0, 255}}
 	runner.run = func(_ context.Context, c environmentport.Command, out, errOut io.Writer) (environmentport.CommandOutcome, error) {
-		if !store.updated || store.environment.SSH.HostKeyFingerprint != runner.fingerprint {
+		if !store.updated || store.access.SSH.HostKeyFingerprint != runner.fingerprint {
 			t.Error("command sent before fingerprint confirmation")
 		}
 		if !reflect.DeepEqual(c.Argv, input.Argv) || !reflect.DeepEqual(c.Stdin, input.Stdin) || c.Workdir != store.environment.WorkspaceRoot {
@@ -107,8 +108,10 @@ func TestCommandRejectsUnavailableAccessBeforeSending(t *testing.T) {
 			case "unknown code":
 				code = "project-1"
 			case "local":
-				store.environment.TargetType = "local"
-				store.environment.SSH = nil
+				nodeId := testNodeId
+				store.access.TargetType = model.EnvironmentTargetTypeLocal
+				store.access.LocalNodeId = &nodeId
+				store.access.SSH = nil
 			case "fingerprint conflict":
 				store.stale = true
 			case "credential changed":

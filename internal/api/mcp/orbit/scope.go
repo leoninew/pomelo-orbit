@@ -80,7 +80,10 @@ func (c *core) projectSummary(ctx context.Context, project model.Project) (map[s
 	if err != nil {
 		return nil, err
 	}
-	summary["environment_ready"] = true
+	hasActiveAccess := environment.ActiveAccessId != nil && strings.TrimSpace(*environment.ActiveAccessId) != ""
+	summary["environment_ready"] = hasActiveAccess
+	summary["current_node_id"] = environment.CurrentNodeId
+	summary["active_access_id"] = environment.ActiveAccessId
 	summary["environment"] = environmentOutput(environment)
 	gateway, err := c.projectGateway(ctx, project.Id)
 	if err != nil {

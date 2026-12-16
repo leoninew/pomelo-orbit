@@ -251,9 +251,10 @@ func (q *Queries) CountDeployments(ctx context.Context, arg CountDeploymentsPara
 const createDeployment = `-- name: CreateDeployment :exec
 INSERT INTO deployment (
   working_directory, id, project_id, application_id, application_name, version_id, service_id,
-  environment_id, environment_target_type, environment_target_revision, ssh_credential_id, ssh_credential_revision, gateway_application_id,
+  environment_id, environment_target_type, environment_target_revision, environment_access_id, environment_access_revision,
+  ssh_credential_id, ssh_credential_revision, gateway_application_id,
   options_json, effective_plan_hash, operation_type, trigger_type, command_text, status, started_at, is_rollback, rollback_from_deployment_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateDeploymentParams struct {
@@ -267,6 +268,8 @@ type CreateDeploymentParams struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
@@ -293,6 +296,8 @@ func (q *Queries) CreateDeployment(ctx context.Context, arg CreateDeploymentPara
 		arg.EnvironmentId,
 		arg.EnvironmentTargetType,
 		arg.EnvironmentTargetRevision,
+		arg.EnvironmentAccessId,
+		arg.EnvironmentAccessRevision,
 		arg.SSHCredentialId,
 		arg.SshCredentialRevision,
 		arg.GatewayApplicationId,
@@ -327,7 +332,8 @@ func (q *Queries) DeleteDeployment(ctx context.Context, arg DeleteDeploymentPara
 
 const deploymentById = `-- name: DeploymentById :one
 SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
+       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
+       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
        d.options_json, d.effective_plan_hash,
        d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
        d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
@@ -352,6 +358,8 @@ type DeploymentByIdRow struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
@@ -384,6 +392,8 @@ func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) 
 		&i.EnvironmentId,
 		&i.EnvironmentTargetType,
 		&i.EnvironmentTargetRevision,
+		&i.EnvironmentAccessId,
+		&i.EnvironmentAccessRevision,
 		&i.SSHCredentialId,
 		&i.SshCredentialRevision,
 		&i.GatewayApplicationId,
@@ -448,7 +458,8 @@ func (q *Queries) LatestSuccessfulDeploymentPlanHash(ctx context.Context, arg La
 
 const listDeployments = `-- name: ListDeployments :many
 SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
+       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
+       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
        d.options_json, d.effective_plan_hash,
        d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
        d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
@@ -494,6 +505,8 @@ type ListDeploymentsRow struct {
 	EnvironmentId             sql.NullString `db:"environment_id"`
 	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
 	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
+	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
+	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
 	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
 	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
 	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
@@ -546,6 +559,8 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 			&i.EnvironmentId,
 			&i.EnvironmentTargetType,
 			&i.EnvironmentTargetRevision,
+			&i.EnvironmentAccessId,
+			&i.EnvironmentAccessRevision,
 			&i.SSHCredentialId,
 			&i.SshCredentialRevision,
 			&i.GatewayApplicationId,

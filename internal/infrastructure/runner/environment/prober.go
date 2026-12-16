@@ -21,16 +21,16 @@ func NewProber(local *localrunner.Runtime, ssh sshrunner.EnvironmentProber) Prob
 	return Prober{Local: local, SSH: ssh}
 }
 
-func (p Prober) Probe(ctx context.Context, environment model.Environment, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
-	if !environment.IsSSH() {
-		return "", errors.New("SSH probe received a non-SSH environment")
+func (p Prober) Probe(ctx context.Context, environment model.Environment, access model.EnvironmentAccess, privateKey environmentdto.DeploymentSSHPrivateKey) (string, error) {
+	if !access.IsSSH() {
+		return "", errors.New("SSH probe received a non-SSH access")
 	}
-	return p.SSH.Probe(ctx, environment, privateKey)
+	return p.SSH.Probe(ctx, environment, access, privateKey)
 }
 
-func (p Prober) ProbeLocal(ctx context.Context, environment model.Environment) error {
+func (p Prober) ProbeLocal(ctx context.Context, environment model.Environment, access model.EnvironmentAccess) error {
 	if p.Local == nil {
 		return errors.New("local environment probe is not configured")
 	}
-	return p.Local.ProbeLocal(ctx, environment)
+	return p.Local.ProbeLocal(ctx, environment, access)
 }

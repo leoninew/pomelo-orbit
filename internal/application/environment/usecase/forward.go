@@ -3,6 +3,7 @@ package environmentsvc
 import (
 	"context"
 	"errors"
+	"strings"
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
@@ -23,14 +24,27 @@ func (s *ForwardService) resolve(ctx context.Context, actorId string, input envi
 	if input.LocalPort < 1 || input.LocalPort > 65535 || input.RemotePort < 1 || input.RemotePort > 65535 {
 		return environmentdto.ForwardSpec{}, TerminalGrant{}, apperror.New(apperror.KindValidation, "forward ports must be 1–65535")
 	}
-	project, target, err := s.access.target(ctx, actorId, input.ProjectCode)
+	project, target, err := s.access.target(ctx, actorId, input.ProjectCode, input.Access)
 	if err != nil {
 		return environmentdto.ForwardSpec{}, TerminalGrant{}, err
 	}
-	spec := environmentdto.ForwardSpec{ForwardInput: input, ActorId: actorId, ProjectId: project.Id,
-		EnvironmentId: target.Environment.Id, TargetRevision: target.Environment.TargetRevision,
-		CredentialRevision: target.Environment.SSH.CredentialRevision}
-	return spec, TerminalGrant{ActorId: actorId, ProjectId: project.Id, Target: target}, nil
+	spec := environmentdto.ForwardSpec{
+		ForwardInput:       input,
+		ActorId:            actorId,
+		ProjectId:          project.Id,
+		EnvironmentId:      target.Environment.Id,
+		AccessId:           target.Access.Id,
+		TargetRevision:     target.Environment.TargetRevision,
+		AccessRevision:     target.Access.Revision,
+		CredentialRevision: target.Access.SSH.CredentialRevision,
+	}
+	grant := TerminalGrant{
+		ActorId:             actorId,
+		ProjectId:           project.Id,
+		Target:              target,
+		RequireActiveOnNode: strings.TrimSpace(input.Access) == "",
+	}
+	return spec, grant, nil
 }
 
 func (s *ForwardService) StartBackground(ctx context.Context, actorId string, input environmentdto.ForwardInput) (environmentdto.ForwardStatus, error) {

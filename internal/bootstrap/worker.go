@@ -23,15 +23,15 @@ import (
 	pipelinerunworker "github.com/leoninew/pomelo-orbit/internal/queue/worker/handler/pipeline_run"
 )
 
-func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger) *worker.Router {
+func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nodeId string) *worker.Router {
 	stores := newDomainStores(database)
 	pipelineLogStore := executionlog.Store{}
 	deploymentLogStore := executionlog.NewDeploymentStore(cfg.Logging.DeploymentRoot)
 	dockerPathResolver := dockerDaemonPathResolver()
-	pipelineWorkspace := newPipelineWorkspace(cfg, stores, dockerPathResolver)
+	pipelineWorkspace := newPipelineWorkspace(cfg, stores, dockerPathResolver, nodeId)
 	localSource := repositorysource.New(dockerPathResolver)
 	transactionRunner := databasetx.NewTransactionRunner(database)
-	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey)
+	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey, nodeId)
 	_, runtime := newDeploymentRuntime(dockerPathResolver)
 	routeManager := traefik.NewRouteManager(targetResolver, runtime, routeSyncTimeouts(cfg.Route))
 	applicationService := applicationsvc.New(stores.project, stores.application)
@@ -40,6 +40,7 @@ func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger) *wo
 		stores.repository,
 		stores.pipeline,
 		stores.pipelineRun,
+		stores.artifactRegistry,
 		stores.environment,
 		targetResolver,
 		applicationService,

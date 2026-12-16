@@ -38,6 +38,10 @@ func (a App) RunWorker(ctx context.Context) error {
 	if err := a.validateContainerWorkspaceMounts(ctx); err != nil {
 		return err
 	}
+	nodeId, err := resolveCurrentNodeId(a.cfg, a.logger)
+	if err != nil {
+		return err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return err
@@ -49,9 +53,10 @@ func (a App) RunWorker(ctx context.Context) error {
 	}
 
 	taskRepo := taskrepo.NewRepository(database)
-	router := NewTaskRouter(database, a.cfg, a.logger)
+	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
 		WorkerId:      a.cfg.Worker.Id,
+		NodeId:        nodeId,
 		PollInterval:  a.cfg.Worker.PollInterval,
 		LeaseDuration: a.cfg.Worker.LeaseDuration,
 		Concurrency:   a.cfg.Worker.Concurrency,
@@ -65,6 +70,10 @@ func (a App) RunMCP(ctx context.Context) error {
 	if err := a.validateContainerWorkspaceMounts(ctx); err != nil {
 		return err
 	}
+	nodeId, err := resolveCurrentNodeId(a.cfg, a.logger)
+	if err != nil {
+		return err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return err
@@ -72,7 +81,7 @@ func (a App) RunMCP(ctx context.Context) error {
 	defer func() { _ = database.Close() }()
 
 	taskRepo := taskrepo.NewRepository(database)
-	services := newApplicationServices(a.cfg, a.logger, database, taskRepo)
+	services := newApplicationServices(a.cfg, a.logger, database, taskRepo, nodeId)
 
 	accessToken := a.cfg.MCP.AccessToken
 	mcpDeps := newOrbitMCPDependencies(services)
@@ -107,6 +116,10 @@ func (a App) Serve(ctx context.Context) error {
 	if err := a.validateContainerWorkspaceMounts(ctx); err != nil {
 		return err
 	}
+	nodeId, err := resolveCurrentNodeId(a.cfg, a.logger)
+	if err != nil {
+		return err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return err
@@ -118,11 +131,12 @@ func (a App) Serve(ctx context.Context) error {
 	}
 
 	taskRepo := taskrepo.NewRepository(database)
-	server := NewHTTPServer(a.cfg, a.logger, database, taskRepo)
+	server := NewHTTPServer(a.cfg, a.logger, database, taskRepo, nodeId)
 	httpServer := &http.Server{Addr: server.Addr(), Handler: server.Handler()}
-	router := NewTaskRouter(database, a.cfg, a.logger)
+	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
 		WorkerId:      a.cfg.Worker.Id,
+		NodeId:        nodeId,
 		PollInterval:  a.cfg.Worker.PollInterval,
 		LeaseDuration: a.cfg.Worker.LeaseDuration,
 		Concurrency:   a.cfg.Worker.Concurrency,

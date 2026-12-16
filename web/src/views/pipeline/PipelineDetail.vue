@@ -228,7 +228,7 @@
                   <code v-if="output.artifact.image_name" class="break-all font-sans">
                     {{ output.artifact.image_name }}
                   </code>
-                  <span v-else class="text-muted-foreground">—</span>
+                  <span v-else class="text-muted-foreground">-</span>
                 </td>
                 <td>
                   <code
@@ -244,7 +244,7 @@
                       )
                     }}
                   </code>
-                  <span v-else class="text-muted-foreground">—</span>
+                  <span v-else class="text-muted-foreground">-</span>
                 </td>
                 <td class="app-table-actions">
                   <div class="flex items-center gap-3">
@@ -453,7 +453,7 @@
           <dd v-if="archivePreview" class="break-all font-sans">
             {{ archivePreview }}
           </dd>
-          <dd v-else class="text-muted-foreground">—</dd>
+          <dd v-else class="text-muted-foreground">-</dd>
         </dl>
         <p v-if="registryLoadError" class="app-field-error" role="alert">{{ registryLoadError }}</p>
         <p v-if="archiveSubmitError" class="app-field-error" role="alert">

@@ -9,7 +9,7 @@
     </router-link>
   </AppTruncatedText>
   <span v-else class="text-muted-foreground">
-    {{ route.service_id ? t('route.targetServiceDeleted') : '—' }}
+    {{ route.service_id ? t('route.targetServiceDeleted') : '-' }}
   </span>
 </template>
 

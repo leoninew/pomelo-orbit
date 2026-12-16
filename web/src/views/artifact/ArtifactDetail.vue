@@ -47,7 +47,7 @@
           <div>
             <dt>Tag</dt>
             <dd v-if="artifact.tag" class="break-all">{{ artifact.tag }}</dd>
-            <dd v-else class="text-muted-foreground">—</dd>
+            <dd v-else class="text-muted-foreground">-</dd>
           </div>
           <div class="sm:col-span-2">
             <dt>镜像引用</dt>
@@ -104,7 +104,7 @@
               >
                 {{ artifact.pipeline_name || artifact.pipeline_id }}
               </router-link>
-              <span v-else class="text-foreground">{{ artifact.pipeline_name || '—' }}</span>
+              <span v-else class="text-foreground">{{ artifact.pipeline_name || '-' }}</span>
             </dd>
           </div>
           <div>
@@ -121,7 +121,7 @@
               >
                 {{ artifact.repository_name || artifact.repository_id }}
               </router-link>
-              <span v-else class="text-foreground">{{ artifact.repository_name || '—' }}</span>
+              <span v-else class="text-foreground">{{ artifact.repository_name || '-' }}</span>
             </dd>
           </div>
           <div class="sm:col-span-2">
@@ -129,7 +129,7 @@
             <dd v-if="artifact.source_commit_sha" class="break-all">
               {{ artifact.source_commit_sha }}
             </dd>
-            <dd v-else class="text-muted-foreground">—</dd>
+            <dd v-else class="text-muted-foreground">-</dd>
           </div>
         </dl>
       </DetailInfoCard>

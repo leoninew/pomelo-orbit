@@ -226,7 +226,7 @@
                         </code>
                       </li>
                     </ul>
-                    <span v-else class="text-muted-foreground">—</span>
+                    <span v-else class="text-muted-foreground">-</span>
                   </td>
                   <td>
                     <div class="flex items-center gap-1.5">
@@ -399,7 +399,7 @@
                     :text="artifactOutput(output)"
                     class="app-code-content max-w-xs"
                   />
-                  <span v-else class="text-muted-foreground">—</span>
+                  <span v-else class="text-muted-foreground">-</span>
                 </td>
                 <td class="text-muted-foreground">
                   <AppTableTime :time="output.created_at" />

@@ -85,19 +85,17 @@
       <div v-else class="overflow-x-auto">
         <table class="app-data-table table-fixed min-w-[1160px]">
           <colgroup>
-            <col class="w-[22%]" />
-            <col class="w-[24%]" />
-            <col class="w-[15%]" />
-            <col class="w-[17%]" />
-            <col class="w-[10%]" />
-            <col class="w-[12%]" />
+            <col class="w-[23%]" />
+            <col class="w-[30%]" />
+            <col class="w-[21%]" />
+            <col class="w-[13%]" />
+            <col class="w-[13%]" />
           </colgroup>
           <thead>
             <tr>
               <th>ID</th>
               <th>镜像地址</th>
-              <th>阶段 / 名称</th>
-              <th>来源运行</th>
+              <th>来源流水线记录</th>
               <th>生成版本</th>
               <th>创建时间</th>
             </tr>
@@ -111,9 +109,6 @@
               </td>
               <td class="overflow-hidden text-foreground">
                 <AppTruncatedText :text="artifact.image_ref" />
-              </td>
-              <td class="overflow-hidden text-foreground">
-                <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
@@ -143,7 +138,7 @@
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
-                <span v-else class="text-muted-foreground">—</span>
+                <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="text-foreground">
                 <AppTableTime :time="artifact.created_at" />

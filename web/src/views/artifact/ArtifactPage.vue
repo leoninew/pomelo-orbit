@@ -51,9 +51,9 @@
         <table class="app-data-table table-fixed min-w-[1200px]">
           <colgroup>
             <col class="w-[21%]" />
-            <col class="w-[15%]" />
-            <col class="w-[26%]" />
-            <col class="w-[15%]" />
+            <col class="w-[13%]" />
+            <col class="w-[24%]" />
+            <col class="w-[19%]" />
             <col class="w-[11%]" />
             <col class="w-[12%]" />
           </colgroup>
@@ -62,7 +62,7 @@
               <th>ID</th>
               <th>存储位置</th>
               <th>镜像地址</th>
-              <th>阶段 / 名称</th>
+              <th>来源流水线记录</th>
               <th>生成版本</th>
               <th>创建时间</th>
             </tr>
@@ -96,8 +96,23 @@
               <td class="overflow-hidden text-foreground">
                 <AppTruncatedText :text="artifact.image_ref" />
               </td>
-              <td class="overflow-hidden text-foreground">
-                <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
+              <td class="overflow-hidden">
+                <AppTruncatedText
+                  v-if="artifact.pipeline_run_exists"
+                  :text="artifact.pipeline_run_id"
+                  as-child
+                >
+                  <router-link :to="`/pipeline-run/${artifact.pipeline_run_id}`" class="app-link">
+                    {{ artifact.pipeline_run_id }}
+                  </router-link>
+                </AppTruncatedText>
+                <div v-else class="flex min-w-0 items-center gap-1.5">
+                  <AppTruncatedText
+                    :text="artifact.pipeline_run_id"
+                    class="min-w-0 text-muted-foreground"
+                  />
+                  <AppBadge class="shrink-0">已删除</AppBadge>
+                </div>
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
@@ -109,7 +124,7 @@
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
-                <span v-else class="text-muted-foreground">—</span>
+                <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="text-foreground">
                 <AppTableTime :time="artifact.created_at" />

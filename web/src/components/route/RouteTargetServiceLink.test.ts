@@ -45,7 +45,7 @@ it('links a managed service and renders custom or deleted targets without a link
     route.value = {};
     await nextTick();
     expect(target.querySelector('a')).toBeNull();
-    expect(target.textContent?.trim()).toBe('—');
+    expect(target.textContent?.trim()).toBe('-');
   } finally {
     app.unmount();
     target.remove();

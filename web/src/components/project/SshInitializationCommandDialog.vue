@@ -8,7 +8,7 @@
     <div v-else-if="command" class="min-h-0">
       <AppTextarea
         :model-value="command"
-        class="app-code-content h-[420px] resize-none font-mono"
+        class="app-code-content h-[420px] resize-none"
         readonly
         spellcheck="false"
         wrap="soft"

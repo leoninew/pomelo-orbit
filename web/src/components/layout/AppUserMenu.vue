@@ -1,7 +1,7 @@
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger
-      class="app-user-menu-trigger flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
+      class="app-user-menu-trigger flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
       :class="collapsed ? 'w-10 justify-center' : 'flex-1'"
       :aria-label="t('app.userMenuAria')"
       :title="collapsed ? authStore.user?.username : undefined"

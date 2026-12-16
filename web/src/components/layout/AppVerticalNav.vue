@@ -8,11 +8,7 @@
         :to="branch.path"
         class="app-nav-item relative flex h-10 shrink-0 items-center justify-center rounded-md px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-0"
         :data-active="isBranchActive(branch) ? '' : undefined"
-        :class="
-          isBranchActive(branch)
-            ? ''
-            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-        "
+        :class="isBranchActive(branch) ? '' : 'text-muted-foreground hover:text-foreground'"
         :title="branch.label"
       >
         <component :is="branch.icon" class="size-4 shrink-0" />
@@ -33,7 +29,7 @@
           :class="
             isBranchActive(branch)
               ? 'text-foreground'
-              : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
           "
         >
           <component :is="branch.icon" class="size-4 shrink-0" />
@@ -55,9 +51,7 @@
               class="app-nav-item relative flex h-9 items-center rounded-md pr-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               :data-active="selectedKey === child.key ? '' : undefined"
               :class="
-                selectedKey === child.key
-                  ? ''
-                  : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                selectedKey === child.key ? '' : 'text-muted-foreground hover:text-foreground'
               "
             >
               <AppTruncatedText :text="child.label" as-child>

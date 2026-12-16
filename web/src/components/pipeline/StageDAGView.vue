@@ -198,6 +198,7 @@
     background-color: hsl(var(--card));
     border: 1px solid hsl(var(--border));
     border-radius: 0.5rem;
+    box-shadow: var(--orbit-shadow-card);
   }
 
   :deep(.vue-flow-controls-custom button) {
@@ -207,12 +208,13 @@
   }
 
   :deep(.vue-flow-controls-custom button:hover) {
-    background-color: hsl(var(--muted));
+    background-color: var(--orbit-hover-surface);
   }
 
   :deep(.vue-flow-minimap-custom) {
     background-color: hsl(var(--card));
     border: 1px solid hsl(var(--border));
     border-radius: 0.5rem;
+    box-shadow: var(--orbit-shadow-card);
   }
 </style>

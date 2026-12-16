@@ -12,11 +12,7 @@
           :aria-label="t('environment.searchPlaceholder')"
         />
         <div v-if="editable" class="flex shrink-0 items-center gap-2">
-          <button
-            type="submit"
-            class="app-button-primary h-9 px-3"
-            :disabled="disabled || !isDirty"
-          >
+          <button type="submit" class="app-button-primary" :disabled="disabled || !isDirty">
             <Save class="size-4" />
             {{ t('common.save') }}
           </button>
@@ -61,7 +57,6 @@
                 <AppInput
                   :id="keyInputId(row.id)"
                   :model-value="editingRows[row.id]?.key || ''"
-                  class="h-9"
                   :class="errors[row.id] ? 'app-input-error' : ''"
                   :aria-label="t('environment.fields.key')"
                   :aria-invalid="errors[row.id] ? 'true' : undefined"
@@ -92,7 +87,6 @@
                 v-if="isEditing(row.id)"
                 :model-value="editingRows[row.id]?.value || ''"
                 :type="maskValues && !valueVisible[row.id] ? 'password' : 'text'"
-                class="h-9"
                 :aria-label="t('environment.fields.value')"
                 :disabled="disabled"
                 @input="updateEditingValue(row.id, $event)"
@@ -156,7 +150,7 @@
               <div v-if="isEditing(row.id)" class="flex h-9 items-center gap-2">
                 <button
                   type="button"
-                  class="text-muted-foreground hover:text-foreground"
+                  class="app-link-muted"
                   :disabled="disabled"
                   @click="cancelEdit(row.id)"
                 >
@@ -176,7 +170,7 @@
                 <button
                   v-if="isResettable(row.id)"
                   type="button"
-                  class="text-muted-foreground hover:text-foreground"
+                  class="app-link-muted"
                   :disabled="disabled"
                   @click="emit('reset:row', row)"
                 >

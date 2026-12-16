@@ -11,7 +11,7 @@
     </span>
     <button
       type="button"
-      class="app-icon-button size-8"
+      class="app-icon-button"
       :title="t('logs.find')"
       :aria-label="t('logs.find')"
       @click="emit('find')"
@@ -20,7 +20,7 @@
     </button>
     <button
       type="button"
-      class="app-icon-button size-8"
+      class="app-icon-button"
       :title="t(state?.follow ? 'logs.stopFollowing' : 'logs.follow')"
       :aria-label="t(state?.follow ? 'logs.stopFollowing' : 'logs.follow')"
       :aria-pressed="state?.follow ?? true"

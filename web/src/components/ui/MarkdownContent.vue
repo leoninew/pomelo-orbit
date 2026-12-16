@@ -43,7 +43,7 @@
   }
 
   .markdown-content :deep(a) {
-    color: hsl(var(--primary));
+    color: var(--workspace-brand-ink);
     text-decoration: underline;
     text-underline-offset: 0.25rem;
   }
@@ -51,7 +51,7 @@
   .markdown-content :deep(code) {
     overflow-wrap: anywhere;
     border-radius: 0.25rem;
-    background: hsl(var(--muted));
+    background: var(--orbit-chip-bg);
     padding: 0.125rem 0.25rem;
     font-family:
       'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco,

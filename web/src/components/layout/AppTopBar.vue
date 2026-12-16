@@ -1,10 +1,10 @@
 <template>
   <header
-    class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden bg-background px-3 md:h-14 md:px-0 md:pr-5"
+    class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden px-3 md:h-14 md:px-0 md:pr-5"
   >
     <RouterLink
       to="/"
-      class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-2.5 rounded-md px-2 text-foreground outline-none transition-colors hover:text-primary focus-visible:bg-accent focus-visible:text-primary sm:px-3 md:h-full"
+      class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-2.5 rounded-md px-2 outline-none transition-colors sm:px-3 md:h-full"
       :aria-label="t('app.homeAria')"
     >
       <img
@@ -18,14 +18,13 @@
         <span class="app-brand-name text-base font-medium leading-tight tracking-normal">
           Pomelo Orbit
         </span>
-        <span
-          v-if="runtimeConfig.envLabel"
-          class="text-sm leading-tight text-[var(--orbit-signal-warning-ink)]"
-        >
+        <span v-if="runtimeConfig.envLabel" class="app-brand-env text-sm leading-tight">
           {{ runtimeConfig.envLabel }}
         </span>
       </div>
     </RouterLink>
+
+    <span class="app-topbar-divider hidden md:block" aria-hidden="true" />
 
     <NavigationMenuRoot
       :model-value="currentModule ?? undefined"
@@ -39,16 +38,20 @@
           v-for="item in localizedPrimaryNavigation"
           :key="item.key"
           :value="item.key"
-          class="app-module-item"
+          class="app-module-item flex items-center"
         >
           <NavigationMenuLink as-child :active="isActive(item.key)">
             <RouterLink
               :to="item.path"
-              class="app-module-link flex min-w-24 items-center justify-center px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-w-28 md:px-5"
+              class="app-module-link flex items-center justify-center gap-2 px-3 text-sm outline-none transition-colors md:px-4"
               :data-active="isActive(item.key) ? '' : undefined"
-              :class="isActive(item.key) ? '' : 'text-muted-foreground hover:text-foreground'"
             >
-              {{ item.label }}
+              <component
+                :is="primaryModuleIcon(item.key)"
+                class="app-module-icon size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{{ item.label }}</span>
             </RouterLink>
           </NavigationMenuLink>
         </NavigationMenuItem>
@@ -58,40 +61,46 @@
     <div class="hidden flex-1 md:block" />
 
     <ToolbarRoot
-      class="app-global-tools hidden items-center gap-3 md:flex"
+      class="app-global-tools hidden items-center md:flex"
       :aria-label="t('app.globalToolbarAria')"
     >
       <ToolbarButton
-        class="inline-flex size-9 items-center justify-center rounded-md text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+        class="app-topbar-tool inline-flex size-9 items-center justify-center rounded-md outline-none transition-colors"
         :aria-label="t('theme.' + theme)"
         @click="cycleTheme"
       >
-        <Monitor v-if="theme === 'system'" class="size-5" />
-        <Sun v-else-if="theme === 'light'" class="size-5" />
-        <Moon v-else class="size-5" />
+        <Monitor v-if="theme === 'system'" class="size-4" />
+        <Sun v-else-if="theme === 'light'" class="size-4" />
+        <Moon v-else class="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        class="inline-flex h-9 min-w-12 items-center justify-center gap-1.5 rounded-md px-2 text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+        class="app-topbar-tool inline-flex h-9 min-w-12 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none transition-colors"
         :aria-label="switchLocaleLabel"
         :title="switchLocaleLabel"
         @click="toggleLocale"
       >
-        <Languages class="size-5" />
+        <Languages class="size-4" />
         <span>{{ nextLocaleShortName }}</span>
       </ToolbarButton>
     </ToolbarRoot>
 
+    <span class="app-topbar-divider hidden md:block" aria-hidden="true" />
+
     <DropdownMenuRoot>
       <DropdownMenuTrigger
-        class="app-project-switcher ml-1 flex max-w-40 cursor-pointer items-center gap-2 rounded-md text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted md:ml-2 md:max-w-56"
+        class="app-project-switcher ml-1 flex max-w-44 cursor-pointer items-center gap-2 rounded-md outline-none transition-colors md:ml-0 md:max-w-56"
         :aria-label="t('app.projectMenuAria', { project: activeProjectLabel })"
         @click="handleProjectMenuOpen"
       >
-        <Cloud class="app-project-switcher-icon size-4 shrink-0" />
+        <span
+          class="app-project-switcher-badge inline-flex size-5 shrink-0 items-center justify-center rounded"
+        >
+          <Cloud class="size-3.5 shrink-0" aria-hidden="true" />
+        </span>
         <AppTruncatedText :text="activeProjectLabel" class="text-sm" as-child>
           <span>{{ activeProjectLabel }}</span>
         </AppTruncatedText>
-        <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
+        <ChevronDown class="app-project-switcher-caret size-4 shrink-0" />
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent
@@ -133,8 +142,20 @@
 </template>
 
 <script setup lang="ts">
-  import { ChevronDown, Check, Cloud, Languages, Monitor, Moon, Sun } from '@lucide/vue';
-  import { computed } from 'vue';
+  import {
+    ChevronDown,
+    Check,
+    Cloud,
+    Languages,
+    Monitor,
+    Moon,
+    Rocket,
+    SlidersHorizontal,
+    Sparkles,
+    Sun,
+    Workflow,
+  } from '@lucide/vue';
+  import { computed, type Component } from 'vue';
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
@@ -195,6 +216,17 @@
 
   function toggleLocale() {
     setLocale(nextLocale.value);
+  }
+
+  const moduleIcons: Record<PrimaryNavigationKey, Component> = {
+    assistant: Sparkles,
+    pipeline: Workflow,
+    deployment: Rocket,
+    settings: SlidersHorizontal,
+  };
+
+  function primaryModuleIcon(moduleKey: PrimaryNavigationKey) {
+    return moduleIcons[moduleKey];
   }
 
   function isActive(moduleKey: PrimaryNavigationKey) {

@@ -80,7 +80,7 @@
         <button
           v-if="hasMore && !loading"
           type="button"
-          class="app-option-item w-full text-left text-sm"
+          class="app-option-item w-full text-left"
           @pointerdown.prevent
           @click.stop="emit('load-more')"
         >

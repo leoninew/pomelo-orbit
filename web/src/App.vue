@@ -42,7 +42,7 @@
 
         <!-- Main content -->
         <main
-          class="app-workspace-main flex min-h-0 min-w-0 flex-1 flex-col p-4 md:px-8 md:py-7"
+          class="app-workspace-main flex min-h-0 min-w-0 flex-1 flex-col p-4"
           :class="isAssistant ? 'overflow-visible' : 'overflow-x-hidden overflow-y-auto'"
         >
           <div class="min-h-0 flex-1">

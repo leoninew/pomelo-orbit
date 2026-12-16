@@ -212,7 +212,7 @@
             <div class="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                class="app-button h-9 px-3"
+                class="app-button"
                 :disabled="saving"
                 @click="fileInput?.click()"
               >
@@ -260,10 +260,7 @@
             </label>
           </div>
 
-          <div
-            v-if="showCertSummary && route?.cert_summary"
-            class="space-y-2 rounded-md border border-border bg-muted/40 p-3 text-sm"
-          >
+          <div v-if="showCertSummary && route?.cert_summary" class="app-inset-panel space-y-2 p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-foreground">{{ t('route.certSummary.title') }}</span>
               <div class="flex flex-wrap items-center gap-1.5">

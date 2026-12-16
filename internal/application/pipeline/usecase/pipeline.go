@@ -552,11 +552,66 @@ func (s Service) pipelineDetail(ctx context.Context, projectId string, pipeline 
 		}
 		repo = &item
 	}
-	variables, err := variableview.PipelineStages(pipeline, stageViews, repo)
+	templateVariables, err := s.adoptedTemplateVariables(ctx, projectId, pipeline, stageViews)
+	if err != nil {
+		return pipelinedto.PipelineDetail{}, err
+	}
+	variables, err := variableview.PipelineStages(pipeline, stageViews, repo, templateVariables...)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	return pipelinedto.PipelineDetail{Pipeline: pipeline, StageNodes: nodes, Variables: variables}, nil
+}
+
+func (s Service) adoptedTemplateVariables(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) ([]model.VariableDeclaration, error) {
+	if pipeline.Kind != model.PipelineKindApplication || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateVersion == nil {
+		return nil, nil
+	}
+	snapshot, err := s.store.PipelineSnapshotAtVersion(ctx, projectId, *pipeline.SourcePipelineId, *pipeline.SourceTemplateVersion)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load adopted template snapshot", err)
+	}
+	templateStages, err := snapshotStages(snapshot.StagesSnapshot)
+	if err != nil {
+		return nil, err
+	}
+	templateVariables, err := snapshotVariables(snapshot.VariablesSnapshot)
+	if err != nil {
+		return nil, err
+	}
+	sourceByTemplateStage := make(map[string]string, len(templateStages))
+	for _, stage := range templateStages {
+		if stage.SourceTemplateStageId != "" {
+			sourceByTemplateStage[stage.Id] = stage.SourceTemplateStageId
+		}
+	}
+	stageBySource := make(map[string]string, len(stages))
+	for _, stage := range stages {
+		if stage.SourceTemplateStageId != nil && *stage.SourceTemplateStageId != "" {
+			stageBySource[*stage.SourceTemplateStageId] = stage.Id
+		}
+	}
+	result := make([]model.VariableDeclaration, 0, len(templateVariables))
+	for _, declaration := range templateVariables {
+		if declaration.StageId == "" {
+			result = append(result, declaration)
+			continue
+		}
+		sourceId, ok := sourceByTemplateStage[declaration.StageId]
+		if !ok {
+			continue
+		}
+		stageId, ok := stageBySource[sourceId]
+		if !ok {
+			continue
+		}
+		declaration.StageId = stageId
+		result = append(result, declaration)
+	}
+	return result, nil
 }
 
 // applyVersionForkStrategy changes the version selection captured while an

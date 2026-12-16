@@ -573,6 +573,7 @@
             v-model="variableForm.value"
             :type="variableForm.secret ? 'password' : 'text'"
           />
+          <p v-if="variableOriginalHint" class="app-field-hint">{{ variableOriginalHint }}</p>
         </div>
       </form>
       <template #footer>
@@ -637,8 +638,12 @@
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
   import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
   import {
+    activeVariableConfiguration,
+    editableVariableConfiguration,
     effectiveVariableValue,
+    formatVariableValue,
     toVariableDeclarationRequest,
+    variableOverrideState,
   } from '@/utils/variableDeclaration';
 
   const route = useRoute();
@@ -713,6 +718,7 @@
   });
   const editingVariableName = ref('');
   const overridingVariableName = ref('');
+  const variableOriginalHint = ref('');
 
   const isTemplate = computed(() => pipeline.value?.kind === 'template');
   const hasApplicationBinding = computed(() =>
@@ -904,11 +910,8 @@
   function pipelineConfigurationRequests(variables: VariableResp[]) {
     const requests = new Map<string, VariableDeclarationReq>();
     for (const variable of variables) {
-      if (!variable.editable) {
-        continue;
-      }
-      const configuration = variable.configuration ?? variable.stage_override;
-      if (!configuration?.editable) {
+      const configuration = editableVariableConfiguration(variable);
+      if (!configuration) {
         continue;
       }
       const stageId = variable.scope === 'stage' ? variable.stage_binding?.stage_id || '' : '';
@@ -939,6 +942,36 @@
     return nextVariable ? [...next, nextVariable] : next;
   }
 
+  function formatOriginalHint(variable: VariableResp) {
+    const { original } = variableOverrideState(variable);
+    if (original) {
+      const text = formatVariableValue(original.configuration, '已设置');
+      if (!text) {
+        return '';
+      }
+      const label =
+        original.source === 'template'
+          ? '原模板值'
+          : original.source === 'global'
+            ? '原全局值'
+            : '原默认值';
+      return `${label}：${text}`;
+    }
+    if (variable.scope === 'stage' && !variable.stage_override) {
+      const base = activeVariableConfiguration(variable);
+      const text = formatVariableValue(base, '已设置');
+      if (!text) {
+        return '';
+      }
+      const label =
+        variable.global_configuration && base === variable.global_configuration
+          ? '原全局值'
+          : '原默认值';
+      return `${label}：${text}`;
+    }
+    return '';
+  }
+
   function openAddVariableDialog() {
     Object.assign(variableForm, {
       name: '',
@@ -950,12 +983,13 @@
     });
     editingVariableName.value = '';
     overridingVariableName.value = '';
+    variableOriginalHint.value = '';
     variableError.value = '';
     variableOpen.value = true;
   }
 
   function openEditVariableDialog(variable: VariableResp) {
-    const configuration = variable.configuration ?? variable.stage_override;
+    const configuration = editableVariableConfiguration(variable);
     if (!configuration) {
       return;
     }
@@ -969,6 +1003,7 @@
     });
     editingVariableName.value = variable.name;
     overridingVariableName.value = '';
+    variableOriginalHint.value = formatOriginalHint(variable);
     variableError.value = '';
     variableOpen.value = true;
   }
@@ -982,7 +1017,7 @@
     ) {
       return;
     }
-    const configuration = variable.global_configuration ?? variable.configuration;
+    const configuration = activeVariableConfiguration(variable);
     Object.assign(variableForm, {
       name: variable.name,
       value: displayVariableValue(effectiveVariableValue(configuration)),
@@ -993,6 +1028,7 @@
     });
     editingVariableName.value = '';
     overridingVariableName.value = variable.name;
+    variableOriginalHint.value = formatOriginalHint(variable);
     variableError.value = '';
     variableOpen.value = true;
   }

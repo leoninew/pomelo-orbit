@@ -1621,6 +1621,13 @@ export default {
     global: '全局',
     stageDefaults: '默认值',
     source: '来源',
+    overridden: '已覆盖',
+    modified: '已修改',
+    inheritedGlobal: '继承全局',
+    originalTemplate: '原模板值',
+    originalGlobal: '原全局值',
+    originalDefault: '原默认值',
+    secretSet: '已设置',
   },
   userManagement: {
     searchPlaceholder: '搜索用户名/邮箱',

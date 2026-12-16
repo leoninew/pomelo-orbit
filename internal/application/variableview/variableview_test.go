@@ -52,6 +52,72 @@ func TestPipelineUsesStageLiquidDefaultAsConfigurationDefault(t *testing.T) {
 	t.Fatal("working_dir stage variable was not found")
 }
 
+func TestPipelinePreservesStageDefaultAndTemplateOriginalsForMutableVariables(t *testing.T) {
+	variables, err := Pipeline(
+		model.Pipeline{
+			Kind: model.PipelineKindApplication,
+			VariableDeclarations: `[
+				{"name":"working_dir","value":"global-dir"},
+				{"name":"working_dir","stage_id":"stage-build","value":"custom-dir"},
+				{"name":"image_tag","value":"v2"}
+			]`,
+		},
+		[]model.StageDefinition{{
+			Id:     "stage-build",
+			Name:   "docker build",
+			Script: `cd {{ working_dir | default: "." }} && echo {{ image_tag | default: "latest" }}`,
+		}},
+		&model.Repository{
+			Code:              "demo",
+			RepositoryUrl:     "https://example.test/demo.git",
+			DefaultBranch:     "main",
+			VariableOverrides: `[{"name":"repo_secret","value":"locked"}]`,
+		},
+		model.VariableDeclaration{Name: "image_tag", Value: "v1"},
+		model.VariableDeclaration{Name: "working_dir", StageId: "stage-build", Value: "tpl-dir"},
+		model.VariableDeclaration{Name: "repo_secret", Value: "should-not-attach"},
+	)
+	if err != nil {
+		t.Fatalf("Pipeline() error = %v", err)
+	}
+
+	var stageWorkingDir, stageImageTag, globalImageTag, repoSecret *View
+	for index := range variables {
+		item := &variables[index]
+		switch {
+		case item.Scope == "stage" && item.Name == "working_dir":
+			stageWorkingDir = item
+		case item.Scope == "stage" && item.Name == "image_tag":
+			stageImageTag = item
+		case item.Scope == "global" && item.Name == "image_tag":
+			globalImageTag = item
+		case item.Scope == "global" && item.Name == "repo_secret":
+			repoSecret = item
+		}
+	}
+
+	if stageWorkingDir == nil ||
+		stageWorkingDir.StageOverride == nil || stageWorkingDir.StageOverride.Value != "custom-dir" ||
+		stageWorkingDir.GlobalConfiguration == nil || stageWorkingDir.GlobalConfiguration.Value != "global-dir" ||
+		stageWorkingDir.Configuration == nil || stageWorkingDir.Configuration.Default != "." || stageWorkingDir.Configuration.Editable ||
+		stageWorkingDir.TemplateConfiguration == nil || stageWorkingDir.TemplateConfiguration.Value != "tpl-dir" || stageWorkingDir.TemplateConfiguration.Editable {
+		t.Fatalf("stage working_dir = %#v", stageWorkingDir)
+	}
+	if stageImageTag == nil ||
+		stageImageTag.GlobalConfiguration == nil || stageImageTag.GlobalConfiguration.Value != "v2" ||
+		stageImageTag.Configuration == nil || stageImageTag.Configuration.Default != "latest" {
+		t.Fatalf("stage image_tag = %#v", stageImageTag)
+	}
+	if globalImageTag == nil ||
+		globalImageTag.Configuration == nil || globalImageTag.Configuration.Value != "v2" ||
+		globalImageTag.TemplateConfiguration == nil || globalImageTag.TemplateConfiguration.Value != "v1" || globalImageTag.TemplateConfiguration.Editable {
+		t.Fatalf("global image_tag = %#v", globalImageTag)
+	}
+	if repoSecret == nil || repoSecret.Editable || repoSecret.TemplateConfiguration != nil {
+		t.Fatalf("immutable repo_secret should not carry template original: %#v", repoSecret)
+	}
+}
+
 func TestSnapshotDisplaysStageDefaultWithoutChangingRunValue(t *testing.T) {
 	declarations := []model.VariableDeclaration{{
 		Name: "working_dir", StageId: "stage-build", StageName: "docker build",

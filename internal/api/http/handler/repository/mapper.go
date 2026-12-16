@@ -13,7 +13,7 @@ func variableResponses(items []variableview.View) []*commonv1.VariableResp {
 		if item.StageBinding != nil {
 			binding = &commonv1.VariableStageBindingResp{StageId: item.StageBinding.StageId, StageName: item.StageBinding.StageName}
 		}
-		resp = append(resp, &commonv1.VariableResp{Name: item.Name, Kind: string(item.Kind), Scope: item.Scope, StageBinding: binding, Configuration: variableConfigurationResponse(item.Configuration), GlobalConfiguration: variableConfigurationResponse(item.GlobalConfiguration), StageOverride: variableConfigurationResponse(item.StageOverride), Editable: item.Editable})
+		resp = append(resp, &commonv1.VariableResp{Name: item.Name, Kind: string(item.Kind), Scope: item.Scope, StageBinding: binding, Configuration: variableConfigurationResponse(item.Configuration), GlobalConfiguration: variableConfigurationResponse(item.GlobalConfiguration), StageOverride: variableConfigurationResponse(item.StageOverride), TemplateConfiguration: variableConfigurationResponse(item.TemplateConfiguration), Editable: item.Editable})
 	}
 	return resp
 }

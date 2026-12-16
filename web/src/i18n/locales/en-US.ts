@@ -1668,6 +1668,13 @@ export default {
     global: 'Global',
     stageDefaults: 'Default Value',
     source: 'Source',
+    overridden: 'Overridden',
+    modified: 'Modified',
+    inheritedGlobal: 'From Global',
+    originalTemplate: 'Template',
+    originalGlobal: 'Global',
+    originalDefault: 'Default',
+    secretSet: 'Set',
   },
   userManagement: {
     searchPlaceholder: 'Search username/email',

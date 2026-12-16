@@ -24,14 +24,15 @@ const (
 // View is the shared, derived variable read model used by resource details.
 // It is never persisted as Pipeline or Repository configuration.
 type View struct {
-	Name                string
-	Kind                Kind
-	Scope               string
-	StageBinding        *StageBinding
-	Configuration       *Configuration
-	GlobalConfiguration *Configuration
-	StageOverride       *Configuration
-	Editable            bool
+	Name                  string
+	Kind                  Kind
+	Scope                 string
+	StageBinding          *StageBinding
+	Configuration         *Configuration
+	GlobalConfiguration   *Configuration
+	StageOverride         *Configuration
+	TemplateConfiguration *Configuration
+	Editable              bool
 }
 
 type Configuration struct {
@@ -53,7 +54,7 @@ func declarationScopeKey(name, stageId string) string {
 
 // Pipeline constructs the configuration view used by a Pipeline detail. It
 // deliberately does not resolve a concrete Run value.
-func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *model.Repository) ([]View, error) {
+func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *model.Repository, templateVariables ...model.VariableDeclaration) ([]View, error) {
 	pipelineVariables, err := pipelinevariable.PipelineVariables(pipeline.VariableDeclarations)
 	if err != nil {
 		return nil, err
@@ -70,6 +71,7 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 	if err != nil {
 		return nil, err
 	}
+	templateGlobals, templateStages := templateVariableConfigurations(templateVariables)
 	repositoryVariables, err := pipelineRepositoryVariables(repo)
 	if err != nil {
 		return nil, err
@@ -89,7 +91,8 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 			continue
 		}
 		key := declarationScopeKey(reference.Name, reference.StageId)
-		if _, exists := stageReferences[key]; !exists {
+		existing, exists := stageReferences[key]
+		if !exists || (!existing.HasDefault && reference.HasDefault) {
 			stageReferences[key] = reference
 		}
 	}
@@ -106,13 +109,17 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 	}
 	for _, name := range sortedVariableDeclarationNames(pipelineGlobals) {
 		declaration := pipelineGlobals[name]
-		result = append(result, View{
+		variable := View{
 			Name:          name,
 			Kind:          KindPipelineContext,
 			Scope:         pipelineVariableScopeGlobal,
 			Configuration: variableConfiguration(declaration, true),
 			Editable:      true,
-		})
+		}
+		if templateDeclaration, ok := templateGlobals[name]; ok {
+			variable.TemplateConfiguration = variableConfiguration(templateDeclaration, false)
+		}
+		result = append(result, variable)
 	}
 	result = append(result, builtinVariableViews(repo)...)
 
@@ -132,8 +139,12 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 		}
 		if hasStageOverride {
 			variable.StageOverride = variableConfiguration(stageOverride, true)
-		} else if !hasGlobalConfiguration && first.HasDefault {
+		}
+		if first.HasDefault {
 			variable.Configuration = &Configuration{Default: first.Default}
+		}
+		if templateDeclaration, ok := templateStages[key]; ok {
+			variable.TemplateConfiguration = variableConfiguration(templateDeclaration, false)
 		}
 		result = append(result, variable)
 	}
@@ -144,26 +155,30 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 		}
 		declaration := pipelineStages[key]
 		stageName := stageNames[declaration.StageId]
-		result = append(result, View{
+		variable := View{
 			Name:          declaration.Name,
 			Kind:          KindPipelineContext,
 			Scope:         pipelineVariableScopeStage,
 			StageBinding:  &StageBinding{StageId: declaration.StageId, StageName: stageName},
 			Configuration: variableConfiguration(declaration, true),
 			Editable:      true,
-		})
+		}
+		if templateDeclaration, ok := templateStages[key]; ok {
+			variable.TemplateConfiguration = variableConfiguration(templateDeclaration, false)
+		}
+		result = append(result, variable)
 	}
 
 	sortVariableViews(result)
 	return result, nil
 }
 
-func PipelineStages(pipeline model.Pipeline, stages []model.PipelineStage, repo *model.Repository) ([]View, error) {
+func PipelineStages(pipeline model.Pipeline, stages []model.PipelineStage, repo *model.Repository, templateVariables ...model.VariableDeclaration) ([]View, error) {
 	definitions, err := pipelinevariable.StageDefinitionsFromPipelineStages(stages)
 	if err != nil {
 		return nil, err
 	}
-	return Pipeline(pipeline, definitions, repo)
+	return Pipeline(pipeline, definitions, repo, templateVariables...)
 }
 
 func Repository(repo model.Repository) ([]View, error) {
@@ -264,6 +279,19 @@ func pipelineVariableConfigurations(variables []map[string]any) (map[string]mode
 		stages[declarationScopeKey(declaration.Name, declaration.StageId)] = declaration
 	}
 	return globals, stages, nil
+}
+
+func templateVariableConfigurations(variables []model.VariableDeclaration) (map[string]model.VariableDeclaration, map[string]model.VariableDeclaration) {
+	globals := make(map[string]model.VariableDeclaration)
+	stages := make(map[string]model.VariableDeclaration)
+	for _, declaration := range variables {
+		if declaration.StageId == "" {
+			globals[declaration.Name] = declaration
+			continue
+		}
+		stages[declarationScopeKey(declaration.Name, declaration.StageId)] = declaration
+	}
+	return globals, stages
 }
 
 func pipelineRepositoryVariables(repo *model.Repository) (map[string]model.VariableDeclaration, error) {

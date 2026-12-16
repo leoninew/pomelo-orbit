@@ -38,6 +38,7 @@ export interface VariableResp {
   global_configuration?: VariableConfigurationResp | undefined;
   stage_override?: VariableConfigurationResp | undefined;
   editable: boolean;
+  template_configuration?: VariableConfigurationResp | undefined;
 }
 
 export interface VariableDeclarationReq {

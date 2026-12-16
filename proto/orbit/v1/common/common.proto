@@ -35,6 +35,7 @@ message VariableResp {
   optional VariableConfigurationResp global_configuration = 7;
   optional VariableConfigurationResp stage_override = 8;
   bool editable = 9;
+  optional VariableConfigurationResp template_configuration = 10;
 }
 
 message VariableDeclarationReq {

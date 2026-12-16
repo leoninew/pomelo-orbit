@@ -239,17 +239,18 @@ func (x *VariableStageBindingResp) GetStageName() string {
 }
 
 type VariableResp struct {
-	state               protoimpl.MessageState     `protogen:"open.v1"`
-	Name                string                     `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Kind                string                     `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Scope               string                     `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
-	StageBinding        *VariableStageBindingResp  `protobuf:"bytes,4,opt,name=stage_binding,json=stageBinding,proto3,oneof" json:"stage_binding,omitempty"`
-	Configuration       *VariableConfigurationResp `protobuf:"bytes,6,opt,name=configuration,proto3,oneof" json:"configuration,omitempty"`
-	GlobalConfiguration *VariableConfigurationResp `protobuf:"bytes,7,opt,name=global_configuration,json=globalConfiguration,proto3,oneof" json:"global_configuration,omitempty"`
-	StageOverride       *VariableConfigurationResp `protobuf:"bytes,8,opt,name=stage_override,json=stageOverride,proto3,oneof" json:"stage_override,omitempty"`
-	Editable            bool                       `protobuf:"varint,9,opt,name=editable,proto3" json:"editable,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                 protoimpl.MessageState     `protogen:"open.v1"`
+	Name                  string                     `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind                  string                     `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Scope                 string                     `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
+	StageBinding          *VariableStageBindingResp  `protobuf:"bytes,4,opt,name=stage_binding,json=stageBinding,proto3,oneof" json:"stage_binding,omitempty"`
+	Configuration         *VariableConfigurationResp `protobuf:"bytes,6,opt,name=configuration,proto3,oneof" json:"configuration,omitempty"`
+	GlobalConfiguration   *VariableConfigurationResp `protobuf:"bytes,7,opt,name=global_configuration,json=globalConfiguration,proto3,oneof" json:"global_configuration,omitempty"`
+	StageOverride         *VariableConfigurationResp `protobuf:"bytes,8,opt,name=stage_override,json=stageOverride,proto3,oneof" json:"stage_override,omitempty"`
+	Editable              bool                       `protobuf:"varint,9,opt,name=editable,proto3" json:"editable,omitempty"`
+	TemplateConfiguration *VariableConfigurationResp `protobuf:"bytes,10,opt,name=template_configuration,json=templateConfiguration,proto3,oneof" json:"template_configuration,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *VariableResp) Reset() {
@@ -336,6 +337,13 @@ func (x *VariableResp) GetEditable() bool {
 		return x.Editable
 	}
 	return false
+}
+
+func (x *VariableResp) GetTemplateConfiguration() *VariableConfigurationResp {
+	if x != nil {
+		return x.TemplateConfiguration
+	}
+	return nil
 }
 
 type VariableDeclarationReq struct {
@@ -545,7 +553,7 @@ const file_orbit_v1_common_common_proto_rawDesc = "" +
 	"\x18VariableStageBindingResp\x12\x19\n" +
 	"\bstage_id\x18\x01 \x01(\tR\astageId\x12\x1d\n" +
 	"\n" +
-	"stage_name\x18\x02 \x01(\tR\tstageName\"\xa0\x04\n" +
+	"stage_name\x18\x02 \x01(\tR\tstageName\"\xa3\x05\n" +
 	"\fVariableResp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -554,11 +562,14 @@ const file_orbit_v1_common_common_proto_rawDesc = "" +
 	"\rconfiguration\x18\x06 \x01(\v2*.orbit.v1.common.VariableConfigurationRespH\x01R\rconfiguration\x88\x01\x01\x12b\n" +
 	"\x14global_configuration\x18\a \x01(\v2*.orbit.v1.common.VariableConfigurationRespH\x02R\x13globalConfiguration\x88\x01\x01\x12V\n" +
 	"\x0estage_override\x18\b \x01(\v2*.orbit.v1.common.VariableConfigurationRespH\x03R\rstageOverride\x88\x01\x01\x12\x1a\n" +
-	"\beditable\x18\t \x01(\bR\beditableB\x10\n" +
+	"\beditable\x18\t \x01(\bR\beditable\x12f\n" +
+	"\x16template_configuration\x18\n" +
+	" \x01(\v2*.orbit.v1.common.VariableConfigurationRespH\x04R\x15templateConfiguration\x88\x01\x01B\x10\n" +
 	"\x0e_stage_bindingB\x10\n" +
 	"\x0e_configurationB\x17\n" +
 	"\x15_global_configurationB\x11\n" +
-	"\x0f_stage_override\"\x95\x02\n" +
+	"\x0f_stage_overrideB\x19\n" +
+	"\x17_template_configuration\"\x95\x02\n" +
 	"\x16VariableDeclarationReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x120\n" +
@@ -607,15 +618,16 @@ var file_orbit_v1_common_common_proto_depIdxs = []int32{
 	2,  // 3: orbit.v1.common.VariableResp.configuration:type_name -> orbit.v1.common.VariableConfigurationResp
 	2,  // 4: orbit.v1.common.VariableResp.global_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
 	2,  // 5: orbit.v1.common.VariableResp.stage_override:type_name -> orbit.v1.common.VariableConfigurationResp
-	8,  // 6: orbit.v1.common.VariableDeclarationReq.default:type_name -> google.protobuf.Value
-	8,  // 7: orbit.v1.common.VariableDeclarationReq.value:type_name -> google.protobuf.Value
-	5,  // 8: orbit.v1.common.VariableDeclarationListReq.items:type_name -> orbit.v1.common.VariableDeclarationReq
-	9,  // 9: orbit.v1.common.RawJsonReq.fields:type_name -> google.protobuf.Struct
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	2,  // 6: orbit.v1.common.VariableResp.template_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
+	8,  // 7: orbit.v1.common.VariableDeclarationReq.default:type_name -> google.protobuf.Value
+	8,  // 8: orbit.v1.common.VariableDeclarationReq.value:type_name -> google.protobuf.Value
+	5,  // 9: orbit.v1.common.VariableDeclarationListReq.items:type_name -> orbit.v1.common.VariableDeclarationReq
+	9,  // 10: orbit.v1.common.RawJsonReq.fields:type_name -> google.protobuf.Struct
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_common_common_proto_init() }

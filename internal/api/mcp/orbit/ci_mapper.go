@@ -69,7 +69,7 @@ func ciVariableOutput(value variableview.View) map[string]any {
 	if binding := value.StageBinding; binding != nil {
 		output["stage_binding"] = map[string]any{"stage_id": binding.StageId, "stage_name": binding.StageName}
 	}
-	for key, config := range map[string]*variableview.Configuration{"configuration": value.Configuration, "global_configuration": value.GlobalConfiguration, "stage_override": value.StageOverride} {
+	for key, config := range map[string]*variableview.Configuration{"configuration": value.Configuration, "global_configuration": value.GlobalConfiguration, "stage_override": value.StageOverride, "template_configuration": value.TemplateConfiguration} {
 		if config != nil {
 			fields := map[string]any{"description": config.Description, "secret": config.Secret, "editable": config.Editable}
 			if !config.Secret {

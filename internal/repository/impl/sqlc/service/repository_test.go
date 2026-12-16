@@ -143,3 +143,57 @@ func TestServiceQueriesDoNotCrossProjectScope(t *testing.T) {
 		t.Fatalf("foreign project service environment = %#v, want none", env)
 	}
 }
+
+func TestServiceListProjectionEmbedsAllServiceColumns(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, statement := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('project-embed', 'Embed Project', 'project-embed')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-embed', 'Demo App', 'demo-app', 'standard', 'project-embed')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-embed', 'app-embed', 'v2.1.0', 'published')`,
+		`INSERT INTO service (id, project_id, application_id, version_id, code, status, deployment_directory, directory_target_revision, runtime_directory, runtime_target_revision, current_deployment_id)
+		 VALUES ('svc-embed', 'project-embed', 'app-embed', 'ver-embed', 'demo-main', 'running', '/srv/deploy/demo', 4, '/srv/runtime/demo', 3, '01DEPLOYEMBEDTEST000000001')`,
+	} {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	store := NewRepository(database)
+	listed, err := store.ListServicesByProject(ctx, "project-embed", "app-embed", "running", "demo", 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed.Total != 1 || len(listed.Items) != 1 {
+		t.Fatalf("listed services = %+v, want 1 item", listed)
+	}
+	itemById, err := store.ServiceListItem(ctx, "project-embed", "svc-embed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range append(listed.Items, itemById) {
+		if item.Id != "svc-embed" || item.ProjectId != "project-embed" || item.ApplicationId != "app-embed" ||
+			item.VersionId != "ver-embed" || item.Code != "demo-main" || item.Status != "running" {
+			t.Fatalf("embedded service identity = %+v", item)
+		}
+		if item.DeploymentDirectory != "/srv/deploy/demo" || item.DirectoryTargetRevision != 4 ||
+			item.RuntimeDirectory != "/srv/runtime/demo" || item.RuntimeTargetRevision != 3 ||
+			item.CurrentDeploymentId == nil || *item.CurrentDeploymentId != "01DEPLOYEMBEDTEST000000001" {
+			t.Fatalf("embedded service directories/deployment = %+v", item)
+		}
+		if item.ApplicationName != "Demo App" || item.ApplicationCode != "demo-app" ||
+			item.ApplicationKind != "standard" || item.VersionLabel != "v2.1.0" {
+			t.Fatalf("joined display labels = %+v", item)
+		}
+	}
+	if _, err := store.ServiceListItem(ctx, "project-embed", "missing-id"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("missing ServiceListItem error = %v, want ErrNotFound", err)
+	}
+}

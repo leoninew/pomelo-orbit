@@ -28,7 +28,6 @@ type ServiceStore interface {
 	UpdateServiceDeploymentDirectory(ctx context.Context, projectId, id, directory string, targetRevision int64) error
 	BindServiceRuntimeDirectory(ctx context.Context, projectId, id, deploymentId, directory string, targetRevision int64) (bool, error)
 	ServiceReader
-	UpsertService(ctx context.Context, projectId string, svc model.Service) error
 	CreateServiceWithComponents(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error
 	UpdateServiceConfiguration(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error
 	ReplaceServiceEnv(ctx context.Context, projectId string, serviceId string, env []model.ServiceEnv) error
@@ -36,5 +35,4 @@ type ServiceStore interface {
 	DeleteService(ctx context.Context, projectId string, id string) error
 	UpdateServiceStatus(ctx context.Context, projectId string, id string, status string) error
 	UpdateServiceObservedStatus(ctx context.Context, baseline model.Service, environmentId string, targetRevision int64, status string) (bool, error)
-	UpdateServiceAfterDeploy(ctx context.Context, projectId string, id string, status string, versionId string) error
 }

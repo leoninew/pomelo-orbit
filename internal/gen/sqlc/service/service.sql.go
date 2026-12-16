@@ -585,7 +585,7 @@ func (q *Queries) ListServicesByApplication(ctx context.Context, arg ListService
 }
 
 const listServicesByProject = `-- name: ListServicesByProject :many
-SELECT s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.current_deployment_id,
+SELECT s.current_deployment_id, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at,
        a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
        v.label AS version_label
 FROM service s
@@ -619,23 +619,11 @@ type ListServicesByProjectParams struct {
 }
 
 type ListServicesByProjectRow struct {
-	Id                      string         `db:"id"`
-	ProjectId               string         `db:"project_id"`
-	ApplicationId           string         `db:"application_id"`
-	Code                    string         `db:"code"`
-	VersionId               string         `db:"version_id"`
-	Status                  string         `db:"status"`
-	CreatedAt               time.Time      `db:"created_at"`
-	UpdatedAt               time.Time      `db:"updated_at"`
-	DeploymentDirectory     string         `db:"deployment_directory"`
-	DirectoryTargetRevision int64          `db:"directory_target_revision"`
-	RuntimeDirectory        string         `db:"runtime_directory"`
-	RuntimeTargetRevision   int64          `db:"runtime_target_revision"`
-	CurrentDeploymentId     sql.NullString `db:"current_deployment_id"`
-	ApplicationName         string         `db:"application_name"`
-	ApplicationCode         string         `db:"application_code"`
-	ApplicationKind         string         `db:"application_kind"`
-	VersionLabel            string         `db:"version_label"`
+	Service         Service `db:"service"`
+	ApplicationName string  `db:"application_name"`
+	ApplicationCode string  `db:"application_code"`
+	ApplicationKind string  `db:"application_kind"`
+	VersionLabel    string  `db:"version_label"`
 }
 
 func (q *Queries) ListServicesByProject(ctx context.Context, arg ListServicesByProjectParams) ([]ListServicesByProjectRow, error) {
@@ -659,19 +647,19 @@ func (q *Queries) ListServicesByProject(ctx context.Context, arg ListServicesByP
 	for rows.Next() {
 		var i ListServicesByProjectRow
 		if err := rows.Scan(
-			&i.Id,
-			&i.ProjectId,
-			&i.ApplicationId,
-			&i.Code,
-			&i.VersionId,
-			&i.Status,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeploymentDirectory,
-			&i.DirectoryTargetRevision,
-			&i.RuntimeDirectory,
-			&i.RuntimeTargetRevision,
-			&i.CurrentDeploymentId,
+			&i.Service.CurrentDeploymentId,
+			&i.Service.DeploymentDirectory,
+			&i.Service.DirectoryTargetRevision,
+			&i.Service.RuntimeDirectory,
+			&i.Service.RuntimeTargetRevision,
+			&i.Service.Id,
+			&i.Service.ProjectId,
+			&i.Service.ApplicationId,
+			&i.Service.Code,
+			&i.Service.VersionId,
+			&i.Service.Status,
+			&i.Service.CreatedAt,
+			&i.Service.UpdatedAt,
 			&i.ApplicationName,
 			&i.ApplicationCode,
 			&i.ApplicationKind,
@@ -1160,7 +1148,7 @@ func (q *Queries) ServiceEnvByService(ctx context.Context, arg ServiceEnvByServi
 }
 
 const serviceListItemById = `-- name: ServiceListItemById :one
-SELECT s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.current_deployment_id,
+SELECT s.current_deployment_id, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at,
        a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
        v.label AS version_label
 FROM service s
@@ -1176,42 +1164,30 @@ type ServiceListItemByIdParams struct {
 }
 
 type ServiceListItemByIdRow struct {
-	Id                      string         `db:"id"`
-	ProjectId               string         `db:"project_id"`
-	ApplicationId           string         `db:"application_id"`
-	Code                    string         `db:"code"`
-	VersionId               string         `db:"version_id"`
-	Status                  string         `db:"status"`
-	CreatedAt               time.Time      `db:"created_at"`
-	UpdatedAt               time.Time      `db:"updated_at"`
-	DeploymentDirectory     string         `db:"deployment_directory"`
-	DirectoryTargetRevision int64          `db:"directory_target_revision"`
-	RuntimeDirectory        string         `db:"runtime_directory"`
-	RuntimeTargetRevision   int64          `db:"runtime_target_revision"`
-	CurrentDeploymentId     sql.NullString `db:"current_deployment_id"`
-	ApplicationName         string         `db:"application_name"`
-	ApplicationCode         string         `db:"application_code"`
-	ApplicationKind         string         `db:"application_kind"`
-	VersionLabel            string         `db:"version_label"`
+	Service         Service `db:"service"`
+	ApplicationName string  `db:"application_name"`
+	ApplicationCode string  `db:"application_code"`
+	ApplicationKind string  `db:"application_kind"`
+	VersionLabel    string  `db:"version_label"`
 }
 
 func (q *Queries) ServiceListItemById(ctx context.Context, arg ServiceListItemByIdParams) (ServiceListItemByIdRow, error) {
 	row := q.db.QueryRowContext(ctx, serviceListItemById, arg.Id, arg.ProjectId)
 	var i ServiceListItemByIdRow
 	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.ApplicationId,
-		&i.Code,
-		&i.VersionId,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeploymentDirectory,
-		&i.DirectoryTargetRevision,
-		&i.RuntimeDirectory,
-		&i.RuntimeTargetRevision,
-		&i.CurrentDeploymentId,
+		&i.Service.CurrentDeploymentId,
+		&i.Service.DeploymentDirectory,
+		&i.Service.DirectoryTargetRevision,
+		&i.Service.RuntimeDirectory,
+		&i.Service.RuntimeTargetRevision,
+		&i.Service.Id,
+		&i.Service.ProjectId,
+		&i.Service.ApplicationId,
+		&i.Service.Code,
+		&i.Service.VersionId,
+		&i.Service.Status,
+		&i.Service.CreatedAt,
+		&i.Service.UpdatedAt,
 		&i.ApplicationName,
 		&i.ApplicationCode,
 		&i.ApplicationKind,
@@ -1265,58 +1241,6 @@ func (q *Queries) TouchService(ctx context.Context, arg TouchServiceParams) erro
 	return err
 }
 
-const updateService = `-- name: UpdateService :exec
-UPDATE service
-SET version_id = ?, status = ?, updated_at = ?
-WHERE service.id = ?
-  AND project_id = ?
-`
-
-type UpdateServiceParams struct {
-	VersionId string    `db:"version_id"`
-	Status    string    `db:"status"`
-	UpdatedAt time.Time `db:"updated_at"`
-	Id        string    `db:"id"`
-	ProjectId string    `db:"project_id"`
-}
-
-func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) error {
-	_, err := q.db.ExecContext(ctx, updateService,
-		arg.VersionId,
-		arg.Status,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}
-
-const updateServiceAfterDeploy = `-- name: UpdateServiceAfterDeploy :exec
-UPDATE service
-SET status = ?, version_id = ?, updated_at = ?
-WHERE id = ?
-  AND project_id = ?
-`
-
-type UpdateServiceAfterDeployParams struct {
-	Status    string    `db:"status"`
-	VersionId string    `db:"version_id"`
-	UpdatedAt time.Time `db:"updated_at"`
-	Id        string    `db:"id"`
-	ProjectId string    `db:"project_id"`
-}
-
-func (q *Queries) UpdateServiceAfterDeploy(ctx context.Context, arg UpdateServiceAfterDeployParams) error {
-	_, err := q.db.ExecContext(ctx, updateServiceAfterDeploy,
-		arg.Status,
-		arg.VersionId,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}
-
 const updateServiceComponentOverlayFields = `-- name: UpdateServiceComponentOverlayFields :exec
 UPDATE service_component
 SET entrypoint_json = ?, command_json = ?, pull_policy = ?, restart_policy = ?, container_user = ?, group_add_json = ?, updated_at = ?
@@ -1350,39 +1274,6 @@ func (q *Queries) UpdateServiceComponentOverlayFields(ctx context.Context, arg U
 		arg.GroupAddJson,
 		arg.UpdatedAt,
 		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}
-
-const updateServiceComponentSource = `-- name: UpdateServiceComponentSource :exec
-UPDATE service_component
-SET source_version_component_id = ?, component_name = ?, updated_at = ?
-WHERE service_component.id = ?
-  AND service_id = ?
-  AND EXISTS (
-    SELECT 1 FROM service
-    WHERE service.id = service_component.service_id
-      AND service.project_id = ?
-  )
-`
-
-type UpdateServiceComponentSourceParams struct {
-	SourceVersionComponentId string    `db:"source_version_component_id"`
-	ComponentName            string    `db:"component_name"`
-	UpdatedAt                time.Time `db:"updated_at"`
-	Id                       string    `db:"id"`
-	ServiceId                string    `db:"service_id"`
-	ProjectId                string    `db:"project_id"`
-}
-
-func (q *Queries) UpdateServiceComponentSource(ctx context.Context, arg UpdateServiceComponentSourceParams) error {
-	_, err := q.db.ExecContext(ctx, updateServiceComponentSource,
-		arg.SourceVersionComponentId,
-		arg.ComponentName,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ServiceId,
 		arg.ProjectId,
 	)
 	return err

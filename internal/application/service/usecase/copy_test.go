@@ -15,6 +15,7 @@ import (
 
 type copyApplicationFake struct {
 	result applicationdto.ApplicationCopyResult
+	calls  int
 }
 
 type copyEnvironmentFake struct {
@@ -26,7 +27,8 @@ func (f copyEnvironmentFake) EnvironmentForUser(context.Context, string, string)
 	return f.view, f.err
 }
 
-func (f copyApplicationFake) CopyApplication(context.Context, string, string, string, string, bool) (applicationdto.ApplicationCopyResult, error) {
+func (f *copyApplicationFake) CopyApplication(context.Context, string, string, string, string, bool) (applicationdto.ApplicationCopyResult, error) {
+	f.calls++
 	return f.result, nil
 }
 
@@ -78,7 +80,7 @@ func TestCopyServicePreservesRawConfigurationAndSelectsVersion(t *testing.T) {
 				env:        []model.ServiceEnv{{Key: "PORT", Value: "5432"}},
 				components: []model.ServiceComponent{{Id: "source-component", SourceVersionComponentId: "old-declaration", ServiceId: "source-service", ComponentName: "db", Status: "active", Entrypoint: []string{}, Command: nil, User: stringPtr(""), Env: []model.ServiceComponentEnv{{Key: "PORT", Value: stringPtr("5432"), State: model.ServiceComponentOverlayOverride}}, Mounts: []model.ServiceComponentMount{{Target: "/data", State: model.ServiceComponentOverlayDeleted}}}},
 			}
-			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: []model.VersionComponent{{Id: "new-latest-declaration", Name: "db"}}}, store, nil), copyApplicationFake{result: applicationdto.ApplicationCopyResult{
+			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: []model.VersionComponent{{Id: "new-latest-declaration", Name: "db"}}}, store, nil), &copyApplicationFake{result: applicationdto.ApplicationCopyResult{
 				Application: model.Application{Id: "new-app"}, LatestVersionId: "new-latest-version",
 				VersionIds: map[string]string{"old-version": "new-old-version"}, VersionComponentIds: map[string]string{"old-declaration": "new-old-declaration"},
 			}}, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}})
@@ -115,21 +117,26 @@ func TestCopyServicePreservesRawConfigurationAndSelectsVersion(t *testing.T) {
 
 func TestCopyServiceRejectsConflictAndLatestTopologyChange(t *testing.T) {
 	for _, test := range []struct {
-		name         string
-		exists       bool
-		declarations []model.VersionComponent
+		name          string
+		exists        bool
+		declarations  []model.VersionComponent
+		wantCopyCalls int
 	}{
-		{name: "service code", exists: true, declarations: []model.VersionComponent{{Id: "new-component", Name: "db"}}},
-		{name: "latest topology", declarations: []model.VersionComponent{{Id: "new-component", Name: "api"}}},
+		{name: "service code", exists: true, declarations: []model.VersionComponent{{Id: "new-component", Name: "db"}}, wantCopyCalls: 0},
+		{name: "latest topology", declarations: []model.VersionComponent{{Id: "new-component", Name: "api"}}, wantCopyCalls: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &copyServiceStore{source: model.Service{Id: "source-service", ApplicationId: "source-app", VersionId: "old-version", Code: "db-default"}, exists: test.exists, components: []model.ServiceComponent{{Id: "source-component", ComponentName: "db", SourceVersionComponentId: "old-component"}}}
-			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: test.declarations}, store, nil), copyApplicationFake{result: applicationdto.ApplicationCopyResult{LatestVersionId: "latest"}}, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}})
+			appCopier := &copyApplicationFake{result: applicationdto.ApplicationCopyResult{LatestVersionId: "latest"}}
+			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: test.declarations}, store, nil), appCopier, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}})
 			_, err := copier.Copy(context.Background(), "user", "source", "source-service", servicedto.ServiceCopyInput{
 				TargetProjectId: "target", DeploymentDirectory: "/custom/db", EnvironmentTargetRevision: 2,
 			})
 			if !apperror.IsKind(err, apperror.KindConflict) || store.created.Id != "" {
 				t.Fatalf("expected conflict before service writes, got %v", err)
+			}
+			if appCopier.calls != test.wantCopyCalls {
+				t.Fatalf("CopyApplication calls = %d, want %d", appCopier.calls, test.wantCopyCalls)
 			}
 		})
 	}
@@ -168,7 +175,7 @@ func TestCopyServiceRejectsUnauthorizedCopies(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		project     repository.ProjectReader
-		store       serviceStore
+		store       repository.ServiceStore
 		environment copyEnvironmentReader
 	}{
 		{name: "source membership", project: copyNonMemberProject{}},

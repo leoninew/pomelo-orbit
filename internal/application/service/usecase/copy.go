@@ -58,6 +58,11 @@ func (s CopyService) Copy(ctx context.Context, userId, sourceProjectId, serviceI
 	if err != nil {
 		return model.Service{}, apperror.New(apperror.KindValidation, err.Error())
 	}
+	if _, err := s.service.service.ServiceByProjectAndCode(ctx, targetProjectId, definition.Service.Code); err == nil {
+		return model.Service{}, apperror.New(apperror.KindConflict, "Service code already exists in the target project")
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return model.Service{}, apperror.Wrap(apperror.KindInternal, "Failed to check target service code", err)
+	}
 
 	application, err := s.application.CopyApplication(ctx, userId, sourceProjectId, targetProjectId, definition.Service.ApplicationId, copyAllVersions)
 	if err != nil {
@@ -86,12 +91,6 @@ func (s CopyService) Copy(ctx context.Context, userId, sourceProjectId, serviceI
 		for _, component := range definition.Components {
 			componentIds[component.SourceVersionComponentId] = componentIdsByName[component.ComponentName]
 		}
-	}
-
-	if _, err := s.service.service.ServiceByProjectAndCode(ctx, targetProjectId, definition.Service.Code); err == nil {
-		return model.Service{}, apperror.New(apperror.KindConflict, "Service code already exists in the target project")
-	} else if !errors.Is(err, repository.ErrNotFound) {
-		return model.Service{}, apperror.Wrap(apperror.KindInternal, "Failed to check target service code", err)
 	}
 
 	service := definition.Service

@@ -42,10 +42,7 @@ type Querier interface {
 	ServiceListItemById(ctx context.Context, arg ServiceListItemByIdParams) (ServiceListItemByIdRow, error)
 	SetServiceCurrentDeployment(ctx context.Context, arg SetServiceCurrentDeploymentParams) (int64, error)
 	TouchService(ctx context.Context, arg TouchServiceParams) error
-	UpdateService(ctx context.Context, arg UpdateServiceParams) error
-	UpdateServiceAfterDeploy(ctx context.Context, arg UpdateServiceAfterDeployParams) error
 	UpdateServiceComponentOverlayFields(ctx context.Context, arg UpdateServiceComponentOverlayFieldsParams) error
-	UpdateServiceComponentSource(ctx context.Context, arg UpdateServiceComponentSourceParams) error
 	UpdateServiceConfiguration(ctx context.Context, arg UpdateServiceConfigurationParams) error
 	UpdateServiceDeploymentDirectory(ctx context.Context, arg UpdateServiceDeploymentDirectoryParams) error
 	UpdateServiceDeploymentResult(ctx context.Context, arg UpdateServiceDeploymentResultParams) (int64, error)

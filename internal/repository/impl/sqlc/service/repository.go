@@ -31,7 +31,7 @@ func (r Repository) q(ctx context.Context) *servicesqlc.Queries {
 func (r Repository) ListServicesByApplication(ctx context.Context, projectId, applicationId string) ([]model.Service, error) {
 	rows, err := r.q(ctx).ListServicesByApplication(ctx, servicesqlc.ListServicesByApplicationParams{ProjectId: projectId, ApplicationId: applicationId})
 	if err != nil {
-		return nil, fmt.Errorf("list services by application %s: %w", applicationId, err)
+		return nil, fmt.Errorf("list services by application %s: %w", applicationId, sqlcommon.TranslateError(err))
 	}
 	items := make([]model.Service, 0, len(rows))
 	for _, row := range rows {
@@ -43,7 +43,7 @@ func (r Repository) ListServicesByApplication(ctx context.Context, projectId, ap
 func (r Repository) ListServicesByVersion(ctx context.Context, projectId, versionId string) ([]model.Service, error) {
 	rows, err := r.q(ctx).ListServicesByVersion(ctx, servicesqlc.ListServicesByVersionParams{ProjectId: projectId, VersionId: versionId})
 	if err != nil {
-		return nil, fmt.Errorf("list services by version %s: %w", versionId, err)
+		return nil, fmt.Errorf("list services by version %s: %w", versionId, sqlcommon.TranslateError(err))
 	}
 	items := make([]model.Service, 0, len(rows))
 	for _, row := range rows {
@@ -69,7 +69,7 @@ func (r Repository) ListServicesByProject(ctx context.Context, projectId, applic
 	}
 	total, err := q.CountServicesByProject(ctx, params)
 	if err != nil {
-		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("count services by project: %w", err)
+		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("count services by project: %w", sqlcommon.TranslateError(err))
 	}
 	rows, err := q.ListServicesByProject(ctx, servicesqlc.ListServicesByProjectParams{
 		ProjectId:     params.ProjectId,
@@ -80,11 +80,11 @@ func (r Repository) ListServicesByProject(ctx context.Context, projectId, applic
 		Offset:        int32((page - 1) * perPage),
 	})
 	if err != nil {
-		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("list services by project: %w", err)
+		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("list services by project: %w", sqlcommon.TranslateError(err))
 	}
 	items := make([]model.ServiceListItem, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, serviceListFrom(row.Id, row.ProjectId, row.ApplicationId, row.Code, row.VersionId, row.Status, row.CreatedAt, row.UpdatedAt, row.ApplicationName, row.ApplicationCode, row.ApplicationKind, row.VersionLabel, row.DeploymentDirectory, row.DirectoryTargetRevision, row.RuntimeDirectory, row.RuntimeTargetRevision, row.CurrentDeploymentId))
+		items = append(items, serviceListFrom(row.Service, row.ApplicationName, row.ApplicationCode, row.ApplicationKind, row.VersionLabel))
 	}
 	return repository.Page[model.ServiceListItem]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
@@ -94,7 +94,7 @@ func (r Repository) ServiceListItem(ctx context.Context, projectId, id string) (
 	if err != nil {
 		return model.ServiceListItem{}, fmt.Errorf("load service list item %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return serviceListFrom(row.Id, row.ProjectId, row.ApplicationId, row.Code, row.VersionId, row.Status, row.CreatedAt, row.UpdatedAt, row.ApplicationName, row.ApplicationCode, row.ApplicationKind, row.VersionLabel, row.DeploymentDirectory, row.DirectoryTargetRevision, row.RuntimeDirectory, row.RuntimeTargetRevision, row.CurrentDeploymentId), nil
+	return serviceListFrom(row.Service, row.ApplicationName, row.ApplicationCode, row.ApplicationKind, row.VersionLabel), nil
 }
 
 func (r Repository) ServiceByProjectAndCode(ctx context.Context, projectId, code string) (model.Service, error) {
@@ -116,7 +116,7 @@ func (r Repository) Service(ctx context.Context, projectId, id string) (model.Se
 func (r Repository) ServiceEnvByService(ctx context.Context, projectId, serviceId string) ([]model.ServiceEnv, error) {
 	rows, err := r.q(ctx).ServiceEnvByService(ctx, servicesqlc.ServiceEnvByServiceParams{ServiceId: serviceId, ProjectId: projectId})
 	if err != nil {
-		return nil, fmt.Errorf("list service environment %s: %w", serviceId, err)
+		return nil, fmt.Errorf("list service environment %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	items := make([]model.ServiceEnv, 0, len(rows))
 	for _, row := range rows {
@@ -126,13 +126,14 @@ func (r Repository) ServiceEnvByService(ctx context.Context, projectId, serviceI
 }
 
 func (r Repository) ServiceComponentsByService(ctx context.Context, projectId, serviceId string) ([]model.ServiceComponent, error) {
-	rows, err := r.q(ctx).ServiceComponentsByService(ctx, servicesqlc.ServiceComponentsByServiceParams{ServiceId: serviceId, ProjectId: projectId})
+	q := r.q(ctx)
+	rows, err := q.ServiceComponentsByService(ctx, servicesqlc.ServiceComponentsByServiceParams{ServiceId: serviceId, ProjectId: projectId})
 	if err != nil {
-		return nil, fmt.Errorf("list service components %s: %w", serviceId, err)
+		return nil, fmt.Errorf("list service components %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	items := make([]model.ServiceComponent, 0, len(rows))
 	for _, row := range rows {
-		component, err := r.serviceComponentFromRow(ctx, r.q(ctx), projectId, row)
+		component, err := r.serviceComponentFromRow(ctx, q, projectId, row)
 		if err != nil {
 			return nil, err
 		}
@@ -142,32 +143,12 @@ func (r Repository) ServiceComponentsByService(ctx context.Context, projectId, s
 }
 
 func (r Repository) ServiceComponent(ctx context.Context, projectId, id string) (model.ServiceComponent, error) {
-	row, err := r.q(ctx).ServiceComponentById(ctx, servicesqlc.ServiceComponentByIdParams{Id: id, ProjectId: projectId})
+	q := r.q(ctx)
+	row, err := q.ServiceComponentById(ctx, servicesqlc.ServiceComponentByIdParams{Id: id, ProjectId: projectId})
 	if err != nil {
 		return model.ServiceComponent{}, fmt.Errorf("load service component %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return r.serviceComponentFromRow(ctx, r.q(ctx), projectId, row)
-}
-
-func (r Repository) UpsertService(ctx context.Context, projectId string, svc model.Service) error {
-	if strings.TrimSpace(svc.ProjectId) != strings.TrimSpace(projectId) {
-		return fmt.Errorf("service project %s does not match scope %s", svc.ProjectId, projectId)
-	}
-	if strings.TrimSpace(svc.Id) == "" {
-		return fmt.Errorf("service id is required")
-	}
-	q := r.q(ctx)
-	_, err := q.ServiceById(ctx, servicesqlc.ServiceByIdParams{Id: svc.Id, ProjectId: projectId})
-	if errors.Is(err, sql.ErrNoRows) {
-		return r.insertService(ctx, projectId, svc)
-	}
-	if err != nil {
-		return fmt.Errorf("lookup service %s: %w", svc.Id, err)
-	}
-	if err := q.UpdateService(ctx, servicesqlc.UpdateServiceParams{VersionId: svc.VersionId, Status: svc.Status, UpdatedAt: time.Now().UTC(), Id: svc.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("update service %s: %w", svc.Id, err)
-	}
-	return nil
+	return r.serviceComponentFromRow(ctx, q, projectId, row)
 }
 
 func (r Repository) CreateServiceWithComponents(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error {
@@ -183,7 +164,7 @@ func (r Repository) CreateServiceWithComponents(ctx context.Context, projectId s
 func (r Repository) UpdateServiceConfiguration(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error {
 	q := r.q(ctx)
 	if err := q.UpdateServiceConfiguration(ctx, servicesqlc.UpdateServiceConfigurationParams{VersionId: svc.VersionId, UpdatedAt: time.Now().UTC(), Id: svc.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("update service configuration %s: %w", svc.Id, err)
+		return fmt.Errorf("update service configuration %s: %w", svc.Id, sqlcommon.TranslateError(err))
 	}
 	return r.replaceServiceComponents(ctx, projectId, svc, components)
 }
@@ -191,15 +172,15 @@ func (r Repository) UpdateServiceConfiguration(ctx context.Context, projectId st
 func (r Repository) ReplaceServiceEnv(ctx context.Context, projectId, serviceId string, env []model.ServiceEnv) error {
 	q := r.q(ctx)
 	if err := q.DeleteServiceEnv(ctx, servicesqlc.DeleteServiceEnvParams{ServiceId: serviceId, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service environment: %w", err)
+		return fmt.Errorf("delete service environment: %w", sqlcommon.TranslateError(err))
 	}
 	for _, item := range env {
 		if err := q.InsertServiceEnv(ctx, servicesqlc.InsertServiceEnvParams{ServiceId: serviceId, EnvKey: item.Key, Value: item.Value, ProjectId: projectId}); err != nil {
-			return fmt.Errorf("insert service environment %s: %w", item.Key, err)
+			return fmt.Errorf("insert service environment %s: %w", item.Key, sqlcommon.TranslateError(err))
 		}
 	}
 	if err := q.TouchService(ctx, servicesqlc.TouchServiceParams{UpdatedAt: time.Now().UTC(), Id: serviceId, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("touch service %s: %w", serviceId, err)
+		return fmt.Errorf("touch service %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -223,40 +204,33 @@ func (r Repository) UpdateServiceComponentOverlay(ctx context.Context, projectId
 		PullPolicy: dbmodel.NullString(component.PullPolicy), RestartPolicy: dbmodel.NullString(component.RestartPolicy), ContainerUser: dbmodel.NullString(component.User), GroupAddJson: groupAddJSON,
 		UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectId,
 	}); err != nil {
-		return fmt.Errorf("update service component runtime overlay: %w", err)
+		return fmt.Errorf("update service component runtime overlay: %w", sqlcommon.TranslateError(err))
 	}
 	if err := q.DeleteServiceComponentEnv(ctx, servicesqlc.DeleteServiceComponentEnvParams{ServiceComponentId: component.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service component env: %w", err)
+		return fmt.Errorf("delete service component env: %w", sqlcommon.TranslateError(err))
 	}
 	if err := q.DeleteServiceComponentMounts(ctx, servicesqlc.DeleteServiceComponentMountsParams{ServiceComponentId: component.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service component mounts: %w", err)
+		return fmt.Errorf("delete service component mounts: %w", sqlcommon.TranslateError(err))
 	}
 	if err := q.DeleteServiceComponentResource(ctx, servicesqlc.DeleteServiceComponentResourceParams{ServiceComponentId: component.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service component resource: %w", err)
+		return fmt.Errorf("delete service component resource: %w", sqlcommon.TranslateError(err))
 	}
 	if err := q.DeleteServiceComponentEndpoints(ctx, servicesqlc.DeleteServiceComponentEndpointsParams{ServiceComponentId: component.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service component endpoints: %w", err)
+		return fmt.Errorf("delete service component endpoints: %w", sqlcommon.TranslateError(err))
 	}
 	return insertServiceComponentOverlay(ctx, q, projectId, component)
 }
 
 func (r Repository) DeleteService(ctx context.Context, projectId, id string) error {
 	if err := r.q(ctx).DeleteService(ctx, servicesqlc.DeleteServiceParams{Id: id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service %s: %w", id, err)
+		return fmt.Errorf("delete service %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
 
 func (r Repository) UpdateServiceStatus(ctx context.Context, projectId, id, status string) error {
 	if err := r.q(ctx).UpdateServiceStatus(ctx, servicesqlc.UpdateServiceStatusParams{Status: status, UpdatedAt: time.Now().UTC(), Id: id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("update service status %s: %w", id, err)
-	}
-	return nil
-}
-
-func (r Repository) UpdateServiceAfterDeploy(ctx context.Context, projectId, id, status, versionId string) error {
-	if err := r.q(ctx).UpdateServiceAfterDeploy(ctx, servicesqlc.UpdateServiceAfterDeployParams{Status: status, VersionId: versionId, UpdatedAt: time.Now().UTC(), Id: id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("update service after deploy %s: %w", id, err)
+		return fmt.Errorf("update service status %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -271,7 +245,7 @@ func (r Repository) insertService(ctx context.Context, projectId string, svc mod
 		updatedAt = now
 	}
 	if err := r.q(ctx).InsertService(ctx, servicesqlc.InsertServiceParams{Id: svc.Id, ProjectId: projectId, ApplicationId: svc.ApplicationId, Code: svc.Code, VersionId: svc.VersionId, Status: svc.Status, CreatedAt: createdAt, UpdatedAt: updatedAt}); err != nil {
-		return fmt.Errorf("create service for application %s: %w", svc.ApplicationId, err)
+		return fmt.Errorf("create service for application %s: %w", svc.ApplicationId, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -279,7 +253,7 @@ func (r Repository) insertService(ctx context.Context, projectId string, svc mod
 func (r Repository) replaceServiceComponents(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error {
 	q := r.q(ctx)
 	if err := q.DeleteServiceComponents(ctx, servicesqlc.DeleteServiceComponentsParams{ServiceId: svc.Id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service components %s: %w", svc.Id, err)
+		return fmt.Errorf("delete service components %s: %w", svc.Id, sqlcommon.TranslateError(err))
 	}
 	for _, component := range components {
 		if component.ServiceId == "" {
@@ -312,28 +286,28 @@ func (r Repository) serviceComponentFromRow(ctx context.Context, q *servicesqlc.
 	}
 	env, err := q.ServiceComponentEnvByComponent(ctx, servicesqlc.ServiceComponentEnvByComponentParams{ServiceComponentId: component.Id, ProjectId: projectId})
 	if err != nil {
-		return model.ServiceComponent{}, fmt.Errorf("load service component env %s: %w", component.Id, err)
+		return model.ServiceComponent{}, fmt.Errorf("load service component env %s: %w", component.Id, sqlcommon.TranslateError(err))
 	}
 	for _, item := range env {
 		component.Env = append(component.Env, model.ServiceComponentEnv{Key: item.EnvKey, Value: dbmodel.StringPtr(item.Value), State: model.ServiceComponentOverlayState(item.State)})
 	}
 	mounts, err := q.ServiceComponentMountsByComponent(ctx, servicesqlc.ServiceComponentMountsByComponentParams{ServiceComponentId: component.Id, ProjectId: projectId})
 	if err != nil {
-		return model.ServiceComponent{}, fmt.Errorf("load service component mounts %s: %w", component.Id, err)
+		return model.ServiceComponent{}, fmt.Errorf("load service component mounts %s: %w", component.Id, sqlcommon.TranslateError(err))
 	}
 	for _, item := range mounts {
 		component.Mounts = append(component.Mounts, model.ServiceComponentMount{Target: item.Target, Source: dbmodel.StringPtr(item.Source), SourceIsHostPath: dbmodel.BoolPtrFromNullInt64(item.SourceIsHostPath), Content: dbmodel.StringPtr(item.Content), Mode: dbmodel.StringPtr(item.Mode), IgnoreIfExists: dbmodel.BoolPtrFromNullInt64(item.IgnoreIfExists), ReadOnly: dbmodel.BoolPtrFromNullInt64(item.ReadOnly), State: model.ServiceComponentOverlayState(item.State)})
 	}
 	resource, err := q.ServiceComponentResourceByComponent(ctx, servicesqlc.ServiceComponentResourceByComponentParams{ServiceComponentId: component.Id, ProjectId: projectId})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return model.ServiceComponent{}, fmt.Errorf("load service component resource %s: %w", component.Id, err)
+		return model.ServiceComponent{}, fmt.Errorf("load service component resource %s: %w", component.Id, sqlcommon.TranslateError(err))
 	}
 	if err == nil {
 		component.Resources = &model.ServiceComponentResources{LimitCPUs: dbmodel.StringPtr(resource.LimitCpus), LimitMemory: dbmodel.StringPtr(resource.LimitMemory), ReservationCPUs: dbmodel.StringPtr(resource.ReservationCpus), ReservationMemory: dbmodel.StringPtr(resource.ReservationMemory), State: model.ServiceComponentOverlayState(resource.State)}
 	}
 	endpoints, err := q.ServiceComponentEndpointsByComponent(ctx, servicesqlc.ServiceComponentEndpointsByComponentParams{ServiceComponentId: component.Id, ProjectId: projectId})
 	if err != nil {
-		return model.ServiceComponent{}, fmt.Errorf("load service component endpoints %s: %w", component.Id, err)
+		return model.ServiceComponent{}, fmt.Errorf("load service component endpoints %s: %w", component.Id, sqlcommon.TranslateError(err))
 	}
 	for _, item := range endpoints {
 		component.Endpoints = append(component.Endpoints, model.ServiceComponentEndpoint{Id: item.Id, Protocol: item.Protocol, ContainerPort: int(item.ContainerPort), Mode: dbmodel.StringPtr(item.Mode), BindAddress: dbmodel.StringPtr(item.BindAddress), ListenPort: dbmodel.IntPtrFromNullInt64(item.ListenPort), Entrypoint: dbmodel.StringPtr(item.Entrypoint), PathPrefix: dbmodel.StringPtr(item.PathPrefix), State: model.ServiceComponentOverlayState(item.State)})
@@ -367,7 +341,7 @@ func insertServiceComponent(ctx context.Context, q *servicesqlc.Queries, project
 		EntrypointJson: entrypointJSON, CommandJson: commandJSON, PullPolicy: dbmodel.NullString(component.PullPolicy), RestartPolicy: dbmodel.NullString(component.RestartPolicy), ContainerUser: dbmodel.NullString(component.User), GroupAddJson: groupAddJSON,
 		Status: component.Status, CreatedAt: createdAt, UpdatedAt: updatedAt, ProjectId: projectId,
 	}); err != nil {
-		return fmt.Errorf("insert service component %s: %w", component.ComponentName, err)
+		return fmt.Errorf("insert service component %s: %w", component.ComponentName, sqlcommon.TranslateError(err))
 	}
 	return insertServiceComponentOverlay(ctx, q, projectId, component)
 }
@@ -400,47 +374,87 @@ func optionalCommandJSON(command []string) (sql.NullString, error) {
 func insertServiceComponentOverlay(ctx context.Context, q *servicesqlc.Queries, projectId string, component model.ServiceComponent) error {
 	for _, item := range component.Env {
 		if err := q.InsertServiceComponentEnv(ctx, servicesqlc.InsertServiceComponentEnvParams{ServiceComponentId: component.Id, EnvKey: item.Key, Value: dbmodel.NullString(item.Value), State: string(item.State), ProjectId: projectId}); err != nil {
-			return fmt.Errorf("insert service component env: %w", err)
+			return fmt.Errorf("insert service component env: %w", sqlcommon.TranslateError(err))
 		}
 	}
 	for _, item := range component.Mounts {
 		if err := q.InsertServiceComponentMount(ctx, servicesqlc.InsertServiceComponentMountParams{Id: idutil.NewId(), ServiceComponentId: component.Id, Target: item.Target, Source: dbmodel.NullString(item.Source), SourceIsHostPath: dbmodel.NullInt64FromBoolPtr(item.SourceIsHostPath), Content: dbmodel.NullString(item.Content), Mode: dbmodel.NullString(item.Mode), IgnoreIfExists: dbmodel.NullInt64FromBoolPtr(item.IgnoreIfExists), ReadOnly: dbmodel.NullInt64FromBoolPtr(item.ReadOnly), State: string(item.State), ProjectId: projectId}); err != nil {
-			return fmt.Errorf("insert service component mount: %w", err)
+			return fmt.Errorf("insert service component mount: %w", sqlcommon.TranslateError(err))
 		}
 	}
 	if item := component.Resources; item != nil {
 		if err := q.InsertServiceComponentResource(ctx, servicesqlc.InsertServiceComponentResourceParams{ServiceComponentId: component.Id, LimitCpus: dbmodel.NullString(item.LimitCPUs), LimitMemory: dbmodel.NullString(item.LimitMemory), ReservationCpus: dbmodel.NullString(item.ReservationCPUs), ReservationMemory: dbmodel.NullString(item.ReservationMemory), State: string(item.State), ProjectId: projectId}); err != nil {
-			return fmt.Errorf("insert service component resources: %w", err)
+			return fmt.Errorf("insert service component resources: %w", sqlcommon.TranslateError(err))
 		}
 	}
 	for _, item := range component.Endpoints {
 		if err := q.InsertServiceComponentEndpoint(ctx, servicesqlc.InsertServiceComponentEndpointParams{Id: idutil.NewId(), ServiceComponentId: component.Id, Protocol: item.Protocol, ContainerPort: int64(item.ContainerPort), Mode: dbmodel.NullString(item.Mode), BindAddress: dbmodel.NullString(item.BindAddress), ListenPort: dbmodel.NullInt64FromIntPtr(item.ListenPort), Entrypoint: dbmodel.NullString(item.Entrypoint), PathPrefix: dbmodel.NullString(item.PathPrefix), State: string(item.State), ProjectId: projectId}); err != nil {
-			return fmt.Errorf("insert service component endpoint: %w", err)
+			return fmt.Errorf("insert service component endpoint: %w", sqlcommon.TranslateError(err))
 		}
 	}
 	return nil
 }
 
 func serviceFrom(row servicesqlc.Service) model.Service {
-	return model.Service{CurrentDeploymentId: dbmodel.StringPtr(row.CurrentDeploymentId), Id: row.Id, ProjectId: row.ProjectId, ApplicationId: row.ApplicationId, Code: row.Code, VersionId: row.VersionId, Status: row.Status, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeploymentDirectory: row.DeploymentDirectory, DirectoryTargetRevision: row.DirectoryTargetRevision, RuntimeDirectory: row.RuntimeDirectory, RuntimeTargetRevision: row.RuntimeTargetRevision}
+	return model.Service{
+		CurrentDeploymentId:     dbmodel.StringPtr(row.CurrentDeploymentId),
+		Id:                      row.Id,
+		ProjectId:               row.ProjectId,
+		ApplicationId:           row.ApplicationId,
+		Code:                    row.Code,
+		VersionId:               row.VersionId,
+		Status:                  row.Status,
+		CreatedAt:               row.CreatedAt,
+		UpdatedAt:               row.UpdatedAt,
+		DeploymentDirectory:     row.DeploymentDirectory,
+		DirectoryTargetRevision: row.DirectoryTargetRevision,
+		RuntimeDirectory:        row.RuntimeDirectory,
+		RuntimeTargetRevision:   row.RuntimeTargetRevision,
+	}
 }
 
-func serviceListFrom(id, projectId, applicationId, code, versionId, status string, createdAt, updatedAt time.Time, applicationName, applicationCode, applicationKind, versionLabel, deploymentDirectory string, directoryRevision int64, runtimeDirectory string, runtimeRevision int64, currentDeploymentId sql.NullString) model.ServiceListItem {
-	return model.ServiceListItem{CurrentDeploymentId: dbmodel.StringPtr(currentDeploymentId), Id: id, ProjectId: projectId, ApplicationId: applicationId, Code: code, VersionId: versionId, Status: status, CreatedAt: createdAt, UpdatedAt: updatedAt, ApplicationName: applicationName, ApplicationCode: applicationCode, ApplicationKind: applicationKind, VersionLabel: versionLabel, DeploymentDirectory: deploymentDirectory, DirectoryTargetRevision: directoryRevision, RuntimeDirectory: runtimeDirectory, RuntimeTargetRevision: runtimeRevision}
+func serviceListFrom(row servicesqlc.Service, applicationName, applicationCode, applicationKind, versionLabel string) model.ServiceListItem {
+	svc := serviceFrom(row)
+	return model.ServiceListItem{
+		CurrentDeploymentId:     svc.CurrentDeploymentId,
+		Id:                      svc.Id,
+		ProjectId:               svc.ProjectId,
+		ApplicationId:           svc.ApplicationId,
+		Code:                    svc.Code,
+		VersionId:               svc.VersionId,
+		Status:                  svc.Status,
+		CreatedAt:               svc.CreatedAt,
+		UpdatedAt:               svc.UpdatedAt,
+		DeploymentDirectory:     svc.DeploymentDirectory,
+		DirectoryTargetRevision: svc.DirectoryTargetRevision,
+		RuntimeDirectory:        svc.RuntimeDirectory,
+		RuntimeTargetRevision:   svc.RuntimeTargetRevision,
+		ApplicationName:         applicationName,
+		ApplicationCode:         applicationCode,
+		ApplicationKind:         applicationKind,
+		VersionLabel:            versionLabel,
+	}
 }
 
 func (r Repository) UpdateServiceDeploymentDirectory(ctx context.Context, projectId, id, directory string, revision int64) error {
-	return r.q(ctx).UpdateServiceDeploymentDirectory(ctx, servicesqlc.UpdateServiceDeploymentDirectoryParams{ProjectId: projectId, Id: id, Directory: directory, TargetRevision: revision, UpdatedAt: time.Now().UTC()})
+	if err := r.q(ctx).UpdateServiceDeploymentDirectory(ctx, servicesqlc.UpdateServiceDeploymentDirectoryParams{ProjectId: projectId, Id: id, Directory: directory, TargetRevision: revision, UpdatedAt: time.Now().UTC()}); err != nil {
+		return fmt.Errorf("update service deployment directory %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return nil
 }
+
 func (r Repository) BindServiceRuntimeDirectory(ctx context.Context, projectId, id, deploymentId, directory string, revision int64) (bool, error) {
 	rows, err := r.q(ctx).BindServiceRuntimeDirectory(ctx, servicesqlc.BindServiceRuntimeDirectoryParams{ProjectId: projectId, Id: id, DeploymentId: deploymentId, Directory: directory, TargetRevision: revision, UpdatedAt: time.Now().UTC()})
-	return rows == 1, err
+	if err != nil {
+		return false, fmt.Errorf("bind service runtime directory %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return rows == 1, nil
 }
 
 func (r Repository) SetServiceCurrentDeployment(ctx context.Context, projectId, id, deploymentId string) error {
 	rows, err := r.q(ctx).SetServiceCurrentDeployment(ctx, servicesqlc.SetServiceCurrentDeploymentParams{ProjectId: projectId, Id: id, DeploymentId: deploymentId, UpdatedAt: time.Now().UTC()})
 	if err != nil {
-		return fmt.Errorf("set current deployment for service %s: %w", id, err)
+		return fmt.Errorf("set current deployment for service %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	if rows != 1 {
 		return fmt.Errorf("service %s or waiting deployment %s not found", id, deploymentId)
@@ -450,18 +464,24 @@ func (r Repository) SetServiceCurrentDeployment(ctx context.Context, projectId, 
 
 func (r Repository) UpdateServiceDeploymentResult(ctx context.Context, projectId, id, deploymentId, state string, versionId *string) (bool, error) {
 	rows, err := r.q(ctx).UpdateServiceDeploymentResult(ctx, servicesqlc.UpdateServiceDeploymentResultParams{ProjectId: projectId, Id: id, DeploymentId: deploymentId, Status: state, VersionId: dbmodel.NullString(versionId), UpdatedAt: time.Now().UTC()})
-	return rows == 1, err
+	if err != nil {
+		return false, fmt.Errorf("update service deployment result %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return rows == 1, nil
 }
 
 func (r Repository) ReconcileServiceAfterCancellation(ctx context.Context, projectId, id, deploymentId, state string) (bool, error) {
 	rows, err := r.q(ctx).ReconcileServiceAfterCancellation(ctx, servicesqlc.ReconcileServiceAfterCancellationParams{ProjectId: projectId, Id: id, DeploymentId: deploymentId, Status: state, UpdatedAt: time.Now().UTC()})
-	return rows == 1, err
+	if err != nil {
+		return false, fmt.Errorf("reconcile service after cancellation %s: %w", id, sqlcommon.TranslateError(err))
+	}
+	return rows == 1, nil
 }
 
 func (r Repository) DirectoryServices(ctx context.Context, projectId string) ([]model.Service, error) {
 	rows, err := r.q(ctx).DirectoryServices(ctx, projectId)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list directory services for project %s: %w", projectId, sqlcommon.TranslateError(err))
 	}
 	result := make([]model.Service, 0, len(rows))
 	for _, row := range rows {
@@ -478,5 +498,8 @@ func (r Repository) UpdateServiceObservedStatus(ctx context.Context, baseline mo
 		PreviousStatus: baseline.Status, CurrentDeploymentId: dbmodel.NullString(baseline.CurrentDeploymentId),
 		EnvironmentId: environmentId, TargetRevision: targetRevision, Status: state, UpdatedAt: time.Now().UTC(),
 	})
-	return rows == 1, err
+	if err != nil {
+		return false, fmt.Errorf("update service observed status %s: %w", baseline.Id, sqlcommon.TranslateError(err))
+	}
+	return rows == 1, nil
 }

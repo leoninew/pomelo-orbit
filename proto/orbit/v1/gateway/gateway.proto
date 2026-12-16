@@ -7,26 +7,6 @@ message GatewayVersionBinding {
   string version_id = 2;
 }
 
-message GatewayCreateReq {
-  string project_id = 1;
-  string code = 2;
-  string name = 3;
-  string rest_api_url = 4;
-  string internal_domain = 5;
-  optional string initial_component_image = 6;
-  string initial_component_pull_policy = 7;
-  // Traefik entryPoints name: web|websecure (default web when empty on create)
-  optional string default_entrypoint = 8;
-  // none|letsencrypt|tls (default none when empty on create)
-  optional string tls_mode = 9;
-  optional int32 rest_ready_timeout_seconds = 11;
-  optional string acme_profile = 12;
-  optional string acme_email = 13;
-  optional string dns_api_token = 14;
-  string rest_api_host_url = 15;
-  string external_domain = 16;
-}
-
 message GatewayUpdateReq {
   optional string name = 1;
   optional string rest_api_url = 2;

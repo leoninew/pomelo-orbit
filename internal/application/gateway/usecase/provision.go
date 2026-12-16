@@ -14,7 +14,7 @@ func (s Service) ProvisionGateway(ctx context.Context, userId string, input gate
 	if projectId == "" {
 		return gatewaydto.ProvisionGatewayResult{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	gateways, err := s.ListGateways(ctx, userId, projectId, 1, 1, "")
+	gateways, err := s.listGateways(ctx, userId, projectId, 1, 1, "", false)
 	if err != nil {
 		return gatewaydto.ProvisionGatewayResult{}, err
 	}

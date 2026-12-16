@@ -45,71 +45,13 @@ func (r Repository) GatewayConfigByProject(ctx context.Context, projectId string
 	if err != nil {
 		return model.GatewayConfig{}, fmt.Errorf("load gateway binding for project %s: %w", projectId, sqlcommon.TranslateError(err))
 	}
-	cfg, err := r.GatewayConfig(ctx, binding)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	cfg.NetworkName = model.GatewayNetworkName()
-	return cfg, nil
-}
-
-func (r Repository) ListGatewayApplications(ctx context.Context, projectId string) ([]model.Application, error) {
-	trimmed := strings.TrimSpace(projectId)
-	if trimmed == "" {
-		return nil, fmt.Errorf("project id is required")
-	}
-	rows, err := r.q(ctx).ListGatewayApplications(ctx, sql.NullString{String: trimmed, Valid: true})
-	if err != nil {
-		return nil, fmt.Errorf("list gateway applications: %w", err)
-	}
-	items := make([]model.Application, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, model.Application{
-			Id:        row.Id,
-			ProjectId: dbmodel.StringPtr(row.ProjectId),
-			Name:      row.Name,
-			Code:      row.Code,
-			Kind:      row.Kind,
-			CreatedAt: row.CreatedAt,
-			UpdatedAt: row.UpdatedAt,
-		})
-	}
-	return items, nil
+	return r.GatewayConfig(ctx, binding)
 }
 
 func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayConfig) error {
 	q := r.q(ctx)
 	now := time.Now().UTC()
-	_, err := q.GatewayConfigByApplication(ctx, cfg.ApplicationId)
-	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("lookup gateway config %s: %w", cfg.ApplicationId, err)
-		}
-		createdAt, updatedAt := cfg.CreatedAt, cfg.UpdatedAt
-		if createdAt.IsZero() {
-			createdAt = now
-		}
-		if updatedAt.IsZero() {
-			updatedAt = now
-		}
-		if err := q.InsertGatewayConfig(ctx, gatewaysqlc.InsertGatewayConfigParams{
-			ApplicationId:           cfg.ApplicationId,
-			RestApiUrl:              cfg.RestApiUrl,
-			RestApiHostUrl:          cfg.RestApiHostUrl,
-			RestReadyTimeoutSeconds: int64(cfg.RestReadyTimeoutSeconds),
-			InternalDomain:          cfg.InternalDomain,
-			ExternalDomain:          cfg.ExternalDomain,
-			DefaultEntrypoint:       cfg.DefaultEntrypoint,
-			TlsMode:                 cfg.TLSMode,
-			AcmeProfile:             cfg.AcmeProfile,
-			AcmeEmail:               cfg.AcmeEmail,
-			DnsApiToken:             cfg.DNSApiToken,
-			CreatedAt:               createdAt,
-			UpdatedAt:               updatedAt,
-		}); err != nil {
-			return fmt.Errorf("insert gateway config %s: %w", cfg.ApplicationId, err)
-		}
-	} else if err := q.UpdateGatewayConfig(ctx, gatewaysqlc.UpdateGatewayConfigParams{
+	rows, err := q.UpdateGatewayConfig(ctx, gatewaysqlc.UpdateGatewayConfigParams{
 		RestApiUrl:              cfg.RestApiUrl,
 		RestApiHostUrl:          cfg.RestApiHostUrl,
 		RestReadyTimeoutSeconds: int64(cfg.RestReadyTimeoutSeconds),
@@ -122,8 +64,36 @@ func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayCo
 		DnsApiToken:             cfg.DNSApiToken,
 		UpdatedAt:               now,
 		ApplicationId:           cfg.ApplicationId,
+	})
+	if err != nil {
+		return fmt.Errorf("update gateway config %s: %w", cfg.ApplicationId, sqlcommon.TranslateError(err))
+	}
+	if rows > 0 {
+		return nil
+	}
+	createdAt, updatedAt := cfg.CreatedAt, cfg.UpdatedAt
+	if createdAt.IsZero() {
+		createdAt = now
+	}
+	if updatedAt.IsZero() {
+		updatedAt = now
+	}
+	if err := q.InsertGatewayConfig(ctx, gatewaysqlc.InsertGatewayConfigParams{
+		ApplicationId:           cfg.ApplicationId,
+		RestApiUrl:              cfg.RestApiUrl,
+		RestApiHostUrl:          cfg.RestApiHostUrl,
+		RestReadyTimeoutSeconds: int64(cfg.RestReadyTimeoutSeconds),
+		InternalDomain:          cfg.InternalDomain,
+		ExternalDomain:          cfg.ExternalDomain,
+		DefaultEntrypoint:       cfg.DefaultEntrypoint,
+		TlsMode:                 cfg.TLSMode,
+		AcmeProfile:             cfg.AcmeProfile,
+		AcmeEmail:               cfg.AcmeEmail,
+		DnsApiToken:             cfg.DNSApiToken,
+		CreatedAt:               createdAt,
+		UpdatedAt:               updatedAt,
 	}); err != nil {
-		return fmt.Errorf("update gateway config %s: %w", cfg.ApplicationId, err)
+		return fmt.Errorf("insert gateway config %s: %w", cfg.ApplicationId, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -131,7 +101,7 @@ func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayCo
 func (r Repository) ReplaceGatewayVersionBindings(ctx context.Context, applicationId string, bindings []model.GatewayVersionBinding) error {
 	q := r.q(ctx)
 	if err := q.DeleteGatewayVersionBindings(ctx, applicationId); err != nil {
-		return fmt.Errorf("delete gateway Version bindings %s: %w", applicationId, err)
+		return fmt.Errorf("delete gateway version bindings %s: %w", applicationId, sqlcommon.TranslateError(err))
 	}
 	for _, binding := range bindings {
 		if err := q.InsertGatewayVersionBinding(ctx, gatewaysqlc.InsertGatewayVersionBindingParams{
@@ -139,7 +109,7 @@ func (r Repository) ReplaceGatewayVersionBindings(ctx context.Context, applicati
 			Profile:       binding.Profile,
 			VersionId:     binding.VersionId,
 		}); err != nil {
-			return fmt.Errorf("insert gateway Version binding %s/%s: %w", applicationId, binding.Profile, err)
+			return fmt.Errorf("insert gateway version binding %s/%s: %w", applicationId, binding.Profile, sqlcommon.TranslateError(err))
 		}
 	}
 	return nil
@@ -148,10 +118,10 @@ func (r Repository) ReplaceGatewayVersionBindings(ctx context.Context, applicati
 func (r Repository) DeleteGatewayConfig(ctx context.Context, applicationId string) error {
 	q := r.q(ctx)
 	if err := q.DeleteGatewayVersionBindings(ctx, applicationId); err != nil {
-		return fmt.Errorf("delete gateway Version bindings %s: %w", applicationId, err)
+		return fmt.Errorf("delete gateway version bindings %s: %w", applicationId, sqlcommon.TranslateError(err))
 	}
 	if err := q.DeleteGatewayConfig(ctx, applicationId); err != nil {
-		return fmt.Errorf("delete gateway config %s: %w", applicationId, err)
+		return fmt.Errorf("delete gateway config %s: %w", applicationId, sqlcommon.TranslateError(err))
 	}
 	return nil
 }
@@ -159,7 +129,7 @@ func (r Repository) DeleteGatewayConfig(ctx context.Context, applicationId strin
 func (r Repository) gatewayFrom(ctx context.Context, row gatewaysqlc.GatewayConfig) (model.GatewayConfig, error) {
 	bindings, err := r.q(ctx).GatewayVersionBindingsByApplication(ctx, row.ApplicationId)
 	if err != nil {
-		return model.GatewayConfig{}, fmt.Errorf("load gateway Version bindings %s: %w", row.ApplicationId, sqlcommon.TranslateError(err))
+		return model.GatewayConfig{}, fmt.Errorf("load gateway version bindings %s: %w", row.ApplicationId, sqlcommon.TranslateError(err))
 	}
 	result := model.GatewayConfig{
 		ApplicationId:           row.ApplicationId,
@@ -174,6 +144,7 @@ func (r Repository) gatewayFrom(ctx context.Context, row gatewaysqlc.GatewayConf
 		AcmeEmail:               row.AcmeEmail,
 		DNSApiToken:             row.DnsApiToken,
 		VersionBindings:         make([]model.GatewayVersionBinding, 0, len(bindings)),
+		NetworkName:             model.GatewayNetworkName(),
 		CreatedAt:               row.CreatedAt,
 		UpdatedAt:               row.UpdatedAt,
 	}

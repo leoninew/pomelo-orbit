@@ -6,7 +6,6 @@ package gateway
 
 import (
 	"context"
-	"database/sql"
 )
 
 type Querier interface {
@@ -18,8 +17,7 @@ type Querier interface {
 	GatewayVersionBindingsByApplication(ctx context.Context, applicationID string) ([]GatewayAcmeProfileVersion, error)
 	InsertGatewayConfig(ctx context.Context, arg InsertGatewayConfigParams) error
 	InsertGatewayVersionBinding(ctx context.Context, arg InsertGatewayVersionBindingParams) error
-	ListGatewayApplications(ctx context.Context, projectID sql.NullString) ([]ListGatewayApplicationsRow, error)
-	UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConfigParams) error
+	UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConfigParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

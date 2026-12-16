@@ -69,7 +69,7 @@ func (h Handler) DeleteGateway(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteGateway(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("gateway_id")); err != nil {
+	if err := h.service.RemoveGateway(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("gateway_id")); err != nil {
 		transport.WriteError(c, err)
 		return
 	}

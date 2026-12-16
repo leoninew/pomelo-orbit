@@ -596,15 +596,19 @@
   } from '@/components/environment/environmentForm';
   import { buildSshInitializationCommand } from '@/components/environment/sshInitCommand';
   import {
+    acmeProfileSelectValue,
+    buildGatewayAcmeProfileOptions,
     emptyGatewayConfigForm,
+    GATEWAY_ENTRYPOINT_OPTIONS,
+    GATEWAY_TLS_MODE_OPTIONS,
     gatewayConfigFormFromDefaults,
     gatewayInitializeRequestFromForm,
+    normalizeGatewayAcmeProfile,
     usesDNSProfile,
     validateGatewayConfigForm,
-    type GatewayAcmeProfile,
     type GatewayConfigForm,
     type GatewayConfigFormErrors,
-  } from '@/views/gateway/gatewayConfigForm';
+  } from '@/components/gateway/gatewayConfigForm';
 
   const { t } = useI18n();
   const route = useRoute();
@@ -627,22 +631,9 @@
   const environmentErrors = reactive(emptyEnvironmentFormErrors());
   const gatewayForm = reactive<GatewayConfigForm>(emptyGatewayConfigForm());
   const gatewayErrors = reactive<GatewayConfigFormErrors>({});
-  const noAcmeProfileValue = '__acme_disabled__';
-  const entrypointOptions = [
-    { value: 'web', label: 'web' },
-    { value: 'websecure', label: 'websecure' },
-  ];
-  const tlsModeOptions = [
-    { value: 'none', label: 'none' },
-    { value: 'tls', label: 'tls' },
-    { value: 'letsencrypt', label: 'letsencrypt' },
-  ];
-  const acmeProfileOptions = computed(() => [
-    { value: noAcmeProfileValue, label: t('gateway.acmeProfiles.none') },
-    { value: 'http', label: t('gateway.acmeProfiles.http') },
-    { value: 'dns', label: t('gateway.acmeProfiles.dns') },
-    { value: 'http-dns', label: t('gateway.acmeProfiles.httpDns') },
-  ]);
+  const entrypointOptions = GATEWAY_ENTRYPOINT_OPTIONS;
+  const tlsModeOptions = GATEWAY_TLS_MODE_OPTIONS;
+  const acmeProfileOptions = computed(() => buildGatewayAcmeProfileOptions(t));
 
   const status = computed(() => initializationStore.statusFor(projectStore.activeProjectId ?? ''));
   const ciReturnTo = computed(() => {
@@ -667,7 +658,7 @@
       username: defaults.local_username || '',
     };
   });
-  const acmeProfileValue = computed(() => gatewayForm.acme_profile || noAcmeProfileValue);
+  const acmeProfileValue = computed(() => acmeProfileSelectValue(gatewayForm.acme_profile));
   const stepItems = computed(() => [
     {
       step: 1,
@@ -1013,11 +1004,7 @@
   }
 
   function handleAcmeProfileChange(value: string | number) {
-    const profile = String(value);
-    updateGatewayField(
-      'acme_profile',
-      profile === noAcmeProfileValue ? '' : (profile as GatewayAcmeProfile)
-    );
+    updateGatewayField('acme_profile', normalizeGatewayAcmeProfile(String(value)));
   }
 
   function gatewayValidationMessage(field: string) {

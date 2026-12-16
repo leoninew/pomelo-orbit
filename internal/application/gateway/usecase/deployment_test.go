@@ -9,9 +9,10 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-func TestGatewayForDeploymentDoesNotRequireGatewayForInternalTCPEndpoint(t *testing.T) {
+func TestGatewayForDeploymentResolvesGatewayWhenTraefikNetworkJoined(t *testing.T) {
+	projectId := "project-1"
 	plan := model.EffectiveServicePlan{
-		Application: model.Application{Kind: status.ApplicationKindStandard},
+		Application: model.Application{Id: "app-1", ProjectId: &projectId, Kind: status.ApplicationKindStandard},
 		Components: []model.EffectiveServiceComponent{{
 			Name: "redis",
 			Endpoints: []model.VersionComponentEndpoint{{
@@ -19,8 +20,16 @@ func TestGatewayForDeploymentDoesNotRequireGatewayForInternalTCPEndpoint(t *test
 			}},
 		}},
 	}
-	if hasGatewayEndpoint(plan) {
-		t.Fatal("internal TCP endpoint must not be treated as a Gateway endpoint")
+	if !plan.JoinsTraefikNetwork() {
+		t.Fatal("standard plan with default JoinTraefikNetwork should join Traefik network")
+	}
+	service := Service{config: gatewayConfigStore{cfg: model.GatewayConfig{ApplicationId: "gateway-app", NetworkName: "traefik"}}}
+	gateway, err := service.GatewayForDeployment(context.Background(), projectId, plan.Application, plan)
+	if err != nil {
+		t.Fatalf("GatewayForDeployment() error = %v", err)
+	}
+	if gateway == nil || gateway.ApplicationId != "gateway-app" {
+		t.Fatalf("GatewayForDeployment() = %#v, want project gateway", gateway)
 	}
 }
 
@@ -58,10 +67,6 @@ func (s gatewayConfigStore) GatewayConfigByProject(_ context.Context, projectId 
 		return model.GatewayConfig{}, repository.ErrNotFound
 	}
 	return s.cfg, nil
-}
-
-func (gatewayConfigStore) ListGatewayApplications(context.Context, string) ([]model.Application, error) {
-	return nil, nil
 }
 
 func (gatewayConfigStore) UpsertGatewayConfig(context.Context, model.GatewayConfig) error {

@@ -13,28 +13,6 @@ export interface GatewayVersionBinding {
   version_id: string;
 }
 
-export interface GatewayCreateReq {
-  project_id: string;
-  code: string;
-  name: string;
-  rest_api_url: string;
-  internal_domain: string;
-  initial_component_image?: string | undefined;
-  initial_component_pull_policy: string;
-  /** Traefik entryPoints name: web|websecure (default web when empty on create) */
-  default_entrypoint?:
-    | string
-    | undefined;
-  /** none|letsencrypt|tls (default none when empty on create) */
-  tls_mode?: string | undefined;
-  rest_ready_timeout_seconds?: number | undefined;
-  acme_profile?: string | undefined;
-  acme_email?: string | undefined;
-  dns_api_token?: string | undefined;
-  rest_api_host_url: string;
-  external_domain: string;
-}
-
 export interface GatewayUpdateReq {
   name?: string | undefined;
   rest_api_url?: string | undefined;

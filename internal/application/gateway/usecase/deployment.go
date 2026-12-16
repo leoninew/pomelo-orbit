@@ -124,14 +124,3 @@ func remapGatewayServiceComponents(mappings []model.ServiceComponent, declaratio
 	}
 	return nil
 }
-
-func hasGatewayEndpoint(plan model.EffectiveServicePlan) bool {
-	for _, component := range plan.Components {
-		for _, endpoint := range component.Endpoints {
-			if endpoint.Mode == "gateway" {
-				return true
-			}
-		}
-	}
-	return false
-}

@@ -18,20 +18,13 @@ ORDER BY CASE profile
 END;
 
 -- name: GatewayRuntimeServiceCode :one
-SELECT code, deployment_directory, directory_target_revision, runtime_directory, runtime_target_revision
+SELECT code, runtime_directory, runtime_target_revision
 FROM service
 WHERE application_id = ?
 ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END,
          updated_at DESC,
          id
 LIMIT 1;
-
--- name: ListGatewayApplications :many
-SELECT a.id, a.project_id, a.name, a.code, a.kind, a.created_at, a.updated_at
-FROM application a
-INNER JOIN gateway_config gc ON gc.application_id = a.id
-WHERE a.project_id = ?
-ORDER BY a.id DESC;
 
 -- name: GatewayBindingByProjectId :one
 SELECT gc.application_id
@@ -48,7 +41,7 @@ INSERT INTO gateway_config (
 )
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: UpdateGatewayConfig :exec
+-- name: UpdateGatewayConfig :execrows
 UPDATE gateway_config
 SET rest_api_url = ?, rest_api_host_url = ?, rest_ready_timeout_seconds = ?,
     internal_domain = ?, external_domain = ?, default_entrypoint = ?, tls_mode = ?, acme_profile = ?, acme_email = ?,

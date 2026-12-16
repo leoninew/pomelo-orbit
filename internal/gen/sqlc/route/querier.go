@@ -13,11 +13,11 @@ type Querier interface {
 	CountRoutes(ctx context.Context, arg CountRoutesParams) (int64, error)
 	CreateRoute(ctx context.Context, arg CreateRouteParams) error
 	DeleteRoute(ctx context.Context, arg DeleteRouteParams) error
-	ListAllRoutes(ctx context.Context, projectID sql.NullString) ([]ListAllRoutesRow, error)
-	ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnabledRoutesByProjectIdParams) ([]ListEnabledRoutesByProjectIdRow, error)
+	ListAllRoutes(ctx context.Context, projectID sql.NullString) ([]Route, error)
+	ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnabledRoutesByProjectIdParams) ([]Route, error)
 	ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListRoutesRow, error)
-	RouteById(ctx context.Context, arg RouteByIdParams) (RouteByIdRow, error)
-	RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProjectIdAndDomainParams) (RouteByProjectIdAndDomainRow, error)
+	RouteById(ctx context.Context, arg RouteByIdParams) (Route, error)
+	RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProjectIdAndDomainParams) (Route, error)
 	RouteViewById(ctx context.Context, arg RouteViewByIdParams) (RouteViewByIdRow, error)
 	UpdateRoute(ctx context.Context, arg UpdateRouteParams) error
 	UpdateRouteIfUnchanged(ctx context.Context, arg UpdateRouteIfUnchangedParams) (int64, error)

@@ -122,7 +122,7 @@ message RouteDisableResp {
 }
 
 message RouteSyncConfirmResp {
-  string message = 1;
+  reserved 1;
   string code = 2;
   RouteSyncResultResp result = 3;
   string request_id = 4;

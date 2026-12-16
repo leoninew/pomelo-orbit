@@ -1,6 +1,6 @@
 import type { BadgeTone } from '@/components/ui/AppBadge.vue';
 import type { RouteCreateReq, RouteResp, RouteUpdateReq } from '@/gen/proto/orbit/v1/route/route';
-import { isValidRouteCode } from '@/views/route/routeDomain';
+import { isValidRouteCode } from '@/components/route/routeDomain';
 
 export type RouteProtocol = 'http' | 'tcp';
 export type RouteHttpsMode = 'http' | 'letsencrypt_http' | 'letsencrypt_dns' | 'mkcert' | 'manual';

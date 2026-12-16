@@ -129,7 +129,6 @@ export interface RouteDisableResp {
 }
 
 export interface RouteSyncConfirmResp {
-  message: string;
   code: string;
   result: RouteSyncResultResp | undefined;
   request_id: string;

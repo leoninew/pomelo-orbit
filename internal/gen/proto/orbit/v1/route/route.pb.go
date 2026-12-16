@@ -1132,7 +1132,6 @@ func (x *RouteDisableResp) GetMessage() string {
 
 type RouteSyncConfirmResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Result        *RouteSyncResultResp   `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
 	RequestId     string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1168,13 +1167,6 @@ func (x *RouteSyncConfirmResp) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RouteSyncConfirmResp.ProtoReflect.Descriptor instead.
 func (*RouteSyncConfirmResp) Descriptor() ([]byte, []int) {
 	return file_orbit_v1_route_route_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *RouteSyncConfirmResp) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
 }
 
 func (x *RouteSyncConfirmResp) GetCode() string {
@@ -1703,13 +1695,12 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\x0fRouteEnableResp\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\",\n" +
 	"\x10RouteDisableResp\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage\"\xa0\x01\n" +
-	"\x14RouteSyncConfirmResp\x12\x18\n" +
-	"\amessage\x18\x01 \x01(\tR\amessage\x12\x12\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"\x8c\x01\n" +
+	"\x14RouteSyncConfirmResp\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12;\n" +
 	"\x06result\x18\x03 \x01(\v2#.orbit.v1.route.RouteSyncResultRespR\x06result\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x04 \x01(\tR\trequestId\"\xe5\x02\n" +
+	"request_id\x18\x04 \x01(\tR\trequestIdJ\x04\b\x01\x10\x02\"\xe5\x02\n" +
 	"\x13RouteSyncResultResp\x12\x19\n" +
 	"\broute_id\x18\x01 \x01(\tR\arouteId\x12\x1d\n" +
 	"\n" +

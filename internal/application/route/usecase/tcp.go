@@ -16,7 +16,7 @@ import (
 const routeProtocolHTTP = "http"
 const routeProtocolTCP = "tcp"
 
-func (s Service) routeFromCreateInput(ctx context.Context, projectId string, input routedto.RouteCreateInput) (model.Route, bool, error) {
+func (s Service) routeFromCreateInput(ctx context.Context, projectId string, input routedto.RouteCreateInput) (model.Route, bool, *model.GatewayConfig, error) {
 	route := model.Route{
 		ProjectId:             &projectId,
 		Name:                  strings.TrimSpace(input.Name),
@@ -37,16 +37,13 @@ func (s Service) routeFromCreateInput(ctx context.Context, projectId string, inp
 		route.PathPrefix = "/"
 	}
 	if err := s.validateRoute(ctx, projectId, &route, "", true); err != nil {
-		return model.Route{}, false, err
+		return model.Route{}, false, nil, err
 	}
-	generatedMkcert, err := s.configureRouteHTTPS(ctx, &route, false, "", "", optionalString(input.HTTPSMode), optionalString(input.PEMContent), nil)
+	generatedMkcert, gateway, err := s.configureRouteHTTPS(ctx, &route, false, "", "", optionalString(input.HTTPSMode), optionalString(input.PEMContent), nil)
 	if err != nil {
-		return model.Route{}, false, err
+		return model.Route{}, false, nil, err
 	}
-	if err := s.validateRouteCertificateConfiguration(ctx, route); err != nil {
-		return model.Route{}, false, err
-	}
-	return route, generatedMkcert, nil
+	return route, generatedMkcert, gateway, nil
 }
 
 func (s Service) validateRoute(ctx context.Context, projectId string, route *model.Route, excludeId string, resolveManagedTarget bool) error {
@@ -110,7 +107,7 @@ func (s Service) resolveManagedRouteTarget(ctx context.Context, projectId string
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to load route target application", err)
 	}
-	components, err := s.serviceEndpointComponents(ctx, projectId, app, service)
+	components, err := s.serviceEndpointComponents(ctx, projectId, app.Id, service)
 	if err != nil {
 		return err
 	}
@@ -167,20 +164,15 @@ func (s Service) componentPortConflict(ctx context.Context, projectId string, li
 	if projectId == "" {
 		return "", apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	apps, err := s.application.ListApplications(ctx, projectId, 1, 10000, "", "")
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to list applications for TCP port validation", err)
-	}
-	for _, app := range apps.Items {
-		services, err := s.service.ListServicesByApplication(ctx, projectId, app.Id)
+	const pageSize = 100
+	for page := 1; ; page++ {
+		services, err := s.service.ListServicesByProject(ctx, projectId, "", status.ServiceStatusRunning, "", page, pageSize)
 		if err != nil {
 			return "", apperror.Wrap(apperror.KindInternal, "Failed to list services for TCP port validation", err)
 		}
-		for _, service := range services {
-			if service.Status != status.ServiceStatusRunning {
-				continue
-			}
-			components, err := s.serviceEndpointComponents(ctx, projectId, app, service)
+		for _, item := range services.Items {
+			service := item.Service()
+			components, err := s.serviceEndpointComponents(ctx, projectId, service.ApplicationId, service)
 			if err != nil {
 				return "", err
 			}
@@ -190,21 +182,24 @@ func (s Service) componentPortConflict(ctx context.Context, projectId string, li
 						continue
 					}
 					if (endpoint.Mode == "local" || endpoint.Mode == "host") && endpoint.ListenPort != nil && *endpoint.ListenPort == listenPort {
-						return app.Code + "/" + service.Code + "/" + component.Name + "/" + model.EndpointDisplayName(endpoint.Protocol, endpoint.ContainerPort), nil
+						return item.ApplicationCode + "/" + service.Code + "/" + component.Name + "/" + model.EndpointDisplayName(endpoint.Protocol, endpoint.ContainerPort), nil
 					}
 				}
 			}
+		}
+		if len(services.Items) == 0 || page*pageSize >= services.Total {
+			break
 		}
 	}
 	return "", nil
 }
 
-func (s Service) serviceEndpointComponents(ctx context.Context, projectId string, app model.Application, service model.Service) ([]model.EffectiveServiceComponent, error) {
+func (s Service) serviceEndpointComponents(ctx context.Context, projectId string, applicationId string, service model.Service) ([]model.EffectiveServiceComponent, error) {
 	version, err := s.application.Version(ctx, projectId, service.VersionId)
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load route target version", err)
 	}
-	if version.ApplicationId != app.Id {
+	if version.ApplicationId != applicationId {
 		return nil, apperror.New(apperror.KindValidation, "route target version does not belong to application")
 	}
 	declarations, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)

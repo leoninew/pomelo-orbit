@@ -5,7 +5,6 @@ import (
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	"github.com/leoninew/pomelo-orbit/internal/common/commandline"
 	applicationv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/application"
-	servicev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/service"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
@@ -46,18 +45,6 @@ func applicationResponse(item model.Application) applicationv1.ApplicationResp {
 		Kind:      item.Kind,
 		CreatedAt: transport.FormatTime(item.CreatedAt),
 		UpdatedAt: transport.FormatTime(item.UpdatedAt),
-	}
-}
-
-func serviceResponse(item model.Service) servicev1.ServiceResp {
-	return servicev1.ServiceResp{
-		Id:            item.Id,
-		ApplicationId: item.ApplicationId,
-		Code:          item.Code,
-		VersionId:     item.VersionId,
-		Status:        item.Status,
-		CreatedAt:     transport.FormatTime(item.CreatedAt),
-		UpdatedAt:     transport.FormatTime(item.UpdatedAt),
 	}
 }
 

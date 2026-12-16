@@ -179,3 +179,19 @@ func TestCopyApplicationRejectsTargetConflictBeforeWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestCopyApplicationRejectsApplicationWithoutVersions(t *testing.T) {
+	for _, copyAll := range []bool{false, true} {
+		store := &copyApplicationStore{
+			application: model.Application{Id: "application-source", Name: "Empty", Code: "empty", Kind: "standard"},
+		}
+		service := New(copyProjectReader{members: true}, store)
+		_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", copyAll)
+		if !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("copyAll=%v error = %v, want validation error", copyAll, err)
+		}
+		if store.createdApp.Id != "" || len(store.created) != 0 {
+			t.Fatalf("copyAll=%v wrote resources for empty application: app=%+v versions=%d", copyAll, store.createdApp, len(store.created))
+		}
+	}
+}

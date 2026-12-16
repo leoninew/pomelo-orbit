@@ -244,7 +244,7 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected gateway creation failure")
 	}
-	if _, err := applications.ApplicationByCode(context.Background(), gatewayFactoryProjectId, managedGatewayCode); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := applications.ApplicationByProjectAndCode(context.Background(), gatewayFactoryProjectId, managedGatewayCode); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("gateway application survived failed factory: %v", err)
 	}
 }

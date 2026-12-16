@@ -15,19 +15,20 @@ import (
 )
 
 var applicationCreateCodePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-var applicationUpdateCodePattern = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // Service owns application and version specifications only.
 type Service struct {
-	store *stores
+	project     repository.ProjectReader
+	application repository.ApplicationStore
+	service     repository.ServiceReader
 }
 
 func New(project repository.ProjectReader, application repository.ApplicationStore, services ...repository.ServiceReader) Service {
-	store := &stores{project: project, application: application}
+	svc := Service{project: project, application: application}
 	if len(services) > 0 {
-		store.service = services[0]
+		svc.service = services[0]
 	}
-	return Service{store: store}
+	return svc
 }
 
 func (s Service) ListApplications(ctx context.Context, userId string, projectId string, page int, perPage int, search string, kind string) (repository.Page[model.Application], error) {
@@ -37,7 +38,7 @@ func (s Service) ListApplications(ctx context.Context, userId string, projectId 
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[model.Application]{}, err
 	}
-	items, err := s.store.ListApplications(ctx, projectId, page, perPage, search, strings.TrimSpace(kind))
+	items, err := s.application.ListApplications(ctx, projectId, page, perPage, search, strings.TrimSpace(kind))
 	if err != nil {
 		return repository.Page[model.Application]{}, apperror.Wrap(apperror.KindInternal, "Failed to list applications", err)
 	}
@@ -63,15 +64,18 @@ func (s Service) CreateApplication(ctx context.Context, userId string, input app
 		return model.Application{}, err
 	}
 	app := model.Application{Id: idutil.NewId(), ProjectId: &projectId, Name: name, Code: code, Kind: kind}
-	if err := s.store.CreateApplication(ctx, app); err != nil {
+	if err := s.application.CreateApplication(ctx, app); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return model.Application{}, apperror.New(apperror.KindValidation, "Application name or code already exists")
+		}
 		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
 	}
 	initialVersion := model.Version{Id: idutil.NewId(), ApplicationId: app.Id, Label: code, Status: status.VersionStatusUnpublished}
-	if err := s.store.CreateVersion(ctx, projectId, initialVersion); err != nil {
-		_ = s.store.DeleteApplication(ctx, projectId, app.Id)
-		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to create initial version", err)
+	if err := s.application.CreateVersion(ctx, projectId, initialVersion); err != nil {
+		_ = s.application.DeleteApplication(ctx, projectId, app.Id)
+		return model.Application{}, versionWriteError("Failed to create initial version", initialVersion.Label, err)
 	}
-	created, err := s.store.Application(ctx, projectId, app.Id)
+	created, err := s.application.Application(ctx, projectId, app.Id)
 	if err != nil {
 		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to load application", err)
 	}
@@ -89,13 +93,13 @@ func (s Service) ApplicationDefinitionForUser(ctx context.Context, userId, proje
 	if err != nil {
 		return applicationdto.ApplicationDefinition{}, err
 	}
-	versions, err := s.store.ListVersions(ctx, projectId, app.Id)
+	versions, err := s.application.ListVersions(ctx, projectId, app.Id)
 	if err != nil {
 		return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list application versions", err)
 	}
 	definition := applicationdto.ApplicationDefinition{Application: app, Versions: make([]applicationdto.VersionDefinition, 0, len(versions))}
 	for _, version := range versions {
-		components, err := s.store.VersionComponentsByVersion(ctx, projectId, version.Id)
+		components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
 		if err != nil {
 			return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
 		}
@@ -126,10 +130,17 @@ func (s Service) CreateApplicationFromDefinition(ctx context.Context, userId, pr
 		return applicationdto.ApplicationDefinition{}, err
 	}
 	app := model.Application{Id: idutil.NewId(), ProjectId: &projectId, Name: name, Code: code, Kind: kind}
-	if err := s.store.CreateApplication(ctx, app); err != nil {
+	plan, err := planDefinitionVersions(app.Id, input.Versions)
+	if err != nil {
+		return applicationdto.ApplicationDefinition{}, err
+	}
+	if err := s.application.CreateApplication(ctx, app); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return applicationdto.ApplicationDefinition{}, apperror.New(apperror.KindValidation, "Application name or code already exists")
+		}
 		return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
 	}
-	createdVersions, err := s.createDefinitionVersions(ctx, projectId, app, input.Versions)
+	createdVersions, err := s.persistDefinitionVersions(ctx, projectId, plan)
 	if err != nil {
 		return applicationdto.ApplicationDefinition{}, err
 	}
@@ -150,18 +161,24 @@ func (s Service) UpdateApplication(ctx context.Context, userId string, projectId
 	}
 	if input.Code != nil {
 		code := strings.TrimSpace(*input.Code)
-		if code == "" || len(code) > 100 || !applicationUpdateCodePattern.MatchString(code) {
+		if code == "" || len(code) > 100 || !applicationCreateCodePattern.MatchString(code) {
 			return model.Application{}, apperror.New(apperror.KindValidation, "Invalid application fields")
 		}
 		app.Code = code
 	}
+	if err := s.ensureApplicationNameAvailableExcept(ctx, projectId, app.Name, app.Id); err != nil {
+		return model.Application{}, err
+	}
 	if err := s.ensureApplicationCodeAvailableExcept(ctx, projectId, app.Code, app.Id); err != nil {
 		return model.Application{}, err
 	}
-	if err := s.store.UpdateApplication(ctx, projectId, app); err != nil {
+	if err := s.application.UpdateApplication(ctx, projectId, app); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return model.Application{}, apperror.New(apperror.KindValidation, "Application name or code already exists")
+		}
 		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to update application", err)
 	}
-	updated, err := s.store.Application(ctx, projectId, app.Id)
+	updated, err := s.application.Application(ctx, projectId, app.Id)
 	if err != nil {
 		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to load application", err)
 	}
@@ -175,17 +192,17 @@ func (s Service) RemoveApplication(ctx context.Context, userId, projectId, appli
 	if err != nil {
 		return err
 	}
-	if s.store.service == nil {
+	if s.service == nil {
 		return apperror.New(apperror.KindInternal, "application service reader is not configured")
 	}
-	services, err := s.store.service.ListServicesByApplication(ctx, projectId, app.Id)
+	services, err := s.service.ListServicesByApplication(ctx, projectId, app.Id)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to list application services", err)
 	}
 	if len(services) > 0 {
 		return apperror.New(apperror.KindValidation, "Application still has service bindings")
 	}
-	if err := s.store.DeleteApplication(ctx, projectId, app.Id); err != nil {
+	if err := s.application.DeleteApplication(ctx, projectId, app.Id); err != nil {
 		if errors.Is(err, repository.ErrReferenced) {
 			return apperror.New(apperror.KindValidation, "Application is still referenced and cannot be deleted")
 		}
@@ -201,7 +218,7 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId string, proj
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.Application{}, err
 	}
-	app, err := s.store.Application(ctx, projectId, applicationId)
+	app, err := s.application.Application(ctx, projectId, applicationId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.Application{}, apperror.New(apperror.KindNotFound, "Application "+applicationId+" not found")
@@ -212,13 +229,13 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId string, proj
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
-	if _, err := s.store.Project(ctx, projectId); err != nil {
+	if _, err := s.project.Project(ctx, projectId); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
 		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
 	}
-	member, err := s.store.IsProjectMember(ctx, projectId, userId)
+	member, err := s.project.IsProjectMember(ctx, projectId, userId)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
 	}
@@ -229,11 +246,15 @@ func (s Service) ensureProjectMembership(ctx context.Context, projectId string, 
 }
 
 func (s Service) ensureApplicationNameAvailable(ctx context.Context, projectId string, name string) error {
-	existing, err := s.store.ApplicationByProjectAndName(ctx, projectId, name)
-	if err == nil {
+	return s.ensureApplicationNameAvailableExcept(ctx, projectId, name, "")
+}
+
+func (s Service) ensureApplicationNameAvailableExcept(ctx context.Context, projectId, name, exceptId string) error {
+	existing, err := s.application.ApplicationByProjectAndName(ctx, projectId, name)
+	if err == nil && existing.Id != exceptId {
 		return apperror.New(apperror.KindValidation, "Application '"+existing.Name+"' already exists")
 	}
-	if !errors.Is(err, repository.ErrNotFound) {
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check application name", err)
 	}
 	return nil
@@ -244,7 +265,7 @@ func (s Service) ensureApplicationCodeAvailable(ctx context.Context, projectId s
 }
 
 func (s Service) ensureApplicationCodeAvailableExcept(ctx context.Context, projectId, code, exceptId string) error {
-	existing, err := s.store.ApplicationByProjectAndCode(ctx, projectId, code)
+	existing, err := s.application.ApplicationByProjectAndCode(ctx, projectId, code)
 	if err == nil && existing.Id != exceptId {
 		return apperror.New(apperror.KindValidation, "Application code '"+existing.Code+"' already exists")
 	}

@@ -35,10 +35,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { ToolbarRoot } from 'reka-ui';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
   import { applicationApi } from '@/api/application/application';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
@@ -56,9 +56,12 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const storageStore = useStorageStore();
+
   const applications = ref<ApplicationResp[]>([]);
   const loadingApplications = ref(false);
   const loadError = ref('');
+  let loadRequestSeq = 0;
+  let active = true;
 
   const applicationId = computed(() => String(route.query.application_id || ''));
   const applicationOptions = computed(() =>
@@ -87,10 +90,13 @@
     if (fromStorage && ids.has(fromStorage)) {
       return fromStorage;
     }
-    return items[0].id;
+    return items[0]?.id ?? '';
   }
 
   async function syncApplicationQuery(id: string) {
+    if (!active || route.path !== '/versions') {
+      return;
+    }
     const nextQuery = id ? { application_id: id } : {};
     const current = String(route.query.application_id || '');
     if (current === id) {
@@ -100,9 +106,12 @@
   }
 
   async function loadApplications() {
+    const requestSeq = ++loadRequestSeq;
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       applications.value = [];
+      loadingApplications.value = false;
+      loadError.value = '';
       await syncApplicationQuery('');
       return;
     }
@@ -110,6 +119,9 @@
     loadError.value = '';
     try {
       const response = await applicationApi.list(projectId, { per_page: 100 });
+      if (!active || requestSeq !== loadRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
       applications.value = response.items;
       const selected = resolveApplicationId(projectId, applications.value);
       if (selected) {
@@ -117,11 +129,16 @@
       }
       await syncApplicationQuery(selected);
     } catch {
+      if (!active || requestSeq !== loadRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
       applications.value = [];
       loadError.value = t('application.toast.loadFailed');
       toast.error(loadError.value);
     } finally {
-      loadingApplications.value = false;
+      if (active && requestSeq === loadRequestSeq) {
+        loadingApplications.value = false;
+      }
     }
   }
 
@@ -138,10 +155,12 @@
     () => projectStore.activeProjectId,
     () => {
       void loadApplications();
-    }
+    },
+    { immediate: true }
   );
 
-  onMounted(() => {
-    void loadApplications();
+  onUnmounted(() => {
+    active = false;
+    loadRequestSeq += 1;
   });
 </script>

@@ -4,7 +4,6 @@
       <SearchControl
         v-model="searchText"
         :placeholder="t('application.detail.searchComponentsPlaceholder')"
-        :loading="loading"
         class="min-w-0 flex-1"
         @search="handleSearch"
       />
@@ -75,24 +74,17 @@
   import SearchControl from '@/components/ui/SearchControl.vue';
   import type { VersionComponentResp } from '@/gen/proto/orbit/v1/application/version';
 
-  const props = withDefaults(
-    defineProps<{
-      versionId: string;
-      components: VersionComponentResp[];
-      editable: boolean;
-      disabled: boolean;
-      loading?: boolean;
-    }>(),
-    {
-      loading: false,
-    }
-  );
+  const props = defineProps<{
+    versionId: string;
+    components: VersionComponentResp[];
+    editable: boolean;
+    disabled: boolean;
+  }>();
 
   const emit = defineEmits<{
     add: [];
     edit: [component: VersionComponentResp];
     delete: [component: VersionComponentResp];
-    search: [];
   }>();
 
   const { t } = useI18n();
@@ -114,6 +106,5 @@
 
   function handleSearch() {
     appliedSearch.value = searchText.value;
-    emit('search');
   }
 </script>

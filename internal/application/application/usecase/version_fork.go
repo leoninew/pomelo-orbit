@@ -60,7 +60,7 @@ func forkVersion(ctx context.Context, store versionForkStore, projectId string, 
 // ForkVersionForBuild forks one Version and applies all component-bound image
 // artifacts from the same PipelineRun atomically.
 func (s Service) ForkVersionForBuild(ctx context.Context, input applicationport.BuildVersionForkInput) (model.Version, error) {
-	return forkVersionForBuild(ctx, s.store, input)
+	return forkVersionForBuild(ctx, s.application, input)
 }
 
 func forkVersionForBuild(ctx context.Context, store buildVersionForkStore, input applicationport.BuildVersionForkInput) (model.Version, error) {

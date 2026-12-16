@@ -155,44 +155,16 @@
       </div>
     </div>
 
-    <!-- 编辑应用 -->
-    <AppDialog
+    <ApplicationEditDialog
       v-if="!versionsOnly"
       v-model:open="isEditDialogOpen"
-      :title="t('application.detail.dialog.editApplication')"
-    >
-      <div>
-        <label class="app-field-label mb-1.5 block">
-          {{ t('common.name') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="editForm.name"
-          type="text"
-          :class="editErrors.name ? 'app-input-error' : ''"
-          :aria-invalid="editErrors.name ? 'true' : undefined"
-          @input="editErrors.name = ''"
-        />
-        <p v-if="editErrors.name" class="app-field-error mt-1">{{ editErrors.name }}</p>
-      </div>
-      <div>
-        <label class="app-field-label mb-1.5 block">{{ t('application.code') }}</label>
-        <AppInput v-model="editForm.code" type="text" disabled />
-      </div>
-      <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('common.save')"
-          @cancel="isEditDialogOpen = false"
-          @confirm="handleEditOk"
-        />
-      </template>
-    </AppDialog>
+      :application="application"
+      :project-id="projectStore.activeProjectId"
+      :busy="operating"
+      @update:busy="editBusy = $event"
+      @saved="application = $event"
+    />
 
-    <!-- 删除应用 -->
     <AppDialog
       v-if="!versionsOnly"
       v-model:open="isDeleteDialogOpen"
@@ -220,7 +192,6 @@
       </template>
     </AppDialog>
 
-    <!-- 删除版本 -->
     <AppDialog
       :open="isDeleteVersionDialogOpen"
       :title="t('application.detail.dialog.deleteVersion')"
@@ -248,125 +219,26 @@
       </template>
     </AppDialog>
 
-    <!-- 编辑版本组件基本信息 -->
-    <AppDialog
-      :open="isComponentEditDialogOpen"
-      :title="
-        pendingComponent
-          ? t('application.versionDetail.dialog.editComponent')
-          : t('application.versionDetail.dialog.addComponent')
-      "
-      width-class="w-[min(640px,calc(100vw-32px))]"
-      @update:open="setComponentEditDialogOpen"
-    >
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.detail.fields.component') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            v-model="componentForm.name"
-            :class="componentErrors.name ? 'app-input-error' : ''"
-            type="text"
-            :aria-invalid="componentErrors.name ? 'true' : undefined"
-            @input="componentErrors.name = ''"
-          />
-          <p v-if="componentErrors.name" class="app-field-error" role="alert">
-            {{ componentErrors.name }}
-          </p>
-        </div>
-        <div class="sm:col-span-2">
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.detail.fields.image') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            v-model="componentForm.image"
-            :class="componentErrors.image ? 'app-input-error' : ''"
-            type="text"
-            :aria-invalid="componentErrors.image ? 'true' : undefined"
-            @input="componentErrors.image = ''"
-          />
-          <p v-if="componentErrors.image" class="app-field-error" role="alert">
-            {{ componentErrors.image }}
-          </p>
-        </div>
-        <div>
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.componentDetail.fields.pullPolicy') }}
-          </label>
-          <SelectControl
-            v-model="componentForm.pull_policy"
-            :placeholder="t('common.notSet')"
-            :options="componentPullPolicyValues"
-          />
-        </div>
-        <div>
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.componentDetail.fields.restartPolicy') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <SelectControl
-            v-model="componentForm.restart_policy"
-            :invalid="Boolean(componentErrors.restartPolicy)"
-            :options="componentRestartPolicyValues"
-            @update:model-value="componentErrors.restartPolicy = ''"
-          />
-          <p v-if="componentErrors.restartPolicy" class="app-field-error" role="alert">
-            {{ componentErrors.restartPolicy }}
-          </p>
-        </div>
-        <div class="sm:col-span-2">
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.componentDetail.fields.containerEntrypoint') }}
-          </label>
-          <AppTextarea v-model="componentForm.entrypoint" class="app-code-content" rows="3" />
-        </div>
-        <div class="sm:col-span-2">
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.componentDetail.fields.command') }}
-          </label>
-          <AppTextarea v-model="componentForm.command" class="app-code-content" rows="3" />
-        </div>
-      </div>
-      <p v-if="componentEditError" class="app-field-error mt-3" role="alert">
-        {{ componentEditError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('common.save')"
-          @cancel="cancelComponentEditing"
-          @confirm="saveComponentBasic"
-        />
-      </template>
-    </AppDialog>
+    <ComponentBasicDialog
+      v-model:open="isComponentEditDialogOpen"
+      :project-id="projectStore.activeProjectId"
+      :version-id="pendingComponentVersionId"
+      :component="pendingComponent"
+      :busy="operating"
+      @update:busy="componentBasicBusy = $event"
+      @saved="handleComponentBasicSaved"
+    />
 
-    <AppDialog
-      :open="isComponentIdentityDialogOpen"
-      :title="t('application.componentDetail.sections.identity')"
-      width-class="w-[min(480px,calc(100vw-32px))]"
-      @update:open="setComponentIdentityDialogOpen"
-    >
-      <ComponentIdentityFields
-        v-model:user="componentForm.user"
-        v-model:groups="componentForm.group_add"
-      />
-      <p v-if="componentIdentityError" class="app-field-error" role="alert">
-        {{ componentIdentityError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('common.save')"
-          @cancel="setComponentIdentityDialogOpen(false)"
-          @confirm="saveComponentIdentity"
-        />
-      </template>
-    </AppDialog>
+    <ComponentIdentityDialog
+      v-model:open="isComponentIdentityDialogOpen"
+      :project-id="projectStore.activeProjectId"
+      :version-id="pendingComponentVersionId"
+      :component="pendingComponent"
+      :busy="operating"
+      @update:busy="componentIdentityBusy = $event"
+      @saved="handleComponentIdentitySaved"
+    />
 
-    <!-- 删除版本组件 -->
     <AppDialog
       v-model:open="isComponentDeleteDialogOpen"
       :title="t('application.componentDetail.actions.delete')"
@@ -393,183 +265,109 @@
       </template>
     </AppDialog>
 
-    <!-- 创建版本（仅基本信息） -->
-    <AppDialog
+    <VersionFormDialog
       v-model:open="isVersionDialogOpen"
-      :title="
-        editingVersionId
-          ? t('application.versionDetail.dialog.editBasic')
-          : t('application.detail.dialog.createVersion')
-      "
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <div class="space-y-4">
-        <div>
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.detail.fields.versionLabel') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            v-model="versionForm.label"
-            type="text"
-            :class="versionFormErrors.label ? 'app-input-error' : ''"
-            :placeholder="t('application.detail.placeholders.versionLabel')"
-            :aria-invalid="versionFormErrors.label ? 'true' : undefined"
-            @input="versionFormErrors.label = ''"
-          />
-          <p v-if="versionFormErrors.label" class="app-field-error mt-1">
-            {{ versionFormErrors.label }}
-          </p>
-        </div>
-        <div>
-          <label class="app-field-label mb-1.5 block">
-            {{ t('application.detail.fields.note') }}
-          </label>
-          <AppInput
-            v-model="versionForm.note"
-            type="text"
-            :placeholder="t('application.detail.placeholders.note')"
-          />
-        </div>
-      </div>
-      <p v-if="versionSubmitError" class="app-field-error mt-3" role="alert">
-        {{ versionSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="editingVersionId ? t('common.save') : t('common.create')"
-          @cancel="isVersionDialogOpen = false"
-          @confirm="saveVersion"
-        />
-      </template>
-    </AppDialog>
+      :project-id="projectStore.activeProjectId"
+      :application-id="applicationId"
+      :version="editingVersion"
+      :busy="operating"
+      @update:busy="versionFormBusy = $event"
+      @created="showCreatedVersion"
+      @updated="updateVersion"
+    />
 
-    <!-- Fork 版本 -->
-    <AppDialog
+    <VersionForkDialog
       v-model:open="isForkDialogOpen"
-      :title="t('application.detail.dialog.forkVersion')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <div>
-        <label class="app-field-label mb-1.5 block">
-          {{ t('application.detail.fields.versionLabel') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="forkLabel"
-          type="text"
-          :class="forkLabelError ? 'app-input-error' : ''"
-          :placeholder="t('application.detail.placeholders.versionLabel')"
-          :aria-invalid="forkLabelError ? 'true' : undefined"
-          @input="forkLabelError = ''"
-        />
-        <p v-if="forkLabelError" class="app-field-error mt-1">{{ forkLabelError }}</p>
-      </div>
-      <p v-if="forkSubmitError" class="app-field-error mt-3" role="alert">
-        {{ forkSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('common.copy')"
-          @cancel="isForkDialogOpen = false"
-          @confirm="handleForkOk"
-        />
-      </template>
-    </AppDialog>
+      :project-id="projectStore.activeProjectId"
+      :version="forkingVersion"
+      :busy="operating"
+      @update:busy="forkBusy = $event"
+      @forked="showCreatedVersion"
+    />
 
-    <AppDrawer
-      :open="previewOpen"
-      :title="t('application.detail.drawer.composePreview')"
-      width-class="w-[min(960px,100vw)]"
-      body-class="min-h-0 flex-1 overflow-hidden p-0"
-      @update:open="setPreviewOpen"
-    >
-      <div class="flex h-full flex-col gap-3 p-6">
-        <AppLoadingState v-if="previewLoading" class="flex-1 items-center" size="section" />
-        <div
-          v-else-if="previewError"
-          class="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-          {{ previewError }}
-        </div>
-        <div v-else class="min-h-0 flex-1">
-          <MonacoEditor
-            :model-value="previewContent"
-            language="yaml"
-            height="100%"
-            :readonly="true"
-          />
-        </div>
-      </div>
-      <template #footer>
-        <button class="app-button" @click="setPreviewOpen(false)">
-          {{ t('application.detail.actions.close') }}
-        </button>
-      </template>
-    </AppDrawer>
+    <VersionPreviewDrawer
+      v-model:open="previewOpen"
+      :project-id="projectStore.activeProjectId"
+      :version-id="previewVersionId"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { ArrowLeft, Pencil, Plus, Trash2 } from '@lucide/vue';
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { applicationApi } from '@/api/application/application';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
-  import AppDrawer from '@/components/ui/AppDrawer.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
+  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
-  import MonacoEditor from '@/components/ui/MonacoEditor.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import ComponentIdentityFields from '@/components/application/ComponentIdentityFields.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { VersionComponentResp, VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import { useProjectStore } from '@/stores/project';
   import { applicationKindTone } from '@/utils/status';
   import { formatTime } from '@/utils/time';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
-  import ApplicationVersionTree from './components/ApplicationVersionTree.vue';
+  import ApplicationEditDialog from './components/ApplicationEditDialog.vue';
   import ApplicationNodeDetails from './components/ApplicationNodeDetails.vue';
+  import ApplicationVersionTree from './components/ApplicationVersionTree.vue';
+  import ComponentBasicDialog from './components/ComponentBasicDialog.vue';
+  import ComponentIdentityDialog from './components/ComponentIdentityDialog.vue';
+  import VersionForkDialog from './components/VersionForkDialog.vue';
+  import VersionFormDialog from './components/VersionFormDialog.vue';
+  import VersionPreviewDrawer from './components/VersionPreviewDrawer.vue';
   import {
     resolveVersionTreeSelection,
-    type VersionTreeSelection,
     type VersionTreeLoadState,
+    type VersionTreeSelection,
   } from './versionTree';
-  import {
-    componentBasicRequestFromForm,
-    componentIdentityRequestFromForm,
-    componentFormFromResponse,
-    emptyComponentForm,
-  } from './componentForm';
 
-  const { versionsOnly = false, applicationId: applicationIdProp = '' } = defineProps<{
-    versionsOnly?: boolean;
-    applicationId?: string;
-  }>();
+  const props = withDefaults(
+    defineProps<{
+      versionsOnly?: boolean;
+      applicationId?: string;
+    }>(),
+    {
+      versionsOnly: false,
+      applicationId: '',
+    }
+  );
 
   const route = useRoute();
   const router = useRouter();
   const { t } = useI18n();
-  const applicationId = applicationIdProp || (route.params.id as string);
   const toast = useToast();
   const projectStore = useProjectStore();
 
-  const { loading: basicInfoLoading, execute: executeBasicInfo } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
-  const { loading: previewLoading, execute: executePreview } = useStatusAsync();
-  const { loading: versionListLoading, execute: executeVersionList } = useStatusAsync();
+  const applicationId = computed(() => props.applicationId || String(route.params.id || ''));
+
+  const basicInfoLoading = ref(false);
+  const versionListLoading = ref(false);
+  let appRequestSeq = 0;
+  let versionsRequestSeq = 0;
+  let detailGeneration = 0;
+
+  const localOperating = ref(false);
+  const editBusy = ref(false);
+  const versionFormBusy = ref(false);
+  const forkBusy = ref(false);
+  const componentBasicBusy = ref(false);
+  const componentIdentityBusy = ref(false);
+  const operating = computed(
+    () =>
+      localOperating.value ||
+      editBusy.value ||
+      versionFormBusy.value ||
+      forkBusy.value ||
+      componentBasicBusy.value ||
+      componentIdentityBusy.value
+  );
 
   const application = ref<ApplicationResp>();
   const versions = ref<VersionResp[]>([]);
@@ -596,110 +394,171 @@
   );
 
   const previewOpen = ref(false);
-  const previewContent = ref('');
-  const previewError = ref('');
+  const previewVersionId = ref('');
 
   const isEditDialogOpen = ref(false);
   const isDeleteDialogOpen = ref(false);
   const isDeleteVersionDialogOpen = ref(false);
   const pendingDeleteVersion = ref<VersionResp | null>(null);
   const deleteVersionError = ref('');
-  const editSubmitError = ref('');
   const deleteApplicationError = ref('');
-  const versionSubmitError = ref('');
-  const editingVersionId = ref('');
-  const componentEditError = ref('');
-  const componentIdentityError = ref('');
-  const componentDeleteError = ref('');
   const isVersionDialogOpen = ref(false);
+  const editingVersion = ref<VersionResp>();
   const isForkDialogOpen = ref(false);
+  const forkingVersion = ref<VersionResp>();
   const isComponentEditDialogOpen = ref(false);
   const isComponentIdentityDialogOpen = ref(false);
   const isComponentDeleteDialogOpen = ref(false);
   const pendingComponentVersionId = ref('');
   const pendingComponent = ref<VersionComponentResp>();
-  const forkingVersionId = ref('');
-  const forkLabel = ref('');
-  const forkLabelError = ref('');
-  const forkSubmitError = ref('');
+  const componentDeleteError = ref('');
 
-  const editForm = reactive({
-    name: '',
-    code: '',
-  });
-  const editErrors = reactive({ name: '' });
-
-  const versionForm = reactive({
-    label: '',
-    note: '',
-  });
-  const versionFormErrors = reactive({ label: '' });
-  const componentForm = reactive(emptyComponentForm());
-  const componentErrors = reactive({ name: '', image: '', restartPolicy: '' });
-  const componentPullPolicyValues = ['always', 'missing', 'never'];
-  const componentRestartPolicyValues = ['no', 'on-failure', 'always', 'unless-stopped'];
-
-  async function fetchApplication() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error(t('application.toast.selectProjectRequired'));
-      return;
+  function clearRecordMap<T extends Record<string, unknown>>(target: T) {
+    for (const key of Object.keys(target)) {
+      delete target[key];
     }
+  }
+
+  function closeOverlays() {
+    isEditDialogOpen.value = false;
+    isDeleteDialogOpen.value = false;
+    setDeleteVersionDialogOpen(false);
+    isVersionDialogOpen.value = false;
+    editingVersion.value = undefined;
+    isForkDialogOpen.value = false;
+    forkingVersion.value = undefined;
+    isComponentEditDialogOpen.value = false;
+    isComponentIdentityDialogOpen.value = false;
+    cancelComponentDeletion();
+    previewOpen.value = false;
+    previewVersionId.value = '';
+  }
+
+  function resetState() {
+    detailGeneration += 1;
+    application.value = undefined;
+    versions.value = [];
+    versionSearchText.value = '';
+    expandedVersionId.value = '';
+    selection.value = undefined;
+    versionListError.value = false;
+    versionPagination.current = 1;
+    versionPagination.total = 0;
+    clearRecordMap(versionDetails);
+    clearRecordMap(versionDetailLoadState);
+  }
+
+  async function fetchApplication(): Promise<boolean> {
+    const requestSeq = ++appRequestSeq;
+    const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
+    if (!currentAppId) {
+      application.value = undefined;
+      basicInfoLoading.value = false;
+      return false;
+    }
+    if (!projectId) {
+      application.value = undefined;
+      basicInfoLoading.value = false;
+      toast.error(t('application.toast.selectProjectRequired'));
+      return false;
+    }
+    basicInfoLoading.value = true;
     try {
-      await executeBasicInfo(async () => {
-        const data = await applicationApi.get(projectId, applicationId);
-        if (projectStore.activeProjectId !== projectId) {
-          return;
-        }
-        application.value = data;
-        Object.assign(editForm, {
-          name: data.name,
-          code: data.code,
-        });
-      });
+      const data = await applicationApi.get(projectId, currentAppId);
+      if (
+        requestSeq !== appRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        applicationId.value !== currentAppId
+      ) {
+        return false;
+      }
+      application.value = data;
+      return true;
     } catch {
+      if (
+        requestSeq !== appRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        applicationId.value !== currentAppId
+      ) {
+        return false;
+      }
       toast.error(t('application.toast.loadDetailFailed'));
-      router.push('/applications');
+      if (!props.versionsOnly) {
+        await router.push('/applications');
+      }
+      return false;
+    } finally {
+      if (requestSeq === appRequestSeq) {
+        basicInfoLoading.value = false;
+      }
     }
   }
 
   async function loadVersions(preferredSelection = selection.value) {
+    const requestSeq = ++versionsRequestSeq;
     const projectId = projectStore.activeProjectId;
-    if (!projectId) {
+    const currentAppId = applicationId.value;
+    if (!projectId || !currentAppId) {
+      versionListLoading.value = false;
       return;
     }
     versionListError.value = false;
+    versionListLoading.value = true;
     try {
-      await executeVersionList(async () => {
-        const resp = await applicationApi.listVersions(projectId, applicationId, {
+      let resp = await applicationApi.listVersions(projectId, currentAppId, {
+        page: versionPagination.current,
+        per_page: versionPagination.pageSize,
+        search: versionSearchText.value.trim() || undefined,
+      });
+      if (
+        requestSeq !== versionsRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        applicationId.value !== currentAppId
+      ) {
+        return;
+      }
+      if (resp.total > 0 && resp.items.length === 0 && resp.page > 1) {
+        versionPagination.current = Math.max(1, resp.pages);
+        resp = await applicationApi.listVersions(projectId, currentAppId, {
           page: versionPagination.current,
           per_page: versionPagination.pageSize,
           search: versionSearchText.value.trim() || undefined,
         });
-        if (projectStore.activeProjectId !== projectId) {
+        if (
+          requestSeq !== versionsRequestSeq ||
+          projectStore.activeProjectId !== projectId ||
+          applicationId.value !== currentAppId
+        ) {
           return;
         }
-        versionPagination.total = resp.total;
-        versionPagination.current = resp.page;
-        versionPagination.pageSize = resp.per_page;
-        if (resp.total > 0 && resp.items.length === 0 && resp.page > 1) {
-          versionPagination.current = Math.max(1, resp.pages);
-          await loadVersions(preferredSelection);
-          return;
-        }
-        versions.value = resp.items;
-        selection.value = resolveVersionTreeSelection(resp.items, preferredSelection);
-        if (!resp.items.some((version) => version.id === expandedVersionId.value)) {
-          expandedVersionId.value = '';
-        }
-      });
-      if (selection.value && !versionListError.value) {
+      }
+      versionPagination.total = resp.total;
+      versionPagination.current = resp.page;
+      versionPagination.pageSize = resp.per_page;
+      versions.value = resp.items;
+      selection.value = resolveVersionTreeSelection(resp.items, preferredSelection);
+      if (!resp.items.some((version) => version.id === expandedVersionId.value)) {
+        expandedVersionId.value = '';
+      }
+      if (selection.value) {
         expandVersion(selection.value.versionId);
         void loadVersionDetails(selection.value.versionId);
       }
     } catch {
+      if (
+        requestSeq !== versionsRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        applicationId.value !== currentAppId
+      ) {
+        return;
+      }
       versionListError.value = true;
       toast.error(t('application.toast.loadVersionsFailed'));
+    } finally {
+      if (requestSeq === versionsRequestSeq) {
+        versionListLoading.value = false;
+      }
     }
   }
 
@@ -712,15 +571,25 @@
     if (!projectId) {
       return;
     }
+    const generation = detailGeneration;
     versionDetailLoadState[versionId] = 'loading';
     try {
       const version = await applicationApi.getVersion(projectId, versionId);
-      if (projectStore.activeProjectId !== projectId) {
+      if (generation !== detailGeneration || projectStore.activeProjectId !== projectId) {
+        if (versionDetailLoadState[versionId] === 'loading') {
+          delete versionDetailLoadState[versionId];
+        }
         return;
       }
       versionDetails[versionId] = version;
       versionDetailLoadState[versionId] = 'loaded';
     } catch {
+      if (generation !== detailGeneration || projectStore.activeProjectId !== projectId) {
+        if (versionDetailLoadState[versionId] === 'loading') {
+          delete versionDetailLoadState[versionId];
+        }
+        return;
+      }
       versionDetailLoadState[versionId] = 'error';
     }
   }
@@ -801,7 +670,7 @@
         openForkModal(version);
         break;
       case 'preview':
-        void previewVersion(version.id);
+        openPreviewDrawer(version.id);
         break;
       case 'publish':
         void handlePublish(version.id);
@@ -828,70 +697,13 @@
     void loadVersions();
   }
 
-  async function previewVersion(versionId: string) {
-    previewContent.value = '';
-    previewError.value = '';
+  function openPreviewDrawer(versionId: string) {
+    previewVersionId.value = versionId;
     previewOpen.value = true;
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      previewError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executePreview(async () => {
-        const result = await applicationApi.previewVersion(projectId, versionId, {});
-        previewContent.value = result.compose_yaml;
-      });
-    } catch (error) {
-      previewError.value =
-        error instanceof Error ? error.message : t('application.toast.loadPreviewFailed');
-    }
-  }
-
-  function setPreviewOpen(open: boolean) {
-    previewOpen.value = open;
-    if (!open) {
-      previewContent.value = '';
-      previewError.value = '';
-    }
   }
 
   function openEditModal() {
-    editErrors.name = '';
-    editSubmitError.value = '';
-    if (application.value) {
-      Object.assign(editForm, {
-        name: application.value.name,
-        code: application.value.code,
-      });
-    }
     isEditDialogOpen.value = true;
-  }
-
-  async function handleEditOk() {
-    editSubmitError.value = '';
-    editErrors.name = editForm.name.trim() ? '' : t('application.validation.nameRequired');
-    if (editErrors.name) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      editSubmitError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        await applicationApi.update(projectId, applicationId, {
-          name: editForm.name,
-        });
-        toast.success(t('application.toast.updateSuccess'));
-        isEditDialogOpen.value = false;
-        await fetchApplication();
-      });
-    } catch (error) {
-      editSubmitError.value =
-        error instanceof Error ? error.message : t('application.toast.updateFailed');
-    }
   }
 
   function openDeleteModal() {
@@ -900,39 +712,36 @@
   }
 
   async function handleDeleteOk() {
+    if (operating.value) {
+      return;
+    }
     deleteApplicationError.value = '';
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       deleteApplicationError.value = t('application.toast.selectProjectRequired');
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        await applicationApi.delete(projectId, applicationId);
-        toast.success(t('application.toast.deleteSuccess'));
-        router.push('/applications');
-      });
+      await applicationApi.delete(projectId, applicationId.value);
+      toast.success(t('application.toast.deleteSuccess'));
+      isDeleteDialogOpen.value = false;
+      await router.push('/applications');
     } catch (error) {
       deleteApplicationError.value =
         error instanceof Error ? error.message : t('application.toast.deleteFailed');
+    } finally {
+      localOperating.value = false;
     }
   }
 
   function openCreateVersionModal() {
-    editingVersionId.value = '';
-    versionForm.label = '';
-    versionForm.note = '';
-    versionFormErrors.label = '';
-    versionSubmitError.value = '';
+    editingVersion.value = undefined;
     isVersionDialogOpen.value = true;
   }
 
   function openEditVersionModal(version: VersionResp) {
-    editingVersionId.value = version.id;
-    versionForm.label = version.label;
-    versionForm.note = version.note ?? '';
-    versionFormErrors.label = '';
-    versionSubmitError.value = '';
+    editingVersion.value = version;
     isVersionDialogOpen.value = true;
   }
 
@@ -943,81 +752,43 @@
     await loadVersions({ versionId: version.id });
   }
 
-  async function saveVersion() {
-    versionSubmitError.value = '';
-    versionFormErrors.label = versionForm.label.trim()
-      ? ''
-      : t('application.validation.versionLabelRequired');
-    if (versionFormErrors.label) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      versionSubmitError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        const label = versionForm.label.trim();
-        const note = versionForm.note.trim();
-        if (editingVersionId.value) {
-          const updated = await applicationApi.updateVersion(projectId, editingVersionId.value, {
-            label,
-            note,
-          });
-          updateVersion(updated);
-          toast.success(t('application.toast.updateSuccess'));
-          isVersionDialogOpen.value = false;
-          await loadVersions();
-        } else {
-          const created = await applicationApi.createVersion(projectId, applicationId, {
-            application_id: applicationId,
-            label,
-            note: note || undefined,
-            components: [],
-          });
-          toast.success(t('application.toast.createVersionSuccess'));
-          isVersionDialogOpen.value = false;
-          await showCreatedVersion(created);
-        }
-      });
-    } catch (error) {
-      versionSubmitError.value =
-        error instanceof Error ? error.message : t('application.toast.saveFailed');
-    }
-  }
-
   async function handlePublish(versionId: string) {
+    if (operating.value) {
+      return;
+    }
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       toast.error(t('application.toast.selectProjectRequired'));
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        updateVersion(await applicationApi.publishVersion(projectId, versionId));
-        toast.success(t('application.toast.publishSuccess'));
-        await loadVersions();
-      });
+      updateVersion(await applicationApi.publishVersion(projectId, versionId));
+      toast.success(t('application.toast.publishSuccess'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('application.toast.publishFailed'));
+    } finally {
+      localOperating.value = false;
     }
   }
 
   async function handleUnpublish(versionId: string) {
+    if (operating.value) {
+      return;
+    }
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       toast.error(t('application.toast.selectProjectRequired'));
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        updateVersion(await applicationApi.unpublishVersion(projectId, versionId));
-        toast.success(t('application.toast.unpublishSuccess'));
-        await loadVersions();
-      });
+      updateVersion(await applicationApi.unpublishVersion(projectId, versionId));
+      toast.success(t('application.toast.unpublishSuccess'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('application.toast.unpublishFailed'));
+    } finally {
+      localOperating.value = false;
     }
   }
 
@@ -1037,7 +808,7 @@
 
   async function handleDeleteVersionOk() {
     const target = pendingDeleteVersion.value;
-    if (!target) {
+    if (!target || operating.value) {
       return;
     }
     const projectId = projectStore.activeProjectId;
@@ -1045,187 +816,68 @@
       deleteVersionError.value = t('application.toast.selectProjectRequired');
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        await applicationApi.deleteVersion(projectId, target.id);
-        toast.success(t('application.toast.deleteVersionSuccess'));
-        setDeleteVersionDialogOpen(false);
-        delete versionDetails[target.id];
-        delete versionDetailLoadState[target.id];
-        await loadVersions();
-      });
+      await applicationApi.deleteVersion(projectId, target.id);
+      toast.success(t('application.toast.deleteVersionSuccess'));
+      setDeleteVersionDialogOpen(false);
+      delete versionDetails[target.id];
+      delete versionDetailLoadState[target.id];
+      await loadVersions();
     } catch (error) {
       deleteVersionError.value =
         error instanceof Error ? error.message : t('application.toast.deleteVersionFailed');
+    } finally {
+      localOperating.value = false;
     }
-  }
-
-  function resetComponentErrors() {
-    Object.assign(componentErrors, { name: '', image: '', restartPolicy: '' });
-  }
-
-  function resetComponentForm() {
-    Object.assign(componentForm, emptyComponentForm());
   }
 
   function openComponentCreateDialog(versionId: string) {
     pendingComponentVersionId.value = versionId;
     pendingComponent.value = undefined;
-    resetComponentForm();
-    resetComponentErrors();
-    componentEditError.value = '';
     isComponentEditDialogOpen.value = true;
   }
 
   function openComponentEditDialog(versionId: string, component: VersionComponentResp) {
     pendingComponentVersionId.value = versionId;
     pendingComponent.value = component;
-    Object.assign(componentForm, componentFormFromResponse(component));
-    resetComponentErrors();
-    componentEditError.value = '';
     isComponentEditDialogOpen.value = true;
   }
 
-  function cancelComponentEditing() {
-    resetComponentForm();
-    resetComponentErrors();
-    componentEditError.value = '';
-    isComponentEditDialogOpen.value = false;
+  function handleComponentBasicSaved(updated: VersionComponentResp) {
+    const versionId = pendingComponentVersionId.value;
+    const components = versionDetails[versionId]?.components;
+    if (components) {
+      const index = components.findIndex((item) => item.id === updated.id);
+      if (index !== -1) {
+        components.splice(index, 1, updated);
+      } else {
+        components.push(updated);
+      }
+      components.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    selectNode({ versionId, componentId: updated.id });
     pendingComponent.value = undefined;
     pendingComponentVersionId.value = '';
-  }
-
-  function setComponentEditDialogOpen(open: boolean) {
-    if (open) {
-      isComponentEditDialogOpen.value = true;
-      return;
-    }
-    cancelComponentEditing();
-  }
-
-  async function saveComponentBasic() {
-    const target = pendingComponent.value;
-    const versionId = pendingComponentVersionId.value;
-    if (!versionId) {
-      return;
-    }
-    componentEditError.value = '';
-    const result = componentBasicRequestFromForm(componentForm);
-    if (!result.valid) {
-      componentErrors.name =
-        result.error === 'nameImage'
-          ? componentForm.name.trim()
-            ? ''
-            : t('application.componentDetail.validation.componentNameRequired')
-          : result.error === 'componentName'
-            ? t('application.componentDetail.validation.componentName')
-            : '';
-      componentErrors.image =
-        result.error === 'nameImage' && !componentForm.image.trim()
-          ? t('application.componentDetail.validation.imageRequired')
-          : '';
-      componentErrors.restartPolicy =
-        result.error === 'restartPolicy'
-          ? t('application.componentDetail.validation.restartPolicy')
-          : '';
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      componentEditError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        const updated = target
-          ? await applicationApi.updateVersionComponentBasic(
-              projectId,
-              versionId,
-              target.id,
-              result.value
-            )
-          : await applicationApi.createVersionComponent(projectId, versionId, {
-              ...result.value,
-              group_add: [],
-            });
-        const components = versionDetails[versionId]?.components;
-        if (components) {
-          if (target) {
-            const index = components.findIndex((item) => item.id === updated.id);
-            if (index !== -1) {
-              components.splice(index, 1, updated);
-            }
-          } else {
-            components.push(updated);
-          }
-          components.sort((a, b) => a.name.localeCompare(b.name));
-        }
-        selectNode({ versionId, componentId: updated.id });
-        cancelComponentEditing();
-        toast.success(t('application.toast.updateSuccess'));
-      });
-    } catch (error) {
-      componentEditError.value =
-        error instanceof Error ? error.message : t('application.toast.updateFailed');
-    }
   }
 
   function openComponentIdentityDialog(versionId: string, component: VersionComponentResp) {
     pendingComponentVersionId.value = versionId;
     pendingComponent.value = component;
-    Object.assign(componentForm, componentFormFromResponse(component));
-    componentIdentityError.value = '';
     isComponentIdentityDialogOpen.value = true;
   }
 
-  function setComponentIdentityDialogOpen(open: boolean) {
-    isComponentIdentityDialogOpen.value = open;
-    if (!open) {
-      resetComponentForm();
-      pendingComponent.value = undefined;
-      pendingComponentVersionId.value = '';
-      componentIdentityError.value = '';
-    }
-  }
-
-  async function saveComponentIdentity() {
-    const target = pendingComponent.value;
+  function handleComponentIdentitySaved(updated: VersionComponentResp) {
     const versionId = pendingComponentVersionId.value;
-    if (!target || !versionId) {
-      return;
+    const components = versionDetails[versionId]?.components;
+    if (components) {
+      const index = components.findIndex((item) => item.id === updated.id);
+      if (index !== -1) {
+        components.splice(index, 1, updated);
+      }
     }
-    componentIdentityError.value = '';
-    const result = componentIdentityRequestFromForm(componentForm);
-    if (!result.valid) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      componentIdentityError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        const updated = await applicationApi.updateVersionComponentIdentity(
-          projectId,
-          versionId,
-          target.id,
-          result.value
-        );
-        const components = versionDetails[versionId]?.components;
-        if (components) {
-          const index = components.findIndex((item) => item.id === updated.id);
-          if (index !== -1) {
-            components.splice(index, 1, updated);
-          }
-        }
-        setComponentIdentityDialogOpen(false);
-        toast.success(t('application.toast.updateSuccess'));
-      });
-    } catch (error) {
-      componentIdentityError.value =
-        error instanceof Error ? error.message : t('application.toast.updateFailed');
-    }
+    pendingComponent.value = undefined;
+    pendingComponentVersionId.value = '';
   }
 
   function openComponentDeleteDialog(versionId: string, component: VersionComponentResp) {
@@ -1245,7 +897,7 @@
   async function deleteComponent() {
     const target = pendingComponent.value;
     const versionId = pendingComponentVersionId.value;
-    if (!target || !versionId) {
+    if (!target || !versionId || operating.value) {
       return;
     }
     componentDeleteError.value = '';
@@ -1254,68 +906,54 @@
       componentDeleteError.value = t('application.toast.selectProjectRequired');
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        await applicationApi.deleteVersionComponent(projectId, versionId, target.id);
-        const components = versionDetails[versionId]?.components;
-        if (components) {
-          const index = components.findIndex((item) => item.id === target.id);
-          if (index !== -1) {
-            components.splice(index, 1);
-          }
+      await applicationApi.deleteVersionComponent(projectId, versionId, target.id);
+      const components = versionDetails[versionId]?.components;
+      if (components) {
+        const index = components.findIndex((item) => item.id === target.id);
+        if (index !== -1) {
+          components.splice(index, 1);
         }
-        if (selection.value?.versionId === versionId && selection.value.componentId === target.id) {
-          selection.value = { versionId };
-        }
-        cancelComponentDeletion();
-        toast.success(t('application.toast.updateSuccess'));
-      });
+      }
+      if (selection.value?.versionId === versionId && selection.value.componentId === target.id) {
+        selection.value = { versionId };
+      }
+      cancelComponentDeletion();
+      toast.success(t('application.toast.updateSuccess'));
     } catch (error) {
       componentDeleteError.value =
         error instanceof Error ? error.message : t('application.toast.updateFailed');
+    } finally {
+      localOperating.value = false;
     }
   }
 
   function openForkModal(version: VersionResp) {
-    forkingVersionId.value = version.id;
-    forkLabel.value = `${version.label}-copy`;
-    forkLabelError.value = '';
-    forkSubmitError.value = '';
+    forkingVersion.value = version;
     isForkDialogOpen.value = true;
   }
 
-  async function handleForkOk() {
-    forkSubmitError.value = '';
-    forkLabelError.value = forkLabel.value.trim()
-      ? ''
-      : t('application.validation.versionLabelRequired');
-    if (forkLabelError.value || !forkingVersionId.value) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      forkSubmitError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        const created = await applicationApi.forkVersion(projectId, forkingVersionId.value, {
-          label: forkLabel.value.trim(),
-        });
-        toast.success(t('application.toast.forkSuccess'));
-        isForkDialogOpen.value = false;
-        await showCreatedVersion(created);
-      });
-    } catch (error) {
-      forkSubmitError.value =
-        error instanceof Error ? error.message : t('application.toast.forkFailed');
+  async function loadPage() {
+    const loaded = await fetchApplication();
+    if (loaded) {
+      await loadVersions();
     }
   }
 
-  onMounted(async () => {
-    await fetchApplication();
-    if (application.value) {
-      await loadVersions();
-    }
+  watch(
+    () => [applicationId.value, projectStore.activeProjectId] as const,
+    () => {
+      closeOverlays();
+      resetState();
+      void loadPage();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    appRequestSeq += 1;
+    versionsRequestSeq += 1;
+    detailGeneration += 1;
   });
 </script>

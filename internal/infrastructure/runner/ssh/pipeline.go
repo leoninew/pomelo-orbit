@@ -382,7 +382,7 @@ func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, 
 	if strings.TrimSpace(opts.Image) == "" || !safePathSegment(containerName) {
 		return nil, errors.New("invalid remote stage image or container name")
 	}
-	args := []string{"run", "--rm", "-i", "-w", "/workspace", "--entrypoint", "sh", "--name", containerName}
+	args := []string{"run", "--rm", "--init", "-i", "-w", "/workspace", "--entrypoint", "sh", "--name", containerName}
 	for _, value := range opts.Environment {
 		args = append(args, "-e", value)
 	}
@@ -420,6 +420,11 @@ func (runner *pipelineDockerRunner) runDocker(ctx context.Context, args []string
 		return fmt.Errorf("create pipeline SSH session: %w", err)
 	}
 	defer func() { _ = session.Close() }()
+	stopSession := context.AfterFunc(ctx, func() { _ = session.Close() })
+	defer stopSession()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	session.Stdin = strings.NewReader(script)
 	session.Stdout, session.Stderr = stdout, stderr
 	return session.Run(command)
@@ -432,7 +437,7 @@ func (runner *pipelineDockerRunner) Run(ctx context.Context, opts pipelinerunpor
 	}
 	err = runner.runDocker(ctx, args, opts.Script, opts.LogWriter, opts.LogWriter)
 	if ctx.Err() != nil {
-		cleanupErr := runner.removeContainer(opts.ContainerName)
+		cleanupErr := runner.stopAndRemoveContainer(opts.ContainerName)
 		if cleanupErr != nil {
 			return 1, "", fmt.Errorf("%w; remove remote container: %v", ctx.Err(), cleanupErr)
 		}
@@ -460,7 +465,7 @@ func (runner *pipelineDockerRunner) RunCommand(ctx context.Context, opts pipelin
 	var stdout, stderr bytes.Buffer
 	err = runner.runDocker(ctx, args, command, &stdout, &stderr)
 	if ctx.Err() != nil {
-		if cleanupErr := runner.removeContainer(containerName); cleanupErr != nil {
+		if cleanupErr := runner.stopAndRemoveContainer(containerName); cleanupErr != nil {
 			return "", fmt.Errorf("%w; remove remote collector: %v", ctx.Err(), cleanupErr)
 		}
 		return "", ctx.Err()
@@ -501,27 +506,46 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 	return imageId, nil
 }
 
-func (runner *pipelineDockerRunner) removeContainer(containerName string) error {
+const remoteContainerStopGraceSeconds = "5"
+
+func (runner *pipelineDockerRunner) stopAndRemoveContainer(containerName string) error {
+	if containerName == "" {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", "rm", "--force", containerName)
-	if err != nil {
-		return err
-	}
 	client, closeClient, err := runner.runtime.openSSH(ctx, runner.target)
 	if err != nil {
 		return err
 	}
 	defer closeClient()
+	stopOut, stopErrOut, stopErr := runner.runCleanupDockerCommand(client, "stop", "--time", remoteContainerStopGraceSeconds, containerName)
+	if stopErr != nil && isRemoteContainerGone(stopOut+stopErrOut) {
+		return nil
+	}
+	rmOut, rmErrOut, rmErr := runner.runCleanupDockerCommand(client, "rm", "--force", containerName)
+	if rmErr != nil && !isRemoteContainerGone(rmOut+rmErrOut) {
+		return formatRemoteCommandError("clean up remote stage container", rmErr, rmErrOut, rmOut)
+	}
+	return nil
+}
+
+func (runner *pipelineDockerRunner) runCleanupDockerCommand(client *ssh.Client, args ...string) (string, string, error) {
+	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", args...)
+	if err != nil {
+		return "", "", err
+	}
 	session, err := client.NewSession()
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	defer func() { _ = session.Close() }()
 	var stdout, stderr bytes.Buffer
 	session.Stdout, session.Stderr = &stdout, &stderr
-	if err := session.Run(command); err != nil && !strings.Contains(stdout.String()+stderr.String(), "No such container") {
-		return formatRemoteCommandError("clean up remote stage container", err, stderr.String(), stdout.String())
-	}
-	return nil
+	err = session.Run(command)
+	return stdout.String(), stderr.String(), err
+}
+
+func isRemoteContainerGone(output string) bool {
+	return strings.Contains(output, "No such container") || strings.Contains(output, "already in progress")
 }

@@ -104,6 +104,142 @@ func TestStageFailurePersistsAfterExecutionCancellation(t *testing.T) {
 	}
 }
 
+func TestExecutionWorkspaceLockSerializesSameWorkspaceAndHonorsCancel(t *testing.T) {
+	target := readyLocalTarget()
+	variables, err := pipelinevariable.MarshalRuntimeVariableSnapshot(
+		pipelinevariable.RuntimeVariables{Global: map[string]any{"repository_ref": "main"}},
+		[]model.VariableDeclaration{{Name: "repository_ref", Value: "main", Source: "runtime", Editable: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newService := func(locker *workspaceLocker, store *executionFailureStore, workspace pipelinerunport.Workspace) ExecutionService {
+		return ExecutionService{
+			executionStore:   store,
+			environments:     &runTargetEnvironmentStore{target: target},
+			targetResolver:   directTriggerTargetResolver{target: target},
+			workspace:        workspace,
+			executionTimeout: time.Minute,
+			pollInterval:     5 * time.Millisecond,
+			logger:           slog.New(slog.NewTextHandler(io.Discard, nil)),
+			workspaceLocks:   locker,
+		}
+	}
+
+	t.Run("waits until previous workspace owner releases lock", func(t *testing.T) {
+		locker := newWorkspaceLocker()
+		unlock, err := locker.Lock(t.Context(), workspaceLockKey(target.Environment.Id, "repo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := &executionFailureStore{
+			run: model.PipelineRun{Id: "run-2", RepositoryId: "repo-1", RepositoryRef: "main", VariablesSnapshot: variables, Status: status.WorkStatusRunning},
+		}
+		applyRunTargetSnapshot(&store.run, target)
+		entered := make(chan struct{}, 1)
+		workspace := notifyingWorkspace{onCreate: func() { entered <- struct{}{} }}
+		service := newService(locker, store, workspace)
+
+		done := make(chan error, 1)
+		go func() {
+			done <- service.ExecutePipelineRun(t.Context(), pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-2", Attempt: 1})
+		}()
+
+		select {
+		case <-entered:
+			t.Fatal("second run entered workspace while lock was still held")
+		case <-time.After(30 * time.Millisecond):
+		}
+
+		unlock()
+
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for second run to enter workspace after unlock")
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("second run failed: %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for second run completion")
+		}
+		if store.completedStatus != status.WorkStatusRanToCompletion {
+			t.Fatalf("completed status = %q, want %q", store.completedStatus, status.WorkStatusRanToCompletion)
+		}
+	})
+
+	t.Run("returns cleanly when canceled while waiting for workspace lock", func(t *testing.T) {
+		locker := newWorkspaceLocker()
+		unlock, err := locker.Lock(t.Context(), workspaceLockKey(target.Environment.Id, "repo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := &executionFailureStore{
+			run: model.PipelineRun{Id: "run-3", RepositoryId: "repo-1", RepositoryRef: "main", VariablesSnapshot: variables, Status: status.WorkStatusRunning},
+		}
+		applyRunTargetSnapshot(&store.run, target)
+		entered := make(chan struct{}, 1)
+		workspace := notifyingWorkspace{onCreate: func() { entered <- struct{}{} }}
+		service := newService(locker, store, workspace)
+
+		store.run.Status = status.WorkStatusCanceled
+		cancel()
+		if err := service.ExecutePipelineRun(ctx, pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-3", Attempt: 1}); err != nil {
+			t.Fatalf("canceled waiting run returned error: %v", err)
+		}
+		select {
+		case <-entered:
+			t.Fatal("canceled run must not create workspace directories")
+		default:
+		}
+		if store.completedStatus != "" {
+			t.Fatalf("canceled run must not overwrite status, got %q", store.completedStatus)
+		}
+	})
+
+	t.Run("does not block different repository in same environment", func(t *testing.T) {
+		locker := newWorkspaceLocker()
+		unlock, err := locker.Lock(t.Context(), workspaceLockKey(target.Environment.Id, "other-repo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		store := &executionFailureStore{
+			run: model.PipelineRun{Id: "run-4", RepositoryId: "repo-1", RepositoryRef: "main", VariablesSnapshot: variables, Status: status.WorkStatusRunning},
+		}
+		applyRunTargetSnapshot(&store.run, target)
+		service := newService(locker, store, executionWorkspace{})
+		if err := service.ExecutePipelineRun(t.Context(), pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-4", Attempt: 1}); err != nil {
+			t.Fatalf("independent repo run failed: %v", err)
+		}
+		if store.completedStatus != status.WorkStatusRanToCompletion {
+			t.Fatalf("completed status = %q, want %q", store.completedStatus, status.WorkStatusRanToCompletion)
+		}
+	})
+}
+
+type notifyingWorkspace struct {
+	executionWorkspace
+	onCreate func()
+}
+
+func (w notifyingWorkspace) CreateRunDirectories(string, string) error {
+	if w.onCreate != nil {
+		w.onCreate()
+	}
+	return nil
+}
+
+func (w notifyingWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
+	return w, nil
+}
+
 func (*executionFailureStore) BeginPipelineRun(context.Context, string, string) (bool, error) {
 	return true, nil
 }

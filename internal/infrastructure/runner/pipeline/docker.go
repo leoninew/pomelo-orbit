@@ -198,6 +198,11 @@ func (w *syncWriter) Write(content []byte) (int, error) {
 	return w.writer.Write(content)
 }
 
+const (
+	containerStopGraceSeconds = "5"
+	containerCleanupTimeout   = 30 * time.Second
+)
+
 func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, string, error) {
 	args, err := runArgs(opts)
 	if err != nil {
@@ -211,8 +216,8 @@ func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (i
 		return 0, "", nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		if cleanupErr := removeContainer(opts.ContainerName); cleanupErr != nil {
-			return 1, "", fmt.Errorf("%w; remove timed-out container: %v", ctxErr, cleanupErr)
+		if cleanupErr := stopAndRemoveContainer(opts.ContainerName); cleanupErr != nil {
+			return 1, "", fmt.Errorf("%w; clean up canceled container: %v", ctxErr, cleanupErr)
 		}
 		return 1, "", ctxErr
 	}
@@ -267,7 +272,7 @@ func (DockerRunner) RunCommand(ctx context.Context, opts pipelinerunport.RunOpti
 }
 
 func runArgs(opts pipelinerunport.RunOptions) ([]string, error) {
-	args := []string{"run", "--rm", "-w", "/workspace", "--entrypoint", "sh"}
+	args := []string{"run", "--rm", "--init", "-w", "/workspace", "--entrypoint", "sh"}
 	if opts.ContainerName != "" {
 		args = append(args, "--name", opts.ContainerName)
 	}
@@ -290,7 +295,7 @@ func commandArgs(opts pipelinerunport.RunOptions, command string) ([]string, err
 	if strings.TrimSpace(command) == "" {
 		return nil, fmt.Errorf("command collector command is required")
 	}
-	args := []string{"run", "--rm", "-w", "/workspace", "--entrypoint", "sh"}
+	args := []string{"run", "--rm", "--init", "-w", "/workspace", "--entrypoint", "sh"}
 	for _, env := range opts.Environment {
 		args = append(args, "-e", env)
 	}
@@ -306,20 +311,28 @@ func commandArgs(opts pipelinerunport.RunOptions, command string) ([]string, err
 	return args, nil
 }
 
-func removeContainer(containerName string) error {
+func stopAndRemoveContainer(containerName string) error {
 	if containerName == "" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), containerCleanupTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "docker", "rm", "--force", containerName).CombinedOutput()
-	if err != nil && !strings.Contains(string(output), "No such container") {
-		if detail := publishFailureDetail(string(output), ""); detail != "" {
-			return fmt.Errorf("docker rm --force %s: %w: %s", containerName, err, detail)
+	stopOutput, stopErr := exec.CommandContext(ctx, "docker", "stop", "--time", containerStopGraceSeconds, containerName).CombinedOutput()
+	if stopErr != nil && isContainerGone(string(stopOutput)) {
+		return nil
+	}
+	rmOutput, rmErr := exec.CommandContext(ctx, "docker", "rm", "--force", containerName).CombinedOutput()
+	if rmErr != nil && !isContainerGone(string(rmOutput)) {
+		if detail := publishFailureDetail(string(rmOutput), ""); detail != "" {
+			return fmt.Errorf("docker rm --force %s: %w: %s", containerName, rmErr, detail)
 		}
-		return fmt.Errorf("docker rm --force %s: %w", containerName, err)
+		return fmt.Errorf("docker rm --force %s: %w", containerName, rmErr)
 	}
 	return nil
+}
+
+func isContainerGone(output string) bool {
+	return strings.Contains(output, "No such container") || strings.Contains(output, "already in progress")
 }
 
 func bindMountArg(volume pipelinerunport.VolumeMount) (string, error) {

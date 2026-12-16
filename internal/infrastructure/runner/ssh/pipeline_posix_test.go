@@ -67,7 +67,7 @@ func TestLinuxPipelineDockerArgsUsePosixPathsAndSSHStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"sh -lc", "'docker'", "'/srv/orbit workspace/pipeline'", "/srv/orbit workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
+	for _, expected := range []string{"sh -lc", "'docker'", "'--init'", "'/srv/orbit workspace/pipeline'", "/srv/orbit workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
 		if !strings.Contains(command, expected) {
 			t.Fatalf("Linux command missing %q: %s", expected, command)
 		}

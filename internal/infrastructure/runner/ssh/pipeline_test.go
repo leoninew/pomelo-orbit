@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
@@ -152,7 +153,7 @@ func TestWindowsPipelineDockerArgsKeepScriptOutOfShellCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := decodePowerShellEncodedCommand(t, command)
-	for _, expected := range []string{"docker.exe", "'-i'", "'-s'", "D:/Orbit Workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
+	for _, expected := range []string{"docker.exe", "'--init'", "'-i'", "'-s'", "D:/Orbit Workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
 		if !strings.Contains(script, expected) {
 			t.Fatalf("Windows command missing %q: %q", expected, script)
 		}
@@ -183,5 +184,57 @@ func TestFormatRemoteCommandErrorFallsBackWithoutTrailingColon(t *testing.T) {
 	}
 	if err := formatRemoteCommandError("inspect remote image", baseErr, "", ""); !errors.Is(err, baseErr) || err.Error() != "inspect remote image: Process exited with status 1" {
 		t.Fatalf("unexpected empty detail error: %v", err)
+	}
+}
+
+func TestSSHPipelineRunCancelStopsContainerBeforeForceRemove(t *testing.T) {
+	target, server := startSessionServer(t)
+	runner := &pipelineDockerRunner{target: target, root: "workspace", runtime: NewRuntime()}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var logs bytes.Buffer
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := runner.Run(ctx, pipelinerunport.RunOptions{
+			ContainerName: "pomelo-orbit-stage-cancel-1",
+			Image:         "block-image:latest",
+			Script:        "git checkout main",
+			LogWriter:     &logs,
+		})
+		done <- err
+	}()
+
+	select {
+	case <-server.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for SSH stage container command to start")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled Run returned %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for canceled SSH stage Run to return")
+	}
+
+	var commands []string
+	for len(server.commands) > 0 {
+		commands = append(commands, <-server.commands)
+	}
+	if len(commands) != 3 {
+		t.Fatalf("expected run + stop + rm commands, got %d: %+v", len(commands), commands)
+	}
+	if !strings.Contains(commands[0], "'--init'") || !strings.Contains(commands[0], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("first command missing --init or container name: %s", commands[0])
+	}
+	if !strings.Contains(commands[1], "'stop'") || !strings.Contains(commands[1], "'--time'") || !strings.Contains(commands[1], "'5'") || !strings.Contains(commands[1], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("second command must gracefully stop container: %s", commands[1])
+	}
+	if !strings.Contains(commands[2], "'rm'") || !strings.Contains(commands[2], "'--force'") || !strings.Contains(commands[2], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("third command must force remove fallback: %s", commands[2])
 	}
 }

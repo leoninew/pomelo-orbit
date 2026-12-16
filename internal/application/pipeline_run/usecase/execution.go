@@ -97,6 +97,20 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Stage resolution failed: %v", err))
 	}
 
+	executionCtx, cancel := s.pipelineExecutionContext(ctx, projectId, run.Id)
+	defer cancel()
+	if s.workspaceLocks != nil {
+		unlockWorkspace, err := s.workspaceLocks.Lock(executionCtx, workspaceLockKey(target.Environment.Id, repo.Code))
+		if err != nil {
+			current, readErr := s.executionStore.PipelineRun(ctx, projectId, run.Id)
+			if readErr == nil && current.Status == status.WorkStatusCanceled {
+				return nil
+			}
+			return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Acquire workspace lock failed: %v", err))
+		}
+		defer unlockWorkspace()
+	}
+
 	if err := runtime.workspace.CreateRunDirectories(repo.Code, run.Id); err != nil {
 		return s.failRun(ctx, projectId, run.Id, err.Error())
 	}
@@ -105,8 +119,6 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Load stage runs failed: %v", err))
 	}
 
-	executionCtx, cancel := s.pipelineExecutionContext(ctx, projectId, run.Id)
-	defer cancel()
 	stageExecutor := Executor{store: s.executionStore, versionForker: s.versionForker, transactionRunner: s.transactionRunner, workspace: runtime.workspace, logStore: runtime.writer, secretKey: s.secretKey, logger: s.logger, executionTimeout: s.executionTimeout, runner: runtime.runner, localSource: s.localSource, archiveTargets: archiveTargets}
 	ok, message := stageExecutor.Execute(ctx, executionCtx, projectId, run, repo, variables, stages, stageRunByStageId(stageRuns))
 	current, err := s.executionStore.PipelineRun(ctx, projectId, run.Id)

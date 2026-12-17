@@ -37,6 +37,10 @@ func (s Service) Get(ctx context.Context, userId, projectId, id string) (model.A
 	if err := s.ensureProjectMembership(ctx, userId, projectId); err != nil {
 		return model.ArtifactRegistry{}, err
 	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return model.ArtifactRegistry{}, apperror.New(apperror.KindValidation, "registry_id is required")
+	}
 	return s.load(ctx, id)
 }
 
@@ -47,7 +51,7 @@ func (s Service) Create(ctx context.Context, userId, projectId string, input art
 	now := time.Now().UTC()
 	item := model.ArtifactRegistry{Id: idutil.NewId(), CreatedAt: now, UpdatedAt: now}
 	fields := artifactregistrydto.UpdateInput{Name: &input.Name, Host: &input.Host, Namespace: &input.Namespace, CredentialId: &input.CredentialId}
-	if err := s.applyInput(ctx, &item, fields); err != nil {
+	if _, err := s.applyInput(ctx, &item, fields); err != nil {
 		return model.ArtifactRegistry{}, err
 	}
 	if err := s.store.CreateArtifactRegistry(ctx, item); err != nil {
@@ -61,19 +65,27 @@ func (s Service) Update(ctx context.Context, userId, projectId, id string, input
 	if err != nil {
 		return model.ArtifactRegistry{}, err
 	}
-	if err := s.applyInput(ctx, &item, input); err != nil {
+	credentialChanged, err := s.applyInput(ctx, &item, input)
+	if err != nil {
 		return model.ArtifactRegistry{}, err
 	}
 	item.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateArtifactRegistry(ctx, item); err != nil {
 		return model.ArtifactRegistry{}, writeError("Failed to update artifact registry", err)
 	}
-	return s.load(ctx, id)
+	if !credentialChanged {
+		return item, nil
+	}
+	return s.load(ctx, item.Id)
 }
 
 func (s Service) Delete(ctx context.Context, userId, projectId, id string) error {
 	if err := s.ensureProjectMembership(ctx, userId, projectId); err != nil {
 		return err
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return apperror.New(apperror.KindValidation, "registry_id is required")
 	}
 	if err := s.store.DeleteArtifactRegistry(ctx, id); err != nil {
 		return writeError("Failed to delete artifact registry", err)
@@ -92,28 +104,33 @@ func (s Service) load(ctx context.Context, id string) (model.ArtifactRegistry, e
 	return item, nil
 }
 
-func (s Service) applyInput(ctx context.Context, item *model.ArtifactRegistry, input artifactregistrydto.UpdateInput) error {
+func (s Service) applyInput(ctx context.Context, item *model.ArtifactRegistry, input artifactregistrydto.UpdateInput) (bool, error) {
 	if err := applyFields(item, input); err != nil {
-		return err
+		return false, err
 	}
-	if input.CredentialId != nil {
-		id := strings.TrimSpace(*input.CredentialId)
-		if id == "" {
-			return apperror.New(apperror.KindValidation, "credential_id is required")
-		}
-		exists, err := s.store.ArtifactRegistryCredentialExists(ctx, id)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to check registry credential", err)
-		}
-		if !exists {
-			return apperror.New(apperror.KindValidation, "credential_id must reference a shared registry credential")
-		}
-		item.CredentialId = id
+	if input.CredentialId == nil {
+		return false, nil
 	}
-	return nil
+	id := strings.TrimSpace(*input.CredentialId)
+	if id == "" {
+		return false, apperror.New(apperror.KindValidation, "credential_id is required")
+	}
+	if id == item.CredentialId {
+		return false, nil
+	}
+	exists, err := s.store.ArtifactRegistryCredentialExists(ctx, id)
+	if err != nil {
+		return false, apperror.Wrap(apperror.KindInternal, "Failed to check registry credential", err)
+	}
+	if !exists {
+		return false, apperror.New(apperror.KindValidation, "credential_id must reference a shared registry credential")
+	}
+	item.CredentialId = id
+	return true, nil
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, userId, projectId string) error {
+	projectId = strings.TrimSpace(projectId)
 	if projectId == "" {
 		return apperror.New(apperror.KindValidation, "project_id is required")
 	}

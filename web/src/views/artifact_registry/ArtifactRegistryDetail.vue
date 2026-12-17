@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" :title="registry?.name ?? '制品仓库详情'" />
+      <DetailPageHeader :items="[]" :title="registry?.name ?? t('artifactRegistry.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="registry"
@@ -10,76 +10,107 @@
           :disabled="operating"
           @click="openDeleteModal"
         >
-          <Trash2 class="size-4" />
-          删除
+          <Trash2 class="size-4" aria-hidden="true" />
+          {{ t('common.delete') }}
         </button>
-        <button type="button" class="app-button" @click="router.push('/artifact-registry')">
-          <ArrowLeft class="size-4" />
-          返回
+        <button type="button" class="app-button" @click="goBack">
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          {{ t('common.back') }}
         </button>
       </div>
     </div>
 
     <DetailInfoCard
-      title="基本信息"
-      :loading="loading"
+      :title="t('artifactRegistry.basicInfo')"
+      :loading="detailLoading"
       :editable="Boolean(registry)"
       :disabled="operating"
       @edit="openEditModal"
     >
-      <dl v-if="registry" class="app-detail-info-grid">
+      <AppEmptyState
+        v-if="!projectStore.activeProjectId"
+        :message="t('artifactRegistry.selectProjectFirst')"
+        size="compact"
+      />
+      <div v-else-if="detailError" class="flex flex-col items-center gap-3 py-10 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ detailError }}</p>
+        <button type="button" class="app-button" :disabled="detailLoading" @click="fetchRegistry">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <dl v-else-if="registry" class="app-detail-info-grid">
         <div>
-          <dt>ID</dt>
+          <dt>{{ t('artifactRegistry.fields.id') }}</dt>
           <dd class="break-all">{{ registry.id }}</dd>
         </div>
         <div>
-          <dt>名称</dt>
+          <dt>{{ t('artifactRegistry.fields.name') }}</dt>
           <dd class="break-words">{{ registry.name }}</dd>
         </div>
         <div>
-          <dt>Registry 主机</dt>
+          <dt>{{ t('artifactRegistry.fields.host') }}</dt>
           <dd class="break-all">{{ registry.host }}</dd>
         </div>
         <div>
-          <dt>默认命名空间</dt>
-          <dd class="break-all">{{ registry.namespace || '无' }}</dd>
+          <dt>{{ t('artifactRegistry.fields.namespace') }}</dt>
+          <dd class="break-all">{{ registry.namespace || t('artifactRegistry.none') }}</dd>
         </div>
         <div>
-          <dt>推送凭据</dt>
+          <dt>{{ t('artifactRegistry.fields.credential') }}</dt>
           <dd class="break-words">
             <router-link
               v-if="registry.credential_id"
-              :to="`/repository-credential/${registry.credential_id}`"
+              :to="`/repository-credential/${encodeURIComponent(registry.credential_id)}`"
               class="app-link"
             >
               {{ registry.credential_name || registry.credential_id }}
             </router-link>
-            <span v-else class="text-muted-foreground">未配置</span>
+            <span v-else class="text-muted-foreground">
+              {{ t('artifactRegistry.unconfigured') }}
+            </span>
           </dd>
         </div>
       </dl>
     </DetailInfoCard>
 
-    <DetailInfoCard title="制品记录">
+    <DetailInfoCard :title="t('artifactRegistry.artifactsTitle')">
       <template #actions>
         <SearchControl
           v-model="artifactSearch"
-          placeholder="搜索镜像名/Tag/地址"
-          :disabled="!projectStore.activeProjectId"
+          :placeholder="t('artifactRegistry.artifactSearchPlaceholder')"
+          :disabled="!projectStore.activeProjectId || !registry || detailLoading"
           :loading="artifactsLoading"
           class="shrink-0"
           @search="handleArtifactSearch"
         />
       </template>
 
-      <AppEmptyState v-if="!projectStore.activeProjectId" message="请先选择项目" size="compact" />
+      <AppEmptyState
+        v-if="!projectStore.activeProjectId"
+        :message="t('artifactRegistry.selectProjectFirst')"
+        size="compact"
+      />
+      <AppLoadingState v-else-if="detailLoading" size="compact" />
+      <AppEmptyState
+        v-else-if="detailError || !registry"
+        :message="t('artifactRegistry.artifactsEmpty')"
+        size="compact"
+      />
       <AppLoadingState v-else-if="artifactsLoading" size="compact" />
-      <p v-else-if="artifactsError" class="py-12 text-center text-sm text-destructive" role="alert">
-        {{ artifactsError }}
-      </p>
+      <div v-else-if="artifactsError" class="flex flex-col items-center gap-3 py-12 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ artifactsError }}</p>
+        <button
+          type="button"
+          class="app-button"
+          :disabled="artifactsLoading"
+          @click="fetchArtifacts"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </div>
       <AppEmptyState
         v-else-if="artifacts.length === 0"
-        message="当前项目暂无制品记录"
+        :message="t('artifactRegistry.artifactsEmpty')"
         size="compact"
       />
       <div v-else class="overflow-x-auto">
@@ -93,17 +124,17 @@
           </colgroup>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>镜像地址</th>
-              <th>来源流水线记录</th>
-              <th>生成版本</th>
-              <th>创建时间</th>
+              <th>{{ t('artifactRegistry.fields.id') }}</th>
+              <th>{{ t('artifactRegistry.fields.imageRef') }}</th>
+              <th>{{ t('artifactRegistry.fields.pipelineRun') }}</th>
+              <th>{{ t('artifactRegistry.fields.generatedVersion') }}</th>
+              <th>{{ t('common.createdAt') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
               <td class="break-all">
-                <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+                <router-link :to="`/artifact/${encodeURIComponent(artifact.id)}`" class="app-link">
                   {{ artifact.id }}
                 </router-link>
               </td>
@@ -123,7 +154,10 @@
                   :text="artifact.generated_version_label"
                   as-child
                 >
-                  <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
+                  <router-link
+                    :to="`/version/${encodeURIComponent(artifact.generated_version_id)}`"
+                    class="app-link"
+                  >
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
@@ -138,7 +172,15 @@
       </div>
 
       <ListPagination
-        v-if="!artifactsLoading && !artifactsError"
+        v-if="
+          !detailLoading &&
+          !detailError &&
+          Boolean(projectStore.activeProjectId) &&
+          Boolean(registry) &&
+          !artifactsLoading &&
+          !artifactsError &&
+          artifacts.length > 0
+        "
         :current="artifactPagination.current"
         :page-size="artifactPagination.pageSize"
         :total="artifactPagination.total"
@@ -155,39 +197,25 @@
       @saved="handleEdited"
     />
 
-    <AppDialog
-      v-model:open="isDeleteModalOpen"
-      title="删除制品仓库"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p v-if="registry" class="break-words text-sm text-foreground">
-        确定删除「{{ registry.name }}」？外部镜像和凭据不会被删除。
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          confirm-label="删除"
-          @cancel="isDeleteModalOpen = false"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <ArtifactRegistryDeleteDialog
+      :open="isDeleteModalOpen"
+      :registry-name="registry?.name"
+      :busy="operating"
+      :submit-error="deleteSubmitError"
+      @update:open="handleDeleteDialogOpenChange"
+      @confirm="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ArrowLeft, Trash2 } from '@lucide/vue';
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { artifactApi } from '@/api/artifact/artifact';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
   import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
@@ -196,54 +224,112 @@
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
+  import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
+  import { isAbortError } from './artifactRegistryForm';
 
   const props = defineProps<{ id: string }>();
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
 
   const registry = ref<ArtifactRegistryResp>();
+  const detailLoading = ref(false);
+  const detailError = ref('');
+  const operating = ref(false);
   const isEditModalOpen = ref(false);
   const isDeleteModalOpen = ref(false);
   const deleteSubmitError = ref('');
 
   const artifacts = ref<ArtifactResp[]>([]);
   const artifactSearch = ref('');
+  const appliedArtifactSearch = ref('');
   const artifactsLoading = ref(false);
   const artifactsError = ref('');
   const artifactPagination = reactive({ current: 1, pageSize: 10, total: 0 });
   const artifactTotalPages = computed(() =>
-    Math.ceil(artifactPagination.total / artifactPagination.pageSize)
+    Math.max(1, Math.ceil(artifactPagination.total / artifactPagination.pageSize))
   );
+
+  let active = true;
+  let detailSeq = 0;
   let artifactRequestId = 0;
+  let deleteSeq = 0;
+  let detailAbort: AbortController | undefined;
+  let deleteAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    detailSeq += 1;
+    artifactRequestId += 1;
+    deleteSeq += 1;
+    detailAbort?.abort();
+    deleteAbort?.abort();
+  });
+
+  function clearArtifactsState() {
+    artifactRequestId += 1;
+    artifacts.value = [];
+    artifactPagination.total = 0;
+    artifactsLoading.value = false;
+    artifactsError.value = '';
+  }
 
   async function fetchRegistry() {
     const projectId = projectStore.activeProjectId;
     const registryId = props.id;
+    const seq = ++detailSeq;
+    detailAbort?.abort();
+    detailAbort = undefined;
     if (!projectId) {
-      toast.error('请先选择项目');
+      registry.value = undefined;
+      detailError.value = '';
+      detailLoading.value = false;
+      clearArtifactsState();
       return;
     }
+    const controller = new AbortController();
+    detailAbort = controller;
+    detailLoading.value = true;
+    detailError.value = '';
     try {
-      await execute(async () => {
-        const item = await artifactRegistryApi.get(projectId, registryId);
-        if (projectStore.activeProjectId === projectId && props.id === registryId) {
-          registry.value = item;
-        }
-      });
-    } catch (error) {
-      if (projectStore.activeProjectId !== projectId || props.id !== registryId) {
+      const item = await artifactRegistryApi.get(projectId, registryId, controller.signal);
+      if (
+        !active ||
+        seq !== detailSeq ||
+        projectStore.activeProjectId !== projectId ||
+        props.id !== registryId
+      ) {
         return;
       }
-      toast.error(error instanceof Error ? error.message : '获取制品仓库详情失败');
+      registry.value = item;
+      void fetchArtifacts();
+    } catch (error) {
+      if (
+        !active ||
+        seq !== detailSeq ||
+        projectStore.activeProjectId !== projectId ||
+        props.id !== registryId ||
+        isAbortError(error)
+      ) {
+        return;
+      }
+      registry.value = undefined;
+      clearArtifactsState();
+      detailError.value =
+        error instanceof Error ? error.message : t('artifactRegistry.loadDetailFailed');
+    } finally {
+      if (detailAbort === controller) {
+        detailAbort = undefined;
+      }
+      if (active && seq === detailSeq) {
+        detailLoading.value = false;
+      }
     }
   }
 
@@ -251,7 +337,7 @@
     const projectId = projectStore.activeProjectId;
     const registryId = props.id;
     const requestId = ++artifactRequestId;
-    if (!projectId) {
+    if (!projectId || !registry.value) {
       artifacts.value = [];
       artifactPagination.total = 0;
       artifactsLoading.value = false;
@@ -265,9 +351,10 @@
         page: artifactPagination.current,
         per_page: artifactPagination.pageSize,
         artifact_registry_id: registryId,
-        search: artifactSearch.value.trim() || undefined,
+        search: appliedArtifactSearch.value || undefined,
       });
       if (
+        !active ||
         requestId !== artifactRequestId ||
         projectStore.activeProjectId !== projectId ||
         props.id !== registryId
@@ -278,37 +365,53 @@
       artifactPagination.total = resp.total;
     } catch (error) {
       if (
+        !active ||
         requestId !== artifactRequestId ||
         projectStore.activeProjectId !== projectId ||
         props.id !== registryId
       ) {
         return;
       }
-      artifactsError.value = error instanceof Error ? error.message : '获取制品记录失败';
+      artifactsError.value =
+        error instanceof Error ? error.message : t('artifactRegistry.loadArtifactsFailed');
     } finally {
-      if (requestId === artifactRequestId) {
+      if (active && requestId === artifactRequestId) {
         artifactsLoading.value = false;
       }
     }
   }
 
   function handleArtifactSearch() {
+    appliedArtifactSearch.value = artifactSearch.value.trim();
     artifactPagination.current = 1;
     void fetchArtifacts();
   }
 
   function goArtifactPage(page: number) {
+    if (page < 1 || page > artifactTotalPages.value || page === artifactPagination.current) {
+      return;
+    }
     artifactPagination.current = page;
     void fetchArtifacts();
   }
 
   function handleArtifactPageSizeChange(pageSize: number) {
+    if (pageSize === artifactPagination.pageSize) {
+      return;
+    }
     artifactPagination.pageSize = pageSize;
     artifactPagination.current = 1;
     void fetchArtifacts();
   }
 
+  function goBack() {
+    void router.push('/artifact-registry');
+  }
+
   function openEditModal() {
+    if (operating.value || !registry.value) {
+      return;
+    }
     isEditModalOpen.value = true;
   }
 
@@ -317,42 +420,88 @@
   }
 
   function openDeleteModal() {
+    if (operating.value || !registry.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteModalOpen.value = true;
   }
 
+  function handleDeleteDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && !operating.value) {
+      isDeleteModalOpen.value = false;
+      deleteSubmitError.value = '';
+    }
+  }
+
   async function handleDelete() {
-    deleteSubmitError.value = '';
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      deleteSubmitError.value = '请先选择项目';
+    if (operating.value) {
       return;
     }
+    deleteSubmitError.value = '';
+    const projectId = projectStore.activeProjectId;
+    const registryId = props.id;
+    if (!projectId) {
+      deleteSubmitError.value = t('artifactRegistry.selectProjectFirst');
+      return;
+    }
+    const seq = ++deleteSeq;
+    deleteAbort?.abort();
+    const controller = new AbortController();
+    deleteAbort = controller;
+    operating.value = true;
     try {
-      await executeOp(async () => {
-        await artifactRegistryApi.delete(projectId, props.id);
-        toast.success('已删除制品仓库');
-        await router.push('/artifact-registry');
-      });
+      await artifactRegistryApi.delete(projectId, registryId, controller.signal);
+      if (
+        !active ||
+        seq !== deleteSeq ||
+        projectStore.activeProjectId !== projectId ||
+        props.id !== registryId
+      ) {
+        return;
+      }
+      isDeleteModalOpen.value = false;
+      deleteSubmitError.value = '';
+      toast.success(t('artifactRegistry.deleted'));
+      await router.push('/artifact-registry');
     } catch (error) {
-      deleteSubmitError.value = error instanceof Error ? error.message : '删除制品仓库失败';
+      if (
+        active &&
+        seq === deleteSeq &&
+        projectStore.activeProjectId === projectId &&
+        props.id === registryId &&
+        !isAbortError(error)
+      ) {
+        deleteSubmitError.value =
+          error instanceof Error ? error.message : t('artifactRegistry.deleteFailed');
+      }
+    } finally {
+      if (deleteAbort === controller) {
+        deleteAbort = undefined;
+      }
+      if (active && seq === deleteSeq) {
+        operating.value = false;
+      }
     }
   }
 
   watch(
     () => [projectStore.activeProjectId, props.id] as const,
     () => {
+      deleteSeq += 1;
+      deleteAbort?.abort();
+      deleteAbort = undefined;
+      operating.value = false;
       registry.value = undefined;
+      detailError.value = '';
       isEditModalOpen.value = false;
       isDeleteModalOpen.value = false;
       deleteSubmitError.value = '';
       artifactSearch.value = '';
-      artifacts.value = [];
-      artifactsError.value = '';
+      appliedArtifactSearch.value = '';
       artifactPagination.current = 1;
-      artifactPagination.total = 0;
+      clearArtifactsState();
       void fetchRegistry();
-      void fetchArtifacts();
     },
     { immediate: true }
   );

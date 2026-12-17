@@ -112,7 +112,7 @@ FROM artifact_registry
 WHERE (CAST(? AS CHAR) IS NULL
     OR LOWER(name) LIKE ?
     OR LOWER(host) LIKE ?
-    OR namespace LIKE ?)
+    OR LOWER(namespace) LIKE ?)
 `
 
 type CountArtifactRegistriesParams struct {
@@ -180,7 +180,7 @@ JOIN repository_credential AS credential ON credential.id = registry.credential_
 WHERE (CAST(? AS CHAR) IS NULL
     OR LOWER(registry.name) LIKE ?
     OR LOWER(registry.host) LIKE ?
-    OR registry.namespace LIKE ?)
+    OR LOWER(registry.namespace) LIKE ?)
 ORDER BY registry.id DESC
 LIMIT ? OFFSET ?
 `

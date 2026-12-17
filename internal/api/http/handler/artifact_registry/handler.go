@@ -1,7 +1,9 @@
 package artifactregistryhandler
 
 import (
+	"math"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -28,7 +30,7 @@ func (h Handler) List(c *gin.Context) {
 		return
 	}
 	page, perPage := transport.QueryInt(c.Query("page"), 1), transport.QueryInt(c.Query("per_page"), 20)
-	result, err := h.service.List(c.Request.Context(), current.Id, c.Query("project_id"), page, perPage, c.Query("search"))
+	result, err := h.service.List(c.Request.Context(), current.Id, projectId(c), page, perPage, c.Query("search"))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -38,8 +40,11 @@ func (h Handler) List(c *gin.Context) {
 		items = append(items, response(item))
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &artifactregistryv1.ArtifactRegistryPaginatedResp{
-		Items: items, Total: int32(result.Total), Page: int32(result.Page), PerPage: int32(result.PerPage),
-		Pages: int32(transport.PageCount(result.Total, result.PerPage)),
+		Items:   items,
+		Total:   clampInt32(result.Total),
+		Page:    clampInt32(result.Page),
+		PerPage: clampInt32(result.PerPage),
+		Pages:   clampInt32(transport.PageCount(result.Total, result.PerPage)),
 	})
 }
 
@@ -48,7 +53,7 @@ func (h Handler) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := h.service.Get(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("registry_id"))
+	item, err := h.service.Get(c.Request.Context(), current.Id, projectId(c), registryId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -66,7 +71,7 @@ func (h Handler) Create(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.Create(c.Request.Context(), current.Id, c.Query("project_id"), artifactregistrydto.CreateInput{
+	item, err := h.service.Create(c.Request.Context(), current.Id, projectId(c), artifactregistrydto.CreateInput{
 		Name: req.Name, Host: req.Host, Namespace: req.Namespace, CredentialId: req.CredentialId,
 	})
 	if err != nil {
@@ -86,7 +91,7 @@ func (h Handler) Update(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.Update(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("registry_id"), artifactregistrydto.UpdateInput{
+	item, err := h.service.Update(c.Request.Context(), current.Id, projectId(c), registryId(c), artifactregistrydto.UpdateInput{
 		Name: req.Name, Host: req.Host, Namespace: req.Namespace, CredentialId: req.CredentialId,
 	})
 	if err != nil {
@@ -101,11 +106,29 @@ func (h Handler) Delete(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.Delete(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("registry_id")); err != nil {
+	if err := h.service.Delete(c.Request.Context(), current.Id, projectId(c), registryId(c)); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func projectId(c *gin.Context) string {
+	return strings.TrimSpace(c.Query("project_id"))
+}
+
+func registryId(c *gin.Context) string {
+	return strings.TrimSpace(c.Param("registry_id"))
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }
 
 func response(item model.ArtifactRegistry) *artifactregistryv1.ArtifactRegistryResp {

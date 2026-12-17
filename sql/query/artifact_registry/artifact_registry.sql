@@ -20,7 +20,7 @@ FROM artifact_registry
 WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR LOWER(name) LIKE sqlc.narg(search_pattern)
     OR LOWER(host) LIKE sqlc.narg(search_pattern)
-    OR namespace LIKE sqlc.narg(search_pattern));
+    OR LOWER(namespace) LIKE sqlc.narg(search_pattern));
 
 -- name: ListArtifactRegistries :many
 SELECT registry.id, registry.name, registry.host, registry.namespace, registry.credential_id,
@@ -30,7 +30,7 @@ JOIN repository_credential AS credential ON credential.id = registry.credential_
 WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR LOWER(registry.name) LIKE sqlc.narg(search_pattern)
     OR LOWER(registry.host) LIKE sqlc.narg(search_pattern)
-    OR registry.namespace LIKE sqlc.narg(search_pattern))
+    OR LOWER(registry.namespace) LIKE sqlc.narg(search_pattern))
 ORDER BY registry.id DESC
 LIMIT ? OFFSET ?;
 

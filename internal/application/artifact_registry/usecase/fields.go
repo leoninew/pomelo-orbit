@@ -57,13 +57,36 @@ func validHost(host string) bool {
 		return suffix == "" || hasPort && validPort(port)
 	}
 	hostname, port, hasPort := strings.Cut(host, ":")
-	if !hasPort && hostname != "localhost" && !strings.Contains(hostname, ".") {
+	if hasPort && !validPort(port) {
 		return false
 	}
-	return len(hostname) <= 253 && dnsHost.MatchString(hostname) && (!hasPort || validPort(port))
+	if hostname == "" || len(hostname) > 253 {
+		return false
+	}
+	if isNumericDotHost(hostname) {
+		ip, err := netip.ParseAddr(hostname)
+		return err == nil && ip.Is4()
+	}
+	if !hasPort && !strings.EqualFold(hostname, "localhost") && !strings.Contains(hostname, ".") {
+		return false
+	}
+	return dnsHost.MatchString(hostname)
+}
+
+func isNumericDotHost(host string) bool {
+	for i := range len(host) {
+		ch := host[i]
+		if (ch < '0' || ch > '9') && ch != '.' {
+			return false
+		}
+	}
+	return len(host) > 0
 }
 
 func validPort(port string) bool {
+	if port == "" || port[0] == '0' {
+		return false
+	}
 	number, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && number > 0
 }

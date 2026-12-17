@@ -8,31 +8,63 @@ import request from '@/utils/request';
 
 const endpoint = '/api/ci/artifact-registry';
 
+function encodeSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
 export const artifactRegistryApi = {
   list(
     projectId: string,
-    params: { page: number; per_page: number; search: string }
+    params: { page: number; per_page: number; search?: string },
+    signal?: AbortSignal
   ): Promise<ArtifactRegistryPaginatedResp> {
-    return request.get(endpoint, { params: { project_id: projectId, ...params } });
+    const queryParams = { project_id: projectId, ...params };
+    return request.get(
+      endpoint,
+      signal ? { params: queryParams, signal } : { params: queryParams }
+    );
   },
 
-  get(projectId: string, id: string): Promise<ArtifactRegistryResp> {
-    return request.get(`${endpoint}/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<ArtifactRegistryResp> {
+    const queryParams = { project_id: projectId };
+    return request.get(
+      `${endpoint}/${encodeSegment(id)}`,
+      signal ? { params: queryParams, signal } : { params: queryParams }
+    );
   },
 
-  create(projectId: string, data: ArtifactRegistryCreateReq): Promise<ArtifactRegistryResp> {
-    return request.post(endpoint, data, { params: { project_id: projectId } });
+  create(
+    projectId: string,
+    data: ArtifactRegistryCreateReq,
+    signal?: AbortSignal
+  ): Promise<ArtifactRegistryResp> {
+    const queryParams = { project_id: projectId };
+    return request.post(
+      endpoint,
+      data,
+      signal ? { params: queryParams, signal } : { params: queryParams }
+    );
   },
 
   update(
     projectId: string,
     id: string,
-    data: ArtifactRegistryUpdateReq
+    data: ArtifactRegistryUpdateReq,
+    signal?: AbortSignal
   ): Promise<ArtifactRegistryResp> {
-    return request.put(`${endpoint}/${id}`, data, { params: { project_id: projectId } });
+    const queryParams = { project_id: projectId };
+    return request.put(
+      `${endpoint}/${encodeSegment(id)}`,
+      data,
+      signal ? { params: queryParams, signal } : { params: queryParams }
+    );
   },
 
-  delete(projectId: string, id: string): Promise<void> {
-    return request.delete(`${endpoint}/${id}`, { params: { project_id: projectId } });
+  delete(projectId: string, id: string, signal?: AbortSignal): Promise<void> {
+    const queryParams = { project_id: projectId };
+    return request.delete(
+      `${endpoint}/${encodeSegment(id)}`,
+      signal ? { params: queryParams, signal } : { params: queryParams }
+    );
   },
 };

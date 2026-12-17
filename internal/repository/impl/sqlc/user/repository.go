@@ -83,6 +83,48 @@ func (r Repository) HasUsersWithRole(ctx context.Context, roleId string) (bool, 
 	return count > 0, nil
 }
 
+func (r Repository) HasEnabledUsersWithRole(ctx context.Context, roleId string) (bool, error) {
+	count, err := r.q(ctx).HasEnabledUsersWithRole(ctx, roleId)
+	if err != nil {
+		return false, fmt.Errorf("count enabled users assigned Role %s: %w", roleId, sqlcommon.TranslateError(err))
+	}
+	return count > 0, nil
+}
+
+func (r Repository) CountEnabledUsersWithPermissionExcludingRole(ctx context.Context, permissionCode, excludeRoleId string) (int64, error) {
+	count, err := r.q(ctx).CountEnabledUsersWithPermissionExcludingRole(ctx, usersqlc.CountEnabledUsersWithPermissionExcludingRoleParams{
+		PermissionCode: permissionCode,
+		ExcludeRoleID:  excludeRoleId,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count enabled users with permission %s excluding role %s: %w", permissionCode, excludeRoleId, sqlcommon.TranslateError(err))
+	}
+	return count, nil
+}
+
+func (r Repository) UserHasRole(ctx context.Context, userId, roleId string) (bool, error) {
+	count, err := r.q(ctx).UserHasRole(ctx, usersqlc.UserHasRoleParams{
+		UserId: userId,
+		RoleId: roleId,
+	})
+	if err != nil {
+		return false, fmt.Errorf("check user %s role %s: %w", userId, roleId, sqlcommon.TranslateError(err))
+	}
+	return count > 0, nil
+}
+
+func (r Repository) UserHasPermissionExcludingRole(ctx context.Context, userId, permissionCode, excludeRoleId string) (bool, error) {
+	count, err := r.q(ctx).UserHasPermissionExcludingRole(ctx, usersqlc.UserHasPermissionExcludingRoleParams{
+		UserId:         userId,
+		PermissionCode: permissionCode,
+		ExcludeRoleID:  excludeRoleId,
+	})
+	if err != nil {
+		return false, fmt.Errorf("check user %s permission %s excluding role %s: %w", userId, permissionCode, excludeRoleId, sqlcommon.TranslateError(err))
+	}
+	return count > 0, nil
+}
+
 func (r Repository) UserPermissions(ctx context.Context, userId string) ([]string, error) {
 	permissions, err := r.q(ctx).UserPermissions(ctx, userId)
 	if err != nil {

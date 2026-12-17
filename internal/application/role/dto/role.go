@@ -2,8 +2,12 @@ package dto
 
 import "github.com/leoninew/pomelo-orbit/internal/model"
 
+type Actor struct {
+	UserId      string
+	Permissions []string
+}
+
 type SaveInput struct {
-	Role            model.Role
 	Code            string
 	Name            string
 	Description     *string

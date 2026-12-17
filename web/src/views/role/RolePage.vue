@@ -1,35 +1,44 @@
 <template>
   <div class="space-y-6">
-    <div class="app-toolbar-simple" aria-label="角色工具栏">
+    <div class="app-toolbar-simple" role="toolbar" :aria-label="t('roleManagement.toolbar')">
       <SearchControl
         v-model="searchText"
         class="shrink-0"
         :placeholder="t('roleManagement.searchPlaceholder')"
-        :loading="status === 'loading'"
+        :disabled="operating"
+        :loading="listLoading"
         @search="handleSearch"
       />
       <div v-if="canWriteRoles" class="flex items-center gap-3">
-        <button class="app-button-primary" @click="openCreateDialog">
-          <Plus class="size-4" />
+        <button
+          type="button"
+          class="app-button-primary"
+          :disabled="operating"
+          @click="openCreateDialog"
+        >
+          <Plus class="size-4" aria-hidden="true" />
           {{ t('roleManagement.create') }}
         </button>
       </div>
     </div>
 
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || t('roleManagement.loadFailed') }}</p>
+      <AppLoadingState v-if="listLoading" />
+      <div v-else-if="listError" class="flex flex-col items-center gap-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ listError }}</p>
+        <button type="button" class="app-button" :disabled="listLoading" @click="fetchRoles">
+          {{ t('common.retry') }}
+        </button>
       </div>
       <AppEmptyState v-else-if="roles.length === 0" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table min-w-[760px]">
+        <table class="app-data-table table-fixed min-w-[760px]">
           <colgroup>
             <col class="w-[20%]" />
             <col class="w-[20%]" />
-            <col class="w-[32%]" />
+            <col :class="canWriteRoles ? 'w-[32%]' : 'w-[44%]'" />
             <col class="w-[16%]" />
-            <col class="w-[12%]" />
+            <col v-if="canWriteRoles" class="w-[12%]" />
           </colgroup>
           <thead>
             <tr>
@@ -44,7 +53,10 @@
             <tr v-for="role in roles" :key="role.id">
               <td class="max-w-0 text-foreground">
                 <AppTruncatedText class="text-sm" :text="role.code" as-child>
-                  <router-link :to="`/role/${role.id}`" class="app-link">
+                  <router-link
+                    :to="{ name: 'RoleDetail', params: { id: role.id } }"
+                    class="app-link"
+                  >
                     {{ role.code }}
                   </router-link>
                 </AppTruncatedText>
@@ -60,10 +72,20 @@
               </td>
               <td v-if="canWriteRoles" class="app-table-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <button class="app-link" @click="openEditDialog(role)">
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="operating"
+                    @click="openEditDialog(role)"
+                  >
                     {{ t('common.edit') }}
                   </button>
-                  <button class="app-link-danger" @click="openConfirmDialog(role)">
+                  <button
+                    type="button"
+                    class="app-link-danger"
+                    :disabled="operating"
+                    @click="openConfirmDialog(role)"
+                  >
                     {{ t('common.delete') }}
                   </button>
                 </div>
@@ -74,6 +96,7 @@
       </div>
 
       <ListPagination
+        v-if="!listLoading && !listError && roles.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -83,260 +106,303 @@
       />
     </div>
 
-    <AppDialog
-      v-model:open="isDialogOpen"
-      :title="editingRole ? t('roleManagement.edit') : t('roleManagement.create')"
-    >
-      <form class="space-y-4" novalidate @submit.prevent="handleSave">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-code">
-            {{ t('roleManagement.code') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="role-code"
-            v-model="form.code"
-            type="text"
-            :class="formErrors.code ? 'app-input-error' : ''"
-            maxlength="50"
-            pattern="[A-Za-z0-9_-]+"
-            required
-            :aria-invalid="formErrors.code ? 'true' : undefined"
-            @input="formErrors.code = ''"
-          />
-          <p v-if="formErrors.code" class="app-field-error" role="alert">
-            {{ formErrors.code }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-name">
-            {{ t('common.name') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="role-name"
-            v-model="form.name"
-            type="text"
-            :class="formErrors.name ? 'app-input-error' : ''"
-            maxlength="100"
-            required
-            :aria-invalid="formErrors.name ? 'true' : undefined"
-            @input="formErrors.name = ''"
-          />
-          <p v-if="formErrors.name" class="app-field-error" role="alert">
-            {{ formErrors.name }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-description">
-            {{ t('common.description') }}
-          </label>
-          <AppTextarea id="role-description" v-model="form.description" maxlength="500" />
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="submitError" class="app-field-error mt-3" role="alert">
-        {{ submitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions :busy="operating" @cancel="isDialogOpen = false" @confirm="handleSave" />
-      </template>
-    </AppDialog>
+    <RoleFormDialog
+      :open="isDialogOpen"
+      :role="editingRole"
+      :busy="operating"
+      :submit-error="submitError"
+      @update:open="handleFormDialogOpenChange"
+      @submit="handleSave"
+    />
 
-    <AppDialog v-model:open="confirmDialogOpen" :title="t('roleManagement.delete')">
-      <p class="text-sm text-foreground">
-        {{ t('roleManagement.deleteConfirm') }}
-        <span>{{ confirmAction?.role.name }}</span>
-      </p>
-      <p v-if="confirmSubmitError" class="app-field-error mt-3" role="alert">
-        {{ confirmSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="confirmAction = null"
-          @confirm="handleConfirm"
-        />
-      </template>
-    </AppDialog>
+    <RoleDeleteDialog
+      :open="Boolean(pendingDelete)"
+      :role-name="pendingDelete?.name"
+      :busy="operating"
+      :submit-error="confirmSubmitError"
+      @update:open="handleDeleteDialogOpenChange"
+      @confirm="handleConfirm"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { Plus } from '@lucide/vue';
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { roleApi } from '@/api/role/role';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useAuthStore } from '@/stores/auth';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { RoleResp } from '@/gen/proto/orbit/v1/role/role';
+  import { useAuthStore } from '@/stores/auth';
+  import RoleDeleteDialog from './components/RoleDeleteDialog.vue';
+  import RoleFormDialog from './components/RoleFormDialog.vue';
+  import { isAbortError, type RoleFormValue } from './roleForm';
 
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { status, error, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
 
   const roles = ref<RoleResp[]>([]);
   const searchText = ref('');
+  const appliedSearch = ref('');
+  const listLoading = ref(false);
+  const listError = ref('');
+  const operating = ref(false);
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  type ConfirmAction = { role: RoleResp };
 
   const editingRole = ref<RoleResp | null>(null);
-  const confirmAction = ref<ConfirmAction | null>(null);
   const isDialogOpen = ref(false);
-  const form = reactive({ code: '', name: '', description: '' });
-  const formErrors = reactive({ code: '', name: '' });
   const submitError = ref('');
+  const pendingDelete = ref<RoleResp | null>(null);
   const confirmSubmitError = ref('');
+
   const canWriteRoles = computed(() => authStore.hasPermission(PERMISSIONS.ROLE_WRITE));
   const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
-  const confirmDialogOpen = computed({
-    get: () => confirmAction.value !== null,
-    set: (open) => {
-      if (!open) {
-        confirmAction.value = null;
-        confirmSubmitError.value = '';
-      }
-    },
+
+  let active = true;
+  let listSeq = 0;
+  let opSeq = 0;
+  let listAbort: AbortController | undefined;
+  let opAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    listSeq += 1;
+    opSeq += 1;
+    listAbort?.abort();
+    listAbort = undefined;
+    opAbort?.abort();
+    opAbort = undefined;
   });
 
-  function resetForm(role?: RoleResp) {
-    form.code = role?.code ?? '';
-    form.name = role?.name ?? '';
-    form.description = role?.description ?? '';
-    Object.assign(formErrors, { code: '', name: '' });
-    submitError.value = '';
-  }
-
-  function validateForm() {
-    const code = form.code.trim();
-    formErrors.code = !code
-      ? t('roleManagement.codeRequired')
-      : /^[A-Za-z0-9_-]+$/.test(code)
-        ? ''
-        : t('roleManagement.codeInvalid');
-    formErrors.name = form.name.trim() ? '' : t('roleManagement.nameRequired');
-    return !formErrors.code && !formErrors.name;
+  async function refreshCurrentUserSilently() {
+    try {
+      await authStore.fetchUser();
+    } catch {
+      // Do not mask a completed role mutation when refreshing current user permissions fails.
+    }
   }
 
   async function fetchRoles() {
+    const seq = ++listSeq;
+    listAbort?.abort();
+    const controller = new AbortController();
+    listAbort = controller;
+    listLoading.value = true;
+    listError.value = '';
     try {
-      await execute(async () => {
-        const res = await roleApi.list({
+      const res = await roleApi.list(
+        {
           page: pagination.current,
           per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
-        });
-        roles.value = res.items;
-        pagination.total = res.total;
-      });
-    } catch {
-      toast.error(t('roleManagement.loadFailed'));
+          search: appliedSearch.value || undefined,
+        },
+        controller.signal
+      );
+      if (!active || seq !== listSeq) {
+        return;
+      }
+      roles.value = res.items;
+      pagination.total = res.total;
+    } catch (error) {
+      if (!active || seq !== listSeq || isAbortError(error)) {
+        return;
+      }
+      listError.value = error instanceof Error ? error.message : t('roleManagement.loadFailed');
+    } finally {
+      if (listAbort === controller) {
+        listAbort = undefined;
+      }
+      if (active && seq === listSeq) {
+        listLoading.value = false;
+      }
     }
   }
 
   function handleSearch() {
+    appliedSearch.value = searchText.value.trim();
     pagination.current = 1;
-    fetchRoles();
+    void fetchRoles();
   }
 
   function goPage(page: number) {
+    if (page < 1 || page > totalPages.value || page === pagination.current) {
+      return;
+    }
     pagination.current = page;
-    fetchRoles();
+    void fetchRoles();
   }
 
   function handlePageSizeChange(pageSize: number) {
+    if (pageSize === pagination.pageSize) {
+      return;
+    }
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchRoles();
+    void fetchRoles();
   }
 
   function openCreateDialog() {
+    if (operating.value) {
+      return;
+    }
     editingRole.value = null;
-    resetForm();
+    submitError.value = '';
     isDialogOpen.value = true;
   }
 
   function openEditDialog(role: RoleResp) {
+    if (operating.value) {
+      return;
+    }
     editingRole.value = role;
-    resetForm(role);
+    submitError.value = '';
     isDialogOpen.value = true;
   }
 
-  async function openConfirmDialog(role: RoleResp) {
-    confirmAction.value = { role };
-    confirmSubmitError.value = '';
-    (document.activeElement as HTMLElement)?.blur();
-    await nextTick();
-  }
-
-  async function handleSave() {
-    submitError.value = '';
-    if (!validateForm()) {
+  function handleFormDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
       return;
     }
+    isDialogOpen.value = nextOpen;
+    if (!nextOpen) {
+      editingRole.value = null;
+      submitError.value = '';
+    }
+  }
+
+  function openConfirmDialog(role: RoleResp) {
+    if (operating.value) {
+      return;
+    }
+    pendingDelete.value = role;
+    confirmSubmitError.value = '';
+  }
+
+  function handleDeleteDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && !operating.value) {
+      pendingDelete.value = null;
+      confirmSubmitError.value = '';
+    }
+  }
+
+  async function handleSave(value: RoleFormValue) {
+    if (operating.value) {
+      return;
+    }
+    const target = editingRole.value;
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
+    submitError.value = '';
     try {
-      await executeOp(async () => {
-        const payload = {
-          code: form.code.trim(),
-          name: form.name.trim(),
-          description: form.description.trim() || undefined,
-          permission_codes: editingRole.value?.permission_codes ?? [],
-        };
-        if (editingRole.value) {
-          await roleApi.update(editingRole.value.id, payload);
-          await authStore.fetchUser();
-          toast.success(t('roleManagement.updated'));
-          isDialogOpen.value = false;
-          await fetchRoles();
-        } else {
-          const role = await roleApi.create(payload);
-          toast.success(t('roleManagement.created'));
-          isDialogOpen.value = false;
-          router.push({ name: 'RoleDetail', params: { id: role.id } });
+      const payload = {
+        code: value.code,
+        name: value.name,
+        description: value.description,
+        permission_codes: target?.permission_codes ?? [],
+      };
+      if (target) {
+        const updated = await roleApi.update(target.id, payload, controller.signal);
+        if (!active || seq !== opSeq) {
+          return;
         }
-      });
-    } catch (e: unknown) {
-      submitError.value = e instanceof Error ? e.message : t('roleManagement.saveFailed');
+        await refreshCurrentUserSilently();
+        if (!active || seq !== opSeq) {
+          return;
+        }
+        isDialogOpen.value = false;
+        editingRole.value = null;
+        submitError.value = '';
+        toast.success(t('roleManagement.updated'));
+        if (!appliedSearch.value && roles.value.some((item) => item.id === updated.id)) {
+          roles.value = roles.value.map((item) => (item.id === updated.id ? updated : item));
+        } else {
+          void fetchRoles();
+        }
+      } else {
+        const created = await roleApi.create(payload, controller.signal);
+        if (!active || seq !== opSeq) {
+          return;
+        }
+        isDialogOpen.value = false;
+        submitError.value = '';
+        toast.success(t('roleManagement.created'));
+        await router.push({ name: 'RoleDetail', params: { id: created.id } });
+      }
+    } catch (error) {
+      if (active && seq === opSeq && !isAbortError(error)) {
+        submitError.value = error instanceof Error ? error.message : t('roleManagement.saveFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   async function handleConfirm() {
-    const action = confirmAction.value;
-    if (!action) {
+    const target = pendingDelete.value;
+    if (!target || operating.value) {
       return;
     }
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
     confirmSubmitError.value = '';
     try {
-      await executeOp(async () => {
-        await roleApi.delete(action.role.id);
-        await authStore.fetchUser();
-        toast.success(t('roleManagement.deleted'));
-        confirmAction.value = null;
-        await fetchRoles();
-      });
-    } catch (e: unknown) {
-      confirmSubmitError.value = e instanceof Error ? e.message : t('roleManagement.deleteFailed');
+      await roleApi.delete(target.id, controller.signal);
+      if (!active || seq !== opSeq || pendingDelete.value?.id !== target.id) {
+        return;
+      }
+      await refreshCurrentUserSilently();
+      if (!active || seq !== opSeq) {
+        return;
+      }
+      pendingDelete.value = null;
+      confirmSubmitError.value = '';
+      toast.success(t('roleManagement.deleted'));
+      if (roles.value.length === 1 && pagination.current > 1) {
+        pagination.current -= 1;
+      }
+      void fetchRoles();
+    } catch (error) {
+      if (
+        active &&
+        seq === opSeq &&
+        pendingDelete.value?.id === target.id &&
+        !isAbortError(error)
+      ) {
+        confirmSubmitError.value =
+          error instanceof Error ? error.message : t('roleManagement.deleteFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   onMounted(() => {
-    fetchRoles();
+    void fetchRoles();
   });
 </script>

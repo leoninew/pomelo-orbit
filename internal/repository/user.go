@@ -9,6 +9,10 @@ import (
 // UserRoleReader provides role-assignment facts required by the Role domain.
 type UserRoleReader interface {
 	HasUsersWithRole(ctx context.Context, roleId string) (bool, error)
+	HasEnabledUsersWithRole(ctx context.Context, roleId string) (bool, error)
+	CountEnabledUsersWithPermissionExcludingRole(ctx context.Context, permissionCode, excludeRoleId string) (int64, error)
+	UserHasRole(ctx context.Context, userId, roleId string) (bool, error)
+	UserHasPermissionExcludingRole(ctx context.Context, userId, permissionCode, excludeRoleId string) (bool, error)
 }
 
 // UserStore persists user accounts and role assignments.

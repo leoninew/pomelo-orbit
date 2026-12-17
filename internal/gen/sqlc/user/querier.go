@@ -10,10 +10,12 @@ import (
 
 type Querier interface {
 	CountEnabledUsersWithPermission(ctx context.Context, permissionCode string) (int64, error)
+	CountEnabledUsersWithPermissionExcludingRole(ctx context.Context, arg CountEnabledUsersWithPermissionExcludingRoleParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
 	DeleteUserRoles(ctx context.Context, userID string) error
+	HasEnabledUsersWithRole(ctx context.Context, roleID string) (int64, error)
 	HasUsersWithRole(ctx context.Context, roleID string) (int64, error)
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
@@ -25,6 +27,8 @@ type Querier interface {
 	UserById(ctx context.Context, id string) (UserByIdRow, error)
 	UserByOAuthAccount(ctx context.Context, arg UserByOAuthAccountParams) (UserByOAuthAccountRow, error)
 	UserByUsername(ctx context.Context, username string) (UserByUsernameRow, error)
+	UserHasPermissionExcludingRole(ctx context.Context, arg UserHasPermissionExcludingRoleParams) (int64, error)
+	UserHasRole(ctx context.Context, arg UserHasRoleParams) (int64, error)
 	UserPermissions(ctx context.Context, userID string) ([]string, error)
 	UserRoleDetails(ctx context.Context, userID string) ([]Role, error)
 	UserRoles(ctx context.Context, userID string) ([]string, error)

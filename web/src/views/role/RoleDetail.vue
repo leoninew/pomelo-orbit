@@ -1,19 +1,20 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" :title="role?.name ?? '角色详情'" />
+      <DetailPageHeader :items="[]" :title="role?.name ?? t('roleManagement.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="role && canWriteRoles"
+          type="button"
           class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
         >
-          <Trash2 class="size-4" />
+          <Trash2 class="size-4" aria-hidden="true" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button" @click="$router.push('/roles')">
-          <ArrowLeft class="size-4" />
+        <button type="button" class="app-button" @click="goBack">
+          <ArrowLeft class="size-4" aria-hidden="true" />
           {{ t('common.back') }}
         </button>
       </div>
@@ -21,23 +22,29 @@
 
     <DetailInfoCard
       :title="t('roleManagement.basicInfo')"
-      :loading="loading"
-      :editable="Boolean(canWriteRoles && role)"
+      :loading="detailLoading"
+      :editable="Boolean(!detailLoading && !detailError && canWriteRoles && role)"
       :disabled="operating"
       @edit="openEditModal"
     >
-      <dl v-if="role" class="app-detail-info-grid">
+      <div v-if="detailError" class="flex flex-col items-center gap-3 py-10 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ detailError }}</p>
+        <button type="button" class="app-button" :disabled="detailLoading" @click="fetchRole">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <dl v-else-if="role" class="app-detail-info-grid">
         <div>
           <dt>{{ t('roleManagement.code') }}</dt>
-          <dd>{{ role.code }}</dd>
+          <dd class="break-all">{{ role.code }}</dd>
         </div>
         <div>
           <dt>{{ t('common.name') }}</dt>
-          <dd>{{ role.name }}</dd>
+          <dd class="break-words">{{ role.name }}</dd>
         </div>
         <div>
           <dt>{{ t('common.description') }}</dt>
-          <dd>{{ role.description || '-' }}</dd>
+          <dd class="break-words">{{ role.description || '-' }}</dd>
         </div>
         <div>
           <dt>{{ t('common.createdAt') }}</dt>
@@ -49,319 +56,362 @@
         </div>
       </dl>
     </DetailInfoCard>
+
     <RolePermissionsCard
       :role="role"
+      :loading="detailLoading"
+      :error="detailError"
       :editable="canWriteRoles"
       :disabled="operating"
       :permission-name="getPermissionName"
       @edit="openPermissionModal"
     />
 
-    <AppDialog
-      v-model:open="isEditModalOpen"
-      :title="t('roleManagement.edit')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-4" novalidate @submit.prevent="handleEditOk">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-code">
-            {{ t('roleManagement.code') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="role-code"
-            v-model="form.code"
-            type="text"
-            :class="formErrors.code ? 'app-input-error' : ''"
-            maxlength="50"
-            pattern="[A-Za-z0-9_-]+"
-            required
-            :disabled="operating"
-            :aria-invalid="formErrors.code ? 'true' : undefined"
-            @input="formErrors.code = ''"
-          />
-          <p v-if="formErrors.code" class="app-field-error" role="alert">
-            {{ formErrors.code }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-name">
-            {{ t('common.name') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="role-name"
-            v-model="form.name"
-            type="text"
-            :class="formErrors.name ? 'app-input-error' : ''"
-            maxlength="100"
-            required
-            :disabled="operating"
-            :aria-invalid="formErrors.name ? 'true' : undefined"
-            @input="formErrors.name = ''"
-          />
-          <p v-if="formErrors.name" class="app-field-error" role="alert">
-            {{ formErrors.name }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="role-description">
-            {{ t('common.description') }}
-          </label>
-          <AppTextarea
-            id="role-description"
-            v-model="form.description"
-            maxlength="500"
-            :disabled="operating"
-          />
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isEditModalOpen = false"
-          @confirm="handleEditOk"
-        />
-      </template>
-    </AppDialog>
+    <RoleFormDialog
+      :open="isEditModalOpen"
+      :role="role"
+      :busy="operating"
+      :submit-error="editSubmitError"
+      @update:open="handleEditDialogOpenChange"
+      @submit="handleEditOk"
+    />
 
-    <AppDialog
-      v-model:open="isPermissionModalOpen"
-      :title="t('roleManagement.editPermissions')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-2" novalidate @submit.prevent="handlePermissionOk">
-        <div class="grid gap-2 sm:grid-cols-2">
-          <label
-            v-for="permission in permissions"
-            :key="permission.code"
-            class="app-detail-list-item"
-          >
-            <input
-              v-model="permissionForm.codes"
-              type="checkbox"
-              class="app-checkbox mt-0.5"
-              :value="permission.code"
-              :disabled="operating"
-            />
-            <span>
-              <span class="block text-foreground">{{ permission.name }}</span>
-              <span class="block text-sm text-muted-foreground">{{ permission.code }}</span>
-            </span>
-          </label>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="permissionSubmitError" class="app-field-error mt-3" role="alert">
-        {{ permissionSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isPermissionModalOpen = false"
-          @confirm="handlePermissionOk"
-        />
-      </template>
-    </AppDialog>
+    <RolePermissionsDialog
+      :open="isPermissionModalOpen"
+      :initial-codes="role?.permission_codes ?? []"
+      :busy="operating"
+      :submit-error="permissionSubmitError"
+      @update:open="handlePermissionDialogOpenChange"
+      @submit="handlePermissionOk"
+      @loaded="handlePermissionsLoaded"
+    />
 
-    <AppDialog
-      v-model:open="isDeleteModalOpen"
-      :title="t('common.delete')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{ t('roleManagement.deleteConfirm') }}
-        <span>{{ role?.name }}</span>
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDeleteModalOpen = false"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <RoleDeleteDialog
+      :open="isDeleteModalOpen"
+      :role-name="role?.name"
+      :busy="operating"
+      :submit-error="deleteSubmitError"
+      @update:open="handleDeleteDialogOpenChange"
+      @confirm="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { ArrowLeft, Trash2 } from '@lucide/vue';
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { roleApi } from '@/api/role/role';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { formatTime } from '@/utils/time';
-  import { useAuthStore } from '@/stores/auth';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { PermissionResp, RoleResp } from '@/gen/proto/orbit/v1/role/role';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
+  import { useAuthStore } from '@/stores/auth';
+  import { formatTime } from '@/utils/time';
+  import RoleDeleteDialog from './components/RoleDeleteDialog.vue';
+  import RoleFormDialog from './components/RoleFormDialog.vue';
   import RolePermissionsCard from './components/RolePermissionsCard.vue';
+  import RolePermissionsDialog from './components/RolePermissionsDialog.vue';
+  import { isAbortError, type RoleFormValue } from './roleForm';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();
-  const $router = useRouter();
+  const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
 
   const role = ref<RoleResp>();
   const permissions = ref<PermissionResp[]>([]);
+  const detailLoading = ref(false);
+  const detailError = ref('');
+  const operating = ref(false);
+
   const isEditModalOpen = ref(false);
-  const isDeleteModalOpen = ref(false);
   const isPermissionModalOpen = ref(false);
-  const form = reactive({ code: '', name: '', description: '' });
-  const formErrors = reactive({ code: '', name: '' });
-  const permissionForm = reactive({ codes: [] as string[] });
+  const isDeleteModalOpen = ref(false);
   const editSubmitError = ref('');
   const permissionSubmitError = ref('');
   const deleteSubmitError = ref('');
 
   const canWriteRoles = computed(() => authStore.hasPermission(PERMISSIONS.ROLE_WRITE));
 
+  let active = true;
+  let detailSeq = 0;
+  let opSeq = 0;
+  let detailAbort: AbortController | undefined;
+  let opAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    detailSeq += 1;
+    opSeq += 1;
+    detailAbort?.abort();
+    detailAbort = undefined;
+    opAbort?.abort();
+    opAbort = undefined;
+  });
+
+  function goBack() {
+    void router.push('/roles');
+  }
+
   function getPermissionName(code: string): string {
     const permission = permissions.value.find((p) => p.code === code);
     return permission ? `${permission.name} (${code})` : code;
   }
 
-  async function fetchRole() {
+  function handlePermissionsLoaded(items: PermissionResp[]) {
+    permissions.value = items;
+  }
+
+  async function refreshCurrentUserSilently() {
     try {
-      await execute(async () => {
-        role.value = await roleApi.get(props.id);
-      });
+      await authStore.fetchUser();
     } catch {
-      toast.error(t('roleManagement.loadFailed'));
+      // Do not mask a completed role mutation or block navigation when refreshing user fails.
     }
   }
 
-  async function fetchPermissions() {
-    if (!canWriteRoles.value) {
-      return;
-    }
+  async function fetchRole() {
+    const targetId = props.id;
+    const seq = ++detailSeq;
+    detailAbort?.abort();
+    const controller = new AbortController();
+    detailAbort = controller;
+    detailLoading.value = true;
+    detailError.value = '';
     try {
-      const resp = await roleApi.listPermissions();
-      permissions.value = resp.items;
-    } catch {
-      toast.error(t('roleManagement.loadPermissionsFailed'));
+      const item = await roleApi.get(targetId, controller.signal);
+      if (!active || seq !== detailSeq || props.id !== targetId) {
+        return;
+      }
+      role.value = item;
+    } catch (error) {
+      if (!active || seq !== detailSeq || props.id !== targetId || isAbortError(error)) {
+        return;
+      }
+      role.value = undefined;
+      detailError.value = error instanceof Error ? error.message : t('roleManagement.loadFailed');
+    } finally {
+      if (detailAbort === controller) {
+        detailAbort = undefined;
+      }
+      if (active && seq === detailSeq) {
+        detailLoading.value = false;
+      }
     }
   }
 
   function openEditModal() {
-    form.code = role.value?.code ?? '';
-    form.name = role.value?.name ?? '';
-    form.description = role.value?.description ?? '';
-    Object.assign(formErrors, { code: '', name: '' });
+    if (operating.value || !role.value) {
+      return;
+    }
     editSubmitError.value = '';
     isEditModalOpen.value = true;
   }
 
-  function validateEditForm() {
-    const code = form.code.trim();
-    formErrors.code = !code
-      ? t('roleManagement.codeRequired')
-      : /^[A-Za-z0-9_-]+$/.test(code)
-        ? ''
-        : t('roleManagement.codeInvalid');
-    formErrors.name = form.name.trim() ? '' : t('roleManagement.nameRequired');
-    return !formErrors.code && !formErrors.name;
+  function handleEditDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    isEditModalOpen.value = nextOpen;
+    if (!nextOpen) {
+      editSubmitError.value = '';
+    }
   }
 
-  async function handleEditOk() {
-    if (!role.value) {
+  async function handleEditOk(value: RoleFormValue) {
+    const current = role.value;
+    if (!current || operating.value) {
       return;
     }
+    const targetId = props.id;
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
     editSubmitError.value = '';
-    if (!validateEditForm()) {
-      return;
-    }
-    const permissionCodes = role.value.permission_codes;
     try {
-      await executeOp(async () => {
-        await roleApi.update(props.id, {
-          code: form.code.trim(),
-          name: form.name.trim(),
-          description: form.description.trim() || undefined,
-          permission_codes: permissionCodes,
-        });
-        toast.success(t('roleManagement.updated'));
-        isEditModalOpen.value = false;
-        await fetchRole();
-      });
-    } catch (e: unknown) {
-      editSubmitError.value = e instanceof Error ? e.message : t('roleManagement.saveFailed');
+      const updated = await roleApi.update(
+        targetId,
+        {
+          code: value.code,
+          name: value.name,
+          description: value.description,
+          permission_codes: [...current.permission_codes],
+        },
+        controller.signal
+      );
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      role.value = updated;
+      await refreshCurrentUserSilently();
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      isEditModalOpen.value = false;
+      editSubmitError.value = '';
+      toast.success(t('roleManagement.updated'));
+    } catch (error) {
+      if (active && seq === opSeq && props.id === targetId && !isAbortError(error)) {
+        editSubmitError.value =
+          error instanceof Error ? error.message : t('roleManagement.saveFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   function openPermissionModal() {
-    permissionForm.codes = role.value?.permission_codes ? [...role.value.permission_codes] : [];
+    if (operating.value || !role.value) {
+      return;
+    }
     permissionSubmitError.value = '';
     isPermissionModalOpen.value = true;
   }
 
-  async function handlePermissionOk() {
-    if (!role.value) {
+  function handlePermissionDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
       return;
     }
+    isPermissionModalOpen.value = nextOpen;
+    if (!nextOpen) {
+      permissionSubmitError.value = '';
+    }
+  }
+
+  async function handlePermissionOk(codes: string[]) {
+    const current = role.value;
+    if (!current || operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
     permissionSubmitError.value = '';
-    const currentRole = {
-      code: role.value.code,
-      name: role.value.name,
-      description: role.value.description,
-    };
     try {
-      await executeOp(async () => {
-        await roleApi.update(props.id, {
-          code: currentRole.code,
-          name: currentRole.name,
-          description: currentRole.description,
-          permission_codes: permissionForm.codes,
-        });
-        await authStore.fetchUser();
-        toast.success(t('roleManagement.updated'));
-        isPermissionModalOpen.value = false;
-        await fetchRole();
-      });
-    } catch (e: unknown) {
-      permissionSubmitError.value = e instanceof Error ? e.message : t('roleManagement.saveFailed');
+      const updated = await roleApi.update(
+        targetId,
+        {
+          code: current.code,
+          name: current.name,
+          description: current.description,
+          permission_codes: codes,
+        },
+        controller.signal
+      );
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      role.value = updated;
+      await refreshCurrentUserSilently();
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      isPermissionModalOpen.value = false;
+      permissionSubmitError.value = '';
+      toast.success(t('roleManagement.updated'));
+    } catch (error) {
+      if (active && seq === opSeq && props.id === targetId && !isAbortError(error)) {
+        permissionSubmitError.value =
+          error instanceof Error ? error.message : t('roleManagement.saveFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   function openDeleteModal() {
+    if (operating.value || !role.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteModalOpen.value = true;
   }
 
-  async function handleDelete() {
-    deleteSubmitError.value = '';
-    try {
-      await executeOp(async () => {
-        await roleApi.delete(props.id);
-        await authStore.fetchUser();
-        toast.success(t('roleManagement.deleted'));
-        $router.push('/roles');
-      });
-    } catch (e: unknown) {
-      deleteSubmitError.value = e instanceof Error ? e.message : t('roleManagement.deleteFailed');
+  function handleDeleteDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    isDeleteModalOpen.value = nextOpen;
+    if (!nextOpen) {
+      deleteSubmitError.value = '';
     }
   }
 
-  onMounted(() => {
-    fetchRole();
-    fetchPermissions();
-  });
+  async function handleDelete() {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
+    deleteSubmitError.value = '';
+    try {
+      await roleApi.delete(targetId, controller.signal);
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      await refreshCurrentUserSilently();
+      if (!active || seq !== opSeq || props.id !== targetId) {
+        return;
+      }
+      isDeleteModalOpen.value = false;
+      deleteSubmitError.value = '';
+      toast.success(t('roleManagement.deleted'));
+      await router.push('/roles');
+    } catch (error) {
+      if (active && seq === opSeq && props.id === targetId && !isAbortError(error)) {
+        deleteSubmitError.value =
+          error instanceof Error ? error.message : t('roleManagement.deleteFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
+    }
+  }
+
+  watch(
+    () => props.id,
+    () => {
+      opSeq += 1;
+      opAbort?.abort();
+      opAbort = undefined;
+      operating.value = false;
+      role.value = undefined;
+      detailError.value = '';
+      isEditModalOpen.value = false;
+      isPermissionModalOpen.value = false;
+      isDeleteModalOpen.value = false;
+      editSubmitError.value = '';
+      permissionSubmitError.value = '';
+      deleteSubmitError.value = '';
+      void fetchRole();
+    },
+    { immediate: true }
+  );
 </script>

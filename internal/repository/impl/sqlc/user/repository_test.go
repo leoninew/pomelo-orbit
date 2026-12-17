@@ -241,4 +241,49 @@ func TestUserRepositoryListSearchOverflowErrorsAndPermissionCounts(t *testing.T)
 	if err != nil || len(byIds["u-alice"]) != 1 || len(byIds["u-bob"]) != 1 {
 		t.Fatalf("UserRolesByUserIds = %+v, %v", byIds, err)
 	}
+
+	// New UserRoleReader facts for role admin-lockout & self-demotion guards.
+	hasEnabled, err := repo.HasEnabledUsersWithRole(ctx, adminRoleId)
+	if err != nil || !hasEnabled {
+		t.Fatalf("HasEnabledUsersWithRole(admin) = %v, %v", hasEnabled, err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO role (id, code, name) VALUES ('r-backup-admin', 'backup_admin', 'Backup Admin')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO role_permission (role_id, permission_id) SELECT 'r-backup-admin', id FROM permission WHERE code = 'role:write'`); err != nil {
+		t.Fatal(err)
+	}
+	// Disabled user only -> HasEnabledUsersWithRole is false.
+	if err := repo.SetUserRoles(ctx, "u-bob", []string{"r-backup-admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if hasEnabled, err := repo.HasEnabledUsersWithRole(ctx, "r-backup-admin"); err != nil || hasEnabled {
+		t.Fatalf("HasEnabledUsersWithRole(disabled-only role) = %v, %v, want false", hasEnabled, err)
+	}
+
+	// Excluding adminRoleId: no enabled user has role:write via another role yet.
+	exclCount, err := repo.CountEnabledUsersWithPermissionExcludingRole(ctx, "role:write", adminRoleId)
+	if err != nil || exclCount != 0 {
+		t.Fatalf("CountEnabledUsersWithPermissionExcludingRole = %d, %v, want 0", exclCount, err)
+	}
+	if hasRole, err := repo.UserHasRole(ctx, "u-alice", adminRoleId); err != nil || !hasRole {
+		t.Fatalf("UserHasRole(u-alice, admin) = %v, %v", hasRole, err)
+	}
+	if hasRole, err := repo.UserHasRole(ctx, "u-alice", "r-backup-admin"); err != nil || hasRole {
+		t.Fatalf("UserHasRole(u-alice, backup) = %v, %v", hasRole, err)
+	}
+	if hasOther, err := repo.UserHasPermissionExcludingRole(ctx, "u-alice", "role:write", adminRoleId); err != nil || hasOther {
+		t.Fatalf("UserHasPermissionExcludingRole before backup role = %v, %v, want false", hasOther, err)
+	}
+
+	// Assign u-alice the backup admin role as well.
+	if err := repo.SetUserRoles(ctx, "u-alice", []string{adminRoleId, "r-backup-admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if exclCount, err := repo.CountEnabledUsersWithPermissionExcludingRole(ctx, "role:write", adminRoleId); err != nil || exclCount != 1 {
+		t.Fatalf("CountEnabledUsersWithPermissionExcludingRole after backup = %d, %v, want 1", exclCount, err)
+	}
+	if hasOther, err := repo.UserHasPermissionExcludingRole(ctx, "u-alice", "role:write", adminRoleId); err != nil || !hasOther {
+		t.Fatalf("UserHasPermissionExcludingRole after backup = %v, %v, want true", hasOther, err)
+	}
 }

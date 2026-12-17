@@ -29,6 +29,29 @@ func (q *Queries) CountEnabledUsersWithPermission(ctx context.Context, permissio
 	return count, err
 }
 
+const countEnabledUsersWithPermissionExcludingRole = `-- name: CountEnabledUsersWithPermissionExcludingRole :one
+SELECT COUNT(DISTINCT u.id)
+FROM ` + "`" + `user` + "`" + ` AS u
+JOIN user_role AS ur ON ur.user_id = u.id
+JOIN role_permission AS rp ON rp.role_id = ur.role_id
+JOIN permission AS p ON p.id = rp.permission_id
+WHERE u.status = 'enabled'
+  AND p.code = ?
+  AND ur.role_id <> ?
+`
+
+type CountEnabledUsersWithPermissionExcludingRoleParams struct {
+	PermissionCode string `db:"permission_code"`
+	ExcludeRoleID  string `db:"exclude_role_id"`
+}
+
+func (q *Queries) CountEnabledUsersWithPermissionExcludingRole(ctx context.Context, arg CountEnabledUsersWithPermissionExcludingRoleParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countEnabledUsersWithPermissionExcludingRole, arg.PermissionCode, arg.ExcludeRoleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*)
 FROM ` + "`" + `user` + "`" + `
@@ -105,6 +128,21 @@ WHERE user_id = ?
 func (q *Queries) DeleteUserRoles(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, deleteUserRoles, userID)
 	return err
+}
+
+const hasEnabledUsersWithRole = `-- name: HasEnabledUsersWithRole :one
+SELECT COUNT(*)
+FROM user_role AS ur
+JOIN ` + "`" + `user` + "`" + ` AS u ON u.id = ur.user_id
+WHERE ur.role_id = ?
+  AND u.status = 'enabled'
+`
+
+func (q *Queries) HasEnabledUsersWithRole(ctx context.Context, roleID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasEnabledUsersWithRole, roleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const hasUsersWithRole = `-- name: HasUsersWithRole :one
@@ -467,6 +505,48 @@ func (q *Queries) UserByUsername(ctx context.Context, username string) (UserByUs
 		&i.LastLoginAt,
 	)
 	return i, err
+}
+
+const userHasPermissionExcludingRole = `-- name: UserHasPermissionExcludingRole :one
+SELECT COUNT(*)
+FROM user_role AS ur
+JOIN role_permission AS rp ON rp.role_id = ur.role_id
+JOIN permission AS p ON p.id = rp.permission_id
+WHERE ur.user_id = ?
+  AND p.code = ?
+  AND ur.role_id <> ?
+`
+
+type UserHasPermissionExcludingRoleParams struct {
+	UserId         string `db:"user_id"`
+	PermissionCode string `db:"permission_code"`
+	ExcludeRoleID  string `db:"exclude_role_id"`
+}
+
+func (q *Queries) UserHasPermissionExcludingRole(ctx context.Context, arg UserHasPermissionExcludingRoleParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, userHasPermissionExcludingRole, arg.UserId, arg.PermissionCode, arg.ExcludeRoleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const userHasRole = `-- name: UserHasRole :one
+SELECT COUNT(*)
+FROM user_role
+WHERE user_id = ?
+  AND role_id = ?
+`
+
+type UserHasRoleParams struct {
+	UserId string `db:"user_id"`
+	RoleId string `db:"role_id"`
+}
+
+func (q *Queries) UserHasRole(ctx context.Context, arg UserHasRoleParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, userHasRole, arg.UserId, arg.RoleId)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const userPermissions = `-- name: UserPermissions :many

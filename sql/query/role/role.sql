@@ -52,19 +52,19 @@ ORDER BY role_permission.role_id, permission.code;
 INSERT INTO role (id, code, name, description, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?);
 
--- name: UpdateRole :exec
+-- name: UpdateRole :execrows
 UPDATE role
 SET code = ?, name = ?, description = ?, updated_at = ?
 WHERE id = ?;
 
--- name: DeleteRole :exec
+-- name: DeleteRole :execrows
 DELETE FROM role
 WHERE id = ?;
 
--- name: PermissionIdByCode :one
-SELECT id
+-- name: PermissionsByCodes :many
+SELECT id, code
 FROM permission
-WHERE code = ?;
+WHERE code IN (sqlc.slice('codes'));
 
 -- name: DeleteRolePermissions :exec
 DELETE FROM role_permission

@@ -3,8 +3,13 @@ package rolerepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"math"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	rolesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/role"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -61,15 +66,19 @@ func (r Repository) ListRoles(ctx context.Context, page int, perPage int, search
 	q := r.q(ctx)
 	total, err := q.CountRoles(ctx, rolesqlc.CountRolesParams{SearchPattern: searchPattern})
 	if err != nil {
-		return repository.Page[model.Role]{}, fmt.Errorf("count roles: %w", err)
+		return repository.Page[model.Role]{}, fmt.Errorf("count roles: %w", sqlcommon.TranslateError(err))
+	}
+	offset, inRange := boundedPageOffset(page, perPage, total)
+	if !inRange {
+		return repository.Page[model.Role]{Items: []model.Role{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
 	rows, err := q.ListRoles(ctx, rolesqlc.ListRolesParams{
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage),
-		Offset:        int32((page - 1) * perPage),
+		Offset:        offset,
 	})
 	if err != nil {
-		return repository.Page[model.Role]{}, fmt.Errorf("list roles: %w", err)
+		return repository.Page[model.Role]{}, fmt.Errorf("list roles: %w", sqlcommon.TranslateError(err))
 	}
 	items := make([]model.Role, 0, len(rows))
 	for _, row := range rows {
@@ -81,7 +90,7 @@ func (r Repository) ListRoles(ctx context.Context, page int, perPage int, search
 func (r Repository) ListPermissions(ctx context.Context) ([]model.Permission, error) {
 	rows, err := r.q(ctx).ListPermissions(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list permissions: %w", err)
+		return nil, fmt.Errorf("list permissions: %w", sqlcommon.TranslateError(err))
 	}
 	permissions := make([]model.Permission, 0, len(rows))
 	for _, row := range rows {
@@ -90,8 +99,8 @@ func (r Repository) ListPermissions(ctx context.Context) ([]model.Permission, er
 			Code:        row.Code,
 			Name:        row.Name,
 			Description: dbmodel.StringPtr(row.Description),
-			CreatedAt:   row.CreatedAt,
-			UpdatedAt:   row.UpdatedAt,
+			CreatedAt:   utcTime(row.CreatedAt),
+			UpdatedAt:   utcTime(row.UpdatedAt),
 		})
 	}
 	return permissions, nil
@@ -104,7 +113,7 @@ func (r Repository) PermissionCodesExist(ctx context.Context, codes []string) (m
 	}
 	rows, err := r.q(ctx).PermissionCodesByCodes(ctx, codes)
 	if err != nil {
-		return nil, fmt.Errorf("load permissions by code: %w", err)
+		return nil, fmt.Errorf("load permissions by code: %w", sqlcommon.TranslateError(err))
 	}
 	for _, code := range rows {
 		found[code] = struct{}{}
@@ -122,7 +131,7 @@ func (r Repository) RolePermissionCodesByRoleIds(ctx context.Context, roleIds []
 	}
 	rows, err := r.q(ctx).RolePermissionCodesByRoleIds(ctx, roleIds)
 	if err != nil {
-		return nil, fmt.Errorf("load role permissions: %w", err)
+		return nil, fmt.Errorf("load role permissions: %w", sqlcommon.TranslateError(err))
 	}
 	for _, row := range rows {
 		permissionsByRoleId[row.RoleId] = append(permissionsByRoleId[row.RoleId], row.Code)
@@ -131,63 +140,92 @@ func (r Repository) RolePermissionCodesByRoleIds(ctx context.Context, roleIds []
 }
 
 func (r Repository) CreateRole(ctx context.Context, role model.Role, permissionCodes []string) error {
-	q := r.q(ctx)
-	if err := q.CreateRole(ctx, rolesqlc.CreateRoleParams{
-		Id:          role.Id,
-		Code:        role.Code,
-		Name:        role.Name,
-		Description: dbmodel.NullString(role.Description),
-		CreatedAt:   role.CreatedAt,
-		UpdatedAt:   role.UpdatedAt,
-	}); err != nil {
-		return fmt.Errorf("create role %s: %w", role.Code, err)
-	}
-	if err := setRolePermissions(ctx, q, role.Id, permissionCodes); err != nil {
-		return err
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		now := time.Now().UTC()
+		createdAt := normalizeUTC(role.CreatedAt, now)
+		updatedAt := normalizeUTC(role.UpdatedAt, createdAt)
+		if err := q.CreateRole(txCtx, rolesqlc.CreateRoleParams{
+			Id:          role.Id,
+			Code:        role.Code,
+			Name:        role.Name,
+			Description: dbmodel.NullString(role.Description),
+			CreatedAt:   createdAt,
+			UpdatedAt:   updatedAt,
+		}); err != nil {
+			return fmt.Errorf("create role %s: %w", role.Code, translateWriteError(err))
+		}
+		return insertRolePermissions(txCtx, q, role.Id, permissionCodes, now)
+	})
 }
 
 func (r Repository) UpdateRole(ctx context.Context, role model.Role, permissionCodes []string) error {
-	q := r.q(ctx)
-	if err := q.UpdateRole(ctx, rolesqlc.UpdateRoleParams{
-		Code:        role.Code,
-		Name:        role.Name,
-		Description: dbmodel.NullString(role.Description),
-		UpdatedAt:   time.Now().UTC(),
-		Id:          role.Id,
-	}); err != nil {
-		return fmt.Errorf("update role %s: %w", role.Id, err)
-	}
-	if err := setRolePermissions(ctx, q, role.Id, permissionCodes); err != nil {
-		return err
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		updatedAt := normalizeUTC(role.UpdatedAt, time.Now().UTC())
+		affected, err := q.UpdateRole(txCtx, rolesqlc.UpdateRoleParams{
+			Code:        role.Code,
+			Name:        role.Name,
+			Description: dbmodel.NullString(role.Description),
+			UpdatedAt:   updatedAt,
+			Id:          role.Id,
+		})
+		if err != nil {
+			return fmt.Errorf("update role %s: %w", role.Id, translateWriteError(err))
+		}
+		if affected == 0 {
+			return fmt.Errorf("update role %s: %w", role.Id, repository.ErrNotFound)
+		}
+		if err := q.DeleteRolePermissions(txCtx, role.Id); err != nil {
+			return fmt.Errorf("delete role permissions %s: %w", role.Id, translateWriteError(err))
+		}
+		return insertRolePermissions(txCtx, q, role.Id, permissionCodes, updatedAt)
+	})
 }
 
 func (r Repository) DeleteRole(ctx context.Context, roleId string) error {
-	if err := r.q(ctx).DeleteRole(ctx, roleId); err != nil {
-		return fmt.Errorf("delete role %s: %w", roleId, err)
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		affected, err := q.DeleteRole(txCtx, roleId)
+		if err != nil {
+			if sqlcommon.IsForeignKeyViolation(err) {
+				return fmt.Errorf("delete role %s: %w: %w", roleId, repository.ErrReferenced, err)
+			}
+			return fmt.Errorf("delete role %s: %w", roleId, sqlcommon.TranslateError(err))
+		}
+		if affected == 0 {
+			return fmt.Errorf("delete role %s: %w", roleId, repository.ErrNotFound)
+		}
+		if err := q.DeleteRolePermissions(txCtx, roleId); err != nil {
+			return fmt.Errorf("delete role permissions %s: %w", roleId, sqlcommon.TranslateError(err))
+		}
+		return nil
+	})
 }
 
-func setRolePermissions(ctx context.Context, q *rolesqlc.Queries, roleId string, permissionCodes []string) error {
-	if err := q.DeleteRolePermissions(ctx, roleId); err != nil {
-		return fmt.Errorf("delete role permissions %s: %w", roleId, err)
+func insertRolePermissions(ctx context.Context, q *rolesqlc.Queries, roleId string, permissionCodes []string, now time.Time) error {
+	if len(permissionCodes) == 0 {
+		return nil
 	}
-	now := time.Now().UTC()
+	rows, err := q.PermissionsByCodes(ctx, permissionCodes)
+	if err != nil {
+		return fmt.Errorf("load permissions for role %s: %w", roleId, sqlcommon.TranslateError(err))
+	}
+	idByCode := make(map[string]string, len(rows))
+	for _, row := range rows {
+		idByCode[row.Code] = row.Id
+	}
 	for _, code := range permissionCodes {
-		permissionId, err := q.PermissionIdByCode(ctx, code)
-		if err != nil {
-			return fmt.Errorf("load permission %s: %w", code, err)
+		permissionId, ok := idByCode[code]
+		if !ok {
+			return fmt.Errorf("load permission %s: %w", code, repository.ErrMissingReference)
 		}
 		if err := q.InsertRolePermission(ctx, rolesqlc.InsertRolePermissionParams{
 			RoleId:       roleId,
 			PermissionId: permissionId,
 			CreatedAt:    now,
 		}); err != nil {
-			return fmt.Errorf("insert role permission %s/%s: %w", roleId, code, err)
+			return fmt.Errorf("insert role permission %s/%s: %w", roleId, code, translateWriteError(err))
 		}
 	}
 	return nil
@@ -199,7 +237,55 @@ func roleFromSQLC(role rolesqlc.Role) model.Role {
 		Code:        role.Code,
 		Name:        role.Name,
 		Description: dbmodel.StringPtr(role.Description),
-		CreatedAt:   role.CreatedAt,
-		UpdatedAt:   role.UpdatedAt,
+		CreatedAt:   utcTime(role.CreatedAt),
+		UpdatedAt:   utcTime(role.UpdatedAt),
+	}
+}
+
+func boundedPageOffset(page, perPage int, total int64) (int32, bool) {
+	if total <= 0 {
+		return 0, false
+	}
+	pageIndex := int64(page - 1)
+	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
+		return 0, false
+	}
+	offset := pageIndex * int64(perPage)
+	if offset < 0 || offset > math.MaxInt32 || offset >= total {
+		return 0, false
+	}
+	return int32(offset), true
+}
+
+func normalizeUTC(value time.Time, fallback time.Time) time.Time {
+	if value.IsZero() {
+		return fallback.UTC()
+	}
+	return value.UTC()
+}
+
+func utcTime(value time.Time) time.Time {
+	if value.IsZero() {
+		return value
+	}
+	return value.UTC()
+}
+
+func isUniqueOrPrimaryKeyViolation(err error) bool {
+	if sqlcommon.IsUniqueViolation(err) {
+		return true
+	}
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+}
+
+func translateWriteError(err error) error {
+	switch {
+	case isUniqueOrPrimaryKeyViolation(err):
+		return errors.Join(repository.ErrDuplicate, err)
+	case sqlcommon.IsForeignKeyViolation(err):
+		return errors.Join(repository.ErrMissingReference, err)
+	default:
+		return sqlcommon.TranslateError(err)
 	}
 }

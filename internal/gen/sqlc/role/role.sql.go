@@ -63,14 +63,17 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) error {
 	return err
 }
 
-const deleteRole = `-- name: DeleteRole :exec
+const deleteRole = `-- name: DeleteRole :execrows
 DELETE FROM role
 WHERE id = ?
 `
 
-func (q *Queries) DeleteRole(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteRole, id)
-	return err
+func (q *Queries) DeleteRole(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRole, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteRolePermissions = `-- name: DeleteRolePermissions :exec
@@ -228,17 +231,48 @@ func (q *Queries) PermissionCodesByCodes(ctx context.Context, codes []string) ([
 	return items, nil
 }
 
-const permissionIdByCode = `-- name: PermissionIdByCode :one
-SELECT id
+const permissionsByCodes = `-- name: PermissionsByCodes :many
+SELECT id, code
 FROM permission
-WHERE code = ?
+WHERE code IN (/*SLICE:codes*/?)
 `
 
-func (q *Queries) PermissionIdByCode(ctx context.Context, code string) (string, error) {
-	row := q.db.QueryRowContext(ctx, permissionIdByCode, code)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+type PermissionsByCodesRow struct {
+	Id   string `db:"id"`
+	Code string `db:"code"`
+}
+
+func (q *Queries) PermissionsByCodes(ctx context.Context, codes []string) ([]PermissionsByCodesRow, error) {
+	query := permissionsByCodes
+	var queryParams []interface{}
+	if len(codes) > 0 {
+		for _, v := range codes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:codes*/?", strings.Repeat(",?", len(codes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:codes*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PermissionsByCodesRow
+	for rows.Next() {
+		var i PermissionsByCodesRow
+		if err := rows.Scan(&i.Id, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const roleByCode = `-- name: RoleByCode :one
@@ -347,7 +381,7 @@ func (q *Queries) RolePermissionCodesByRoleIds(ctx context.Context, roleIds []st
 	return items, nil
 }
 
-const updateRole = `-- name: UpdateRole :exec
+const updateRole = `-- name: UpdateRole :execrows
 UPDATE role
 SET code = ?, name = ?, description = ?, updated_at = ?
 WHERE id = ?
@@ -361,13 +395,16 @@ type UpdateRoleParams struct {
 	Id          string         `db:"id"`
 }
 
-func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) error {
-	_, err := q.db.ExecContext(ctx, updateRole,
+func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateRole,
 		arg.Code,
 		arg.Name,
 		arg.Description,
 		arg.UpdatedAt,
 		arg.Id,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

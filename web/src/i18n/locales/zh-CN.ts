@@ -1031,14 +1031,6 @@ export default {
     logs: {
       title: '容器日志',
       titleWithComponent: '{component} · 容器日志',
-      description: '展示该服务最近的容器日志（compose logs --tail)。',
-      loading: '加载容器日志中...',
-      streaming: '容器日志刷新中...',
-      empty: '暂无容器日志输出',
-      loadFailed: '容器日志加载失败',
-      retry: '重试',
-      autoRefreshing: '自动刷新',
-      refreshPaused: '暂停刷新',
     },
     toast: {
       loadFailed: '加载服务列表失败',

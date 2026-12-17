@@ -731,3 +731,47 @@ func TestLogRequestSkipsSettingsConfigBodies(t *testing.T) {
 		})
 	}
 }
+
+func TestLogRequestLogsMidStreamSSEErrorAndSkipsSSEBuffering(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var logBuffer bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuffer, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	router := gin.New()
+	router.Use(RequestId(), LogRequest(logger, testLogRequestConfig()))
+	router.GET("/api/stream-500", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream; charset=utf-8")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"type\":\"ready\"}\n\n")
+		_ = c.Error(apperror.Wrap(apperror.KindUnavailable, "upstream failed", errors.New("eof")))
+	})
+	router.GET("/api/stream-400", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream; charset=utf-8")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"type\":\"ready\"}\n\n")
+		_ = c.Error(apperror.New(apperror.KindConflict, "source changed"))
+	})
+
+	// 5xx mid-stream error logged at ERROR level, no response_body buffered.
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stream-500", nil))
+	entries := decodeLogEntries(t, logBuffer.String())
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 log entries (started/failed/completed), got %d: %s", len(entries), logBuffer.String())
+	}
+	assertLogValue(t, entries[1], "msg", "request failed")
+	assertLogValue(t, entries[1], "level", "ERROR")
+	assertLogNumber(t, entries[1], "status", http.StatusOK)
+	assertLogMissing(t, entries[2], "response_body")
+
+	// 4xx mid-stream error logged at WARN level.
+	logBuffer.Reset()
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stream-400", nil))
+	entries = decodeLogEntries(t, logBuffer.String())
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 log entries for 4xx stream error, got %d: %s", len(entries), logBuffer.String())
+	}
+	assertLogValue(t, entries[1], "msg", "request failed")
+	assertLogValue(t, entries[1], "level", "WARN")
+	assertLogMissing(t, entries[2], "response_body")
+}

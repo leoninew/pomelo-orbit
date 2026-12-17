@@ -1,6 +1,19 @@
 export const MAX_LOG_LINES = 50_000;
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
 
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+function countNewlines(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export interface LogPatch {
   append: string;
   removedChars: number;
@@ -26,31 +39,29 @@ export class LogBuffer {
   }
 
   append(text: string): LogPatch {
-    const encoder = new TextEncoder();
     this.text += text;
-    this.bytes += encoder.encode(text).byteLength;
-    this.lines += (text.match(/\n/g) ?? []).length;
+    this.bytes += UTF8_ENCODER.encode(text).byteLength;
+    this.lines += countNewlines(text);
     let removedChars = 0;
     let removedLines = 0;
     while (this.bytes > this.maxBytes || this.lines > this.maxLines) {
       const newline = this.text.indexOf('\n', removedChars);
       if (newline < 0) {
         const remaining = this.text.slice(removedChars);
-        const bytes = encoder.encode(remaining);
-        const decoder = new TextDecoder('utf-8', { fatal: true });
-        let start = bytes.length - this.maxBytes;
+        const bytes = UTF8_ENCODER.encode(remaining);
+        let start = Math.max(0, bytes.length - this.maxBytes);
         while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) {
-          start++;
+          start += 1;
         }
-        const suffix = decoder.decode(bytes.subarray(start));
+        const suffix = UTF8_DECODER.decode(bytes.subarray(start));
         removedChars += remaining.length - suffix.length;
         this.bytes = bytes.length - start;
         break;
       }
       const line = this.text.slice(removedChars, newline + 1);
-      this.bytes -= encoder.encode(line).byteLength;
-      this.lines--;
-      removedLines++;
+      this.bytes -= UTF8_ENCODER.encode(line).byteLength;
+      this.lines -= 1;
+      removedLines += 1;
       removedChars = newline + 1;
     }
     this.text = this.text.slice(removedChars);

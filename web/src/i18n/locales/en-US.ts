@@ -1060,14 +1060,6 @@ export default {
     logs: {
       title: 'Container logs',
       titleWithComponent: '{component} · Container logs',
-      description: 'Recent container logs for this service (compose logs --tail).',
-      loading: 'Loading container logs...',
-      streaming: 'Refreshing container logs...',
-      empty: 'No container log output',
-      loadFailed: 'Failed to load container logs',
-      retry: 'Retry',
-      autoRefreshing: 'Auto-refresh',
-      refreshPaused: 'Paused',
     },
     toast: {
       loadFailed: 'Failed to load services',

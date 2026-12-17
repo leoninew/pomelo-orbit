@@ -101,16 +101,14 @@ func LogRequest(logger *slog.Logger, cfg LogRequestConfig) gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
-		if status >= http.StatusBadRequest {
-			if lastError := c.Errors.Last(); lastError != nil {
-				failureAttrs := append([]any{}, requestAttrs...)
-				failureAttrs = append(failureAttrs, "status", status, "code", apperror.Classify(lastError.Err).Code, "error", lastError.Err)
-				level := slog.LevelWarn
-				if status >= http.StatusInternalServerError {
-					level = slog.LevelError
-				}
-				logger.Log(c.Request.Context(), level, "request failed", failureAttrs...)
+		if lastError := c.Errors.Last(); lastError != nil {
+			failureAttrs := append([]any{}, requestAttrs...)
+			failureAttrs = append(failureAttrs, "status", status, "code", apperror.Classify(lastError.Err).Code, "error", lastError.Err)
+			level := slog.LevelWarn
+			if status >= http.StatusInternalServerError || isServerError(lastError.Err) {
+				level = slog.LevelError
 			}
+			logger.Log(c.Request.Context(), level, "request failed", failureAttrs...)
 		}
 		completedAttrs := append([]any{}, requestAttrs...)
 		completedAttrs = append(completedAttrs,
@@ -265,10 +263,20 @@ func (r *prefixReadCloser) Close() error {
 	return r.closer.Close()
 }
 
+func isServerError(err error) bool {
+	appErr, ok := apperror.As(err)
+	if !ok {
+		return true
+	}
+	return appErr.Kind == apperror.KindInternal || appErr.Kind == apperror.KindUnavailable
+}
+
 type bodyLogWriter struct {
 	gin.ResponseWriter
 	responseBodyLimit int
 	body              bytes.Buffer
+	checked           bool
+	capture           bool
 }
 
 func (w *bodyLogWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -291,7 +299,17 @@ func (w *bodyLogWriter) Body() string {
 }
 
 func (w *bodyLogWriter) captureBody(data []byte) {
-	if w.responseBodyLimit <= 0 || !isJSONContentType(w.Header().Get("Content-Type")) || len(data) == 0 {
+	if w.responseBodyLimit <= 0 || len(data) == 0 {
+		return
+	}
+	if !w.checked {
+		w.checked = true
+		contentType := w.Header().Get("Content-Type")
+		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/event-stream") {
+			w.capture = isJSONContentType(contentType)
+		}
+	}
+	if !w.capture {
 		return
 	}
 	limit := w.responseBodyLimit + 1

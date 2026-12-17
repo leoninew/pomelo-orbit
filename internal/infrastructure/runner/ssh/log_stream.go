@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"golang.org/x/crypto/ssh"
+
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/stream"
 )
@@ -33,9 +35,20 @@ func (r *Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmen
 		return err
 	}
 	defer func() { _ = session.Close() }()
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = session.Signal(ssh.SIGTERM)
+		_ = session.Close()
+	})
+	defer stopCancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var diagnostic stream.Diagnostic
 	session.Stdout, session.Stderr = output, &diagnostic
 	if err := session.Run(command); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if detail := strings.TrimSpace(diagnostic.String()); detail != "" {
 			return fmt.Errorf("follow SSH container logs: %w: %s", err, detail)
 		}

@@ -5,9 +5,11 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/leoninew/pomelo-orbit/internal/api/http/requestid"
 	logdto "github.com/leoninew/pomelo-orbit/internal/application/logstream/dto"
 	logstream "github.com/leoninew/pomelo-orbit/internal/application/logstream/usecase"
@@ -19,9 +21,18 @@ const logHeartbeatInterval = 15 * time.Second
 const logWriteTimeout = 10 * time.Second
 
 func WriteLogStream(c *gin.Context, subscription logstream.Subscription) {
+	closeSubscription := sync.OnceFunc(func() {
+		if subscription.Close != nil {
+			_ = subscription.Close()
+		}
+	})
+	defer closeSubscription()
+	if subscription.Run == nil {
+		WriteError(c, apperror.New(apperror.KindInternal, "Log stream subscription is not configured"))
+		return
+	}
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
-	defer func() { _ = subscription.Close() }()
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("X-Accel-Buffering", "no")
@@ -47,7 +58,15 @@ func WriteLogStream(c *gin.Context, subscription logstream.Subscription) {
 	events := make(chan logdto.Event, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- subscription.Run(ctx, func(event logdto.Event) error {
+		var runErr error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				runErr = apperror.Wrap(apperror.KindInternal, "Log stream failed unexpectedly", fmt.Errorf("panic: %v", recovered))
+			}
+			done <- runErr
+			close(events)
+		}()
+		runErr = subscription.Run(ctx, func(event logdto.Event) error {
 			select {
 			case events <- event:
 				return nil
@@ -55,9 +74,12 @@ func WriteLogStream(c *gin.Context, subscription logstream.Subscription) {
 				return ctx.Err()
 			}
 		})
-		close(events)
 	}()
-	defer func() { cancel(); _ = subscription.Close(); <-done }()
+	defer func() {
+		cancel()
+		closeSubscription()
+		<-done
+	}()
 	ticker := time.NewTicker(logHeartbeatInterval)
 	defer ticker.Stop()
 	for {

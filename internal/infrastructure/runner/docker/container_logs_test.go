@@ -10,6 +10,7 @@ import (
 
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
 type logRunner struct {
@@ -80,11 +81,48 @@ func TestContainerLogFollowDoesNotRequireComposeWorkspace(t *testing.T) {
 			if request.Since != "" {
 				want = append(want, "--since", request.Since)
 			} else {
-				want = append(want, "--tail", "200", "web")
+				want = append(want, "--tail", "200", "--", "web")
 			}
 			if !reflect.DeepEqual(runner.command, want) {
-				t.Fatalf("command=%v", runner.command)
+				t.Fatalf("command=%v, want=%v", runner.command, want)
 			}
 		})
+	}
+}
+
+func TestContainerLogsGuardsAndStates(t *testing.T) {
+	ctx := t.Context()
+
+	// Nil runner guard.
+	if _, _, err := NewContainerLogs(nil).ContainerStates(ctx, environmentport.Target{}, "svc", ""); !apperror.IsKind(err, apperror.KindInternal) {
+		t.Fatalf("nil runner ContainerStates err = %v, want KindInternal", err)
+	}
+	if err := NewContainerLogs(nil).Follow(ctx, environmentport.Target{}, deploymentport.ContainerLogRequest{Project: "svc"}, io.Discard); !apperror.IsKind(err, apperror.KindInternal) {
+		t.Fatalf("nil runner Follow err = %v, want KindInternal", err)
+	}
+
+	// Empty project & negative tail guards.
+	runner := &logRunner{}
+	if _, _, err := NewContainerLogs(runner).ContainerStates(ctx, environmentport.Target{}, "   ", ""); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("empty project err = %v, want KindValidation", err)
+	}
+	if err := NewContainerLogs(runner).Follow(ctx, environmentport.Target{}, deploymentport.ContainerLogRequest{Project: "   "}, io.Discard); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("empty Follow project err = %v, want KindValidation", err)
+	}
+	if err := NewContainerLogs(runner).Follow(ctx, environmentport.Target{}, deploymentport.ContainerLogRequest{Project: "svc", Tail: -1}, io.Discard); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("negative tail err = %v, want KindValidation", err)
+	}
+
+	// State parsing distinguishes running vs exited containers.
+	runner.output = "{\"ID\":\"c1\",\"State\":\"exited\"}\n{\"ID\":\"c2\",\"State\":\"exited\"}"
+	ids, anyRunning, err := NewContainerLogs(runner).ContainerStates(ctx, environmentport.Target{}, "svc", "")
+	if err != nil || len(ids) != 2 || anyRunning {
+		t.Fatalf("exited states ids=%v anyRunning=%v err=%v", ids, anyRunning, err)
+	}
+
+	runner.output = "{\"ID\":\"c1\",\"State\":\"exited\"}\n{\"ID\":\"c2\",\"State\":\"running\"}"
+	ids, anyRunning, err = NewContainerLogs(runner).ContainerStates(ctx, environmentport.Target{}, "svc", "")
+	if err != nil || len(ids) != 2 || !anyRunning {
+		t.Fatalf("mixed states ids=%v anyRunning=%v err=%v", ids, anyRunning, err)
 	}
 }

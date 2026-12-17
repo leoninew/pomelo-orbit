@@ -34,6 +34,15 @@ func (r *stageLogReader) Read(ctx context.Context, offset int64, limit int) ([]b
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
+	if offset < 0 {
+		return nil, false, errors.New("log read offset must be non-negative")
+	}
+	if limit <= 0 {
+		return nil, false, errors.New("log read limit must be positive")
+	}
+	if r == nil || r.client == nil {
+		return nil, false, errors.New("stage log reader is not configured")
+	}
 	file, err := openStageLogFile(ctx, r.platform, func() (*sftp.File, error) { return r.client.Open(r.path) })
 	if os.IsNotExist(err) {
 		return nil, false, nil
@@ -46,8 +55,11 @@ func (r *stageLogReader) Read(ctx context.Context, offset int64, limit int) ([]b
 	if err != nil {
 		return nil, true, err
 	}
+	if !info.Mode().IsRegular() {
+		return nil, true, errors.New("log path is not a regular file")
+	}
 	if offset > info.Size() {
-		return nil, true, errors.New("log file was truncated")
+		return nil, true, logport.ErrLogTruncated
 	}
 	buffer := make([]byte, limit)
 	n, err := file.ReadAt(buffer, offset)
@@ -57,4 +69,11 @@ func (r *stageLogReader) Read(ctx context.Context, offset int64, limit int) ([]b
 	return buffer[:n], true, err
 }
 
-func (r *stageLogReader) Close() error { r.once.Do(r.cleanup); return nil }
+func (r *stageLogReader) Close() error {
+	r.once.Do(func() {
+		if r.cleanup != nil {
+			r.cleanup()
+		}
+	})
+	return nil
+}

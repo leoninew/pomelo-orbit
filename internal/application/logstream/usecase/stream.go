@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
@@ -16,10 +17,11 @@ import (
 )
 
 const (
-	ChunkSize       = 32 * 1024
-	PollInterval    = 250 * time.Millisecond
-	RecheckInterval = 2 * time.Second
-	DrainInterval   = 3 * time.Second
+	ChunkSize           = 32 * 1024
+	PollInterval        = 250 * time.Millisecond
+	RecheckInterval     = 2 * time.Second
+	DrainInterval       = 3 * time.Second
+	maxEncodedCursorLen = 1024
 )
 
 type Subscription struct {
@@ -48,6 +50,9 @@ func DecodeCursor(value, source string) (int64, error) {
 	if value == "" {
 		return 0, nil
 	}
+	if len(value) > maxEncodedCursorLen {
+		return 0, apperror.New(apperror.KindValidation, "Invalid log cursor")
+	}
 	data, err := base64.RawURLEncoding.DecodeString(value)
 	var cursor fileCursor
 	if err != nil || len(data) > 512 || json.Unmarshal(data, &cursor) != nil {
@@ -67,6 +72,12 @@ func DecodeCursor(value, source string) (int64, error) {
 type State func(context.Context) (string, error)
 
 func File(source, cursor, initialStatus string, reader logport.Reader, state State) (Subscription, error) {
+	if reader == nil || state == nil {
+		if reader != nil {
+			_ = reader.Close()
+		}
+		return Subscription{}, apperror.New(apperror.KindInternal, "Log stream dependencies are not configured")
+	}
 	offset, err := DecodeCursor(cursor, source)
 	if err != nil {
 		_ = reader.Close()
@@ -74,9 +85,13 @@ func File(source, cursor, initialStatus string, reader logport.Reader, state Sta
 	}
 	return Subscription{SourceId: source, Status: initialStatus, Close: reader.Close, Run: func(ctx context.Context, emit logdto.Emit) error {
 		currentStatus := initialStatus
-		lastCheck := time.Time{}
-		quietSince := time.Now()
+		now := time.Now()
+		lastCheck := now
+		quietSince := now
 		terminalSince := time.Time{}
+		if status.WorkStatusIsComplete(currentStatus) {
+			terminalSince = now
+		}
 		waiting := false
 		for {
 			if err := ctx.Err(); err != nil {
@@ -95,6 +110,12 @@ func File(source, cursor, initialStatus string, reader logport.Reader, state Sta
 			}
 			data, exists, err := reader.Read(ctx, offset, ChunkSize)
 			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if errors.Is(err, logport.ErrLogTruncated) {
+					return apperror.New(apperror.KindConflict, "Log file was truncated; reopen logs")
+				}
 				return apperror.Wrap(apperror.KindUnavailable, "Failed to read log stream", err)
 			}
 			if len(data) > 0 {

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	pipelinerunsvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/usecase"
 	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/storage/local/executionlog"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -254,5 +257,80 @@ func TestHandlerOutputsArtifactsAndBadJSON(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Fatalf("%s %s status = %d, want %d; body = %s", tc.method, tc.path, rec.Code, tc.want, rec.Body.String())
 		}
+	}
+}
+
+type sseStageRunStore struct {
+	*stubPipelineRunStore
+	stage model.PipelineStageRun
+}
+
+func (s *sseStageRunStore) ListPipelineStageRuns(context.Context, string, string) ([]model.PipelineStageRun, error) {
+	return []model.PipelineStageRun{s.stage}, nil
+}
+
+func (s *sseStageRunStore) PipelineStageRun(context.Context, string, string) (model.PipelineStageRun, error) {
+	return s.stage, nil
+}
+
+type ssePipelineWorkspace struct {
+	stubWorkspace
+	logPath string
+}
+
+func (w ssePipelineWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
+	return w, nil
+}
+
+func (w ssePipelineWorkspace) StageLogPath(string, string) string {
+	return w.logPath
+}
+
+func TestHandlerStreamStageLogAuthValidationAndSSE(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "stage.log")
+	if err := os.WriteFile(logPath, []byte("stage-hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	envId, targetType, rev1 := "env-1", model.EnvironmentTargetTypeLocal, int64(1)
+	runStore := &sseStageRunStore{
+		stubPipelineRunStore: &stubPipelineRunStore{
+			run: model.PipelineRun{
+				Id:                        "run-1",
+				Status:                    status.WorkStatusRunning,
+				EnvironmentId:             &envId,
+				EnvironmentTargetType:     &targetType,
+				EnvironmentTargetRevision: &rev1,
+			},
+		},
+		stage: model.PipelineStageRun{Id: "stage-1", PipelineRunId: "run-1", StageId: "s-1", Status: status.WorkStatusRunning},
+	}
+	target := environmentport.Target{
+		Environment: model.Environment{Id: envId, ProjectId: "proj-1", WorkspaceRoot: t.TempDir(), TargetRevision: rev1},
+		Access:      model.EnvironmentAccess{Id: "acc-1", TargetType: targetType, Revision: 1},
+	}
+	svc := pipelinerunsvc.New(nil, nil, stubProjectReader{}, nil, nil, runStore, nil, nil, stubTargetResolver{target: target}, nil, nil, ssePipelineWorkspace{logPath: logPath}, nil, executionlog.Store{})
+	handler, token := newTestHandler(t, svc)
+	router := gin.New()
+	router.GET("/api/pipeline-run/:run_id/stage/:stage_run_id/log/stream", handler.StreamStageLog)
+
+	url := "/api/pipeline-run/run-1/stage/stage-1/log/stream?project_id=proj-1"
+	if rec := performRequest(router, http.MethodGet, url, "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth status = %d, want 401", rec.Code)
+	}
+	if rec := performRequest(router, http.MethodGet, url+"&cursor=!!!bad!!!", "", token); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad cursor status = %d, want 400 body=%s", rec.Code, rec.Body.String())
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	req := httptest.NewRequest(http.MethodGet, url, nil).WithContext(ctx)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	cancel()
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("stage SSE status=%d ct=%q body=%s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"type":"ready"`) || !strings.Contains(rec.Body.String(), `"type":"chunk"`) {
+		t.Fatalf("missing ready/chunk events: %s", rec.Body.String())
 	}
 }

@@ -30,7 +30,9 @@ func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runI
 		}
 		if currentTarget.Environment.Id != environment.Id ||
 			currentTarget.Environment.TargetRevision != environment.TargetRevision ||
+			currentTarget.Environment.WorkspaceRoot != environment.WorkspaceRoot ||
 			currentTarget.Access.Id != initialTarget.Access.Id ||
+			currentTarget.Access.TargetType != initialTarget.Access.TargetType ||
 			currentTarget.Access.Revision != initialTarget.Access.Revision ||
 			(initialTarget.IsSSH() && (!currentTarget.IsSSH() ||
 				currentTarget.Access.SSH.CredentialId != initialTarget.Access.SSH.CredentialId ||

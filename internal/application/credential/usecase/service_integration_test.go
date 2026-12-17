@@ -24,7 +24,7 @@ func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
 	service, database := newCredentialIntegrationService(t)
 	defer func() { _ = database.Close() }()
 	ctx := context.Background()
-	plainData := "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n"
+	plainData := "ghp_secret_token_12345"
 
 	created, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "GitHub Token", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitHubToken, Data: plainData})
 	if err != nil {
@@ -68,6 +68,16 @@ func TestCredentialServiceEncryptsExportsAndRejectsDuplicates(t *testing.T) {
 	name := "GitHub Token"
 	if _, err := service.UpdateCredential(ctx, ciTestUserId, ciTestProjectId, other.Id, credentialdto.CredentialUpdateInput{Name: &name}); err == nil || !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("expected duplicate credential update conflict, got %v", err)
+	}
+
+	sshKey := "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n"
+	sshCreated, err := service.CreateCredential(ctx, ciTestUserId, credentialdto.CredentialCreateInput{ProjectId: ciTestProjectId, Name: "Deploy SSH Key", Type: model.CredentialTypeGit, Subtype: model.CredentialSubtypeGitSSH, Data: sshKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshExported, err := service.ExportCredential(ctx, ciTestUserId, ciTestProjectId, sshCreated.Id)
+	if err != nil || sshExported.Data != sshKey {
+		t.Fatalf("expected multiline git_ssh export round-trip, got %+v, err=%v", sshExported, err)
 	}
 
 	if _, err := database.ExecContext(ctx, `UPDATE repository SET git_credential_id = ? WHERE id = ?`, created.Id, "01M327332NTE0VY4S5YRWJ2HZR"); err != nil {
@@ -155,6 +165,9 @@ func newCredentialIntegrationService(t *testing.T) (Service, *sql.DB) {
 	}
 	database.SetMaxOpenConns(1)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
 	service := New(

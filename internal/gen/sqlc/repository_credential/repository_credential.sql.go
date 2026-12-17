@@ -18,9 +18,9 @@ WHERE project_id IS NULL
   AND type IN ('git', 'registry')
   AND (CAST(? AS CHAR) IS NULL OR type = ?)
   AND (CAST(? AS CHAR) IS NULL
-    OR name LIKE ?
-    OR type LIKE ?
-    OR subtype LIKE ?)
+    OR LOWER(name) LIKE ?
+    OR LOWER(type) LIKE ?
+    OR LOWER(subtype) LIKE ?)
 `
 
 type CountRepositoryCredentialsParams struct {
@@ -72,16 +72,19 @@ func (q *Queries) CreateRepositoryCredential(ctx context.Context, arg CreateRepo
 	return err
 }
 
-const deleteRepositoryCredential = `-- name: DeleteRepositoryCredential :exec
+const deleteRepositoryCredential = `-- name: DeleteRepositoryCredential :execrows
 DELETE FROM repository_credential
 WHERE id = ?
   AND project_id IS NULL
   AND type IN ('git', 'registry')
 `
 
-func (q *Queries) DeleteRepositoryCredential(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteRepositoryCredential, id)
-	return err
+func (q *Queries) DeleteRepositoryCredential(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRepositoryCredential, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const gitCredentialById = `-- name: GitCredentialById :one
@@ -141,9 +144,9 @@ WHERE project_id IS NULL
   AND type IN ('git', 'registry')
   AND (CAST(? AS CHAR) IS NULL OR type = ?)
   AND (CAST(? AS CHAR) IS NULL
-    OR name LIKE ?
-    OR type LIKE ?
-    OR subtype LIKE ?)
+    OR LOWER(name) LIKE ?
+    OR LOWER(type) LIKE ?
+    OR LOWER(subtype) LIKE ?)
 ORDER BY id DESC
 LIMIT ? OFFSET ?
 `
@@ -310,7 +313,7 @@ func (q *Queries) RepositoryCredentialByName(ctx context.Context, name string) (
 	return i, err
 }
 
-const updateRepositoryCredential = `-- name: UpdateRepositoryCredential :exec
+const updateRepositoryCredential = `-- name: UpdateRepositoryCredential :execrows
 UPDATE repository_credential
 SET name = ?, encrypted_data = ?, revision = ?,
     updated_at = ?
@@ -327,13 +330,16 @@ type UpdateRepositoryCredentialParams struct {
 	Id            string    `db:"id"`
 }
 
-func (q *Queries) UpdateRepositoryCredential(ctx context.Context, arg UpdateRepositoryCredentialParams) error {
-	_, err := q.db.ExecContext(ctx, updateRepositoryCredential,
+func (q *Queries) UpdateRepositoryCredential(ctx context.Context, arg UpdateRepositoryCredentialParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateRepositoryCredential,
 		arg.Name,
 		arg.EncryptedData,
 		arg.Revision,
 		arg.UpdatedAt,
 		arg.Id,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

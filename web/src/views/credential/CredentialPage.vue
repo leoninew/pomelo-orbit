@@ -1,69 +1,111 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" aria-label="凭据工具栏">
+    <div class="app-toolbar-simple" role="toolbar" :aria-label="t('credential.toolbar')">
       <SearchControl
         v-model="searchText"
-        placeholder="搜索凭据名称"
-        :loading="status === 'loading'"
+        :placeholder="t('credential.searchPlaceholder')"
+        :disabled="!projectId || operating"
+        :loading="listLoading"
         @search="handleSearch"
       />
       <SelectControl
         :model-value="typeFilter"
-        :options="credentialTypeOptions"
-        :disabled="status === 'loading'"
-        aria-label="按凭据类型筛选"
-        placeholder="全部类型"
+        :options="typeOptions"
+        :disabled="!projectId || listLoading || operating"
+        :aria-label="t('credential.typeFilterAriaLabel')"
+        :placeholder="t('credential.allTypes')"
         width-class="w-40"
         @update:model-value="changeTypeFilter($event as CredentialType | '')"
       />
       <div class="flex items-center gap-3">
-        <button class="app-button" @click="triggerImport">
-          <Upload class="size-4" />
-          导入
+        <button
+          type="button"
+          class="app-button"
+          :disabled="!projectId || operating"
+          @click="triggerImport"
+        >
+          <Upload class="size-4" aria-hidden="true" />
+          {{ t('common.import') }}
         </button>
-        <button class="app-button-primary" @click="openCreateModal">
-          <Plus class="size-4" />
-          创建
+        <button
+          type="button"
+          class="app-button-primary"
+          :disabled="!projectId || operating"
+          @click="openCreateModal"
+        >
+          <Plus class="size-4" aria-hidden="true" />
+          {{ t('common.create') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </div>
 
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="text-center py-16 text-destructive">
-        <p class="text-sm">{{ error || '加载失败' }}</p>
+      <AppEmptyState v-if="!projectId" :message="t('credential.selectProjectFirst')" />
+      <AppLoadingState v-else-if="listLoading" />
+      <div v-else-if="listError" class="flex flex-col items-center gap-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ listError }}</p>
+        <button type="button" class="app-button" :disabled="listLoading" @click="fetchCredentials">
+          {{ t('common.retry') }}
+        </button>
       </div>
-      <AppEmptyState v-else-if="credentials.length === 0" />
+      <AppEmptyState v-else-if="credentials.length === 0" :message="t('credential.empty')" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table min-w-[880px]">
+        <table class="app-data-table table-fixed min-w-[880px]">
+          <colgroup>
+            <col class="w-[24%]" />
+            <col class="w-[14%]" />
+            <col class="w-[18%]" />
+            <col class="w-[16%]" />
+            <col class="w-[16%]" />
+            <col class="w-[12%]" />
+          </colgroup>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>类型</th>
-              <th>子类</th>
-              <th>创建时间</th>
-              <th>更新时间</th>
-              <th>操作</th>
+              <th>{{ t('credential.fields.name') }}</th>
+              <th>{{ t('credential.fields.type') }}</th>
+              <th>{{ t('credential.fields.subtype') }}</th>
+              <th>{{ t('common.createdAt') }}</th>
+              <th>{{ t('common.updatedAt') }}</th>
+              <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="cred in credentials" :key="cred.id">
-              <td>
-                <router-link :to="`/repository-credential/${cred.id}`" class="app-link">
-                  {{ cred.name }}
-                </router-link>
+              <td class="overflow-hidden">
+                <AppTruncatedText :text="cred.name" as-child>
+                  <router-link
+                    :to="{ name: 'CredentialDetail', params: { id: cred.id } }"
+                    class="app-link"
+                  >
+                    {{ cred.name }}
+                  </router-link>
+                </AppTruncatedText>
               </td>
-              <td>{{ credentialTypeLabel(cred.type) }}</td>
+              <td>{{ credentialTypeLabel(cred.type, t) }}</td>
               <td>
                 <span class="text-sm text-muted-foreground">
-                  {{ credentialSubtypeLabel(cred.type, cred.subtype) }}
+                  {{ credentialSubtypeLabel(cred.type, cred.subtype, t) }}
                 </span>
               </td>
               <td class="text-foreground"><AppTableTime :time="cred.created_at" /></td>
               <td class="text-foreground"><AppTableTime :time="cred.updated_at" /></td>
-              <td class="app-table-actions">
-                <button class="app-link mr-3" @click="openEditModal(cred)">编辑</button>
-                <button class="app-link-danger" @click="confirmDelete(cred.id)">删除</button>
+              <td class="app-table-actions whitespace-nowrap">
+                <button
+                  type="button"
+                  class="app-link mr-3"
+                  :disabled="operating"
+                  @click="openEditModal(cred)"
+                >
+                  {{ t('common.edit') }}
+                </button>
+                <button
+                  type="button"
+                  class="app-link-danger"
+                  :disabled="operating"
+                  @click="openDeleteDialog(cred)"
+                >
+                  {{ t('common.delete') }}
+                </button>
               </td>
             </tr>
           </tbody>
@@ -71,6 +113,7 @@
       </div>
 
       <ListPagination
+        v-if="!listLoading && !listError && Boolean(projectId) && credentials.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -83,561 +126,472 @@
     <input ref="fileInput" type="file" accept=".json" class="hidden" @change="handleFileImport" />
   </div>
 
-  <AppDialog
-    v-model:open="showCredentialDialog"
-    :title="isEditing ? '编辑凭据' : '创建凭据'"
-    width-class="w-[min(600px,calc(100vw-32px))]"
-  >
-    <div class="space-y-4">
-      <div class="space-y-1.5">
-        <label class="app-field-label block">
-          名称
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="form.name"
-          type="text"
-          placeholder="输入凭据名称"
-          :class="errors.name ? 'app-input-error' : ''"
-          :aria-invalid="errors.name ? 'true' : undefined"
-          @input="errors.name = ''"
-        />
-        <p v-if="errors.name" class="app-field-error">{{ errors.name }}</p>
-      </div>
-      <div class="space-y-1.5">
-        <label for="credential-type" class="app-field-label block">
-          类型
-          <span v-if="!isEditing" class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-if="isEditing"
-          id="credential-type"
-          :model-value="credentialTypeLabel(form.type)"
-          disabled
-        />
-        <SelectControl
-          v-else
-          id="credential-type"
-          :model-value="form.type"
-          :options="credentialTypeOptions"
-          :invalid="!!errors.type"
-          :aria-invalid="!!errors.type"
-          :aria-describedby="errors.type ? 'credential-type-error' : undefined"
-          placeholder="选择凭据类型"
-          @update:model-value="setFormType($event as CredentialType | '')"
-        />
-        <p v-if="errors.type" id="credential-type-error" class="app-field-error">
-          {{ errors.type }}
-        </p>
-      </div>
-      <div v-if="form.type === 'git'" class="space-y-1.5">
-        <label for="credential-subtype" class="app-field-label block">
-          子类
-          <span v-if="!isEditing" class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-if="isEditing"
-          id="credential-subtype"
-          :model-value="credentialSubtypeLabel(form.type, form.subtype)"
-          disabled
-        />
-        <SelectControl
-          v-else
-          id="credential-subtype"
-          v-model="form.subtype"
-          :options="gitCredentialSubtypeOptions"
-          :invalid="!!errors.subtype"
-          :aria-invalid="!!errors.subtype"
-          :aria-describedby="errors.subtype ? 'credential-subtype-error' : undefined"
-          placeholder="选择凭据子类"
-          @update:model-value="clearSubtypeErrors"
-        />
-        <p v-if="errors.subtype" id="credential-subtype-error" class="app-field-error">
-          {{ errors.subtype }}
-        </p>
-      </div>
-      <div class="space-y-1.5">
-        <label class="app-field-label block">
-          凭据内容
-          <span class="text-destructive">*</span>
-        </label>
-        <AppTextarea
-          v-model="form.data"
-          rows="8"
-          :placeholder="credentialDataPlaceholder(form.type, form.subtype)"
-          :class="errors.data ? 'app-input-error' : ''"
-          :aria-invalid="errors.data ? 'true' : undefined"
-          @input="errors.data = ''"
-        />
-        <p v-if="errors.data" class="app-field-error">{{ errors.data }}</p>
-        <p v-if="form.type === 'registry'" class="app-field-hint">格式：用户名:密码或令牌</p>
-      </div>
-    </div>
-    <p v-if="credentialSubmitError" class="app-field-error mt-3" role="alert">
-      {{ credentialSubmitError }}
-    </p>
-    <template #footer>
-      <AppDialogActions
-        :busy="operating"
-        @cancel="showCredentialDialog = false"
-        @confirm="handleModalOk"
-      />
-    </template>
-  </AppDialog>
+  <CredentialFormDialog
+    :open="showCredentialDialog"
+    :mode="dialogMode"
+    :initial-type="typeFilter"
+    :credential="editingCredential"
+    :busy="operating"
+    :submit-error="credentialSubmitError"
+    @update:open="handleFormDialogOpenChange"
+    @submit="handleFormSubmit"
+  />
 
-  <AppDialog
-    v-model:open="showDeleteDialog"
-    title="确认删除"
-    width-class="w-[min(420px,calc(100vw-32px))]"
-  >
-    <p class="text-sm text-foreground">确定要删除这个凭据吗？此操作不可恢复。</p>
-    <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-      {{ deleteSubmitError }}
-    </p>
-    <template #footer>
-      <AppDialogActions
-        :busy="operating"
-        variant="destructive"
-        @cancel="showDeleteDialog = false"
-        @confirm="handleDelete"
-      />
-    </template>
-  </AppDialog>
+  <CredentialImportDialog
+    :open="showImportDialog"
+    :initial-data="pendingImportData"
+    :busy="operating"
+    :submit-error="importSubmitError"
+    @update:open="handleImportDialogOpenChange"
+    @submit="handleImportSubmit"
+  />
 
-  <AppDialog
-    v-model:open="showImportDialog"
-    title="导入凭据"
-    width-class="w-[min(600px,calc(100vw-32px))]"
-  >
-    <div class="space-y-4">
-      <div class="space-y-1.5">
-        <label class="app-field-label block">
-          名称
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="importForm.name"
-          type="text"
-          placeholder="输入凭据名称"
-          :class="importErrors.name ? 'app-input-error' : ''"
-          :aria-invalid="importErrors.name ? 'true' : undefined"
-          @input="importErrors.name = ''"
-        />
-        <p v-if="importErrors.name" class="app-field-error">{{ importErrors.name }}</p>
-      </div>
-      <div class="space-y-1.5">
-        <label for="import-credential-type" class="app-field-label block">
-          类型
-          <span class="text-destructive">*</span>
-        </label>
-        <SelectControl
-          id="import-credential-type"
-          :model-value="importForm.type"
-          :options="credentialTypeOptions"
-          :invalid="!!importErrors.type"
-          :aria-invalid="!!importErrors.type"
-          :aria-describedby="importErrors.type ? 'import-credential-type-error' : undefined"
-          placeholder="选择凭据类型"
-          @update:model-value="setImportType($event as CredentialType | '')"
-        />
-        <p v-if="importErrors.type" id="import-credential-type-error" class="app-field-error">
-          {{ importErrors.type }}
-        </p>
-      </div>
-      <div v-if="importForm.type === 'git'" class="space-y-1.5">
-        <label for="import-credential-subtype" class="app-field-label block">
-          子类
-          <span class="text-destructive">*</span>
-        </label>
-        <SelectControl
-          id="import-credential-subtype"
-          v-model="importForm.subtype"
-          :options="gitCredentialSubtypeOptions"
-          :invalid="!!importErrors.subtype"
-          :aria-invalid="!!importErrors.subtype"
-          :aria-describedby="importErrors.subtype ? 'import-credential-subtype-error' : undefined"
-          placeholder="选择凭据子类"
-          @update:model-value="clearImportSubtypeErrors"
-        />
-        <p v-if="importErrors.subtype" id="import-credential-subtype-error" class="app-field-error">
-          {{ importErrors.subtype }}
-        </p>
-      </div>
-      <div class="space-y-1.5">
-        <label class="app-field-label block">
-          凭据内容
-          <span class="text-destructive">*</span>
-        </label>
-        <AppTextarea
-          v-model="importForm.data"
-          rows="8"
-          :placeholder="credentialDataPlaceholder(importForm.type, importForm.subtype)"
-          :class="importErrors.data ? 'app-input-error' : ''"
-          :aria-invalid="importErrors.data ? 'true' : undefined"
-          @input="importErrors.data = ''"
-        />
-        <p v-if="importErrors.data" class="app-field-error">
-          {{ importErrors.data }}
-        </p>
-        <p v-if="importForm.type === 'registry'" class="app-field-hint">格式：用户名:密码或令牌</p>
-      </div>
-    </div>
-    <p v-if="importSubmitError" class="app-field-error mt-3" role="alert">
-      {{ importSubmitError }}
-    </p>
-    <template #footer>
-      <AppDialogActions
-        :busy="operating"
-        @cancel="showImportDialog = false"
-        @confirm="handleImportOk"
-      />
-    </template>
-  </AppDialog>
+  <CredentialDeleteDialog
+    :open="Boolean(pendingDelete)"
+    :credential-name="pendingDelete?.name"
+    :busy="operating"
+    :submit-error="deleteSubmitError"
+    @update:open="handleDeleteDialogOpenChange"
+    @confirm="handleDelete"
+  />
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import AppTextarea from '@/components/ui/AppTextarea.vue';
   import { Plus, Upload } from '@lucide/vue';
-  import { computed, nextTick, reactive, ref, watch } from 'vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { credentialApi } from '@/api/credential/credential';
-  import {
-    credentialDataError,
-    credentialDataPlaceholder,
-    credentialSubtypeLabel,
-    credentialTypeLabel,
-    credentialTypeOptions,
-    defaultCredentialSubtype,
-    gitCredentialSubtypeOptions,
-    normalizeCredentialSubtype,
-    validateCredentialForm,
-    type CredentialFormErrors,
-    type CredentialType,
-  } from './credentialForm';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
+  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import SelectControl from '@/components/ui/SelectControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useProjectStore } from '@/stores/project';
   import type {
     CredentialImportReq,
     CredentialResp,
   } from '@/gen/proto/orbit/v1/credential/credential';
-  import { ToolbarRoot } from 'reka-ui';
+  import { useProjectStore } from '@/stores/project';
+  import CredentialDeleteDialog from './components/CredentialDeleteDialog.vue';
+  import CredentialFormDialog, {
+    type CredentialFormSubmitPayload,
+  } from './components/CredentialFormDialog.vue';
+  import CredentialImportDialog from './components/CredentialImportDialog.vue';
+  import {
+    credentialSubtypeLabel,
+    credentialTypeLabel,
+    getCredentialTypeOptions,
+    isAbortError,
+    parseCredentialImportJson,
+    type CredentialType,
+  } from './credentialForm';
 
+  const { t } = useI18n();
   const toast = useToast();
   const router = useRouter();
   const projectStore = useProjectStore();
-  const { status, error, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const projectId = computed(() => projectStore.activeProjectId);
+  const typeOptions = computed(() => getCredentialTypeOptions(t));
 
   const credentials = ref<CredentialResp[]>([]);
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
+  const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
   const searchText = ref('');
+  const appliedSearch = ref('');
   const typeFilter = ref<CredentialType | ''>('');
+  const listLoading = ref(false);
+  const listError = ref('');
+  const operating = ref(false);
 
   const fileInput = ref<HTMLInputElement>();
   const showCredentialDialog = ref(false);
-  const showDeleteDialog = ref(false);
-  const showImportDialog = ref(false);
-  const isEditing = ref(false);
-  const currentId = ref('');
-  const pendingDeleteId = ref('');
-
-  const form = reactive({
-    name: '',
-    type: '',
-    subtype: '',
-    data: '',
-  });
-  const errors = reactive<CredentialFormErrors>({ name: '', type: '', subtype: '', data: '' });
+  const dialogMode = ref<'create' | 'edit'>('create');
+  const editingCredential = ref<CredentialResp>();
   const credentialSubmitError = ref('');
-  const deleteSubmitError = ref('');
-  const importSubmitError = ref('');
-  const importForm = reactive<CredentialImportReq>({
-    version: '',
-    name: '',
-    type: '',
-    subtype: '',
-    data: '',
-  });
-  const importErrors = reactive<CredentialFormErrors>({
-    name: '',
-    type: '',
-    subtype: '',
-    data: '',
-  });
 
-  function validateModalForm() {
-    if (isEditing.value) {
-      errors.name = form.name.trim() ? '' : '请输入凭据名称';
-      errors.type = '';
-      errors.subtype = '';
-      errors.data = credentialDataError(form.type, form.data);
-      return !errors.name && !errors.data;
-    }
-    const result = validateCredentialForm(form);
-    Object.assign(errors, result.errors);
-    return result.valid;
-  }
+  const showImportDialog = ref(false);
+  const pendingImportData = ref<CredentialImportReq>();
+  const importSubmitError = ref('');
+
+  const pendingDelete = ref<CredentialResp>();
+  const deleteSubmitError = ref('');
+
+  let active = true;
+  let listSeq = 0;
+  let opSeq = 0;
+  let listAbort: AbortController | undefined;
+  let opAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    listSeq += 1;
+    opSeq += 1;
+    listAbort?.abort();
+    listAbort = undefined;
+    opAbort?.abort();
+    opAbort = undefined;
+    pendingImportData.value = undefined;
+  });
 
   async function fetchCredentials() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error('请先选择项目');
+    const currentProject = projectId.value;
+    const selectedType = typeFilter.value;
+    const seq = ++listSeq;
+    listAbort?.abort();
+    listAbort = undefined;
+    if (!currentProject) {
+      credentials.value = [];
+      pagination.total = 0;
+      listLoading.value = false;
+      listError.value = '';
       return;
     }
-    const selectedType = typeFilter.value;
+    const controller = new AbortController();
+    listAbort = controller;
+    listLoading.value = true;
+    listError.value = '';
     try {
-      await execute(async () => {
-        const res = await credentialApi.list(projectId, {
+      const res = await credentialApi.list(
+        currentProject,
+        {
           page: pagination.current,
           per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
+          search: appliedSearch.value || undefined,
           type: selectedType || undefined,
-        });
-        if (projectStore.activeProjectId !== projectId || typeFilter.value !== selectedType) {
-          return;
-        }
-        credentials.value = res.items;
-        pagination.total = res.total;
-      });
-    } catch {
-      toast.error('获取凭据列表失败');
+        },
+        controller.signal
+      );
+      if (
+        !active ||
+        seq !== listSeq ||
+        projectId.value !== currentProject ||
+        typeFilter.value !== selectedType
+      ) {
+        return;
+      }
+      credentials.value = res.items;
+      pagination.total = res.total;
+    } catch (error) {
+      if (!active || seq !== listSeq || projectId.value !== currentProject || isAbortError(error)) {
+        return;
+      }
+      listError.value = error instanceof Error ? error.message : t('credential.loadFailed');
+    } finally {
+      if (listAbort === controller) {
+        listAbort = undefined;
+      }
+      if (active && seq === listSeq) {
+        listLoading.value = false;
+      }
     }
   }
 
   function handleSearch() {
+    appliedSearch.value = searchText.value.trim();
     pagination.current = 1;
-    fetchCredentials();
+    void fetchCredentials();
   }
 
   function changeTypeFilter(type: CredentialType | '') {
+    if (type === typeFilter.value) {
+      return;
+    }
     typeFilter.value = type;
-    handleSearch();
+    pagination.current = 1;
+    void fetchCredentials();
   }
 
   function goPage(p: number) {
+    if (p < 1 || p > totalPages.value || p === pagination.current) {
+      return;
+    }
     pagination.current = p;
-    fetchCredentials();
+    void fetchCredentials();
   }
 
   function handlePageSizeChange(pageSize: number) {
+    if (pageSize === pagination.pageSize) {
+      return;
+    }
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchCredentials();
+    void fetchCredentials();
   }
 
   function openCreateModal() {
-    isEditing.value = false;
-    currentId.value = '';
-    Object.assign(form, { name: '', data: '' });
-    setFormType(typeFilter.value || 'git');
-    errors.name = '';
+    if (!projectId.value || operating.value) {
+      return;
+    }
+    dialogMode.value = 'create';
+    editingCredential.value = undefined;
     credentialSubmitError.value = '';
     showCredentialDialog.value = true;
   }
 
-  async function openEditModal(record: CredentialResp) {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error('请先选择项目');
+  function openEditModal(record: CredentialResp) {
+    if (!projectId.value || operating.value) {
       return;
     }
+    dialogMode.value = 'edit';
+    editingCredential.value = record;
+    credentialSubmitError.value = '';
+    showCredentialDialog.value = true;
+  }
+
+  function handleFormDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    showCredentialDialog.value = nextOpen;
+    if (!nextOpen) {
+      editingCredential.value = undefined;
+      credentialSubmitError.value = '';
+    }
+  }
+
+  async function handleFormSubmit(payload: CredentialFormSubmitPayload) {
+    if (operating.value) {
+      return;
+    }
+    const currentProject = projectId.value;
+    if (!currentProject) {
+      credentialSubmitError.value = t('credential.selectProjectFirst');
+      return;
+    }
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
+    credentialSubmitError.value = '';
     try {
-      await executeOp(async () => {
-        const detail = await credentialApi.get(projectId, record.id);
-        if (projectStore.activeProjectId !== projectId) {
+      if (payload.mode === 'edit') {
+        const updated = await credentialApi.update(
+          currentProject,
+          payload.id,
+          payload.data,
+          controller.signal
+        );
+        if (!active || seq !== opSeq || projectId.value !== currentProject) {
           return;
         }
-        isEditing.value = true;
-        currentId.value = record.id;
-        Object.assign(form, {
-          name: detail.name,
-          type: detail.type,
-          subtype: detail.subtype,
-          data: detail.data,
-        });
-        Object.assign(errors, { name: '', type: '', subtype: '', data: '' });
+        showCredentialDialog.value = false;
+        editingCredential.value = undefined;
         credentialSubmitError.value = '';
-        showCredentialDialog.value = true;
-      });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '获取凭据详情失败');
-    }
-  }
-
-  function setFormType(type: CredentialType | '') {
-    form.type = type;
-    form.subtype = defaultCredentialSubtype(type);
-    errors.type = '';
-    clearSubtypeErrors();
-  }
-
-  function clearSubtypeErrors() {
-    errors.subtype = '';
-    errors.data = '';
-  }
-
-  function setImportType(type: CredentialType | '') {
-    importForm.type = type;
-    importForm.subtype = defaultCredentialSubtype(type);
-    importErrors.type = '';
-    clearImportSubtypeErrors();
-  }
-
-  function clearImportSubtypeErrors() {
-    importErrors.subtype = '';
-    importErrors.data = '';
-  }
-
-  async function handleModalOk() {
-    credentialSubmitError.value = '';
-    if (!validateModalForm()) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      credentialSubmitError.value = '请先选择项目';
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        if (isEditing.value) {
-          await credentialApi.update(projectId, currentId.value, {
-            name: form.name,
-            data: form.data,
-          });
-          toast.success('更新成功');
-          showCredentialDialog.value = false;
-          fetchCredentials();
+        toast.success(t('credential.updateSuccess'));
+        if (!appliedSearch.value && credentials.value.some((item) => item.id === updated.id)) {
+          credentials.value = credentials.value.map((item) =>
+            item.id === updated.id ? updated : item
+          );
         } else {
-          const created = await credentialApi.create(projectId, {
-            name: form.name,
-            type: form.type,
-            subtype: normalizeCredentialSubtype(form.type, form.subtype),
-            data: form.data,
-          });
-          toast.success('创建成功');
-          showCredentialDialog.value = false;
-          await router.push(`/repository-credential/${created.id}`);
+          void fetchCredentials();
         }
-      });
+        return;
+      }
+
+      const created = await credentialApi.create(currentProject, payload.data, controller.signal);
+      if (!active || seq !== opSeq || projectId.value !== currentProject) {
+        return;
+      }
+      showCredentialDialog.value = false;
+      credentialSubmitError.value = '';
+      toast.success(t('credential.createSuccess'));
+      await router.push({ name: 'CredentialDetail', params: { id: created.id } });
     } catch (error) {
-      credentialSubmitError.value = error instanceof Error ? error.message : '操作失败';
+      if (active && seq === opSeq && projectId.value === currentProject && !isAbortError(error)) {
+        credentialSubmitError.value =
+          error instanceof Error ? error.message : t('credential.saveFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
-  async function confirmDelete(id: string) {
-    pendingDeleteId.value = id;
+  function openDeleteDialog(record: CredentialResp) {
+    if (operating.value) {
+      return;
+    }
+    pendingDelete.value = record;
     deleteSubmitError.value = '';
-    (document.activeElement as HTMLElement)?.blur();
-    await nextTick();
-    showDeleteDialog.value = true;
+  }
+
+  function handleDeleteDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && !operating.value) {
+      pendingDelete.value = undefined;
+      deleteSubmitError.value = '';
+    }
   }
 
   async function handleDelete() {
-    deleteSubmitError.value = '';
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      deleteSubmitError.value = '请先选择项目';
+    const currentProject = projectId.value;
+    const target = pendingDelete.value;
+    if (!currentProject || !target || operating.value) {
       return;
     }
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
+    deleteSubmitError.value = '';
     try {
-      await executeOp(async () => {
-        await credentialApi.delete(projectId, pendingDeleteId.value);
-        toast.success('删除成功');
-        showDeleteDialog.value = false;
-        fetchCredentials();
-      });
+      await credentialApi.delete(currentProject, target.id, controller.signal);
+      if (
+        !active ||
+        seq !== opSeq ||
+        projectId.value !== currentProject ||
+        pendingDelete.value?.id !== target.id
+      ) {
+        return;
+      }
+      pendingDelete.value = undefined;
+      deleteSubmitError.value = '';
+      toast.success(t('credential.deleteSuccess'));
+      if (credentials.value.length === 1 && pagination.current > 1) {
+        pagination.current -= 1;
+      }
+      void fetchCredentials();
     } catch (error) {
-      deleteSubmitError.value = error instanceof Error ? error.message : '删除失败';
+      if (
+        active &&
+        seq === opSeq &&
+        projectId.value === currentProject &&
+        pendingDelete.value?.id === target.id &&
+        !isAbortError(error)
+      ) {
+        deleteSubmitError.value =
+          error instanceof Error ? error.message : t('credential.deleteFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   function triggerImport() {
+    if (!projectId.value || operating.value) {
+      return;
+    }
     fileInput.value?.click();
   }
 
   async function handleFileImport(event: Event) {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
-    if (!file) {
+    if (!file || operating.value) {
       return;
     }
+    const currentProject = projectId.value;
     try {
-      const data = JSON.parse(await file.text()) as CredentialImportReq;
-      if (!data.version) {
-        toast.error('凭据导入文件缺少版本号');
+      const text = await file.text();
+      if (!active || projectId.value !== currentProject) {
         return;
       }
-      Object.assign(importForm, {
-        version: data.version,
-        name: data.name || '',
-        type: data.type || '',
-        subtype: data.subtype || '',
-        data: data.data || '',
-      });
-      Object.assign(importErrors, { name: '', type: '', subtype: '', data: '' });
+      const parsed = parseCredentialImportJson(text);
+      if (!parsed.ok) {
+        if (parsed.reason === 'missing_version') {
+          toast.error(t('credential.importMissingVersion'));
+        } else if (parsed.reason === 'invalid_fields') {
+          toast.error(t('credential.importInvalidFile'));
+        } else {
+          toast.error(t('credential.importParseFailed'));
+        }
+        return;
+      }
+      pendingImportData.value = parsed.value;
       importSubmitError.value = '';
       showImportDialog.value = true;
     } catch {
-      toast.error('解析文件失败');
+      if (active) {
+        toast.error(t('credential.importParseFailed'));
+      }
     } finally {
       target.value = '';
     }
   }
 
-  async function handleImportOk() {
+  function handleImportDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    showImportDialog.value = nextOpen;
+    if (!nextOpen) {
+      pendingImportData.value = undefined;
+      importSubmitError.value = '';
+    }
+  }
+
+  async function handleImportSubmit(payload: CredentialImportReq) {
+    if (operating.value) {
+      return;
+    }
+    const currentProject = projectId.value;
+    if (!currentProject) {
+      importSubmitError.value = t('credential.selectProjectFirst');
+      return;
+    }
+    const seq = ++opSeq;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    operating.value = true;
     importSubmitError.value = '';
-    const result = validateCredentialForm(importForm);
-    Object.assign(importErrors, result.errors);
-    if (!result.valid) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      importSubmitError.value = '请先选择项目';
-      return;
-    }
     try {
-      await executeOp(async () => {
-        await credentialApi.importCredential(projectId, {
-          version: importForm.version,
-          name: importForm.name,
-          type: importForm.type,
-          subtype: normalizeCredentialSubtype(importForm.type, importForm.subtype),
-          data: importForm.data,
-        });
-        toast.success('导入成功');
-        showImportDialog.value = false;
-        fetchCredentials();
-      });
-    } catch (err) {
-      importSubmitError.value = err instanceof Error ? err.message : '导入失败';
+      await credentialApi.importCredential(currentProject, payload, controller.signal);
+      if (!active || seq !== opSeq || projectId.value !== currentProject) {
+        return;
+      }
+      showImportDialog.value = false;
+      pendingImportData.value = undefined;
+      importSubmitError.value = '';
+      toast.success(t('credential.importSuccess'));
+      void fetchCredentials();
+    } catch (error) {
+      if (active && seq === opSeq && projectId.value === currentProject && !isAbortError(error)) {
+        importSubmitError.value =
+          error instanceof Error ? error.message : t('credential.importFailed');
+      }
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+      if (active && seq === opSeq) {
+        operating.value = false;
+      }
     }
   }
 
   watch(
-    () => projectStore.activeProjectId,
+    projectId,
     () => {
+      opSeq += 1;
+      opAbort?.abort();
+      opAbort = undefined;
+      operating.value = false;
       showCredentialDialog.value = false;
-      showDeleteDialog.value = false;
+      editingCredential.value = undefined;
+      credentialSubmitError.value = '';
       showImportDialog.value = false;
-      currentId.value = '';
-      pendingDeleteId.value = '';
-      form.data = '';
-      importForm.data = '';
+      pendingImportData.value = undefined;
+      importSubmitError.value = '';
+      pendingDelete.value = undefined;
+      deleteSubmitError.value = '';
       credentials.value = [];
+      listError.value = '';
       searchText.value = '';
+      appliedSearch.value = '';
       typeFilter.value = '';
       pagination.current = 1;
       pagination.total = 0;

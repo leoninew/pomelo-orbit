@@ -11,14 +11,14 @@ import (
 type Querier interface {
 	CountRepositoryCredentials(ctx context.Context, arg CountRepositoryCredentialsParams) (int64, error)
 	CreateRepositoryCredential(ctx context.Context, arg CreateRepositoryCredentialParams) error
-	DeleteRepositoryCredential(ctx context.Context, id string) error
+	DeleteRepositoryCredential(ctx context.Context, id string) (int64, error)
 	GitCredentialById(ctx context.Context, id string) (GitCredentialByIdRow, error)
 	GitCredentialName(ctx context.Context, id string) (string, error)
 	ListRepositoryCredentials(ctx context.Context, arg ListRepositoryCredentialsParams) ([]ListRepositoryCredentialsRow, error)
 	RegistryCredentialById(ctx context.Context, id string) (RegistryCredentialByIdRow, error)
 	RepositoryCredentialById(ctx context.Context, id string) (RepositoryCredentialByIdRow, error)
 	RepositoryCredentialByName(ctx context.Context, name string) (RepositoryCredentialByNameRow, error)
-	UpdateRepositoryCredential(ctx context.Context, arg UpdateRepositoryCredentialParams) error
+	UpdateRepositoryCredential(ctx context.Context, arg UpdateRepositoryCredentialParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

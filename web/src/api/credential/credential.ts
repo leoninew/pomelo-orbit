@@ -9,7 +9,10 @@ import type {
 } from '@/gen/proto/orbit/v1/credential/credential';
 import request from '@/utils/request';
 
-// Credential API
+function requestConfig(params: Record<string, unknown>, signal?: AbortSignal) {
+  return signal ? { params, signal } : { params };
+}
+
 export const credentialApi = {
   list(
     projectId: string,
@@ -18,42 +21,74 @@ export const credentialApi = {
       per_page?: number;
       search?: string;
       type?: 'git' | 'registry';
-    }
+    },
+    signal?: AbortSignal
   ): Promise<CredentialPaginatedResp> {
-    return request.get('/api/repository-credential', {
-      params: { project_id: projectId, ...params },
-    });
+    return request.get(
+      '/api/repository-credential',
+      requestConfig({ project_id: projectId, ...params }, signal)
+    );
   },
 
-  get(projectId: string, id: string): Promise<CredentialDetailResp> {
-    return request.get(`/api/repository-credential/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<CredentialDetailResp> {
+    return request.get(
+      `/api/repository-credential/${encodeURIComponent(id)}`,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
-  create(projectId: string, data: CredentialCreateReq): Promise<CredentialResp> {
-    return request.post('/api/repository-credential', data, { params: { project_id: projectId } });
+  create(
+    projectId: string,
+    data: CredentialCreateReq,
+    signal?: AbortSignal
+  ): Promise<CredentialResp> {
+    return request.post(
+      '/api/repository-credential',
+      data,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
-  update(projectId: string, id: string, data: CredentialUpdateReq): Promise<CredentialResp> {
-    return request.put(`/api/repository-credential/${id}`, data, {
-      params: { project_id: projectId },
-    });
+  update(
+    projectId: string,
+    id: string,
+    data: CredentialUpdateReq,
+    signal?: AbortSignal
+  ): Promise<CredentialResp> {
+    return request.put(
+      `/api/repository-credential/${encodeURIComponent(id)}`,
+      data,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
-  delete(projectId: string, id: string): Promise<void> {
-    return request.delete(`/api/repository-credential/${id}`, {
-      params: { project_id: projectId },
-    });
+  delete(projectId: string, id: string, signal?: AbortSignal): Promise<void> {
+    return request.delete(
+      `/api/repository-credential/${encodeURIComponent(id)}`,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
-  exportCredential(projectId: string, id: string): Promise<CredentialExportResp> {
-    return request.get(`/api/repository-credential/${id}/export`, {
-      params: { project_id: projectId },
-    });
+  exportCredential(
+    projectId: string,
+    id: string,
+    signal?: AbortSignal
+  ): Promise<CredentialExportResp> {
+    return request.get(
+      `/api/repository-credential/${encodeURIComponent(id)}/export`,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
-  importCredential(projectId: string, data: CredentialImportReq): Promise<CredentialResp> {
-    return request.post('/api/repository-credential/import', data, {
-      params: { project_id: projectId },
-    });
+  importCredential(
+    projectId: string,
+    data: CredentialImportReq,
+    signal?: AbortSignal
+  ): Promise<CredentialResp> {
+    return request.post(
+      '/api/repository-credential/import',
+      data,
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 };

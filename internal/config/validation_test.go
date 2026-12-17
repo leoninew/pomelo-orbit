@@ -186,6 +186,35 @@ func TestValidateServerListenLoggingAndTurnstileURL(t *testing.T) {
 	})
 }
 
+func TestValidateWorkerLeaseExceedsDeploymentExecutionTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		leaseDuration time.Duration
+		deployTimeout time.Duration
+		wantErr       bool
+	}{
+		{"equal rejected", 2 * time.Hour, 2 * time.Hour, true},
+		{"less rejected", 2 * time.Hour, 3 * time.Hour, true},
+		{"greater accepted", 2*time.Hour + time.Minute, 2 * time.Hour, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validTestConfig()
+			cfg.Worker.LeaseDuration = tc.leaseDuration
+			cfg.Deployment.ExecutionTimeout = tc.deployTimeout
+			err := cfg.Validate()
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "worker.lease_duration must exceed deployment.execution_timeout") {
+					t.Fatalf("err = %v, want deployment timeout lease validation error", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected validation error: %v", err)
+			}
+		})
+	}
+}
+
 func TestRuntimeResolveConfigFileReadDoesNotLeakHostPath(t *testing.T) {
 	dir := t.TempDir()
 	runtime := &Runtime{cwd: dir, environment: map[string]string{}}

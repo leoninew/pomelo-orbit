@@ -17,7 +17,10 @@ SET status = ?, attempts = attempts + 1, locked_by = ?, locked_at = ?,
     started_at = COALESCE(started_at, ?), updated_at = ?, error_message = NULL
 WHERE id = ?
   AND (target_node_id = '' OR target_node_id = ?)
-  AND (status = ? OR (status = ? AND locked_at IS NOT NULL AND locked_at < ?))
+  AND (
+    (status = ? AND attempts < max_attempts)
+    OR (status = ? AND locked_at IS NOT NULL AND locked_at < ? AND attempts <= max_attempts)
+  )
 `
 
 type ClaimTaskParams struct {
@@ -51,30 +54,40 @@ func (q *Queries) ClaimTask(ctx context.Context, arg ClaimTaskParams) (int64, er
 	return result.RowsAffected()
 }
 
-const completeTask = `-- name: CompleteTask :exec
+const completeTask = `-- name: CompleteTask :execrows
 UPDATE background_task
 SET status = ?, locked_by = NULL, locked_at = NULL, finished_at = ?,
     updated_at = ?, error_message = NULL
-WHERE id = ? AND status = ?
+WHERE id = ?
+  AND status = ?
+  AND locked_by = ?
+  AND attempts = ?
 `
 
 type CompleteTaskParams struct {
-	SucceededStatus string       `db:"succeeded_status"`
-	FinishedAt      sql.NullTime `db:"finished_at"`
-	UpdatedAt       time.Time    `db:"updated_at"`
-	Id              string       `db:"id"`
-	RunningStatus   string       `db:"running_status"`
+	SucceededStatus string         `db:"succeeded_status"`
+	FinishedAt      sql.NullTime   `db:"finished_at"`
+	UpdatedAt       time.Time      `db:"updated_at"`
+	Id              string         `db:"id"`
+	RunningStatus   string         `db:"running_status"`
+	LockedBy        sql.NullString `db:"locked_by"`
+	Attempts        int64          `db:"attempts"`
 }
 
-func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) error {
-	_, err := q.db.ExecContext(ctx, completeTask,
+func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, completeTask,
 		arg.SucceededStatus,
 		arg.FinishedAt,
 		arg.UpdatedAt,
 		arg.Id,
 		arg.RunningStatus,
+		arg.LockedBy,
+		arg.Attempts,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const enqueueTask = `-- name: EnqueueTask :exec
@@ -107,13 +120,57 @@ func (q *Queries) EnqueueTask(ctx context.Context, arg EnqueueTaskParams) error 
 	return err
 }
 
-const failTask = `-- name: FailTask :exec
+const failExpiredTasks = `-- name: FailExpiredTasks :execrows
+UPDATE background_task
+SET status = ?,
+    locked_by = NULL,
+    locked_at = NULL,
+    finished_at = ?,
+    updated_at = ?,
+    error_message = ?
+WHERE (target_node_id = '' OR target_node_id = ?)
+  AND status = ?
+  AND locked_at IS NOT NULL
+  AND locked_at < ?
+  AND attempts > max_attempts
+`
+
+type FailExpiredTasksParams struct {
+	FailedStatus  string         `db:"failed_status"`
+	FinishedAt    sql.NullTime   `db:"finished_at"`
+	UpdatedAt     time.Time      `db:"updated_at"`
+	ErrorMessage  sql.NullString `db:"error_message"`
+	NodeId        string         `db:"node_id"`
+	RunningStatus string         `db:"running_status"`
+	LockCutoff    sql.NullTime   `db:"lock_cutoff"`
+}
+
+func (q *Queries) FailExpiredTasks(ctx context.Context, arg FailExpiredTasksParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, failExpiredTasks,
+		arg.FailedStatus,
+		arg.FinishedAt,
+		arg.UpdatedAt,
+		arg.ErrorMessage,
+		arg.NodeId,
+		arg.RunningStatus,
+		arg.LockCutoff,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const failTask = `-- name: FailTask :execrows
 UPDATE background_task
 SET status = CASE WHEN attempts >= max_attempts THEN ? ELSE ? END,
     locked_by = NULL, locked_at = NULL,
     finished_at = CASE WHEN attempts >= max_attempts THEN ? ELSE finished_at END,
     updated_at = ?, error_message = ?
-WHERE id = ? AND status = ?
+WHERE id = ?
+  AND status = ?
+  AND locked_by = ?
+  AND attempts = ?
 `
 
 type FailTaskParams struct {
@@ -124,10 +181,12 @@ type FailTaskParams struct {
 	ErrorMessage  sql.NullString `db:"error_message"`
 	Id            string         `db:"id"`
 	RunningStatus string         `db:"running_status"`
+	LockedBy      sql.NullString `db:"locked_by"`
+	Attempts      int64          `db:"attempts"`
 }
 
-func (q *Queries) FailTask(ctx context.Context, arg FailTaskParams) error {
-	_, err := q.db.ExecContext(ctx, failTask,
+func (q *Queries) FailTask(ctx context.Context, arg FailTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, failTask,
 		arg.FailedStatus,
 		arg.PendingStatus,
 		arg.FinishedAt,
@@ -135,8 +194,13 @@ func (q *Queries) FailTask(ctx context.Context, arg FailTaskParams) error {
 		arg.ErrorMessage,
 		arg.Id,
 		arg.RunningStatus,
+		arg.LockedBy,
+		arg.Attempts,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const findTaskById = `-- name: FindTaskById :one
@@ -173,9 +237,11 @@ SELECT id, task_type, payload_json, status, attempts, max_attempts, target_node_
        started_at, finished_at, error_message, created_at, updated_at
 FROM background_task
 WHERE (target_node_id = '' OR target_node_id = ?)
-  AND (status = ?
-       OR (status = ? AND locked_at IS NOT NULL AND locked_at < ?))
-ORDER BY created_at ASC
+  AND (
+    (status = ? AND attempts < max_attempts)
+    OR (status = ? AND locked_at IS NOT NULL AND locked_at < ? AND attempts <= max_attempts)
+  )
+ORDER BY created_at ASC, id ASC
 LIMIT 1
 `
 

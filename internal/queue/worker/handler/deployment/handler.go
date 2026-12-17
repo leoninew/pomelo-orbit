@@ -4,17 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
+	"github.com/leoninew/pomelo-orbit/internal/queue/dispatch"
 	tasksvc "github.com/leoninew/pomelo-orbit/internal/queue/task"
 )
-
-type Payload struct {
-	ProjectId     string `json:"project_id"`
-	ApplicationId string `json:"application_id"`
-	DeploymentId  string `json:"deployment_id"`
-	RemoveVolumes bool   `json:"remove_volumes"`
-	ForceRecreate bool   `json:"force_recreate"`
-}
 
 type ApplicationDeployer interface {
 	ExecuteApplicationDeploy(ctx context.Context, projectId string, applicationId string, deploymentId string, forceRecreate bool) error
@@ -40,21 +34,48 @@ func NewStopHandler(deployer ApplicationDeployer) Handler {
 }
 
 func (h Handler) Handle(ctx context.Context, item tasksvc.Task) error {
-	var payload Payload
-	if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
-		return fmt.Errorf("parse deployment task payload: %w", err)
-	}
-	if payload.ProjectId == "" || payload.ApplicationId == "" || payload.DeploymentId == "" {
-		return fmt.Errorf("project_id, application_id and deployment_id are required")
-	}
 	switch h.operation {
 	case "deploy":
-		return h.deployer.ExecuteApplicationDeploy(ctx, payload.ProjectId, payload.ApplicationId, payload.DeploymentId, payload.ForceRecreate)
+		var payload dispatch.DeploymentDeployPayload
+		if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
+			return fmt.Errorf("parse deployment task payload: %w", err)
+		}
+		projectId, applicationId, deploymentId, err := requireDeploymentTarget(payload.ProjectId, payload.ApplicationId, payload.DeploymentId)
+		if err != nil {
+			return err
+		}
+		return h.deployer.ExecuteApplicationDeploy(ctx, projectId, applicationId, deploymentId, payload.ForceRecreate)
 	case "restart":
-		return h.deployer.ExecuteApplicationRestart(ctx, payload.ProjectId, payload.ApplicationId, payload.DeploymentId)
+		var payload dispatch.DeploymentRestartPayload
+		if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
+			return fmt.Errorf("parse deployment task payload: %w", err)
+		}
+		projectId, applicationId, deploymentId, err := requireDeploymentTarget(payload.ProjectId, payload.ApplicationId, payload.DeploymentId)
+		if err != nil {
+			return err
+		}
+		return h.deployer.ExecuteApplicationRestart(ctx, projectId, applicationId, deploymentId)
 	case "stop":
-		return h.deployer.ExecuteApplicationStop(ctx, payload.ProjectId, payload.ApplicationId, payload.DeploymentId, payload.RemoveVolumes)
+		var payload dispatch.DeploymentStopPayload
+		if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
+			return fmt.Errorf("parse deployment task payload: %w", err)
+		}
+		projectId, applicationId, deploymentId, err := requireDeploymentTarget(payload.ProjectId, payload.ApplicationId, payload.DeploymentId)
+		if err != nil {
+			return err
+		}
+		return h.deployer.ExecuteApplicationStop(ctx, projectId, applicationId, deploymentId, payload.RemoveVolumes)
 	default:
 		return fmt.Errorf("unsupported deployment task operation: %s", h.operation)
 	}
+}
+
+func requireDeploymentTarget(projectId string, applicationId string, deploymentId string) (string, string, string, error) {
+	projectId = strings.TrimSpace(projectId)
+	applicationId = strings.TrimSpace(applicationId)
+	deploymentId = strings.TrimSpace(deploymentId)
+	if projectId == "" || applicationId == "" || deploymentId == "" {
+		return "", "", "", fmt.Errorf("project_id, application_id and deployment_id are required")
+	}
+	return projectId, applicationId, deploymentId, nil
 }

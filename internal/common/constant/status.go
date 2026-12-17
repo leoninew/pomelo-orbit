@@ -5,7 +5,6 @@ const (
 	TaskRunning   = "running"
 	TaskSucceeded = "succeeded"
 	TaskFailed    = "failed"
-	TaskCanceled  = "canceled"
 )
 
 const (

@@ -82,11 +82,11 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
-  async function fetchProjects() {
+  async function fetchProjects(signal?: AbortSignal) {
     const requestSeq = ++fetchRequestSeq;
     loading.value = true;
     try {
-      const resp = await projectApi.list();
+      const resp = signal ? await projectApi.list(signal) : await projectApi.list();
       if (requestSeq !== fetchRequestSeq) {
         return projects.value;
       }

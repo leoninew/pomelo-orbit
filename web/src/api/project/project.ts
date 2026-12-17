@@ -17,8 +17,8 @@ function encodeSegment(value: string): string {
 }
 
 export const projectApi = {
-  list(): Promise<ProjectListResp> {
-    return request.get('/api/project');
+  list(signal?: AbortSignal): Promise<ProjectListResp> {
+    return signal ? request.get('/api/project', { signal }) : request.get('/api/project');
   },
 
   get(id: string): Promise<ProjectResp> {

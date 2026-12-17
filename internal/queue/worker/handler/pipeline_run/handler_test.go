@@ -18,10 +18,27 @@ func TestHandleRejectsInvalidPayload(t *testing.T) {
 }
 
 func TestHandleRequiresPipelineRunId(t *testing.T) {
-	handler := NewHandler(&fakeExecutor{})
-	err := handler.Handle(context.Background(), tasksvc.Task{PayloadJSON: `{}`})
-	if err == nil || !strings.Contains(err.Error(), "pipeline_run_id and project_id are required") {
-		t.Fatalf("expected required field error, got %v", err)
+	for _, payload := range []string{
+		`{}`,
+		`{"pipeline_run_id":"   ","project_id":"project-1"}`,
+		`{"pipeline_run_id":"run-1","project_id":"\t"}`,
+	} {
+		handler := NewHandler(&fakeExecutor{})
+		err := handler.Handle(context.Background(), tasksvc.Task{PayloadJSON: payload})
+		if err == nil || !strings.Contains(err.Error(), "pipeline_run_id and project_id are required") {
+			t.Fatalf("payload=%s expected required field error, got %v", payload, err)
+		}
+	}
+}
+
+func TestHandleTrimsIds(t *testing.T) {
+	executor := &fakeExecutor{}
+	handler := NewHandler(executor)
+	if err := handler.Handle(context.Background(), tasksvc.Task{Attempts: 1, PayloadJSON: `{"pipeline_run_id":" run-1 ","project_id":" project-1 "}`}); err != nil {
+		t.Fatalf("Handle returned error: %v", err)
+	}
+	if executor.input.PipelineRunId != "run-1" || executor.input.ProjectId != "project-1" {
+		t.Fatalf("expected trimmed ids, got %+v", executor.input)
 	}
 }
 

@@ -33,7 +33,6 @@ import (
 	usersvc "github.com/leoninew/pomelo-orbit/internal/application/user/usecase"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	commonv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common"
-	tasksvc "github.com/leoninew/pomelo-orbit/internal/queue/task"
 )
 
 type Dependencies struct {
@@ -64,7 +63,6 @@ type Dependencies struct {
 	EnvironmentTerminalRunner    environmentport.TerminalRunner
 	GatewayService               gatewaysvc.Service
 	DNSService                   dnssvc.Service
-	TaskService                  tasksvc.Service
 	TurnstileVerifier            authhandler.TurnstileVerifier
 }
 
@@ -121,7 +119,6 @@ func (r Router) Handler() http.Handler {
 	r.registerDeployment(engine)
 	r.registerGateway(engine)
 	r.registerRoute(engine)
-	r.registerTask(engine)
 	r.fallback(engine)
 	return engine
 }

@@ -17,9 +17,13 @@ export const repositoryApi = {
       page?: number;
       per_page?: number;
       search?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<RepositoryPaginatedResp> {
-    return request.get('/api/repository', { params: { project_id: projectId, ...params } });
+    return request.get('/api/repository', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   get(projectId: string, id: string): Promise<RepositoryResp> {

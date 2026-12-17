@@ -9,7 +9,6 @@ export type NavigationScope = 'home' | PrimaryNavigationKey;
 /** Level-2 leaf (navigable route). */
 export interface NavigationLeaf {
   key: string;
-  label: string;
   labelKey: string;
   path: string;
   permission?: string;
@@ -25,7 +24,6 @@ export interface NavigationBranch {
 
 export interface PrimaryNavigationEntry {
   key: PrimaryNavigationKey;
-  label: string;
   labelKey: string;
   path: string;
   permission?: string;
@@ -63,7 +61,7 @@ const homeNavigation: NavigationBranch[] = [
     key: 'workspace',
     labelKey: 'nav.groups.workspace',
     icon: LayoutGrid,
-    children: [{ key: 'home', label: '概述', labelKey: 'nav.home', path: '/' }],
+    children: [{ key: 'home', labelKey: 'nav.home', path: '/' }],
   },
 ];
 
@@ -75,13 +73,11 @@ const settingsNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'projects',
-        label: '项目',
         labelKey: 'nav.projects',
         path: '/projects',
       },
       {
         key: 'environment',
-        label: '环境',
         labelKey: 'nav.environment',
         path: '/environment',
       },
@@ -94,34 +90,29 @@ const settingsNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'users',
-        label: '用户',
         labelKey: 'nav.users',
         path: '/users',
         permission: PERMISSIONS.USER_READ,
       },
       {
         key: 'roles',
-        label: '角色',
         labelKey: 'nav.roles',
         path: '/roles',
         permission: PERMISSIONS.ROLE_READ,
       },
       {
         key: 'loginhistory',
-        label: '登录历史',
         labelKey: 'nav.loginHistory',
         path: '/login-history',
         permission: PERMISSIONS.LOGIN_READ,
       },
       {
         key: 'mcpAccessTokens',
-        label: '访问令牌',
         labelKey: 'nav.mcpAccessTokens',
         path: '/mcp-access-token',
       },
       {
         key: 'settings',
-        label: '系统设置',
         labelKey: 'nav.settings',
         path: '/settings',
         permission: PERMISSIONS.SETTING_READ,
@@ -138,19 +129,16 @@ const deploymentNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'applications',
-        label: '应用',
         labelKey: 'nav.applications',
         path: '/applications',
       },
       {
         key: 'services',
-        label: '服务',
         labelKey: 'nav.services',
         path: '/services',
       },
       {
         key: 'deployments',
-        label: '部署',
         labelKey: 'nav.deployments',
         path: '/deployments',
       },
@@ -163,25 +151,21 @@ const deploymentNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'gateway',
-        label: '网关',
         labelKey: 'nav.gateway',
         path: '/gateway',
       },
       {
         key: 'dns',
-        label: 'DNS',
         labelKey: 'nav.dns',
         path: '/dns',
       },
       {
         key: 'route',
-        label: '自定义路由',
         labelKey: 'nav.routes',
         path: '/routes',
       },
       {
         key: 'traefikroutes',
-        label: 'Traefik 路由',
         labelKey: 'nav.traefikRoutes',
         path: '/route/traefik',
       },
@@ -197,25 +181,21 @@ const pipelineNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'repository',
-        label: '代码仓库',
         labelKey: 'nav.repositories',
         path: '/repository',
       },
       {
         key: 'artifact-registries',
-        label: '制品仓库',
         labelKey: 'nav.artifactRegistries',
         path: '/artifact-registry',
       },
       {
         key: 'artifacts',
-        label: '制品',
         labelKey: 'nav.artifacts',
         path: '/artifact',
       },
       {
         key: 'credentials',
-        label: '凭据',
         labelKey: 'nav.credentials',
         path: '/repository-credential',
       },
@@ -228,19 +208,16 @@ const pipelineNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'pipelines',
-        label: '流水线',
         labelKey: 'nav.pipelines',
         path: '/pipeline',
       },
       {
         key: 'pipelinestages',
-        label: '阶段',
         labelKey: 'nav.pipelineStages',
         path: '/pipeline-stage',
       },
       {
         key: 'pipelineruns',
-        label: '记录',
         labelKey: 'nav.pipelineRuns',
         path: '/pipeline-run',
       },
@@ -256,7 +233,6 @@ const assistantNavigation: NavigationBranch[] = [
     children: [
       {
         key: 'assistant',
-        label: 'AI 助手',
         labelKey: 'nav.assistant',
         path: '/assistant',
         permission: PERMISSIONS.DIALOGUE_READ,
@@ -330,26 +306,22 @@ export function getSecondaryNavigationTitle(
 export const primaryNavigation = [
   {
     key: 'assistant',
-    label: 'AI 助手',
     labelKey: 'nav.assistant',
     path: '/assistant',
     permission: PERMISSIONS.DIALOGUE_READ,
   },
   {
     key: 'pipeline',
-    label: '持续集成',
     labelKey: 'nav.continuousIntegration',
     path: firstNavigationPath(secondaryNavigation.pipeline),
   },
   {
     key: 'deployment',
-    label: '持续部署',
     labelKey: 'nav.continuousDeployment',
     path: firstNavigationPath(secondaryNavigation.deployment),
   },
   {
     key: 'settings',
-    label: '系统管理',
     labelKey: 'nav.systemManagement',
     path: firstNavigationPath(secondaryNavigation.settings),
   },

@@ -356,6 +356,9 @@ func (c Config) Validate() error {
 	if c.Worker.LeaseDuration <= c.PipelineRun.ExecutionTimeout {
 		return errors.New("worker.lease_duration must exceed pipeline_run.execution_timeout")
 	}
+	if c.Worker.LeaseDuration <= c.Deployment.ExecutionTimeout {
+		return errors.New("worker.lease_duration must exceed deployment.execution_timeout")
+	}
 	if c.Worker.MaxAttempts < 1 {
 		return errors.New("worker.max_attempts must be at least 1")
 	}

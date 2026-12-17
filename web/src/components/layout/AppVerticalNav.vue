@@ -1,5 +1,8 @@
 <template>
-  <nav class="app-secondary-nav flex-1 overflow-x-auto overflow-y-hidden p-3 md:overflow-y-auto">
+  <nav
+    class="app-secondary-nav flex-1 overflow-x-auto overflow-y-hidden p-3 md:overflow-y-auto"
+    :aria-label="t('app.secondaryNavAria')"
+  >
     <!-- Collapsed: level-1 only, jump to first child -->
     <div v-if="collapsed" class="flex gap-2 md:flex-col md:gap-1">
       <RouterLink
@@ -8,10 +11,12 @@
         :to="branch.path"
         class="app-nav-item relative flex h-10 shrink-0 items-center justify-center rounded-md px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-0"
         :data-active="isBranchActive(branch) ? '' : undefined"
+        :aria-current="isBranchActive(branch) ? 'page' : undefined"
+        :aria-label="branch.label"
         :class="isBranchActive(branch) ? '' : 'text-muted-foreground hover:text-foreground'"
         :title="branch.label"
       >
-        <component :is="branch.icon" class="size-4 shrink-0" />
+        <component :is="branch.icon" class="size-4 shrink-0" aria-hidden="true" />
       </RouterLink>
     </div>
 
@@ -32,13 +37,14 @@
               : 'text-muted-foreground hover:text-foreground'
           "
         >
-          <component :is="branch.icon" class="size-4 shrink-0" />
+          <component :is="branch.icon" class="size-4 shrink-0" aria-hidden="true" />
           <AppTruncatedText :text="branch.label" class="flex-1 text-left" as-child>
             <span>{{ branch.label }}</span>
           </AppTruncatedText>
           <ChevronDown
-            class="size-4 shrink-0 transition-transform duration-200"
+            class="size-4 shrink-0 transition-transform duration-200 motion-reduce:transition-none"
             :class="isOpen(branch.key) ? 'rotate-0' : '-rotate-90'"
+            aria-hidden="true"
           />
         </CollapsibleTrigger>
 
@@ -50,6 +56,7 @@
               :to="child.path"
               class="app-nav-item relative flex h-9 items-center rounded-md pr-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               :data-active="selectedKey === child.key ? '' : undefined"
+              :aria-current="selectedKey === child.key ? 'page' : undefined"
               :class="
                 selectedKey === child.key ? '' : 'text-muted-foreground hover:text-foreground'
               "
@@ -69,6 +76,7 @@
   import { ChevronDown } from '@lucide/vue';
   import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui';
   import { reactive, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import type { ResolvedNavigationBranch } from '@/navigation';
 
@@ -78,6 +86,7 @@
     collapsed?: boolean;
   }>();
 
+  const { t } = useI18n({ useScope: 'global' });
   const openState = reactive<Record<string, boolean>>({});
 
   function isOpen(key: string) {
@@ -105,6 +114,6 @@
     () => {
       syncOpenWithSelection();
     },
-    { immediate: true, deep: true }
+    { immediate: true }
   );
 </script>

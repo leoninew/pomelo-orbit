@@ -88,7 +88,6 @@ type applicationServices struct {
 	DialogueService              dialoguesvc.Service
 	GatewayService               gatewaysvc.Service
 	DNSService                   dnssvc.Service
-	TaskService                  tasksvc.Service
 }
 
 func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, options dialogueport.SessionOptions) (*mcp.Server, error) {
@@ -259,7 +258,6 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		ServiceStatusCheck: deploymentsvc.NewStatusCheckService(stores.project, stores.service, targetResolver, dockerrunner.NewInventory(runtime)),
 		GatewayService:     gatewayService,
 		DNSService:         dnssvc.New(stores.project, stores.gateway, cloudflare.New()),
-		TaskService:        taskService,
 	}
 	services.DialogueService = dialoguesvc.New(
 		stores.project,
@@ -327,7 +325,6 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 		DialogueService:              services.DialogueService,
 		GatewayService:               services.GatewayService,
 		DNSService:                   services.DNSService,
-		TaskService:                  services.TaskService,
 		TurnstileVerifier:            turnstile.NewVerifier(cfg.Turnstile),
 	}
 }

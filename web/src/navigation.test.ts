@@ -3,6 +3,7 @@ import { PERMISSIONS } from '@/constants/permissions';
 import {
   getNavigationScope,
   getPrimaryNavigationKey,
+  getProjectSwitchListPath,
   getSecondaryNavigationTitle,
   primaryNavigation,
   resolvePrimaryNavigation,
@@ -159,5 +160,24 @@ describe('domain navigation declarations', () => {
     const settings = adminNavigation?.children.find((entry) => entry.key === 'settings');
     expect(environment?.permission).toBeUndefined();
     expect(settings?.permission).toBe(PERMISSIONS.SETTING_READ);
+  });
+
+  it('resolves detail routes back to their list path on project switch', () => {
+    const makeRoute = (path: string, params: Record<string, string>, menuKey?: string) =>
+      ({
+        path,
+        params,
+        meta: menuKey ? { menuKey } : {},
+      }) as Parameters<typeof getProjectSwitchListPath>[0];
+
+    expect(
+      getProjectSwitchListPath(makeRoute('/repository/repo-1', { id: 'repo-1' }, 'repository'))
+    ).toBe('/repository');
+    expect(
+      getProjectSwitchListPath(makeRoute('/deployment/dep-1', { id: 'dep-1' }, 'deployments'))
+    ).toBe('/deployments');
+    expect(getProjectSwitchListPath(makeRoute('/repository', {}, 'repository'))).toBeNull();
+    expect(getProjectSwitchListPath(makeRoute('/unknown/1', { id: '1' }, 'repository'))).toBeNull();
+    expect(getProjectSwitchListPath(makeRoute('/repository/1', { id: '1' }, 'missing'))).toBeNull();
   });
 });

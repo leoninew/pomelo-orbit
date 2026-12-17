@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 func TestWorkspaceResolvesRelativeRootToAbsolutePhysicalMounts(t *testing.T) {
@@ -79,15 +82,14 @@ func TestWorkspaceUsesResolvedPhysicalWorkspaceRootForDockerMounts(t *testing.T)
 	}
 }
 
-func TestWorkspaceForProjectDerivesPipelineChildFromEnvironmentRoot(t *testing.T) {
+func TestWorkspaceForTargetDerivesPipelineChildFromEnvironmentRoot(t *testing.T) {
 	root := t.TempDir()
-	workspace := NewWithProjectResolver("unused", nil, func(_ context.Context, projectId string) (string, error) {
-		if projectId != "project-1" {
-			t.Fatalf("project Id = %q", projectId)
-		}
-		return root, nil
-	})
-	projectWorkspace, err := workspace.WorkspaceForProject(context.Background(), "project-1")
+	workspace := NewWithResolver("unused", nil)
+	target := environmentport.Target{
+		Environment: model.Environment{WorkspaceRoot: root},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeLocal},
+	}
+	projectWorkspace, err := workspace.WorkspaceForTarget(context.Background(), target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,15 +98,17 @@ func TestWorkspaceForProjectDerivesPipelineChildFromEnvironmentRoot(t *testing.T
 	}
 }
 
-func TestWorkspaceForProjectExpandsHomeEnvironmentRoot(t *testing.T) {
+func TestWorkspaceForTargetExpandsHomeEnvironmentRoot(t *testing.T) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := NewWithProjectResolver("unused", nil, func(context.Context, string) (string, error) {
-		return "~/.pomelo-orbit", nil
-	})
-	projectWorkspace, err := workspace.WorkspaceForProject(context.Background(), "project-1")
+	workspace := NewWithResolver("unused", nil)
+	target := environmentport.Target{
+		Environment: model.Environment{WorkspaceRoot: "~/.pomelo-orbit"},
+		Access:      model.EnvironmentAccess{TargetType: model.EnvironmentTargetTypeLocal},
+	}
+	projectWorkspace, err := workspace.WorkspaceForTarget(context.Background(), target)
 	if err != nil {
 		t.Fatal(err)
 	}

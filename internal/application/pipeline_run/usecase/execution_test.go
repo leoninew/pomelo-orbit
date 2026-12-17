@@ -48,7 +48,7 @@ func TestExecutionReadFailuresCompleteRunWithBoundedCleanup(t *testing.T) {
 			if test.cancel {
 				store.beforeRead = cancel
 			}
-			service := ExecutionService{executionStore: store, environments: &runTargetEnvironmentStore{target: target}, targetResolver: directTriggerTargetResolver{target: target}, workspace: executionWorkspace{}, executionTimeout: time.Minute, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			service := ExecutionService{repositories: store, pipelines: store, pipelineRuns: store, targetResolver: directTriggerTargetResolver{target: target}, workspace: executionWorkspace{}, executionTimeout: time.Minute, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 			err = service.ExecutePipelineRun(ctx, pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-1", Attempt: 1})
 			if !errors.Is(err, readFailure) {
 				t.Fatalf("execution error=%v", err)
@@ -67,13 +67,17 @@ func TestExecutionReadFailuresCompleteRunWithBoundedCleanup(t *testing.T) {
 }
 
 type executionFailureStore struct {
-	pipelineExecutionStore
+	repository.RepositoryStore
+	repository.PipelineStore
+	repository.PipelineRunStore
 	run                               model.PipelineRun
 	readCount, failRead               int
 	readErr, snapshotErr, completeErr error
 	beforeRead                        func()
 	completedStatus, completedMessage string
+	completeCalls                     int
 	cleanupCanceled, cleanupBounded   bool
+	readCanceled, readBounded         bool
 	completedStage                    model.PipelineStageRun
 }
 
@@ -95,7 +99,7 @@ func TestStageFailurePersistsAfterExecutionCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	store := &executionFailureStore{}
-	executor := Executor{store: store, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	executor := Executor{pipelineRuns: store, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if executor.failStage(ctx, "project-1", model.PipelineStageRun{Id: "stage-1"}, "execution canceled") {
 		t.Fatal("canceled stage succeeded")
 	}
@@ -115,8 +119,9 @@ func TestExecutionWorkspaceLockSerializesSameWorkspaceAndHonorsCancel(t *testing
 	}
 	newService := func(locker *workspaceLocker, store *executionFailureStore, workspace pipelinerunport.Workspace) ExecutionService {
 		return ExecutionService{
-			executionStore:   store,
-			environments:     &runTargetEnvironmentStore{target: target},
+			repositories:     store,
+			pipelines:        store,
+			pipelineRuns:     store,
 			targetResolver:   directTriggerTargetResolver{target: target},
 			workspace:        workspace,
 			executionTimeout: time.Minute,
@@ -240,11 +245,16 @@ func (w notifyingWorkspace) WorkspaceForTarget(context.Context, environmentport.
 	return w, nil
 }
 
+func (*executionFailureStore) HasCDConfigurationReferences(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (*executionFailureStore) BeginPipelineRun(context.Context, string, string) (bool, error) {
 	return true, nil
 }
-func (s *executionFailureStore) PipelineRun(context.Context, string, string) (model.PipelineRun, error) {
+func (s *executionFailureStore) PipelineRun(ctx context.Context, _ string, _ string) (model.PipelineRun, error) {
 	s.readCount++
+	s.readCanceled = ctx.Err() != nil
+	_, s.readBounded = ctx.Deadline()
 	if s.beforeRead != nil {
 		s.beforeRead()
 	}
@@ -266,6 +276,7 @@ func (*executionFailureStore) PipelineRunVersionBinding(context.Context, string,
 	return model.PipelineRunVersionBinding{}, repository.ErrNotFound
 }
 func (s *executionFailureStore) CompletePipelineRun(ctx context.Context, _, _, statusValue, message string) (bool, error) {
+	s.completeCalls++
 	s.completedStatus, s.completedMessage = statusValue, message
 	s.cleanupCanceled = ctx.Err() != nil
 	_, s.cleanupBounded = ctx.Deadline()

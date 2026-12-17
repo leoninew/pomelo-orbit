@@ -113,25 +113,30 @@ func testSSHPipelineRemoteEndToEnd(t *testing.T, targetName string, platform str
 	if _, err := writer.Write([]byte("remote-stage-started\n")); err != nil {
 		t.Fatal(err)
 	}
-	initialContent, initialOffset, err := logs.Read(logPath, 0)
-	if err != nil || !bytes.Contains(initialContent, []byte("remote-stage-started")) || initialOffset != len(initialContent) {
-		t.Fatalf("read active remote stage log offset=%d err=%v", initialOffset, err)
+	logReader, err := logs.OpenReader(ctx, logPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-	exitCode, _, runErr := runner.Run(ctx, options)
+	defer func() { _ = logReader.Close() }()
+	initialContent, _, err := logReader.Read(ctx, 0, 64*1024)
+	if err != nil || !bytes.Contains(initialContent, []byte("remote-stage-started")) {
+		t.Fatalf("read active remote stage log err=%v", err)
+	}
+	exitCode, runErr := runner.Run(ctx, options)
 	if closeErr := writer.Close(); closeErr != nil {
 		t.Fatal(closeErr)
 	}
 	if runErr != nil || exitCode != 0 {
-		content, _, _ := logs.Read(logPath, 0)
+		content, _, _ := logReader.Read(ctx, 0, 64*1024)
 		t.Fatalf("remote stage exit=%d err=%v log=%s", exitCode, runErr, boundedRemoteOutput(string(content)))
 	}
-	content, next, err := logs.Read(logPath, 0)
-	if err != nil || !bytes.Contains(content, []byte("remote-stage-ready")) || next != len(content) {
-		t.Fatalf("remote log read offset=%d err=%v content=%q", next, err, content)
+	content, _, err := logReader.Read(ctx, 0, 64*1024)
+	if err != nil || !bytes.Contains(content, []byte("remote-stage-ready")) {
+		t.Fatalf("remote log read err=%v content=%q", err, content)
 	}
-	more, later, err := logs.Read(logPath, next)
-	if err != nil || len(more) != 0 || later != next {
-		t.Fatalf("incremental log read offset=%d err=%v", later, err)
+	more, _, err := logReader.Read(ctx, int64(len(content)), 64*1024)
+	if err != nil || len(more) != 0 {
+		t.Fatalf("incremental log read more=%q err=%v", more, err)
 	}
 	exists, err := workspace.ArtifactExists(runId, "report.txt")
 	if err != nil || !exists {
@@ -154,7 +159,7 @@ func testSSHPipelineRemoteEndToEnd(t *testing.T, targetName string, platform str
 	options.ContainerName += "-cancel"
 	options.Script = "sleep 30"
 	options.LogWriter = &bytes.Buffer{}
-	_, _, err = runner.Run(cancelCtx, options)
+	_, err = runner.Run(cancelCtx, options)
 	if err == nil || cancelCtx.Err() == nil {
 		t.Fatalf("remote cancellation returned %v", err)
 	}

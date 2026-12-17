@@ -91,7 +91,13 @@ describe('artifact output helpers', () => {
 
     expect(filterRunArtifacts(artifacts, 'harbor').map((item) => item.id)).toEqual(['art-1']);
     expect(filterRunArtifacts(artifacts, 'run-02').map((item) => item.id)).toEqual(['art-2']);
-    expect(filterRunArtifacts(artifacts, '本地镜像').map((item) => item.id)).toEqual(['art-3']);
+    expect(filterRunArtifacts(artifacts, 'local').map((item) => item.id)).toEqual(['art-3']);
+    expect(filterRunArtifacts(artifacts, '本地镜像', '本地镜像').map((item) => item.id)).toEqual([
+      'art-3',
+    ]);
+    expect(
+      filterRunArtifacts(artifacts, 'local image', 'Local Image').map((item) => item.id)
+    ).toEqual(['art-3']);
     expect(filterRunArtifacts(artifacts, 'orders-preview').map((item) => item.id)).toEqual([
       'art-3',
     ]);

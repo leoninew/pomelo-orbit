@@ -14,14 +14,21 @@ export function artifactOutput(
   }
 }
 
-export function filterRunArtifacts(artifacts: ArtifactResp[], search: string): ArtifactResp[] {
+export function filterRunArtifacts(
+  artifacts: ArtifactResp[],
+  search: string,
+  localStorageLabel = ''
+): ArtifactResp[] {
   const keyword = search.trim().toLowerCase();
   if (!keyword) {
     return artifacts;
   }
+  const normalizedLocalLabel = localStorageLabel.trim().toLowerCase();
   return artifacts.filter((artifact) => {
     const storageLabel =
-      artifact.storage_type === 'local' ? '本地镜像' : artifact.artifact_registry_name;
+      artifact.storage_type === 'local'
+        ? normalizedLocalLabel
+        : artifact.artifact_registry_name.toLowerCase();
     return (
       artifact.name.toLowerCase().includes(keyword) ||
       artifact.stage_name.toLowerCase().includes(keyword) ||
@@ -29,7 +36,7 @@ export function filterRunArtifacts(artifacts: ArtifactResp[], search: string): A
       artifact.tag.toLowerCase().includes(keyword) ||
       artifact.image_ref.toLowerCase().includes(keyword) ||
       artifact.storage_type.toLowerCase().includes(keyword) ||
-      storageLabel.toLowerCase().includes(keyword)
+      (storageLabel !== '' && storageLabel.includes(keyword))
     );
   });
 }

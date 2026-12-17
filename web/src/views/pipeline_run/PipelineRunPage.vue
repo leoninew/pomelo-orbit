@@ -1,45 +1,45 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-scroll" aria-label="运行记录工具栏">
+    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('pipelineRun.toolbar')">
       <div class="app-toolbar-row">
         <RepositorySelect
           :model-value="repositoryId"
           :project-id="projectStore.activeProjectId"
-          placeholder="筛选代码仓库"
+          :placeholder="t('pipelineRun.filterRepository')"
           width-class="app-toolbar-select"
           @update:model-value="updateRepositoryId"
         />
         <SearchControl
           v-model="searchText"
           :placeholder="t('pipelineRun.searchPlaceholder')"
-          :loading="status === 'loading'"
+          :loading="loadStatus === 'loading'"
           class="shrink-0"
           @search="handleSearch"
         />
       </div>
     </ToolbarRoot>
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <p v-else-if="status === 'error'" class="py-16 text-center text-sm text-destructive">
-        {{ error || '加载运行记录失败' }}
+      <AppLoadingState v-if="loadStatus === 'loading'" />
+      <p v-else-if="loadStatus === 'error'" class="py-16 text-center text-sm text-destructive">
+        {{ loadError || t('pipelineRun.toast.loadFailed') }}
       </p>
-      <AppEmptyState v-else-if="filteredRuns.length === 0" />
+      <AppEmptyState v-else-if="runs.length === 0" />
       <div v-else class="overflow-x-auto">
         <table class="app-data-table min-w-[1120px]">
           <thead>
             <tr>
               <th>ID</th>
-              <th>流水线</th>
-              <th>仓库</th>
-              <th>Ref</th>
-              <th>状态</th>
-              <th>开始时间</th>
-              <th>耗时</th>
+              <th>{{ t('pipelineRun.fields.pipeline') }}</th>
+              <th>{{ t('pipelineRun.fields.repository') }}</th>
+              <th>{{ t('pipelineRun.fields.ref') }}</th>
+              <th>{{ t('common.status') }}</th>
+              <th>{{ t('pipelineRun.fields.startTime') }}</th>
+              <th>{{ t('pipelineRun.fields.duration') }}</th>
               <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="run in filteredRuns" :key="run.id">
+            <tr v-for="run in runs" :key="run.id">
               <td class="break-all">
                 <router-link :to="`/pipeline-run/${run.id}`" class="app-link">
                   {{ run.id }}
@@ -70,6 +70,7 @@
               <td class="app-table-actions whitespace-nowrap">
                 <button
                   v-if="isComplete(run.status)"
+                  type="button"
                   class="app-link-danger"
                   :disabled="operating"
                   @click="openDeleteDialog(run)"
@@ -82,6 +83,7 @@
         </table>
       </div>
       <ListPagination
+        v-if="loadStatus !== 'error'"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -92,9 +94,10 @@
     </div>
 
     <AppDialog
-      v-model:open="isDeleteDialogOpen"
+      :open="isDeleteDialogOpen"
       :title="t('pipelineRun.confirmDelete')"
       width-class="w-[min(420px,calc(100vw-32px))]"
+      @update:open="handleDeleteDialogOpenChange"
     >
       <p class="text-sm text-foreground">
         {{ t('pipelineRun.deleteConfirm', { id: pendingDelete?.id ?? '' }) }}
@@ -107,7 +110,7 @@
           :busy="operating"
           :confirm-label="t('common.delete')"
           variant="destructive"
-          @cancel="closeDeleteDialog"
+          @cancel="handleDeleteDialogOpenChange(false)"
           @confirm="handleDelete"
         />
       </template>
@@ -116,21 +119,20 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue';
   import { ToolbarRoot } from 'reka-ui';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { pipelineRunApi } from '@/api/pipeline_run/pipeline_run';
+  import RepositorySelect from '@/components/repository/RepositorySelect.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
-  import RepositorySelect from '@/components/repository/RepositorySelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import { useProjectStore } from '@/stores/project';
@@ -142,10 +144,17 @@
   const router = useRouter();
   const toast = useToast();
   const { t } = useI18n();
-  const { status, error, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOperation } = useStatusAsync();
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
+  const operating = ref(false);
+
+  function readRouteRepositoryId(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
   const runs = ref<PipelineRunResp[]>([]);
-  const repositoryId = ref('');
+  const repositoryId = ref(readRouteRepositoryId(route.query.repository_id));
   const searchText = ref('');
   const appliedSearch = ref('');
   const isDeleteDialogOpen = ref(false);
@@ -153,47 +162,47 @@
   const deleteSubmitError = ref('');
   const pagination = reactive({ current: 1, pageSize: 20, total: 0 });
   const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
-  const filteredRuns = computed(() => {
-    const keyword = appliedSearch.value.trim().toLowerCase();
-    if (!keyword) {
-      return runs.value;
-    }
-    return runs.value.filter(
-      (run) =>
-        run.pipeline_name.toLowerCase().includes(keyword) ||
-        run.repository_name.toLowerCase().includes(keyword) ||
-        run.repository_ref.toLowerCase().includes(keyword) ||
-        run.status.toLowerCase().includes(keyword) ||
-        run.id.toLowerCase().includes(keyword)
-    );
-  });
+
+  let listRequestSeq = 0;
+  let deleteRequestSeq = 0;
+  let active = true;
 
   async function fetchRuns() {
+    const requestSeq = ++listRequestSeq;
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      toast.error('请先选择项目');
+      runs.value = [];
+      pagination.total = 0;
+      loadError.value = '';
+      loadStatus.value = 'idle';
       return;
     }
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const response = await pipelineRunApi.list(projectId, {
-          repository_id: repositoryId.value || undefined,
-          page: pagination.current,
-          per_page: pagination.pageSize,
-        });
-        if (projectStore.activeProjectId === projectId) {
-          runs.value = response.items;
-          pagination.total = response.total;
-        }
+      const response = await pipelineRunApi.list(projectId, {
+        repository_id: repositoryId.value || undefined,
+        search: appliedSearch.value.trim() || undefined,
+        page: pagination.current,
+        per_page: pagination.pageSize,
       });
+      if (!active || requestSeq !== listRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      runs.value = response.items;
+      pagination.total = response.total;
+      loadStatus.value = 'success';
     } catch (reason) {
-      toast.error(reason instanceof Error ? reason.message : '加载运行记录失败');
+      if (!active || requestSeq !== listRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      const message = reason instanceof Error ? reason.message : t('pipelineRun.toast.loadFailed');
+      loadError.value = message;
+      loadStatus.value = 'error';
+      toast.error(message);
     }
   }
-  function searchRuns() {
-    pagination.current = 1;
-    void fetchRuns();
-  }
+
   function updateRepositoryId(value: string | number | boolean) {
     const nextId = String(value || '');
     if (nextId === repositoryId.value) {
@@ -201,73 +210,139 @@
     }
     void router.replace({ query: { ...route.query, repository_id: nextId || undefined } });
   }
+
   function handleSearch() {
     appliedSearch.value = searchText.value;
     pagination.current = 1;
     void fetchRuns();
   }
+
   function goPage(page: number) {
     pagination.current = page;
     void fetchRuns();
   }
+
   function changePageSize(pageSize: number) {
     pagination.pageSize = pageSize;
     pagination.current = 1;
     void fetchRuns();
   }
+
   function openDeleteDialog(run: PipelineRunResp) {
+    if (operating.value) {
+      return;
+    }
     pendingDelete.value = run;
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
   }
+
   function closeDeleteDialog() {
     isDeleteDialogOpen.value = false;
     pendingDelete.value = undefined;
     deleteSubmitError.value = '';
   }
+
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open) {
+      if (operating.value) {
+        return;
+      }
+      closeDeleteDialog();
+      return;
+    }
+    isDeleteDialogOpen.value = true;
+  }
+
   async function handleDelete() {
     const run = pendingDelete.value;
     const projectId = projectStore.activeProjectId;
-    if (!run || !projectId) {
+    if (!run || !projectId || operating.value) {
       return;
     }
+    const requestSeq = ++deleteRequestSeq;
     deleteSubmitError.value = '';
+    operating.value = true;
     try {
-      await executeOperation(async () => {
-        await pipelineRunApi.delete(projectId, run.id);
-        toast.success(t('pipelineRun.toast.deleteSuccess'));
-        if (runs.value.length === 1 && pagination.current > 1) {
-          pagination.current -= 1;
-        }
-        closeDeleteDialog();
-        await fetchRuns();
-      });
+      await pipelineRunApi.delete(projectId, run.id);
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId
+      ) {
+        return;
+      }
+      toast.success(t('pipelineRun.toast.deleteSuccess'));
+      if (runs.value.length === 1 && pagination.current > 1) {
+        pagination.current -= 1;
+      }
+      closeDeleteDialog();
+      await fetchRuns();
     } catch (error) {
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId
+      ) {
+        return;
+      }
       deleteSubmitError.value =
         error instanceof Error ? error.message : t('pipelineRun.toast.deleteFailed');
+    } finally {
+      if (active && requestSeq === deleteRequestSeq) {
+        operating.value = false;
+      }
     }
   }
+
   watch(
     () => route.query.repository_id,
     (value) => {
-      repositoryId.value = typeof value === 'string' ? value : '';
-      searchRuns();
-    },
-    { immediate: true }
-  );
-  watch(
-    () => projectStore.activeProjectId,
-    () => {
-      searchText.value = '';
-      appliedSearch.value = '';
-      runs.value = [];
+      const nextId = readRouteRepositoryId(value);
+      if (nextId === repositoryId.value) {
+        return;
+      }
+      repositoryId.value = nextId;
       pagination.current = 1;
-      pagination.total = 0;
-      if (route.query.repository_id) {
-        void router.replace({ query: { ...route.query, repository_id: undefined } });
-      } else {
+      if (projectStore.activeProjectId) {
         void fetchRuns();
       }
     }
   );
+
+  watch(
+    () => projectStore.activeProjectId,
+    (nextProjectId, prevProjectId) => {
+      deleteRequestSeq += 1;
+      operating.value = false;
+      closeDeleteDialog();
+      if (prevProjectId && prevProjectId !== nextProjectId) {
+        repositoryId.value = '';
+        searchText.value = '';
+        appliedSearch.value = '';
+        runs.value = [];
+        pagination.current = 1;
+        pagination.total = 0;
+        if (route.query.repository_id) {
+          void router.replace({ query: { ...route.query, repository_id: undefined } });
+        }
+      }
+      if (!nextProjectId) {
+        listRequestSeq += 1;
+        runs.value = [];
+        pagination.total = 0;
+        loadError.value = '';
+        loadStatus.value = 'idle';
+        return;
+      }
+      void fetchRuns();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    active = false;
+    listRequestSeq += 1;
+    deleteRequestSeq += 1;
+  });
 </script>

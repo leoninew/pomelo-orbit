@@ -86,7 +86,7 @@ func TestArtifactAndRunOutputResponses(t *testing.T) {
 		artifactResp.ArtifactRegistryName != "Builds" || artifactResp.RegistryHost != "registry.example.test:5000" ||
 		artifactResp.RegistryNamespace != "team" || artifactResp.ImageName != "api" || artifactResp.Tag != "run-1" ||
 		artifactResp.GetRemoteDigest() != digest || artifactResp.PipelineRunExists {
-		t.Fatalf("artifact response = %+v", &artifactResp)
+		t.Fatalf("artifact response = %+v", artifactResp)
 	}
 	localResp := artifactResponse(model.RegistryArtifact{
 		Id: "art-local", ProjectId: "proj-1", StorageType: model.ArtifactStorageTypeLocal,
@@ -94,7 +94,7 @@ func TestArtifactAndRunOutputResponses(t *testing.T) {
 		Name: "worker-image", PipelineRunId: "run-1", PipelineRunExists: true, PipelineStageId: "stage-1", StageName: "Build",
 		SourceCommitSha: &commit,
 	})
-	encoded, err := protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}.Marshal(&localResp)
+	encoded, err := protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}.Marshal(localResp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestArtifactAndRunOutputResponses(t *testing.T) {
 		Collector: "command", Name: "commit", Value: &value, ValueFormat: &format,
 	})
 	if outputResp.Id != "out-1" || outputResp.Collector != "command" || outputResp.GetValue() != commit || outputResp.GetValueFormat() != format {
-		t.Fatalf("output response = %+v", &outputResp)
+		t.Fatalf("output response = %+v", outputResp)
 	}
 	for _, removedField := range []string{"image_ref", "local_image_sha256", "source_commit_sha"} {
 		if outputResp.ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name(removedField)) != nil {

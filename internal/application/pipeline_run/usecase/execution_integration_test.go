@@ -16,6 +16,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	pipelinerunrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/pipeline_run"
 )
 
@@ -31,11 +32,13 @@ func TestRedeliveredRunRecoversFailedCleanupWithoutReplayingStages(t *testing.T)
 	}
 	if _, err := database.Exec(`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project');
 		INSERT INTO pipeline_run (id, project_id, repository_id, snapshot_id, pipeline_id, pipeline_name, pipeline_version, trigger, repository_ref, status)
-		VALUES ('run-1', 'project-1', 'repo-1', 'snapshot-1', 'pipeline-1', 'Pipeline', 1, 'manual', 'main', 'waiting_to_run');`); err != nil {
+		VALUES ('run-1', 'project-1', 'repo-1', 'snapshot-1', 'pipeline-1', 'Pipeline', 1, 'manual', 'main', 'waiting_to_run');
+		INSERT INTO pipeline_stage_run (id, pipeline_run_id, stage_id, stage_name, status)
+		VALUES ('stage-run-1', 'run-1', 'stage-1', 'Build', 'running');`); err != nil {
 		t.Fatal(err)
 	}
 	store := &interruptedExecutionStore{repo: pipelinerunrepo.NewRepository(database), unavailable: true}
-	service := ExecutionService{executionStore: store, executionTimeout: time.Minute}
+	service := ExecutionService{pipelineRuns: store, executionTimeout: time.Minute}
 	ctx := context.Background()
 	input := pipelinerundto.ExecutePipelineRunInput{ProjectId: "project-1", PipelineRunId: "run-1", Attempt: 1}
 	if err := service.ExecutePipelineRun(ctx, input); err == nil {
@@ -58,6 +61,10 @@ func TestRedeliveredRunRecoversFailedCleanupWithoutReplayingStages(t *testing.T)
 	if err != nil || run.Status != status.WorkStatusFaulted || run.FinishedAt == nil {
 		t.Fatalf("run=%+v err=%v", run, err)
 	}
+	stageRun, err := store.repo.PipelineStageRun(ctx, "project-1", "stage-run-1")
+	if err != nil || stageRun.Status != status.WorkStatusFaulted || stageRun.FinishedAt == nil {
+		t.Fatalf("leftover running stage must be faulted on reclaim: stage=%+v err=%v", stageRun, err)
+	}
 	active, err := store.repo.RepositoryHasActivePipelineRun(ctx, "project-1", "repo-1")
 	if err != nil || active {
 		t.Fatalf("repository remains blocked: active=%v err=%v", active, err)
@@ -76,7 +83,7 @@ func TestRedeliveredRunRecoversFailedCleanupWithoutReplayingStages(t *testing.T)
 }
 
 type interruptedExecutionStore struct {
-	pipelineExecutionStore
+	repository.PipelineRunStore
 	repo        pipelinerunrepo.Repository
 	unavailable bool
 }

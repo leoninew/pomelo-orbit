@@ -11,12 +11,11 @@ import (
 func TestBuildPipelineRunVariablesIgnoresSnapshotVariableValues(t *testing.T) {
 	repo := model.Repository{Id: "repo-1", Name: "Repository", Code: "repo", RepositoryUrl: "https://example.invalid/repo.git", DefaultBranch: "main"}
 	pipeline := model.Pipeline{Id: "pipeline-1", Name: "Pipeline", Version: 4, VariableDeclarations: `[{"name":"IMAGE_TAG","default":"current-pipeline"}]`}
-	snapshot := model.PipelineSnapshot{
-		StagesSnapshot:    `[{"name":"build","script":"echo {{ IMAGE_TAG | default: \"stage\" }}"}]`,
-		VariablesSnapshot: `[{"name":"IMAGE_TAG","value":"stale-snapshot","source":"pipeline","editable":true}]`,
+	stages := []model.StageDefinition{
+		{Name: "build", Script: `echo {{ IMAGE_TAG | default: "stage" }}`},
 	}
 
-	data, ref, runtimeDatetime, err := buildPipelineRunVariables(repo, pipeline, snapshot, pipelinevariable.RuntimeVariableOverrides{Global: map[string]string{
+	_, data, ref, runtimeDatetime, err := buildPipelineRunVariables(repo, pipeline, stages, pipelinevariable.RuntimeVariableOverrides{Global: map[string]string{
 		"repository_ref": "release",
 		"IMAGE_TAG":      "submitted",
 	}})

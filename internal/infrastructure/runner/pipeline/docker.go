@@ -203,28 +203,28 @@ const (
 	containerCleanupTimeout   = 30 * time.Second
 )
 
-func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, string, error) {
+func (DockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, error) {
 	args, err := runArgs(opts)
 	if err != nil {
-		return 1, "", err
+		return 1, err
 	}
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout = opts.LogWriter
 	cmd.Stderr = opts.LogWriter
 	err = cmd.Run()
 	if err == nil {
-		return 0, "", nil
+		return 0, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		if cleanupErr := stopAndRemoveContainer(opts.ContainerName); cleanupErr != nil {
-			return 1, "", fmt.Errorf("%w; clean up canceled container: %v", ctxErr, cleanupErr)
+			return 1, fmt.Errorf("%w; clean up canceled container: %v", ctxErr, cleanupErr)
 		}
-		return 1, "", ctxErr
+		return 1, ctxErr
 	}
 	if exitErr, ok := err.(*exec.ExitError); ok {
-		return exitErr.ExitCode(), "", nil
+		return exitErr.ExitCode(), nil
 	}
-	return 1, "", fmt.Errorf("run container: %w", err)
+	return 1, fmt.Errorf("run container: %w", err)
 }
 
 func (DockerRunner) ImageId(ctx context.Context, imageRef string) (string, error) {
@@ -250,7 +250,8 @@ func (DockerRunner) ImageId(ctx context.Context, imageRef string) (string, error
 }
 
 func (DockerRunner) RunCommand(ctx context.Context, opts pipelinerunport.RunOptions, command string) (string, error) {
-	args, err := commandArgs(opts, command)
+	containerName := collectorContainerName(opts.ContainerName)
+	args, err := commandArgs(opts, containerName, command)
 	if err != nil {
 		return "", err
 	}
@@ -261,6 +262,9 @@ func (DockerRunner) RunCommand(ctx context.Context, opts pipelinerunport.RunOpti
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
+			if cleanupErr := stopAndRemoveContainer(containerName); cleanupErr != nil {
+				return "", fmt.Errorf("%w; clean up canceled collector container: %v", ctxErr, cleanupErr)
+			}
 			return "", ctxErr
 		}
 		if detail := publishFailureDetail(stderr.String(), stdout.String()); detail != "" {
@@ -291,11 +295,22 @@ func runArgs(opts pipelinerunport.RunOptions) ([]string, error) {
 	return args, nil
 }
 
-func commandArgs(opts pipelinerunport.RunOptions, command string) ([]string, error) {
+func collectorContainerName(stageContainerName string) string {
+	stageContainerName = strings.TrimSpace(stageContainerName)
+	if stageContainerName == "" {
+		return ""
+	}
+	return stageContainerName + "-collector"
+}
+
+func commandArgs(opts pipelinerunport.RunOptions, containerName string, command string) ([]string, error) {
 	if strings.TrimSpace(command) == "" {
 		return nil, fmt.Errorf("command collector command is required")
 	}
 	args := []string{"run", "--rm", "--init", "-w", "/workspace", "--entrypoint", "sh"}
+	if containerName != "" {
+		args = append(args, "--name", containerName)
+	}
 	for _, env := range opts.Environment {
 		args = append(args, "-e", env)
 	}

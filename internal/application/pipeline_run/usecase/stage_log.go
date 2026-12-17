@@ -92,7 +92,7 @@ func (s Service) openStageLog(ctx context.Context, userId, projectId, runId, sta
 }
 
 func (s Service) stageForLog(ctx context.Context, projectId, runId, stageRunId string) (model.PipelineStageRun, error) {
-	stage, err := s.store.PipelineStageRun(ctx, projectId, stageRunId)
+	stage, err := s.pipelineRuns.PipelineStageRun(ctx, projectId, stageRunId)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return model.PipelineStageRun{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage", err)
 	}

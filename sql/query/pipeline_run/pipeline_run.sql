@@ -2,12 +2,19 @@
 SELECT sqlc.embed(pipeline_run), archive.targets
 FROM pipeline_run
 LEFT JOIN pipeline_run_archive AS archive ON archive.pipeline_run_id = pipeline_run.id
-WHERE project_id = sqlc.arg(project_id)
-  AND (CAST(sqlc.narg(repository_id) AS CHAR) IS NULL OR repository_id = sqlc.narg(repository_id))
-  AND (CAST(sqlc.narg(pipeline_id) AS CHAR) IS NULL OR pipeline_id = sqlc.narg(pipeline_id))
-  AND (CAST(sqlc.narg(from_at) AS DATE) IS NULL OR created_at >= sqlc.narg(from_at))
-  AND (CAST(sqlc.narg(to_at) AS DATE) IS NULL OR created_at <= sqlc.narg(to_at))
-ORDER BY id DESC LIMIT ? OFFSET ?;
+WHERE pipeline_run.project_id = sqlc.arg(project_id)
+  AND (CAST(sqlc.narg(repository_id) AS CHAR) IS NULL OR pipeline_run.repository_id = sqlc.narg(repository_id))
+  AND (CAST(sqlc.narg(pipeline_id) AS CHAR) IS NULL OR pipeline_run.pipeline_id = sqlc.narg(pipeline_id))
+  AND (CAST(sqlc.narg(from_at) AS DATE) IS NULL OR pipeline_run.created_at >= sqlc.narg(from_at))
+  AND (CAST(sqlc.narg(to_at) AS DATE) IS NULL OR pipeline_run.created_at <= sqlc.narg(to_at))
+  AND (
+    CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
+    OR LOWER(pipeline_run.pipeline_name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(pipeline_run.repository_name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(pipeline_run.repository_ref) LIKE sqlc.narg(search_pattern)
+    OR LOWER(pipeline_run.id) LIKE sqlc.narg(search_pattern)
+  )
+ORDER BY pipeline_run.id DESC LIMIT ? OFFSET ?;
 
 -- name: CountPipelineRuns :one
 SELECT COUNT(*) FROM pipeline_run
@@ -15,7 +22,14 @@ WHERE project_id = sqlc.arg(project_id)
   AND (CAST(sqlc.narg(repository_id) AS CHAR) IS NULL OR repository_id = sqlc.narg(repository_id))
   AND (CAST(sqlc.narg(pipeline_id) AS CHAR) IS NULL OR pipeline_id = sqlc.narg(pipeline_id))
   AND (CAST(sqlc.narg(from_at) AS DATE) IS NULL OR created_at >= sqlc.narg(from_at))
-  AND (CAST(sqlc.narg(to_at) AS DATE) IS NULL OR created_at <= sqlc.narg(to_at));
+  AND (CAST(sqlc.narg(to_at) AS DATE) IS NULL OR created_at <= sqlc.narg(to_at))
+  AND (
+    CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
+    OR LOWER(pipeline_name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(repository_name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(repository_ref) LIKE sqlc.narg(search_pattern)
+    OR LOWER(id) LIKE sqlc.narg(search_pattern)
+  );
 
 -- name: PipelineRunById :one
 SELECT sqlc.embed(pipeline_run), archive.targets

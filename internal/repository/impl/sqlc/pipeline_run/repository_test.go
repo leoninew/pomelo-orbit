@@ -47,7 +47,7 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	runs, err := repository.ListPipelineRuns(ctx, "project-1", "", "", nil, nil, 1, 20)
+	runs, err := repository.ListPipelineRuns(ctx, "project-1", "", "", nil, nil, "", 1, 20)
 	if err != nil {
 		t.Fatalf("list pipeline runs: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestListQueriesBindNamedPaginationParameters(t *testing.T) {
 	}
 	from := createdAt.Add(-time.Minute)
 	to := createdAt.Add(time.Minute)
-	filteredRuns, err := repository.ListPipelineRuns(ctx, "project-1", "repository-1", "pipeline-1", &from, &to, 1, 1)
+	filteredRuns, err := repository.ListPipelineRuns(ctx, "project-1", "repository-1", "pipeline-1", &from, &to, "", 1, 1)
 	if err != nil {
 		t.Fatalf("list filtered pipeline runs: %v", err)
 	}
@@ -237,10 +237,145 @@ func TestPipelineRunTargetSnapshotRoundTrip(t *testing.T) {
 		loaded.SSHCredentialRevision == nil || *loaded.SSHCredentialRevision != credentialRevision {
 		t.Fatalf("persisted run target = %+v", loaded)
 	}
-	listed, err := store.ListPipelineRuns(context.Background(), projectId, "", "", nil, nil, 1, 10)
+	listed, err := store.ListPipelineRuns(context.Background(), projectId, "", "", nil, nil, "", 1, 10)
 	if err != nil || len(listed.Items) != 1 || !slices.Equal(listed.Items[0].ArchiveTargets, run.ArchiveTargets) || listed.Items[0].SSHCredentialRevision == nil ||
 		*listed.Items[0].SSHCredentialRevision != credentialRevision {
 		t.Fatalf("listed run target = %+v, err = %v", listed, err)
+	}
+}
+
+func TestListPipelineRunsSearchDateUTCAndPaginationOverflow(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	ctx := context.Background()
+	store := NewRepository(database)
+	projectId := "project-1"
+	t1 := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 12, 17, 3, 0, 0, 0, time.UTC)
+	runs := []model.PipelineRun{
+		{Id: "RUN-ALPHA-1", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "Backend API", SnapshotId: "snap-1", PipelineId: "pipe-1", PipelineName: "Build Service", PipelineVersion: 1, Trigger: "manual", RepositoryRef: "feature/login", VariablesSnapshot: `[]`, Status: status.WorkStatusRanToCompletion, CreatedAt: t1},
+		{Id: "RUN-BETA-2", ProjectId: &projectId, RepositoryId: "repo-2", RepositoryName: "Frontend Web", SnapshotId: "snap-2", PipelineId: "pipe-2", PipelineName: "Deploy Portal", PipelineVersion: 1, Trigger: "manual", RepositoryRef: "release/v2", VariablesSnapshot: `[]`, Status: status.WorkStatusFaulted, CreatedAt: t2},
+	}
+	for _, run := range runs {
+		if err := store.CreatePipelineRun(ctx, run, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Search by pipeline_name, repository_name, repository_ref, and id (case-insensitive)
+	for _, tc := range []struct {
+		search string
+		wantId string
+	}{
+		{"build service", "RUN-ALPHA-1"},
+		{"FRONTEND", "RUN-BETA-2"},
+		{"feature/login", "RUN-ALPHA-1"},
+		{"beta-2", "RUN-BETA-2"},
+	} {
+		page, err := store.ListPipelineRuns(ctx, projectId, "", "", nil, nil, tc.search, 1, 20)
+		if err != nil {
+			t.Fatalf("search %q failed: %v", tc.search, err)
+		}
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != tc.wantId {
+			t.Fatalf("search %q = %+v, want %s", tc.search, page, tc.wantId)
+		}
+	}
+
+	// Non-UTC timezone filter normalized to UTC
+	plus8 := time.FixedZone("UTC+8", 8*3600)
+	fromUTC := time.Date(2026, 12, 17, 10, 0, 0, 0, plus8).UTC() // 02:00Z
+	toUTC := time.Date(2026, 12, 17, 12, 0, 0, 0, plus8).UTC()   // 04:00Z
+	dated, err := store.ListPipelineRuns(ctx, projectId, "", "", &fromUTC, &toUTC, "", 1, 20)
+	if err != nil || dated.Total != 1 || len(dated.Items) != 1 || dated.Items[0].Id != "RUN-BETA-2" {
+		t.Fatalf("UTC date filter = %+v, err=%v", dated, err)
+	}
+
+	// Huge page must not overflow int32 offset; returns empty Items with true Total
+	overflowPage, err := store.ListPipelineRuns(ctx, projectId, "", "", nil, nil, "", 1<<30, 20)
+	if err != nil {
+		t.Fatalf("huge page failed: %v", err)
+	}
+	if overflowPage.Total != 2 || len(overflowPage.Items) != 0 {
+		t.Fatalf("huge page = %+v, want Total=2 empty Items", overflowPage)
+	}
+}
+
+func TestCompletePipelineRunFaultsLeftoverRunningStagesAndCancelAtomicity(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	ctx := context.Background()
+	store := NewRepository(database)
+	projectId := "project-1"
+
+	// 1. CompletePipelineRun(..., WorkStatusFaulted, ...) faults leftover running stages atomically
+	run1 := model.PipelineRun{Id: "run-reclaim", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "Repo", SnapshotId: "snap-1", PipelineId: "pipe-1", PipelineName: "Pipe", PipelineVersion: 1, Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusRunning}
+	stages1 := []model.PipelineStageRun{
+		{Id: "stage-done", PipelineRunId: run1.Id, StageId: "s1", StageName: "Done", Status: status.WorkStatusRanToCompletion},
+		{Id: "stage-running", PipelineRunId: run1.Id, StageId: "s2", StageName: "Running", Status: status.WorkStatusRunning},
+		{Id: "stage-waiting", PipelineRunId: run1.Id, StageId: "s3", StageName: "Waiting", Status: status.WorkStatusWaitingToRun},
+	}
+	if err := store.CreatePipelineRun(ctx, run1, nil, stages1); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := store.CompletePipelineRun(ctx, projectId, run1.Id, status.WorkStatusFaulted, "interrupted")
+	if err != nil || !updated {
+		t.Fatalf("CompletePipelineRun updated=%v err=%v", updated, err)
+	}
+	doneStage, err := store.PipelineStageRun(ctx, projectId, "stage-done")
+	if err != nil || doneStage.Status != status.WorkStatusRanToCompletion {
+		t.Fatalf("done stage altered: %+v err=%v", doneStage, err)
+	}
+	faultedStage, err := store.PipelineStageRun(ctx, projectId, "stage-running")
+	if err != nil || faultedStage.Status != status.WorkStatusFaulted || faultedStage.FinishedAt == nil || faultedStage.ErrorMessage == nil || *faultedStage.ErrorMessage != "interrupted" {
+		t.Fatalf("running stage not faulted: %+v err=%v", faultedStage, err)
+	}
+	waitingStage, err := store.PipelineStageRun(ctx, projectId, "stage-waiting")
+	if err != nil || waitingStage.Status != status.WorkStatusWaitingToRun {
+		t.Fatalf("waiting stage altered: %+v err=%v", waitingStage, err)
+	}
+
+	// 2. CancelPipelineRun cancels run + running stage atomically
+	run2 := model.PipelineRun{Id: "run-cancel", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "Repo", SnapshotId: "snap-1", PipelineId: "pipe-1", PipelineName: "Pipe", PipelineVersion: 1, Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusRunning}
+	stages2 := []model.PipelineStageRun{{Id: "stage-cancel-running", PipelineRunId: run2.Id, StageId: "s1", StageName: "Build", Status: status.WorkStatusRunning}}
+	if err := store.CreatePipelineRun(ctx, run2, nil, stages2); err != nil {
+		t.Fatal(err)
+	}
+	canceled, err := store.CancelPipelineRun(ctx, projectId, run2.Id)
+	if err != nil || !canceled {
+		t.Fatalf("CancelPipelineRun canceled=%v err=%v", canceled, err)
+	}
+	stage2, err := store.PipelineStageRun(ctx, projectId, "stage-cancel-running")
+	if err != nil || stage2.Status != status.WorkStatusCanceled || stage2.FinishedAt == nil {
+		t.Fatalf("canceled stage = %+v err=%v", stage2, err)
+	}
+}
+
+func TestEmptyStringCommandOutputRoundTripAndDuplicateTranslation(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	ctx := context.Background()
+	store := NewRepository(database)
+	projectId := "project-1"
+	run := model.PipelineRun{Id: "run-empty", ProjectId: &projectId, RepositoryId: "repo-1", RepositoryName: "Repo", SnapshotId: "snap-1", PipelineId: "pipe-1", PipelineName: "Pipe", PipelineVersion: 1, Trigger: "manual", RepositoryRef: "main", VariablesSnapshot: `[]`, Status: status.WorkStatusRunning}
+	if err := store.CreatePipelineRun(ctx, run, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Duplicate run ID must translate to repository.ErrDuplicate
+	if err := store.CreatePipelineRun(ctx, run, nil, nil); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate CreatePipelineRun err = %v, want ErrDuplicate", err)
+	}
+	emptyVal := ""
+	format := "text"
+	if err := store.CreatePipelineRunOutput(ctx, model.PipelineRunOutput{
+		Id: "out-empty", ProjectId: &projectId, PipelineRunId: run.Id, RepositoryId: "repo-1", RepositoryName: "Repo",
+		PipelineId: "pipe-1", PipelineName: "Pipe", PipelineStageId: "stage-1", StageName: "Build",
+		Collector: "command", Name: "empty_text", Value: &emptyVal, ValueFormat: &format, CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	outputs, err := store.ListPipelineRunOutputsByRun(ctx, projectId, run.Id)
+	if err != nil || len(outputs) != 1 {
+		t.Fatalf("outputs = %+v err=%v", outputs, err)
+	}
+	if outputs[0].Value == nil || *outputs[0].Value != "" {
+		t.Fatalf("empty command output must preserve empty string, got Value=%v", outputs[0].Value)
 	}
 }
 func openRepositoryTestDatabase(t *testing.T) *sql.DB {

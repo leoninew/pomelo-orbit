@@ -21,13 +21,12 @@ func (s Service) OpenStageLogStream(ctx context.Context, userId, projectId, runI
 		if err != nil {
 			return "", err
 		}
-		currentEnvironment, err := runEnvironment(ctx, s.environments, projectId, currentRun)
-		if err != nil || currentEnvironment.Id != environment.Id || currentEnvironment.TargetRevision != environment.TargetRevision {
-			return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
-		}
 		currentTarget, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
 		if err != nil {
 			return "", err
+		}
+		if err := verifyRunEnvironmentIdentity(currentRun, currentTarget.Environment); err != nil {
+			return "", apperror.New(apperror.KindConflict, "Pipeline log target changed")
 		}
 		if currentTarget.Environment.Id != environment.Id ||
 			currentTarget.Environment.TargetRevision != environment.TargetRevision ||

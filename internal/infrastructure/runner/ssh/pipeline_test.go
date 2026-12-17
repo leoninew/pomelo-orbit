@@ -15,7 +15,22 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-type failureAtEndReader struct{ *bytes.Reader }
+func TestSSHPipelineWorkspaceHonorsCanceledContext(t *testing.T) {
+	target, _ := startSessionServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	workspace := &pipelineWorkspace{runtime: NewRuntime(), target: target, ctx: ctx, root: "workspace/pipeline"}
+	if err := workspace.CreateRunDirectories("repo", "run-1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("CreateRunDirectories with canceled ctx = %v, want context.Canceled", err)
+	}
+	if _, err := workspace.ArtifactExists("run-1", "report.txt"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ArtifactExists with canceled ctx = %v, want context.Canceled", err)
+	}
+	logs := &pipelineLogs{workspace: workspace}
+	if _, err := logs.Writer(workspace.StageLogPath("run-1", "stage-1")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Writer with canceled ctx = %v, want context.Canceled", err)
+	}
+}
 
 func TestSSHPublishLoginKeepsCredentialOnStdin(t *testing.T) {
 	input := pipelinerunport.PublishImageInput{RegistryHost: "reg.example", Username: "tester", Password: "private-input"}
@@ -70,27 +85,6 @@ func TestSSHPublishImageRemovesTemporaryConfig(t *testing.T) {
 	}
 	if entries, err := client.ReadDir(runPath); err != nil || len(entries) != 0 {
 		t.Fatalf("temporary configs after push: %v, %v", entries, err)
-	}
-}
-
-func (reader failureAtEndReader) Read(content []byte) (int, error) {
-	count, err := reader.Reader.Read(content)
-	if errors.Is(err, io.EOF) {
-		return count, errors.New("sftp: Failure")
-	}
-	return count, err
-}
-
-func TestRemoteStageLogStopsAtSnapshotEnd(t *testing.T) {
-	content := []byte("remote-stage-ready\n")
-	reader := failureAtEndReader{bytes.NewReader(content)}
-	logs, next, err := readRemoteStageLog(reader, int64(len(content)), 0)
-	if err != nil || !bytes.Equal(logs, content) || next != len(content) {
-		t.Fatalf("read remote log: logs=%q offset=%d err=%v", logs, next, err)
-	}
-	logs, next, err = readRemoteStageLog(reader, int64(len(content)), next)
-	if err != nil || len(logs) != 0 || next != len(content) {
-		t.Fatalf("read completed remote log: logs=%q offset=%d err=%v", logs, next, err)
 	}
 }
 
@@ -196,7 +190,7 @@ func TestSSHPipelineRunCancelStopsContainerBeforeForceRemove(t *testing.T) {
 	var logs bytes.Buffer
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := runner.Run(ctx, pipelinerunport.RunOptions{
+		_, err := runner.Run(ctx, pipelinerunport.RunOptions{
 			ContainerName: "pomelo-orbit-stage-cancel-1",
 			Image:         "block-image:latest",
 			Script:        "git checkout main",

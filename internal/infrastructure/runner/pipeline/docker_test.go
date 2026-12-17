@@ -249,20 +249,24 @@ func TestRunArgsRejectRelativeHostPath(t *testing.T) {
 	}
 }
 
-func TestCommandArgsUseStageWorkspaceWithoutContainerName(t *testing.T) {
+func TestCommandArgsUseCollectorContainerName(t *testing.T) {
 	hostPath := filepath.Join(t.TempDir(), "workspace")
-	args, err := commandArgs(pipelinerunport.RunOptions{
+	opts := pipelinerunport.RunOptions{
 		ContainerName: "pipeline-stage-1",
 		Image:         "alpine/git",
 		Volumes: []pipelinerunport.VolumeMount{
 			{HostPath: hostPath, ContainerPath: "/workspace", Mode: "rw"},
 		},
-	}, "git rev-parse HEAD")
+	}
+	args, err := commandArgs(opts, collectorContainerName(opts.ContainerName), "git rev-parse HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if containsArg(args, "--name", "pipeline-stage-1") {
 		t.Fatalf("command collector must not reuse the stage container name: %+v", args)
+	}
+	if !containsArg(args, "--name", "pipeline-stage-1-collector") {
+		t.Fatalf("command collector must set dedicated --name for cancel cleanup: %+v", args)
 	}
 	if !containsArg(args, "--entrypoint", "sh") {
 		t.Fatalf("expected shell entrypoint in command collector args: %+v", args)
@@ -272,6 +276,50 @@ func TestCommandArgsUseStageWorkspaceWithoutContainerName(t *testing.T) {
 	}
 	if args[len(args)-2] != "-c" || args[len(args)-1] != "git rev-parse HEAD" {
 		t.Fatalf("unexpected command collector args: %+v", args)
+	}
+}
+
+func TestRunCommandCancelStopsAndRemovesCollectorContainer(t *testing.T) {
+	bin := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "docker-collector.log")
+	name := "docker"
+	script := `#!/bin/sh
+echo "$*" >> "$DOCKER_CALL_LOG"
+if [ "$1" = "run" ]; then
+  exit 1
+fi
+exit 0
+`
+	if runtime.GOOS == "windows" {
+		name = "docker.cmd"
+		script = `@echo off
+echo %*>>"%DOCKER_CALL_LOG%"
+if "%~1"=="run" exit /b 1
+exit /b 0
+`
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DOCKER_CALL_LOG", logFile)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := (DockerRunner{}).RunCommand(ctx, pipelinerunport.RunOptions{
+		ContainerName: "stage-cmd-1",
+		Image:         "alpine:latest",
+	}, "echo hello")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled RunCommand err = %v, want context.Canceled", err)
+	}
+	raw, readErr := os.ReadFile(logFile)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	calls := string(raw)
+	if !strings.Contains(calls, "stop --time 5 stage-cmd-1-collector") || !strings.Contains(calls, "rm --force stage-cmd-1-collector") {
+		t.Fatalf("expected stop + rm cleanup for collector container, got calls:\n%s", calls)
 	}
 }
 

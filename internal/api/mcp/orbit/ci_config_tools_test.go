@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
+	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -149,4 +150,45 @@ func TestCIConfigRejectsEmptyUpdates(t *testing.T) {
 			t.Fatalf("%s: %+v, %v", tool, result, err)
 		}
 	}
+}
+
+type ciRepositoryRecorder struct {
+	RepositoryService
+	portCall
+}
+
+func (rec *ciRepositoryRecorder) CreateRepository(ctx context.Context, actor string, input repositorydto.RepositoryCreateInput) (repositorydto.RepositoryDetail, error) {
+	rec.record(ctx, actor, input.ProjectId, input.Code)
+	return repositorydto.RepositoryDetail{Repository: model.Repository{Id: "repo-1", Name: input.Name, Code: input.Code}}, nil
+}
+
+func (rec *ciRepositoryRecorder) UpdateRepository(ctx context.Context, actor, project, id string, _ repositorydto.RepositoryUpdateInput) (repositorydto.RepositoryDetail, error) {
+	rec.record(ctx, actor, project, id)
+	return repositorydto.RepositoryDetail{Repository: model.Repository{Id: id}}, nil
+}
+
+func (rec *ciRepositoryRecorder) DeleteRepository(ctx context.Context, actor, project, id string) error {
+	rec.record(ctx, actor, project, id)
+	return nil
+}
+
+func TestRepositoryCreateAndUpdateRunOutsideSQLTransaction(t *testing.T) {
+	rec := &ciRepositoryRecorder{}
+	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", TransactionRunner: markedTransaction{}, Repository: rec}, false)
+
+	created := callToolOutput(t, session, "orbit_create_repository", map[string]any{
+		"name": "Demo", "code": "demo", "repository_url": "https://example.test/demo.git",
+	})
+	rec.check(t, false, "demo")
+	checkWriteOutput(t, created, "create_repository", map[string]any{"repository_id": "repo-1"})
+
+	updated := callToolOutput(t, session, "orbit_update_repository", map[string]any{
+		"repository_id": "repo-1", "name": "Demo Updated",
+	})
+	rec.check(t, false, "repo-1")
+	checkWriteOutput(t, updated, "update_repository", map[string]any{"repository_id": "repo-1"})
+
+	deleted := callToolOutput(t, session, "orbit_delete_repository", map[string]any{"repository_id": "repo-1"})
+	rec.check(t, true, "repo-1")
+	checkWriteOutput(t, deleted, "delete_repository", map[string]any{"repository_id": "repo-1"})
 }

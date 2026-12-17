@@ -1,4 +1,4 @@
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { authStore, handleUnauthorized } = vi.hoisted(() => ({
@@ -14,7 +14,7 @@ vi.mock('@/utils/handle-unauthorized', () => ({
   handleUnauthorized,
 }));
 
-import request, { isHttpErrorResponse, toApiError } from '@/utils/request';
+import request, { isAbortError, isHttpErrorResponse, toApiError } from '@/utils/request';
 
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {
@@ -116,6 +116,22 @@ describe('HTTP error contract', () => {
       code: 'network_error',
       kind: 'network',
     });
+    expect(handleUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('passes canceled Axios errors through without rewriting them to network_error', async () => {
+    const config = { headers: {} } as InternalAxiosRequestConfig;
+    const canceled = new axios.CanceledError('aborted', AxiosError.ERR_CANCELED, config, {});
+    request.defaults.adapter = async () => {
+      throw canceled;
+    };
+
+    const caught = await request.get('/api/project').catch((error: unknown) => error);
+    expect(caught).toBe(canceled);
+    expect(isAbortError(caught)).toBe(true);
+    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
+    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
+    expect(isAbortError(new Error('other'))).toBe(false);
     expect(handleUnauthorized).not.toHaveBeenCalled();
   });
 });

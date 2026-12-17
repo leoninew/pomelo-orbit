@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { delayAsync } from './time';
+import { getLocale, setLocale } from '@/i18n';
+import { delayAsync, formatDuration, formatRelativeTime, formatTime } from './time';
 
-afterEach(() => vi.useRealTimers());
+const initialLocale = getLocale();
+
+afterEach(() => {
+  vi.useRealTimers();
+  setLocale(initialLocale);
+});
 
 describe('delayAsync', () => {
   it('resolves after the configured delay', async () => {
@@ -33,5 +39,29 @@ describe('delayAsync', () => {
     controller.abort();
     await expect(delayed).resolves.toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
+  });
+});
+
+describe('time formatting', () => {
+  it('returns safe fallbacks for invalid dates', () => {
+    expect(formatTime('not-a-date')).toBe('-');
+    expect(formatTime(null)).toBe('-');
+    expect(formatRelativeTime('not-a-date')).toBe('-');
+    expect(formatDuration('not-a-date', '2026-12-17T00:05:00Z')).toBe('');
+    expect(formatDuration('2026-12-17T00:05:00Z', '2026-12-17T00:00:00Z')).toBe('');
+  });
+
+  it('localizes duration units and syncs dayjs locale on locale changes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T00:10:00Z'));
+
+    setLocale('zh-CN');
+    expect(formatDuration('2026-12-17T00:00:00Z', '2026-12-17T00:02:30Z')).toBe('2分30秒');
+    expect(formatRelativeTime('2026-12-17T00:05:00Z')).toContain('前');
+
+    setLocale('en-US');
+    expect(formatDuration('2026-12-17T00:00:00Z', '2026-12-17T00:02:30Z')).toBe('2m 30s');
+    expect(formatDuration('2026-12-17T00:00:00Z', '2026-12-18T02:00:00Z')).toBe('1d 2h');
+    expect(formatRelativeTime('2026-12-17T00:05:00Z')).toContain('ago');
   });
 });

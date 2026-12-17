@@ -8,8 +8,14 @@
           class="app-detail-section-actions"
           :class="actionsClass"
         >
-          <button v-if="editable" class="app-button" :disabled="disabled" @click="emit('edit')">
-            <Pencil class="size-4" />
+          <button
+            v-if="editable"
+            type="button"
+            class="app-button"
+            :disabled="disabled"
+            @click="emit('edit')"
+          >
+            <Pencil class="size-4" aria-hidden="true" />
             {{ t('common.edit') }}
           </button>
           <slot name="actions" />

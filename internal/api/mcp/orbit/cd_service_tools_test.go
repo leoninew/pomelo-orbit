@@ -2,6 +2,7 @@ package orbit
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
@@ -39,6 +40,28 @@ func TestCopyServiceSeparatesSourceScopeFromDestination(t *testing.T) {
 	ids := output["resource_ids"].(map[string]any)
 	if output["operation"] != "copy_service" || ids["service_id"] != "copy" || ids["project_id"] != "other" || len(output) != 3 {
 		t.Fatalf("copy result = %#v", output)
+	}
+}
+
+func TestCopyServiceRejectedWhenScopeFixed(t *testing.T) {
+	recorder := &copyRecorder{}
+	session := connectInMemory(t, newScopedServer(t, Dependencies{
+		ScopeFixed:        true,
+		Environment:       missingEnvironmentService{},
+		ServiceCopy:       recorder,
+		TransactionRunner: markedTransaction{},
+	}))
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_copy_service", Arguments: map[string]any{
+		"service_id": "source", "target_project_id": "other", "copy_all_versions": false, "deployment_directory": "/app/copy", "environment_target_revision": 1,
+	}})
+	if err != nil {
+		t.Fatalf("CallTool() error = %v", err)
+	}
+	if !result.IsError || len(result.Content) == 0 || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, codeProjectScopeFixed) {
+		t.Fatalf("expected project_scope_fixed error, got %#v", result)
+	}
+	if recorder.arguments != nil {
+		t.Fatalf("ServiceCopy.Copy must not be called when ScopeFixed=true: %v", recorder.arguments)
 	}
 }
 

@@ -335,6 +335,34 @@ func TestUpdateGatewayPassesBothDomainsAndCanClearExternalDomain(t *testing.T) {
 	}
 }
 
+func TestGatewayOutputIncludesSafeReadbackFieldsWithoutRawToken(t *testing.T) {
+	view := readyGatewayView("project-1")
+	view.Config.RestReadyTimeoutSeconds = 45
+	view.Config.AcmeProfile = "dns"
+	view.Config.AcmeEmail = "ops@example.com"
+	view.Config.DNSApiToken = "cf-secret-readback-token"
+
+	out := gatewayOutput(view)
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "cf-secret-readback-token") {
+		t.Fatalf("gatewayOutput leaked raw DNSApiToken: %s", encoded)
+	}
+	if _, hasRawKey := out["dns_api_token"]; hasRawKey {
+		t.Fatalf("gatewayOutput must not expose dns_api_token field: %#v", out)
+	}
+	if out["rest_ready_timeout_seconds"] != 45 || out["acme_profile"] != "dns" || out["acme_email"] != "ops@example.com" || out["has_dns_api_token"] != true {
+		t.Fatalf("gatewayOutput safe readback fields = %#v", out)
+	}
+
+	view.Config.DNSApiToken = "   "
+	if gatewayOutput(view)["has_dns_api_token"] != false {
+		t.Fatal("expected has_dns_api_token=false when token is blank")
+	}
+}
+
 type missingEnvironmentService struct{ EnvironmentService }
 
 type missingGatewayService struct{ GatewayService }

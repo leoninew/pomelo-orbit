@@ -5,6 +5,7 @@ import (
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
 func (c *core) registerServiceTools(reg toolRegistry) {
@@ -19,7 +20,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		page, err := c.deps.Service.ListServices(ctx, c.deps.ActorUserId, servicedto.ServiceListInput{ProjectId: projectId, ApplicationId: input.ApplicationId, Status: input.Status, Search: input.Search, Page: input.Page, PerPage: input.PerPage})
+		page, err := c.deps.Service.ListServices(ctx, c.actorUserId(), servicedto.ServiceListInput{ProjectId: projectId, ApplicationId: input.ApplicationId, Status: input.Status, Search: input.Search, Page: input.Page, PerPage: input.PerPage})
 		if err != nil {
 			return nil, err
 		}
@@ -36,7 +37,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		service, err := c.deps.Service.GetService(ctx, c.deps.ActorUserId, projectId, input.ServiceId)
+		service, err := c.deps.Service.GetService(ctx, c.actorUserId(), projectId, input.ServiceId)
 		if err != nil {
 			return nil, err
 		}
@@ -49,7 +50,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.Service.DeleteService(ctx, c.deps.ActorUserId, projectId, input.ServiceId); err != nil {
+		if err := c.deps.Service.DeleteService(ctx, c.actorUserId(), projectId, input.ServiceId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_service", map[string]string{"service_id": input.ServiceId}, nil), nil
@@ -61,11 +62,14 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		DeploymentDirectory       string `json:"deployment_directory"`
 		EnvironmentTargetRevision int64  `json:"environment_target_revision"`
 	}) (map[string]any, error) {
+		if c.isScopeFixed() {
+			return nil, apperror.NewWithCode(apperror.KindForbidden, codeProjectScopeFixed, "Project scope cannot be changed for this MCP connection")
+		}
 		projectId, err := c.currentProjectId(ctx)
 		if err != nil {
 			return nil, err
 		}
-		service, err := c.deps.ServiceCopy.Copy(ctx, c.deps.ActorUserId, projectId, input.ServiceId, servicedto.ServiceCopyInput{TargetProjectId: input.TargetProjectId, CopyAllVersions: input.CopyAllVersions, DeploymentDirectory: input.DeploymentDirectory, EnvironmentTargetRevision: input.EnvironmentTargetRevision})
+		service, err := c.deps.ServiceCopy.Copy(ctx, c.actorUserId(), projectId, input.ServiceId, servicedto.ServiceCopyInput{TargetProjectId: input.TargetProjectId, CopyAllVersions: input.CopyAllVersions, DeploymentDirectory: input.DeploymentDirectory, EnvironmentTargetRevision: input.EnvironmentTargetRevision})
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +80,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		preview, err := c.deps.ServiceStatusCheck.PreviewServiceStatusCheck(ctx, c.deps.ActorUserId, projectId)
+		preview, err := c.deps.ServiceStatusCheck.PreviewServiceStatusCheck(ctx, c.actorUserId(), projectId)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +98,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		status, err := c.deps.ServiceStatusCheck.ConfirmServiceStatusCheck(ctx, c.deps.ActorUserId, projectId, input.Token, input.ServiceId)
+		status, err := c.deps.ServiceStatusCheck.ConfirmServiceStatusCheck(ctx, c.actorUserId(), projectId, input.Token, input.ServiceId)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +111,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		services, err := c.deps.Service.ListServicesByApplication(ctx, c.deps.ActorUserId, projectId, input.ApplicationId)
+		services, err := c.deps.Service.ListServicesByApplication(ctx, c.actorUserId(), projectId, input.ApplicationId)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +130,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		preview, err := c.deps.Deployment.PreviewService(ctx, c.deps.ActorUserId, projectId, input.ServiceId, deploymentdto.PreviewComposeInput{JoinTraefikNetwork: input.JoinTraefikNetwork})
+		preview, err := c.deps.Deployment.PreviewService(ctx, c.actorUserId(), projectId, input.ServiceId, deploymentdto.PreviewComposeInput{JoinTraefikNetwork: input.JoinTraefikNetwork})
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +145,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		detail, err := c.deps.Service.GetServiceComponent(ctx, c.deps.ActorUserId, projectId, input.ServiceId, input.ComponentId)
+		detail, err := c.deps.Service.GetServiceComponent(ctx, c.actorUserId(), projectId, input.ServiceId, input.ComponentId)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +160,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		service, err := c.deps.Service.CreateService(ctx, c.deps.ActorUserId, projectId, servicedto.ServiceCreateInput{ApplicationId: input.ApplicationId, VersionId: input.VersionId, Code: input.Code})
+		service, err := c.deps.Service.CreateService(ctx, c.actorUserId(), projectId, servicedto.ServiceCreateInput{ApplicationId: input.ApplicationId, VersionId: input.VersionId, Code: input.Code})
 		if err != nil {
 			return nil, err
 		}
@@ -172,7 +176,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Service.UpdateServiceComponentOverlay(ctx, c.deps.ActorUserId, projectId, input.ServiceId, input.ComponentId, serviceOverlayInput(input.Overlay))
+		component, err := c.deps.Service.UpdateServiceComponentOverlay(ctx, c.actorUserId(), projectId, input.ServiceId, input.ComponentId, serviceOverlayInput(input.Overlay))
 		if err != nil {
 			return nil, err
 		}
@@ -189,7 +193,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		service, err := c.deps.Service.UpdateServiceEnv(ctx, c.deps.ActorUserId, projectId, input.ServiceId, serviceEnvInput(input.Env))
+		service, err := c.deps.Service.UpdateServiceEnv(ctx, c.actorUserId(), projectId, input.ServiceId, serviceEnvInput(input.Env))
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +208,7 @@ func (c *core) registerServiceTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		service, err := c.deps.Service.UpdateServiceBasic(ctx, c.deps.ActorUserId, projectId, input.ServiceId, servicedto.ServiceBasicUpdateInput{VersionId: input.VersionId})
+		service, err := c.deps.Service.UpdateServiceBasic(ctx, c.actorUserId(), projectId, input.ServiceId, servicedto.ServiceBasicUpdateInput{VersionId: input.VersionId})
 		if err != nil {
 			return nil, err
 		}

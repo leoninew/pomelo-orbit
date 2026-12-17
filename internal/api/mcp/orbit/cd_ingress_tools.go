@@ -15,7 +15,7 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		gateways, err := c.deps.Gateway.ListGateways(ctx, c.deps.ActorUserId, projectId, 1, 10000, "")
+		gateways, err := c.deps.Gateway.ListGateways(ctx, c.actorUserId(), projectId, 1, 10000, "")
 		if err != nil {
 			return nil, err
 		}
@@ -31,7 +31,7 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.deps.Gateway.ProvisionGateway(ctx, c.deps.ActorUserId, gatewaydto.ProvisionGatewayInput{ProjectId: projectId})
+		result, err := c.deps.Gateway.ProvisionGateway(ctx, c.actorUserId(), gatewaydto.ProvisionGatewayInput{ProjectId: projectId})
 		if err != nil {
 			return nil, err
 		}
@@ -45,7 +45,7 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		gateway, err := c.deps.Gateway.GatewayForUser(ctx, c.deps.ActorUserId, projectId, input.GatewayId)
+		gateway, err := c.deps.Gateway.GatewayForUser(ctx, c.actorUserId(), projectId, input.GatewayId)
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +73,7 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		if input.Name == nil && input.RestApiUrl == nil && input.RestApiHostUrl == nil && input.RestReadyTimeoutSeconds == nil && input.InternalDomain == nil && input.ExternalDomain == nil && input.DefaultEntrypoint == nil && input.TLSMode == nil && input.AcmeProfile == nil && input.AcmeEmail == nil && input.DNSApiToken == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one Gateway field must be supplied")
 		}
-		gateway, err := c.deps.Gateway.UpdateGateway(ctx, c.deps.ActorUserId, projectId, input.GatewayId, gatewaydto.GatewayUpdateInput{Name: input.Name, RestApiUrl: input.RestApiUrl, RestApiHostUrl: input.RestApiHostUrl, RestReadyTimeoutSeconds: input.RestReadyTimeoutSeconds, InternalDomain: input.InternalDomain, ExternalDomain: input.ExternalDomain, DefaultEntrypoint: input.DefaultEntrypoint, TLSMode: input.TLSMode, AcmeProfile: input.AcmeProfile, AcmeEmail: input.AcmeEmail, DNSApiToken: input.DNSApiToken})
+		gateway, err := c.deps.Gateway.UpdateGateway(ctx, c.actorUserId(), projectId, input.GatewayId, gatewaydto.GatewayUpdateInput{Name: input.Name, RestApiUrl: input.RestApiUrl, RestApiHostUrl: input.RestApiHostUrl, RestReadyTimeoutSeconds: input.RestReadyTimeoutSeconds, InternalDomain: input.InternalDomain, ExternalDomain: input.ExternalDomain, DefaultEntrypoint: input.DefaultEntrypoint, TLSMode: input.TLSMode, AcmeProfile: input.AcmeProfile, AcmeEmail: input.AcmeEmail, DNSApiToken: input.DNSApiToken})
 		if err != nil {
 			return nil, err
 		}
@@ -87,7 +87,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.Route.DeleteRoute(ctx, c.deps.ActorUserId, projectId, input.RouteId); err != nil {
+		if err := c.deps.Route.DeleteRoute(ctx, c.actorUserId(), projectId, input.RouteId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_route", map[string]string{"route_id": input.RouteId}, nil), nil
@@ -97,7 +97,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		routers, err := c.deps.Route.ListTraefikRoutes(ctx, c.deps.ActorUserId, projectId)
+		routers, err := c.deps.Route.ListTraefikRoutes(ctx, c.actorUserId(), projectId)
 		if err != nil {
 			return nil, err
 		}
@@ -112,7 +112,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		config, err := c.deps.Route.TraefikRouteConfig(ctx, c.deps.ActorUserId, projectId)
+		config, err := c.deps.Route.TraefikRouteConfig(ctx, c.actorUserId(), projectId)
 		if err != nil {
 			return nil, err
 		}
@@ -131,7 +131,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.deps.Route.CheckRouteStatus(ctx, c.deps.ActorUserId, projectId)
+		result, err := c.deps.Route.CheckRouteStatus(ctx, c.actorUserId(), projectId)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +168,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if perPage == 0 {
 			perPage = 100
 		}
-		routes, err := c.deps.Route.ListRoutes(ctx, c.deps.ActorUserId, projectId, page, perPage, input.Search, input.Status)
+		routes, err := c.deps.Route.ListRoutes(ctx, c.actorUserId(), projectId, page, perPage, input.Search, input.Status)
 		if err != nil {
 			return nil, err
 		}
@@ -186,7 +186,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		route, err := c.deps.Route.RouteForUser(ctx, c.deps.ActorUserId, projectId, input.RouteId)
+		route, err := c.deps.Route.RouteForUser(ctx, c.actorUserId(), projectId, input.RouteId)
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +212,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		route, err := c.deps.Route.CreateRoute(ctx, c.deps.ActorUserId, projectId, routedto.RouteCreateInput{
+		route, err := c.deps.Route.CreateRoute(ctx, c.actorUserId(), projectId, routedto.RouteCreateInput{
 			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix,
 			TargetUrl: input.TargetUrl, ListenPort: input.ListenPort, ServiceId: input.ServiceId,
 			ComponentName: input.ComponentName, EndpointProtocol: input.EndpointProtocol,
@@ -246,7 +246,13 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		route, err := c.deps.Route.UpdateRoute(ctx, c.deps.ActorUserId, projectId, input.RouteId, routedto.RouteUpdateInput{
+		if input.Name == nil && input.Protocol == nil && input.Domain == nil && input.PathPrefix == nil &&
+			input.TargetUrl == nil && input.ListenPort == nil && input.ServiceId == nil && input.ComponentName == nil &&
+			input.EndpointProtocol == nil && input.EndpointContainerPort == nil && input.Enabled == nil &&
+			input.HTTPSMode == nil && input.PEMContent == nil && input.RegenerateCert == nil {
+			return nil, apperror.New(apperror.KindValidation, "at least one Route field must be supplied")
+		}
+		route, err := c.deps.Route.UpdateRoute(ctx, c.actorUserId(), projectId, input.RouteId, routedto.RouteUpdateInput{
 			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix,
 			TargetUrl: input.TargetUrl, ListenPort: input.ListenPort, ServiceId: input.ServiceId,
 			ComponentName: input.ComponentName, EndpointProtocol: input.EndpointProtocol,
@@ -266,7 +272,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		route, err := c.deps.Route.EnableRoute(ctx, c.deps.ActorUserId, projectId, input.RouteId)
+		route, err := c.deps.Route.EnableRoute(ctx, c.actorUserId(), projectId, input.RouteId)
 		if err != nil {
 			return nil, err
 		}
@@ -280,7 +286,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		route, err := c.deps.Route.DisableRoute(ctx, c.deps.ActorUserId, projectId, input.RouteId)
+		route, err := c.deps.Route.DisableRoute(ctx, c.actorUserId(), projectId, input.RouteId)
 		if err != nil {
 			return nil, err
 		}
@@ -295,7 +301,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		preview, err := c.deps.Route.PreviewRouteSync(ctx, c.deps.ActorUserId, projectId, routedto.RouteSyncPreviewInput{
+		preview, err := c.deps.Route.PreviewRouteSync(ctx, c.actorUserId(), projectId, routedto.RouteSyncPreviewInput{
 			RouteId:         input.RouteId,
 			OrphanRouteName: input.OrphanRouteName,
 		})
@@ -315,7 +321,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.deps.Route.ConfirmRouteSync(ctx, c.deps.ActorUserId, projectId, routedto.RouteSyncConfirmInput{
+		result, err := c.deps.Route.ConfirmRouteSync(ctx, c.actorUserId(), projectId, routedto.RouteSyncConfirmInput{
 			RouteId:         input.RouteId,
 			BusinessHash:    input.BusinessHash,
 			PublicationHash: input.PublicationHash,
@@ -345,7 +351,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		zones, err := c.deps.DNS.ListZones(ctx, c.deps.ActorUserId, projectId)
+		zones, err := c.deps.DNS.ListZones(ctx, c.actorUserId(), projectId)
 		if err != nil {
 			return nil, err
 		}
@@ -372,7 +378,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if input.PerPage == 0 {
 			input.PerPage = 20
 		}
-		result, err := c.deps.DNS.ListRecords(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.Type, input.Search, input.Page, input.PerPage)
+		result, err := c.deps.DNS.ListRecords(ctx, c.actorUserId(), projectId, input.ZoneId, input.Type, input.Search, input.Page, input.PerPage)
 		if err != nil {
 			return nil, err
 		}
@@ -394,7 +400,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		record, err := c.deps.DNS.CreateRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, dnsdto.CreateRecordInput{Name: input.Name, Type: input.Type, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}})
+		record, err := c.deps.DNS.CreateRecord(ctx, c.actorUserId(), projectId, input.ZoneId, dnsdto.CreateRecordInput{Name: input.Name, Type: input.Type, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied}})
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +414,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.DNS.DeleteRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId); err != nil {
+		if err := c.deps.DNS.DeleteRecord(ctx, c.actorUserId(), projectId, input.ZoneId, input.RecordId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, nil), nil
@@ -424,7 +430,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		record, err := c.deps.DNS.UpdateRecord(ctx, c.deps.ActorUserId, projectId, input.ZoneId, input.RecordId, dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied})
+		record, err := c.deps.DNS.UpdateRecord(ctx, c.actorUserId(), projectId, input.ZoneId, input.RecordId, dnsdto.UpdateRecordInput{Content: input.Content, TTL: input.TTL, Proxied: input.Proxied})
 		if err != nil {
 			return nil, err
 		}

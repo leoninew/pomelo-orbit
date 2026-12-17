@@ -27,7 +27,7 @@
                 :aria-label="t('common.close')"
                 :title="t('common.close')"
               >
-                <X class="size-4" />
+                <X class="size-4" aria-hidden="true" />
               </button>
             </DialogClose>
           </div>

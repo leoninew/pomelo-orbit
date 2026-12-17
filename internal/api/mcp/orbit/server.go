@@ -22,7 +22,8 @@ func NewServer(deps Dependencies, options SessionOptions) (*mcp.Server, error) {
 	if err := options.validate(); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(deps.ActorUserId) == "" && deps.ActorAuthenticator == nil {
+	deps.ActorUserId = strings.TrimSpace(deps.ActorUserId)
+	if deps.ActorUserId == "" && deps.ActorAuthenticator == nil {
 		return nil, errors.New("mcp actor_user_id or actor authenticator is required")
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "pomelo-orbit-mcp", Version: implementationVersion}, &mcp.ServerOptions{Instructions: orbitInstructions})
@@ -70,6 +71,12 @@ func (c *core) ensureActor(ctx context.Context) error {
 		return errors.New("MCP credential actor does not match this session")
 	}
 	return nil
+}
+
+func (c *core) actorUserId() string {
+	c.authorizationMu.Lock()
+	defer c.authorizationMu.Unlock()
+	return c.deps.ActorUserId
 }
 
 func authenticationToolError(err error) *mcp.CallToolResult {

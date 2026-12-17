@@ -242,6 +242,8 @@ var (
 	_ PipelineRunService      = pipelinerunsvc.Service{}
 	_ ApplicationService      = applicationsvc.Service{}
 	_ ServiceService          = servicesvc.Service{}
+	_ ServiceCopyService      = servicesvc.CopyService{}
+	_ ServiceStatusCheck      = (*deploymentsvc.StatusCheckService)(nil)
 	_ DeploymentService       = deploymentsvc.Service{}
 	_ EnvironmentService      = environmentsvc.Service{}
 	_ GatewayService          = gatewaysvc.Service{}

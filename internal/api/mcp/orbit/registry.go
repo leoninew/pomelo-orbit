@@ -3,7 +3,9 @@ package orbit
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
+	"runtime/debug"
 	"slices"
 
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -108,8 +110,16 @@ func addWriteTool[Input any](reg toolRegistry, name, description string, handle 
 }
 
 func registerTool[Input any](server *mcp.Server, name, description string, handle toolHandler[Input]) {
-	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, input Input) (*mcp.CallToolResult, map[string]any, error) {
-		output, err := handle(ctx, input)
+	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, input Input) (result *mcp.CallToolResult, output map[string]any, err error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				slog.Default().Error("MCP tool handler panicked", "tool", name, "panic", recovered, "stack", string(debug.Stack()))
+				result = nil
+				output = nil
+				err = toolError(apperror.New(apperror.KindInternal, "Internal server error."))
+			}
+		}()
+		output, err = handle(ctx, input)
 		if err != nil {
 			return nil, nil, toolError(err)
 		}

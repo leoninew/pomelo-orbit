@@ -7,7 +7,7 @@
     :disabled="disabled"
     @pointerdown.prevent
   >
-    <X class="size-4" />
+    <X class="size-4" aria-hidden="true" />
   </button>
 </template>
 

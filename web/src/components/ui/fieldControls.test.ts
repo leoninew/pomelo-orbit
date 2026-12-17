@@ -248,4 +248,61 @@ describe('shared field interactions', () => {
     expect(input.value).toBe('');
     expect(onSearch).toHaveBeenLastCalledWith('');
   });
+
+  it('ignores Enter during IME composition in SearchControl', async () => {
+    const onSearch = vi.fn();
+    const root = await mount(() => h(SearchControl, { modelValue: 'api', onSearch }));
+    const input = element<HTMLInputElement>(root, 'input');
+
+    const composingEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(composingEnter);
+    expect(onSearch).not.toHaveBeenCalled();
+    expect(composingEnter.defaultPrevented).toBe(false);
+  });
+
+  it('forwards combobox a11y attributes to the input and restores searchTerm when closed without selection', async () => {
+    const value = ref('cred-1');
+    const options = ref<ComboboxOption[]>([{ value: 'cred-1', label: 'Gitea Token' }]);
+    const root = await mount(() =>
+      h(ComboboxSelect, {
+        id: 'cred-field',
+        class: 'custom-anchor',
+        'aria-label': 'Credential',
+        'aria-describedby': 'cred-error',
+        invalid: true,
+        modelValue: value.value,
+        options: options.value,
+        portal: false,
+      })
+    );
+
+    const anchor = element<HTMLElement>(root, '.app-combobox-anchor');
+    const input = element<HTMLInputElement>(root, 'input');
+    expect(anchor.classList.contains('custom-anchor')).toBe(true);
+    expect(input.id).toBe('cred-field');
+    expect(input.getAttribute('aria-label')).toBe('Credential');
+    expect(input.getAttribute('aria-describedby')).toBe('cred-error');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    // Open via trigger, type an unselected query, then close via trigger
+    const toggle = element<HTMLButtonElement>(
+      root,
+      `button[aria-label="${i18n.global.t('common.toggleOptions')}"]`
+    );
+    toggle.click();
+    await nextTick();
+    input.value = 'unselected';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    expect(input.value).toBe('unselected');
+
+    toggle.click();
+    await nextTick();
+    expect(input.value).toBe('Gitea Token');
+  });
 });

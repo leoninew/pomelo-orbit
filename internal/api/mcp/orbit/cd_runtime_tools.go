@@ -2,10 +2,16 @@ package orbit
 
 import (
 	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
 	"time"
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 )
+
+var cfDNSApiTokenPattern = regexp.MustCompile(`(?i)(\bCF_DNS_API_TOKEN\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,\r\n}\]]+)`)
 
 func (c *core) registerRuntimeTools(reg toolRegistry) {
 	addReadTool(reg, "orbit_runtime_doctor", "Check Docker prerequisites for one managed runtime Service.", func(ctx context.Context, input struct {
@@ -139,7 +145,7 @@ func (c *core) runtimeTarget(ctx context.Context, serviceId string) (deploymentd
 	if err != nil {
 		return deploymentdto.RuntimeTarget{}, err
 	}
-	return c.deps.Deployment.ResolveRuntimeTarget(ctx, c.deps.ActorUserId, projectId, serviceId, true)
+	return c.deps.Deployment.ResolveRuntimeTarget(ctx, c.actorUserId(), projectId, serviceId, true)
 }
 
 func runtimeOutput(target deploymentdto.RuntimeTarget, data map[string]any) map[string]any {
@@ -165,13 +171,13 @@ func (c *core) registerVerificationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.deps.Deployment.VerifyDeployment(ctx, c.deps.ActorUserId, projectId, input.ApplicationId, input.DeploymentId, deploymentdto.DeploymentVerificationInput{StabilityWindow: 60 * time.Second, StabilityPoll: 2 * time.Second})
+		result, err := c.deps.Deployment.VerifyDeployment(ctx, c.actorUserId(), projectId, input.ApplicationId, input.DeploymentId, deploymentdto.DeploymentVerificationInput{StabilityWindow: 60 * time.Second, StabilityPoll: 2 * time.Second})
 		if err != nil {
 			return nil, err
 		}
 		output := map[string]any{"application_id": input.ApplicationId, "deployment_id": input.DeploymentId, "conclusion": result.Conclusion, "differences": result.Differences}
 		if input.Detail {
-			output["evidence"] = result.Evidence
+			output["evidence"] = sanitizeVerificationEvidence(result.Evidence)
 		} else {
 			for key, value := range result.Summary {
 				output[key] = value
@@ -179,4 +185,103 @@ func (c *core) registerVerificationTools(reg toolRegistry) {
 		}
 		return output, nil
 	})
+}
+
+func sanitizeVerificationEvidence(evidence map[string]any) map[string]any {
+	if evidence == nil {
+		return nil
+	}
+	sanitized := make(map[string]any, len(evidence))
+	for key, value := range evidence {
+		if key == "deployment" {
+			switch dep := value.(type) {
+			case model.Deployment:
+				sanitized[key] = sanitizeEvidenceValue(deploymentOutput(dep))
+				continue
+			case *model.Deployment:
+				if dep != nil {
+					sanitized[key] = sanitizeEvidenceValue(deploymentOutput(*dep))
+					continue
+				}
+			}
+		}
+		if isSecretEvidenceKey(key) {
+			sanitized[key] = "[REDACTED]"
+			continue
+		}
+		sanitized[key] = sanitizeEvidenceValue(value)
+	}
+	return sanitized
+}
+
+func isSecretEvidenceKey(key string) bool {
+	trimmed := strings.TrimSpace(key)
+	return strings.EqualFold(trimmed, "CF_DNS_API_TOKEN") ||
+		strings.EqualFold(trimmed, "dns_api_token") ||
+		strings.EqualFold(trimmed, "DNSApiToken")
+}
+
+func sanitizeEvidenceValue(value any) any {
+	switch typed := value.(type) {
+	case nil, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		return typed
+	case string:
+		return cfDNSApiTokenPattern.ReplaceAllString(typed, "${1}[REDACTED]")
+	case *string:
+		if typed == nil {
+			return nil
+		}
+		redacted := cfDNSApiTokenPattern.ReplaceAllString(*typed, "${1}[REDACTED]")
+		return &redacted
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		secretPair := false
+		for key, item := range typed {
+			if strings.EqualFold(strings.TrimSpace(key), "key") {
+				if name, ok := item.(string); ok && isSecretEvidenceKey(name) {
+					secretPair = true
+				}
+			}
+		}
+		for key, item := range typed {
+			if isSecretEvidenceKey(key) || (secretPair && strings.EqualFold(strings.TrimSpace(key), "value")) {
+				out[key] = "[REDACTED]"
+				continue
+			}
+			out[key] = sanitizeEvidenceValue(item)
+		}
+		return out
+	case map[string]string:
+		out := make(map[string]string, len(typed))
+		for key, item := range typed {
+			if isSecretEvidenceKey(key) {
+				out[key] = "[REDACTED]"
+				continue
+			}
+			out[key] = cfDNSApiTokenPattern.ReplaceAllString(item, "${1}[REDACTED]")
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, item := range typed {
+			out[i] = sanitizeEvidenceValue(item)
+		}
+		return out
+	case []string:
+		out := make([]string, len(typed))
+		for i, item := range typed {
+			out[i] = cfDNSApiTokenPattern.ReplaceAllString(item, "${1}[REDACTED]")
+		}
+		return out
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return nil
+		}
+		var decoded any
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			return nil
+		}
+		return sanitizeEvidenceValue(decoded)
+	}
 }

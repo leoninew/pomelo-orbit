@@ -21,7 +21,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if input.Name == nil && input.Code == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one Application field must be supplied")
 		}
-		app, err := c.deps.Application.UpdateApplication(ctx, c.deps.ActorUserId, projectId, input.ApplicationId, applicationdto.ApplicationUpdateInput{Name: input.Name, Code: input.Code})
+		app, err := c.deps.Application.UpdateApplication(ctx, c.actorUserId(), projectId, input.ApplicationId, applicationdto.ApplicationUpdateInput{Name: input.Name, Code: input.Code})
 		if err != nil {
 			return nil, err
 		}
@@ -35,7 +35,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		preview, err := c.deps.Deployment.PreviewVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId, deploymentdto.PreviewComposeInput{JoinTraefikNetwork: input.JoinTraefikNetwork})
+		preview, err := c.deps.Deployment.PreviewVersion(ctx, c.actorUserId(), projectId, input.VersionId, deploymentdto.PreviewComposeInput{JoinTraefikNetwork: input.JoinTraefikNetwork})
 		if err != nil {
 			return nil, err
 		}
@@ -49,7 +49,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		version, err := c.deps.Application.ForkVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.Label)
+		version, err := c.deps.Application.ForkVersion(ctx, c.actorUserId(), projectId, input.VersionId, input.Label)
 		if err != nil {
 			return nil, err
 		}
@@ -62,14 +62,17 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		version, err := c.deps.Application.UnpublishVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId)
+		version, err := c.deps.Application.UnpublishVersion(ctx, c.actorUserId(), projectId, input.VersionId)
 		if err != nil {
 			return nil, err
 		}
 		return writeResult("unpublish_version", map[string]string{"version_id": input.VersionId}, map[string]any{"version": versionOutput(version)}), nil
 	})
-	addReadTool(reg, "orbit_list_applications", "List Orbit Applications in the selected Project, optionally limited to one application kind.", func(ctx context.Context, input struct {
-		Kind string `json:"kind,omitempty"`
+	addReadTool(reg, "orbit_list_applications", "List paginated Orbit Applications in the selected Project, optionally filtered by application kind and search.", func(ctx context.Context, input struct {
+		Kind    string `json:"kind,omitempty"`
+		Search  string `json:"search,omitempty"`
+		Page    int    `json:"page,omitempty"`
+		PerPage int    `json:"per_page,omitempty"`
 	}) (map[string]any, error) {
 		projectId, err := c.currentProjectId(ctx)
 		if err != nil {
@@ -79,7 +82,14 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if kind == "" {
 			kind = "standard"
 		}
-		apps, err := c.deps.Application.ListApplications(ctx, c.deps.ActorUserId, projectId, 1, 10000, "", kind)
+		page, perPage := input.Page, input.PerPage
+		if page == 0 {
+			page = 1
+		}
+		if perPage == 0 {
+			perPage = 100
+		}
+		apps, err := c.deps.Application.ListApplications(ctx, c.actorUserId(), projectId, page, perPage, input.Search, kind)
 		if err != nil {
 			return nil, err
 		}
@@ -87,7 +97,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		for _, app := range apps.Items {
 			items = append(items, applicationOutput(app))
 		}
-		return map[string]any{"kind": kind, "applications": items}, nil
+		return map[string]any{"kind": kind, "applications": items, "page": apps.Page, "per_page": apps.PerPage, "total": apps.Total}, nil
 	})
 
 	addWriteTool(reg, "orbit_create_application", "Create a standard Application in the selected Project and return its initial unpublished Version.", func(ctx context.Context, input struct {
@@ -106,25 +116,26 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if kind != "standard" {
 			return nil, apperror.New(apperror.KindValidation, "MCP creation only supports kind=standard")
 		}
-		app, err := c.deps.Application.CreateApplication(ctx, c.deps.ActorUserId, applicationdto.ApplicationCreateInput{ProjectId: projectId, Name: input.Name, Code: input.Code, Kind: kind})
+		app, err := c.deps.Application.CreateApplication(ctx, c.actorUserId(), applicationdto.ApplicationCreateInput{ProjectId: projectId, Name: input.Name, Code: input.Code, Kind: kind})
 		if err != nil {
 			return nil, err
 		}
-		versions, err := c.deps.Application.ListVersions(ctx, c.deps.ActorUserId, projectId, app.Id)
+		versions, err := c.deps.Application.ListVersions(ctx, c.actorUserId(), projectId, app.Id)
 		if err != nil {
 			return nil, err
 		}
-		var initial *map[string]any
+		var initial map[string]any
+		var initialVersionId string
 		for _, version := range versions {
 			if version.Version.Status == "unpublished" {
-				output := versionOutput(version)
-				initial = &output
+				initial = versionOutput(version)
+				initialVersionId = version.Version.Id
 				break
 			}
 		}
 		ids := map[string]string{"application_id": app.Id}
-		if initial != nil {
-			ids["initial_version_id"] = (*initial)["id"].(string)
+		if initialVersionId != "" {
+			ids["initial_version_id"] = initialVersionId
 		}
 		data := map[string]any{"application": applicationOutput(app), "initial_version": initial}
 		return writeResult("create_application", ids, data), nil
@@ -137,7 +148,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		app, err := c.deps.Application.ApplicationForUser(ctx, c.deps.ActorUserId, projectId, input.ApplicationId)
+		app, err := c.deps.Application.ApplicationForUser(ctx, c.actorUserId(), projectId, input.ApplicationId)
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +162,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.Application.RemoveApplication(ctx, c.deps.ActorUserId, projectId, input.ApplicationId); err != nil {
+		if err := c.deps.Application.RemoveApplication(ctx, c.actorUserId(), projectId, input.ApplicationId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_application", map[string]string{"application_id": input.ApplicationId}, nil), nil
@@ -164,7 +175,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		versions, err := c.deps.Application.ListVersions(ctx, c.deps.ActorUserId, projectId, input.ApplicationId)
+		versions, err := c.deps.Application.ListVersions(ctx, c.actorUserId(), projectId, input.ApplicationId)
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +193,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		version, err := c.deps.Application.VersionForUser(ctx, c.deps.ActorUserId, projectId, input.VersionId)
+		version, err := c.deps.Application.VersionForUser(ctx, c.actorUserId(), projectId, input.VersionId)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +214,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		for _, item := range input.Components {
 			components = append(components, componentInput(item))
 		}
-		version, err := c.deps.Application.CreateVersion(ctx, c.deps.ActorUserId, projectId, applicationdto.VersionCreateInput{ApplicationId: input.ApplicationId, Label: input.Label, Note: input.Note, Components: components})
+		version, err := c.deps.Application.CreateVersion(ctx, c.actorUserId(), projectId, applicationdto.VersionCreateInput{ApplicationId: input.ApplicationId, Label: input.Label, Note: input.Note, Components: components})
 		if err != nil {
 			return nil, err
 		}
@@ -222,7 +233,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if input.Label == nil && input.Note == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one Version field must be supplied")
 		}
-		version, err := c.deps.Application.UpdateVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId, applicationdto.VersionUpdateInput{Label: input.Label, Note: input.Note})
+		version, err := c.deps.Application.UpdateVersion(ctx, c.actorUserId(), projectId, input.VersionId, applicationdto.VersionUpdateInput{Label: input.Label, Note: input.Note})
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +247,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		version, err := c.deps.Application.PublishVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId)
+		version, err := c.deps.Application.PublishVersion(ctx, c.actorUserId(), projectId, input.VersionId)
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +261,7 @@ func (c *core) registerApplicationTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.Application.DeleteVersion(ctx, c.deps.ActorUserId, projectId, input.VersionId); err != nil {
+		if err := c.deps.Application.DeleteVersion(ctx, c.actorUserId(), projectId, input.VersionId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_version", map[string]string{"version_id": input.VersionId}, nil), nil

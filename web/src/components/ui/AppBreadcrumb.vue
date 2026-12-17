@@ -7,24 +7,24 @@
     <ol class="flex min-w-max items-center gap-1.5 whitespace-nowrap">
       <li
         v-for="(item, index) in items"
-        :key="item.label ?? item.labelKey"
+        :key="`${index}:${item.to ?? ''}:${item.label ?? item.labelKey ?? ''}`"
         class="flex items-center gap-1.5"
       >
         <ChevronRight v-if="index > 0" class="size-3 shrink-0" aria-hidden="true" />
-        <AppTruncatedText
-          v-if="item.to"
-          :text="item.label ?? t(item.labelKey!)"
-          class="max-w-60"
-          as-child
-        >
+        <AppTruncatedText v-if="item.to" :text="itemLabel(item)" class="max-w-60" as-child>
           <RouterLink
             :to="item.to"
+            :aria-current="index === items.length - 1 ? 'page' : undefined"
             class="rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {{ item.label ?? t(item.labelKey!) }}
+            {{ itemLabel(item) }}
           </RouterLink>
         </AppTruncatedText>
-        <AppTruncatedText v-else :text="item.label ?? t(item.labelKey!)" class="max-w-60" />
+        <AppTruncatedText v-else :text="itemLabel(item)" class="max-w-60" as-child>
+          <span :aria-current="index === items.length - 1 ? 'page' : undefined">
+            {{ itemLabel(item) }}
+          </span>
+        </AppTruncatedText>
       </li>
     </ol>
   </nav>
@@ -35,13 +35,19 @@
   import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
 
+  interface BreadcrumbItem {
+    label?: string;
+    labelKey?: string;
+    to?: string;
+  }
+
   defineProps<{
-    items: Array<{
-      label?: string;
-      labelKey?: string;
-      to?: string;
-    }>;
+    items: BreadcrumbItem[];
   }>();
 
   const { t } = useI18n({ useScope: 'global' });
+
+  function itemLabel(item: BreadcrumbItem): string {
+    return item.label ?? (item.labelKey ? t(item.labelKey) : '');
+  }
 </script>

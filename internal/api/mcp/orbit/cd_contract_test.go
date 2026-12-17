@@ -84,6 +84,49 @@ func (rec *applicationWriteRecorder) DeleteVersionComponent(ctx context.Context,
 	return nil
 }
 
+func (rec *applicationWriteRecorder) ListApplications(ctx context.Context, actor, project string, page, perPage int, search, kind string) (repository.Page[model.Application], error) {
+	rec.record(ctx, actor, project, search, kind)
+	return repository.Page[model.Application]{
+		Items:   []model.Application{{Id: "app-1", ProjectId: &project, Name: "Web", Code: "web", Kind: kind}},
+		Total:   25,
+		Page:    page,
+		PerPage: perPage,
+	}, nil
+}
+
+func (rec *applicationWriteRecorder) CreateApplication(ctx context.Context, actor string, input applicationdto.ApplicationCreateInput) (model.Application, error) {
+	rec.record(ctx, actor, input.ProjectId, input.Code)
+	return model.Application{Id: "app-created", ProjectId: &input.ProjectId, Name: input.Name, Code: input.Code, Kind: input.Kind}, nil
+}
+
+func (rec *applicationWriteRecorder) ListVersions(_ context.Context, _, _, _ string) ([]applicationdto.VersionView, error) {
+	return []applicationdto.VersionView{{Version: model.Version{Id: "ver-init", ApplicationId: "app-created", Status: "unpublished"}}}, nil
+}
+
+func TestListApplicationsSupportsPaginationAndCreateReturnsInitialVersionId(t *testing.T) {
+	app := &applicationWriteRecorder{}
+	session := connectInMemory(t, newScopedServer(t, Dependencies{
+		Application:       app,
+		Environment:       missingEnvironmentService{},
+		TransactionRunner: markedTransaction{},
+	}))
+
+	defaultPage := callToolOutput(t, session, "orbit_list_applications", nil)
+	app.check(t, false, "", "standard")
+	if defaultPage["page"] != float64(1) || defaultPage["per_page"] != float64(100) || defaultPage["total"] != float64(25) || defaultPage["kind"] != "standard" {
+		t.Fatalf("default list applications = %#v", defaultPage)
+	}
+
+	paged := callToolOutput(t, session, "orbit_list_applications", map[string]any{"page": 2, "per_page": 20, "search": "web", "kind": "standard"})
+	app.check(t, false, "web", "standard")
+	if paged["page"] != float64(2) || paged["per_page"] != float64(20) || paged["total"] != float64(25) || len(paged["applications"].([]any)) != 1 {
+		t.Fatalf("paged list applications = %#v", paged)
+	}
+
+	created := callToolOutput(t, session, "orbit_create_application", map[string]any{"name": "Web", "code": "web"})
+	checkWriteOutput(t, created, "create_application", map[string]any{"application_id": "app-created", "initial_version_id": "ver-init"})
+}
+
 func TestApplicationAndVersionToolsInMemberScope(t *testing.T) {
 	app := &applicationWriteRecorder{}
 	deployment := &deploymentListRecorder{}

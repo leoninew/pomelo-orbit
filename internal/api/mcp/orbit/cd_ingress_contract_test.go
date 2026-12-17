@@ -163,3 +163,21 @@ func TestRouteCreateAndUpdateForwardPEMWithoutEchoingIt(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateRouteRejectsEmptyUpdate(t *testing.T) {
+	recorder := &routeSecurityRecorder{}
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder, TransactionRunner: markedTransaction{}}))
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "orbit_update_route",
+		Arguments: map[string]any{"route_id": "route-1"},
+	})
+	if err != nil {
+		t.Fatalf("CallTool() error = %v", err)
+	}
+	if !result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "at least one Route field") {
+		t.Fatalf("expected validation error for empty route update, got %#v", result)
+	}
+	if recorder.arguments != nil {
+		t.Fatalf("Route.UpdateRoute must not be invoked on empty update: %v", recorder.arguments)
+	}
+}

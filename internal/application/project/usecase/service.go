@@ -190,6 +190,19 @@ func (s Service) RemoveMember(ctx context.Context, projectId string, userId stri
 // RemoveUserFromAllProjects removes Project-owned memberships before the User
 // domain deletes the account itself.
 func (s Service) RemoveUserFromAllProjects(ctx context.Context, userId string) error {
+	projects, err := s.repo.ListProjectsByMember(ctx, userId)
+	if err != nil {
+		return err
+	}
+	for _, project := range projects {
+		members, err := s.repo.ProjectMembers(ctx, project.Id)
+		if err != nil {
+			return err
+		}
+		if len(members) <= 1 {
+			return apperror.New(apperror.KindConflict, "Cannot remove user who is the last member of a project")
+		}
+	}
 	return s.repo.RemoveUserFromAllProjects(ctx, userId)
 }
 

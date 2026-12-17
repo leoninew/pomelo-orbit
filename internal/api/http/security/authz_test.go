@@ -118,6 +118,10 @@ func (s fakeAuthStore) SetUserRoles(context.Context, string, []string) error {
 	panic("unexpected call")
 }
 
+func (s fakeAuthStore) CountEnabledUsersWithPermission(context.Context, string) (int64, error) {
+	panic("unexpected call")
+}
+
 func TestCurrentUserReturnsServiceUnavailableForUserLoadError(t *testing.T) {
 	token := signedToken(t)
 	authenticator := testAuthenticator(fakeAuthStore{err: errors.New("database is locked")})

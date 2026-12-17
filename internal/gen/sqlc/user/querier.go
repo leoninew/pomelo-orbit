@@ -9,17 +9,18 @@ import (
 )
 
 type Querier interface {
+	CountEnabledUsersWithPermission(ctx context.Context, permissionCode string) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) error
-	DeleteUser(ctx context.Context, id string) error
+	DeleteUser(ctx context.Context, id string) (int64, error)
 	DeleteUserRoles(ctx context.Context, userID string) error
 	HasUsersWithRole(ctx context.Context, roleID string) (int64, error)
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
-	MarkUserLoggedIn(ctx context.Context, arg MarkUserLoggedInParams) error
-	SetUserStatus(ctx context.Context, arg SetUserStatusParams) error
-	TouchUserUpdatedAt(ctx context.Context, arg TouchUserUpdatedAtParams) error
-	UpdateUser(ctx context.Context, arg UpdateUserParams) error
+	MarkUserLoggedIn(ctx context.Context, arg MarkUserLoggedInParams) (int64, error)
+	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (int64, error)
+	TouchUserUpdatedAt(ctx context.Context, arg TouchUserUpdatedAtParams) (int64, error)
+	UpdateUser(ctx context.Context, arg UpdateUserParams) (int64, error)
 	UserByEmail(ctx context.Context, email string) (UserByEmailRow, error)
 	UserById(ctx context.Context, id string) (UserByIdRow, error)
 	UserByOAuthAccount(ctx context.Context, arg UserByOAuthAccountParams) (UserByOAuthAccountRow, error)

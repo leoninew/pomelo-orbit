@@ -387,6 +387,35 @@ func TestLogRequestMasksDNSApiTokenAndCertKey(t *testing.T) {
 	}
 }
 
+func TestLogRequestMasksPasswordFieldsCompletely(t *testing.T) {
+	requestBody := `{"username":"alice","password":"SuperSecretPass1234","old_password":"OldPass9876","new_password":"NewPass5432","current_password":"CurrPass1111"}`
+	responseBody := `{"ok":true,"password":"LeakCheck9999"}`
+	var handlerBody string
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/user", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handlerBody = string(data)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(responseBody))
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	assertLogValue(t, started, "request_body", `{"username":"alice","password":"******","old_password":"******","new_password":"******","current_password":"******"}`)
+	assertLogValue(t, completed, "response_body", `{"ok":true,"password":"******"}`)
+	for _, secretFragment := range []string{"SuperSecret", "1234", "OldPass", "9876", "NewPass", "5432", "CurrPass", "1111", "LeakCheck", "9999"} {
+		if strings.Contains(started["request_body"].(string), secretFragment) || strings.Contains(completed["response_body"].(string), secretFragment) {
+			t.Fatalf("password log leaked fragment %q: started=%q completed=%q", secretFragment, started["request_body"], completed["response_body"])
+		}
+	}
+	if handlerBody != requestBody {
+		t.Fatalf("expected handler body %q, got %q", requestBody, handlerBody)
+	}
+	if recorder.Body.String() != responseBody {
+		t.Fatalf("expected response body %q, got %q", responseBody, recorder.Body.String())
+	}
+}
+
 func TestLogRequestMasksTruncatedPrivateKeys(t *testing.T) {
 	body := `{"private_key":"` + strings.Repeat("key-material", 10) + `1234"}`
 	entries, _ := runLoggedRequest(t, http.MethodPost, "/api/test", "application/json", body, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

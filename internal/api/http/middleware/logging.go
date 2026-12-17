@@ -29,7 +29,10 @@ const (
 	privateKeyMask      = "******"
 )
 
-var privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase|dns_api_token|cert_key)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+var (
+	passwordJSONField   = regexp.MustCompile(`(?is)("(?:password|old_password|new_password|current_password)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+	privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase|dns_api_token|cert_key)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+)
 
 type LogRequestConfig struct {
 	Enabled           bool
@@ -161,6 +164,10 @@ func readRequestBodyForLog(r *http.Request, limit int) (string, error) {
 }
 
 func maskPrivateKeyJSONLogBody(value string) string {
+	value = passwordJSONField.ReplaceAllStringFunc(value, func(field string) string {
+		matches := passwordJSONField.FindStringSubmatch(field)
+		return matches[1] + `"` + privateKeyMask + `"`
+	})
 	return privateKeyJSONField.ReplaceAllStringFunc(value, func(field string) string {
 		matches := privateKeyJSONField.FindStringSubmatch(field)
 		masked := privateKeyMask

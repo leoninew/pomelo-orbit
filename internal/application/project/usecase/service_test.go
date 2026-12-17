@@ -13,18 +13,21 @@ import (
 
 type stubProjectStore struct {
 	repository.ProjectStore
-	activeProjects []model.Project
-	deprecatedIds  []string
-	restoredIds    []string
-	hasResources   bool
-	deletedIds     []string
-	members        []model.User
-	addedMembers   []string
-	removedMembers []string
-	createErr      error
-	updateErr      error
-	projectErr     error
-	projectByCode  map[string]model.Project
+	memberProjects   []model.Project
+	membersByProject map[string][]model.User
+	activeProjects   []model.Project
+	deprecatedIds    []string
+	restoredIds      []string
+	hasResources     bool
+	deletedIds       []string
+	members          []model.User
+	addedMembers     []string
+	removedMembers   []string
+	removedAllUsers  []string
+	createErr        error
+	updateErr        error
+	projectErr       error
+	projectByCode    map[string]model.Project
 }
 
 func (s *stubProjectStore) ProjectByCode(_ context.Context, code string) (model.Project, error) {
@@ -49,8 +52,20 @@ func (s *stubProjectStore) Project(_ context.Context, id string) (model.Project,
 	return model.Project{Id: id}, nil
 }
 
-func (s *stubProjectStore) ProjectMembers(_ context.Context, _ string) ([]model.User, error) {
+func (s *stubProjectStore) ListProjectsByMember(_ context.Context, _ string) ([]model.Project, error) {
+	return s.memberProjects, nil
+}
+
+func (s *stubProjectStore) ProjectMembers(_ context.Context, projectId string) ([]model.User, error) {
+	if s.membersByProject != nil {
+		return s.membersByProject[projectId], nil
+	}
 	return s.members, nil
+}
+
+func (s *stubProjectStore) RemoveUserFromAllProjects(_ context.Context, userId string) error {
+	s.removedAllUsers = append(s.removedAllUsers, userId)
+	return nil
 }
 
 func (s *stubProjectStore) AddProjectMember(_ context.Context, _ string, userId string) error {
@@ -297,4 +312,40 @@ func TestProjectNameRuneLimitUpdateNotFoundDuplicateConflictAndMemberGuards(t *t
 	if len(memberStore.removedMembers) != 1 || memberStore.removedMembers[0] != "user-2" {
 		t.Fatalf("removedMembers = %v, want [user-2]", memberStore.removedMembers)
 	}
+}
+
+func TestRemoveUserFromAllProjectsBlocksLastProjectMember(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("rejects when user is the only member of a project", func(t *testing.T) {
+		store := &stubProjectStore{
+			memberProjects: []model.Project{{Id: "proj-1"}, {Id: "proj-2"}},
+			membersByProject: map[string][]model.User{
+				"proj-1": {{Id: "user-1"}, {Id: "user-2"}},
+				"proj-2": {{Id: "user-1"}},
+			},
+		}
+		err := New(store, nil).RemoveUserFromAllProjects(ctx, "user-1")
+		if !apperror.IsKind(err, apperror.KindConflict) {
+			t.Fatalf("err = %v, want KindConflict", err)
+		}
+		if len(store.removedAllUsers) != 0 {
+			t.Fatalf("RemoveUserFromAllProjects must not delete memberships when user is sole member: %v", store.removedAllUsers)
+		}
+	})
+
+	t.Run("removes memberships when all projects have other members", func(t *testing.T) {
+		store := &stubProjectStore{
+			memberProjects: []model.Project{{Id: "proj-1"}},
+			membersByProject: map[string][]model.User{
+				"proj-1": {{Id: "user-1"}, {Id: "user-2"}},
+			},
+		}
+		if err := New(store, nil).RemoveUserFromAllProjects(ctx, "user-1"); err != nil {
+			t.Fatalf("RemoveUserFromAllProjects err = %v", err)
+		}
+		if len(store.removedAllUsers) != 1 || store.removedAllUsers[0] != "user-1" {
+			t.Fatalf("removedAllUsers = %v, want [user-1]", store.removedAllUsers)
+		}
+	})
 }

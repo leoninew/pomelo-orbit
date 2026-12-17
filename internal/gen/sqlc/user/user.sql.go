@@ -12,6 +12,23 @@ import (
 	"time"
 )
 
+const countEnabledUsersWithPermission = `-- name: CountEnabledUsersWithPermission :one
+SELECT COUNT(DISTINCT u.id)
+FROM ` + "`" + `user` + "`" + ` AS u
+JOIN user_role AS ur ON ur.user_id = u.id
+JOIN role_permission AS rp ON rp.role_id = ur.role_id
+JOIN permission AS p ON p.id = rp.permission_id
+WHERE u.status = 'enabled'
+  AND p.code = ?
+`
+
+func (q *Queries) CountEnabledUsersWithPermission(ctx context.Context, permissionCode string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countEnabledUsersWithPermission, permissionCode)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*)
 FROM ` + "`" + `user` + "`" + `
@@ -67,14 +84,17 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
-const deleteUser = `-- name: DeleteUser :exec
+const deleteUser = `-- name: DeleteUser :execrows
 DELETE FROM ` + "`" + `user` + "`" + `
 WHERE id = ?
 `
 
-func (q *Queries) DeleteUser(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteUser, id)
-	return err
+func (q *Queries) DeleteUser(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteUserRoles = `-- name: DeleteUserRoles :exec
@@ -188,7 +208,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
-const markUserLoggedIn = `-- name: MarkUserLoggedIn :exec
+const markUserLoggedIn = `-- name: MarkUserLoggedIn :execrows
 UPDATE ` + "`" + `user` + "`" + `
 SET last_login_at = ?, updated_at = ?
 WHERE id = ?
@@ -200,12 +220,15 @@ type MarkUserLoggedInParams struct {
 	Id          string       `db:"id"`
 }
 
-func (q *Queries) MarkUserLoggedIn(ctx context.Context, arg MarkUserLoggedInParams) error {
-	_, err := q.db.ExecContext(ctx, markUserLoggedIn, arg.LastLoginAt, arg.UpdatedAt, arg.Id)
-	return err
+func (q *Queries) MarkUserLoggedIn(ctx context.Context, arg MarkUserLoggedInParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markUserLoggedIn, arg.LastLoginAt, arg.UpdatedAt, arg.Id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const setUserStatus = `-- name: SetUserStatus :exec
+const setUserStatus = `-- name: SetUserStatus :execrows
 UPDATE ` + "`" + `user` + "`" + `
 SET status = ?, updated_at = ?
 WHERE id = ?
@@ -217,12 +240,15 @@ type SetUserStatusParams struct {
 	Id        string    `db:"id"`
 }
 
-func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) error {
-	_, err := q.db.ExecContext(ctx, setUserStatus, arg.Status, arg.UpdatedAt, arg.Id)
-	return err
+func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setUserStatus, arg.Status, arg.UpdatedAt, arg.Id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const touchUserUpdatedAt = `-- name: TouchUserUpdatedAt :exec
+const touchUserUpdatedAt = `-- name: TouchUserUpdatedAt :execrows
 UPDATE ` + "`" + `user` + "`" + `
 SET updated_at = ?
 WHERE id = ?
@@ -233,12 +259,15 @@ type TouchUserUpdatedAtParams struct {
 	Id        string    `db:"id"`
 }
 
-func (q *Queries) TouchUserUpdatedAt(ctx context.Context, arg TouchUserUpdatedAtParams) error {
-	_, err := q.db.ExecContext(ctx, touchUserUpdatedAt, arg.UpdatedAt, arg.Id)
-	return err
+func (q *Queries) TouchUserUpdatedAt(ctx context.Context, arg TouchUserUpdatedAtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchUserUpdatedAt, arg.UpdatedAt, arg.Id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const updateUser = `-- name: UpdateUser :exec
+const updateUser = `-- name: UpdateUser :execrows
 UPDATE ` + "`" + `user` + "`" + `
 SET username = ?, password_hash = ?, status = ?, email = ?, auth_source = ?,
     oauth_provider = ?, oauth_provider_id = ?, updated_at = ?
@@ -257,8 +286,8 @@ type UpdateUserParams struct {
 	Id              string    `db:"id"`
 }
 
-func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
-	_, err := q.db.ExecContext(ctx, updateUser,
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateUser,
 		arg.Username,
 		arg.PasswordHash,
 		arg.Status,
@@ -269,7 +298,10 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 		arg.UpdatedAt,
 		arg.Id,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const userByEmail = `-- name: UserByEmail :one

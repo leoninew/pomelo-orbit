@@ -4,9 +4,8 @@ package usersvc
 
 import (
 	"context"
-	"testing"
-
 	"database/sql"
+	"testing"
 
 	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"
@@ -37,8 +36,8 @@ func TestUserServiceCreateUpdateStatusAndDelete(t *testing.T) {
 	if err := bcrypt.CompareHashAndPassword([]byte(created.PasswordHash), []byte("secret1")); err != nil {
 		t.Fatal(err)
 	}
-	actor := userdto.Actor{UserId: "administrator", Permissions: []string{"user:write"}}
-	updated, err := service.UpdateByActor(ctx, actor, created.Id, userdto.UpdateInput{Username: stringPtr("operator2"), Email: stringPtr("operator2@example.test"), Password: stringPtr("newpass1"), Status: stringPtr("disabled")})
+	operatorActor := userdto.Actor{UserId: "administrator", Permissions: []string{"user:write"}}
+	updated, err := service.UpdateByActor(ctx, operatorActor, created.Id, userdto.UpdateInput{Username: stringPtr("operator2"), Email: stringPtr("operator2@example.test"), Password: stringPtr("newpass1"), Status: stringPtr("disabled")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestUserServiceCreateUpdateStatusAndDelete(t *testing.T) {
 	if err := bcrypt.CompareHashAndPassword([]byte(updated.User.PasswordHash), []byte("newpass1")); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.SetStatusByActor(ctx, actor, updated.User.Id, "enabled"); err != nil {
+	if err := service.SetStatusByActor(ctx, operatorActor, updated.User.Id, "enabled"); err != nil {
 		t.Fatal(err)
 	}
 	var projectId, roleId string
@@ -70,7 +69,21 @@ func TestUserServiceCreateUpdateStatusAndDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := service.DeleteByActor(ctx, actor, updated.User.Id); err != nil {
+
+	// Non-role:write actor cannot edit/disable/delete admin-roled user.
+	if _, err := service.UpdateByActor(ctx, operatorActor, updated.User.Id, userdto.UpdateInput{Email: stringPtr("hijack@example.test")}); !apperror.IsKind(err, apperror.KindForbidden) {
+		t.Fatalf("user:write-only update admin email err = %v, want forbidden", err)
+	}
+	if err := service.SetStatusByActor(ctx, operatorActor, updated.User.Id, "disabled"); !apperror.IsKind(err, apperror.KindForbidden) {
+		t.Fatalf("user:write-only disable admin err = %v, want forbidden", err)
+	}
+	if err := service.DeleteByActor(ctx, operatorActor, updated.User.Id); !apperror.IsKind(err, apperror.KindForbidden) {
+		t.Fatalf("user:write-only delete admin err = %v, want forbidden", err)
+	}
+
+	// Admin actor with role:write can delete another admin when seeded default admin still exists.
+	adminActor := userdto.Actor{UserId: "administrator", Permissions: []string{"user:write", "role:write"}}
+	if err := service.DeleteByActor(ctx, adminActor, updated.User.Id); err != nil {
 		t.Fatal(err)
 	}
 	for _, check := range []struct {
@@ -89,6 +102,56 @@ func TestUserServiceCreateUpdateStatusAndDelete(t *testing.T) {
 		if count != check.want {
 			t.Fatalf("%s count=%d, want %d", check.query, count, check.want)
 		}
+	}
+}
+
+func TestUserServiceSecurityLockoutAndSoleProjectMemberIntegration(t *testing.T) {
+	service, database := newUserIntegrationService(t)
+	defer func() { _ = database.Close() }()
+	ctx := context.Background()
+
+	var seededAdminId string
+	if err := database.QueryRowContext(ctx, `SELECT id FROM user WHERE username = 'admin'`).Scan(&seededAdminId); err != nil {
+		t.Fatal(err)
+	}
+	adminActor := userdto.Actor{UserId: seededAdminId, Permissions: []string{"user:write", "role:write"}}
+	otherAdminActor := userdto.Actor{UserId: "other-admin", Permissions: []string{"user:write", "role:write"}}
+
+	// Cannot self-demote.
+	if _, err := service.SetRoles(ctx, adminActor, seededAdminId, []string{}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("self-demote err = %v, want conflict", err)
+	}
+	// Cannot disable or delete the last enabled admin.
+	if err := service.SetStatusByActor(ctx, otherAdminActor, seededAdminId, "disabled"); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("disable last admin err = %v, want conflict", err)
+	}
+	if err := service.DeleteByActor(ctx, otherAdminActor, seededAdminId); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("delete last admin err = %v, want conflict", err)
+	}
+
+	// Cannot delete user who is the sole member of a project, and user_role must remain untouched.
+	soloUser, err := service.Create(ctx, userdto.CreateInput{Username: "solomember", Password: "secret1", Email: "solo@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-solo', 'Solo Project', 'proj-solo')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES ('proj-solo', ?)`, soloUser.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO role (id, code, name) VALUES ('role-solo', 'solo_role', 'Solo Role')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetRoles(ctx, adminActor, soloUser.Id, []string{"role-solo"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteByActor(ctx, adminActor, soloUser.Id); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("delete sole project member err = %v, want conflict", err)
+	}
+	var roleCount int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_role WHERE user_id = ?`, soloUser.Id).Scan(&roleCount); err != nil || roleCount != 1 {
+		t.Fatalf("user_role must remain intact after failed delete: count=%d err=%v", roleCount, err)
 	}
 }
 
@@ -116,6 +179,9 @@ func newUserIntegrationService(t *testing.T) (Service, *sql.DB) {
 	}
 	database.SetMaxOpenConns(1)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
 	userStore := userrepo.NewRepository(database)

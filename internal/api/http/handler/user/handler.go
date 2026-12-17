@@ -2,26 +2,25 @@ package userhandler
 
 import (
 	"log/slog"
+	"math"
 	"net/http"
 	"strings"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
+	userdto "github.com/leoninew/pomelo-orbit/internal/application/user/dto"
 	usersvc "github.com/leoninew/pomelo-orbit/internal/application/user/usecase"
-	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	userv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/user"
 )
 
 type Handler struct {
-	logger        *slog.Logger
 	service       usersvc.Service
 	authenticator security.Authenticator
 }
 
-func New(logger *slog.Logger, service usersvc.Service, authenticator security.Authenticator) Handler {
-	return Handler{logger: logger, service: service, authenticator: authenticator}
+func New(_ *slog.Logger, service usersvc.Service, authenticator security.Authenticator) Handler {
+	return Handler{service: service, authenticator: authenticator}
 }
 
 func (h Handler) ListUsers(c *gin.Context) {
@@ -32,15 +31,20 @@ func (h Handler) ListUsers(c *gin.Context) {
 	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 10)
 	users, err := h.service.List(c.Request.Context(), page, perPage, c.Request.URL.Query().Get("search"))
 	if err != nil {
-		h.logger.Error("list users failed", "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
+		transport.WriteError(c, err)
 		return
 	}
-	items := make([]userv1.UserListResp, 0, len(users.Items))
+	items := make([]*userv1.UserListResp, 0, len(users.Items))
 	for _, user := range users.Items {
 		items = append(items, userListResponse(user))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &userv1.UserPaginatedResp{Items: transport.Ptrs(items), Total: int32(users.Total), Page: int32(users.Page), PerPage: int32(users.PerPage), Pages: int32(transport.PageCount(users.Total, users.PerPage))})
+	transport.WriteProtoJSON(c, http.StatusOK, &userv1.UserPaginatedResp{
+		Items:   items,
+		Total:   clampInt32(users.Total),
+		Page:    clampInt32(users.Page),
+		PerPage: clampInt32(users.PerPage),
+		Pages:   clampInt32(transport.PageCount(users.Total, users.PerPage)),
+	})
 }
 
 func (h Handler) CreateUser(c *gin.Context) {
@@ -57,13 +61,7 @@ func (h Handler) CreateUser(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	detail, err := h.service.Detail(c.Request.Context(), user.Id)
-	if err != nil {
-		transport.WriteError(c, err)
-		return
-	}
-	resp := userDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusCreated, &resp)
+	transport.WriteProtoJSON(c, http.StatusCreated, userDetailResponse(userdto.Detail{User: user}))
 }
 
 func (h Handler) GetUser(c *gin.Context) {
@@ -75,8 +73,7 @@ func (h Handler) GetUser(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := userDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, userDetailResponse(detail))
 }
 
 func (h Handler) UpdateUser(c *gin.Context) {
@@ -94,8 +91,7 @@ func (h Handler) UpdateUser(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := userDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, userDetailResponse(detail))
 }
 
 func (h Handler) UpdateUserRoles(c *gin.Context) {
@@ -113,8 +109,7 @@ func (h Handler) UpdateUserRoles(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := userDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, userDetailResponse(detail))
 }
 
 func (h Handler) DisableUser(c *gin.Context) {
@@ -165,4 +160,14 @@ func (h Handler) DeleteUser(c *gin.Context) {
 
 func userId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("user_id"))
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }

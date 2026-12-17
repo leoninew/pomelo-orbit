@@ -25,6 +25,7 @@ type UserStore interface {
 	MarkUserLoggedIn(ctx context.Context, id string) error
 	UserRoles(ctx context.Context, userId string) ([]string, error)
 	UserPermissions(ctx context.Context, userId string) ([]string, error)
+	CountEnabledUsersWithPermission(ctx context.Context, permissionCode string) (int64, error)
 	ListUsers(ctx context.Context, page int, perPage int, search string) (Page[model.User], error)
 	UserRolesByUserIds(ctx context.Context, userIds []string) (map[string][]model.Role, error)
 	UserRoleDetails(ctx context.Context, userId string) ([]model.Role, error)

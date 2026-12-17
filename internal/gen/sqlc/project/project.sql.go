@@ -569,25 +569,17 @@ func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) 
 
 const updateProject = `-- name: UpdateProject :exec
 UPDATE project
-SET name = ?, code = ?, is_active = ?, updated_at = ?
+SET name = ?, updated_at = ?
 WHERE id = ?
 `
 
 type UpdateProjectParams struct {
 	Name      string    `db:"name"`
-	Code      string    `db:"code"`
-	IsActive  bool      `db:"is_active"`
 	UpdatedAt time.Time `db:"updated_at"`
 	Id        string    `db:"id"`
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) error {
-	_, err := q.db.ExecContext(ctx, updateProject,
-		arg.Name,
-		arg.Code,
-		arg.IsActive,
-		arg.UpdatedAt,
-		arg.Id,
-	)
+	_, err := q.db.ExecContext(ctx, updateProject, arg.Name, arg.UpdatedAt, arg.Id)
 	return err
 }

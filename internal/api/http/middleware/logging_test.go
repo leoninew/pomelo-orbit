@@ -372,6 +372,21 @@ func TestLogRequestMasksPrivateKeysAndPreservesBodies(t *testing.T) {
 	}
 }
 
+func TestLogRequestMasksDNSApiTokenAndCertKey(t *testing.T) {
+	requestBody := `{"dns_api_token":"cf-secret-token-9876","cert_key":"-----BEGIN PRIVATE KEY-----abcd","domain":"example.test"}`
+	responseBody := `{"defaults":{"dns_api_token":"global-token-4321"},"cert_key":"pem-key-5678"}`
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/project-initialization/gateway", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(responseBody))
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	assertLogValue(t, started, "request_body", `{"dns_api_token":"******9876","cert_key":"******abcd","domain":"example.test"}`)
+	assertLogValue(t, completed, "response_body", `{"defaults":{"dns_api_token":"******4321"},"cert_key":"******5678"}`)
+	if recorder.Body.String() != responseBody {
+		t.Fatalf("expected response body %q, got %q", responseBody, recorder.Body.String())
+	}
+}
+
 func TestLogRequestMasksTruncatedPrivateKeys(t *testing.T) {
 	body := `{"private_key":"` + strings.Repeat("key-material", 10) + `1234"}`
 	entries, _ := runLoggedRequest(t, http.MethodPost, "/api/test", "application/json", body, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

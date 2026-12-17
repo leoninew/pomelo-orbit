@@ -15,7 +15,7 @@
       />
     </div>
     <p v-else-if="!error" class="text-sm text-muted-foreground" aria-live="polite">
-      {{ t('project.initialization.sshCommandLoading') }}
+      {{ t('project.initialization.sshCommandEmpty') }}
     </p>
     <p v-if="error" class="app-field-error" role="alert">{{ error }}</p>
     <template #footer>

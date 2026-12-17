@@ -10,7 +10,11 @@ import type {
 } from '@/gen/proto/orbit/v1/project/project';
 import request from '@/utils/request';
 
-const HANDOVER_EXPORT_TIMEOUT = 60_000;
+const HANDOVER_TIMEOUT = 60_000;
+
+function encodeSegment(value: string): string {
+  return encodeURIComponent(value);
+}
 
 export const projectApi = {
   list(): Promise<ProjectListResp> {
@@ -18,7 +22,7 @@ export const projectApi = {
   },
 
   get(id: string): Promise<ProjectResp> {
-    return request.get(`/api/project/${id}`);
+    return request.get(`/api/project/${encodeSegment(id)}`);
   },
 
   create(data: ProjectCreateReq): Promise<ProjectResp> {
@@ -26,25 +30,25 @@ export const projectApi = {
   },
 
   update(id: string, data: ProjectSaveReq): Promise<ProjectResp> {
-    return request.put(`/api/project/${id}`, data);
+    return request.put(`/api/project/${encodeSegment(id)}`, data);
   },
 
   deprecate(id: string, data: ProjectDeprecateReq): Promise<void> {
-    return request.post(`/api/project/${id}/deprecate`, data);
+    return request.post(`/api/project/${encodeSegment(id)}/deprecate`, data);
   },
 
   restore(id: string, data: ProjectRestoreReq): Promise<void> {
-    return request.post(`/api/project/${id}/restore`, data);
+    return request.post(`/api/project/${encodeSegment(id)}/restore`, data);
   },
 
   delete(id: string): Promise<void> {
-    return request.delete(`/api/project/${id}`);
+    return request.delete(`/api/project/${encodeSegment(id)}`);
   },
 
   exportHandover(id: string): Promise<Blob> {
-    return request.get(`/api/project/${id}/handover`, {
+    return request.get(`/api/project/${encodeSegment(id)}/handover`, {
       responseType: 'blob',
-      timeout: HANDOVER_EXPORT_TIMEOUT,
+      timeout: HANDOVER_TIMEOUT,
     });
   },
 
@@ -66,26 +70,29 @@ export const projectApi = {
       formData.append('name', input.name ?? '');
       formData.append('code', input.code ?? '');
     }
-    formData.append('decryption_key', input.decryptionKey ?? '');
+    if (input.overrideEnvironment && input.decryptionKey) {
+      formData.append('decryption_key', input.decryptionKey);
+    }
     formData.append('override_environment', String(input.overrideEnvironment));
     const path =
       input.mode === 'replace'
-        ? `/api/project/${input.targetProjectId ?? ''}/handover`
+        ? `/api/project/${encodeSegment(input.targetProjectId ?? '')}/handover`
         : '/api/project/handover';
     return request.post(path, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: HANDOVER_TIMEOUT,
     });
   },
 
   listMembers(id: string): Promise<ProjectMemberListResp> {
-    return request.get(`/api/project/${id}/member`);
+    return request.get(`/api/project/${encodeSegment(id)}/member`);
   },
 
   addMember(id: string, data: ProjectMemberReq): Promise<ProjectMemberListResp> {
-    return request.post(`/api/project/${id}/member`, data);
+    return request.post(`/api/project/${encodeSegment(id)}/member`, data);
   },
 
   removeMember(id: string, userId: string): Promise<ProjectMemberListResp> {
-    return request.delete(`/api/project/${id}/member/${userId}`);
+    return request.delete(`/api/project/${encodeSegment(id)}/member/${encodeSegment(userId)}`);
   },
 };

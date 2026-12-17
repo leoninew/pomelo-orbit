@@ -18,14 +18,13 @@ import (
 )
 
 type Handler struct {
-	logger        *slog.Logger
 	service       projectsvc.Service
 	handover      *handoversvc.Service
 	authenticator security.Authenticator
 }
 
-func New(logger *slog.Logger, service projectsvc.Service, authenticator security.Authenticator) Handler {
-	return Handler{logger: logger, service: service, authenticator: authenticator}
+func New(_ *slog.Logger, service projectsvc.Service, authenticator security.Authenticator) Handler {
+	return Handler{service: service, authenticator: authenticator}
 }
 
 func (h Handler) WithHandover(service handoversvc.Service) Handler {
@@ -40,7 +39,6 @@ func (h Handler) ListProjects(c *gin.Context) {
 	}
 	items, err := h.service.ListByMember(c.Request.Context(), current.Id)
 	if err != nil {
-		h.logger.Error("list projects failed", "user_id", current.Id, "error", err)
 		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
 		return
 	}
@@ -194,7 +192,6 @@ func (h Handler) RemoveProjectMember(c *gin.Context) {
 func (h Handler) writeProjectMembers(c *gin.Context, projectId string) {
 	members, err := h.service.Members(c.Request.Context(), projectId)
 	if err != nil {
-		h.logger.Error("list project members failed", "project_id", projectId, "error", err)
 		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
 		return
 	}

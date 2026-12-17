@@ -7,7 +7,7 @@
           id="project-status-filter"
           :model-value="statusFilter"
           :options="statusSelectOptions"
-          :disabled="status === 'loading'"
+          :disabled="loadStatus === 'loading'"
           :placeholder="t('project.filterStatus')"
           width-class="w-40 shrink-0"
           @update:model-value="handleStatusChange"
@@ -16,16 +16,21 @@
           v-model="searchText"
           class="shrink-0"
           :placeholder="t('project.searchPlaceholder')"
-          :loading="status === 'loading'"
+          :loading="loadStatus === 'loading'"
           @search="handleSearch"
         />
       </div>
       <div class="flex items-center gap-3">
-        <button class="app-button" @click="openHandoverDialog">
+        <button type="button" class="app-button" :disabled="operating" @click="openHandoverDialog">
           <Upload class="size-4" />
           {{ t('project.importHandover') }}
         </button>
-        <button class="app-button-primary" @click="openCreateDialog">
+        <button
+          type="button"
+          class="app-button-primary"
+          :disabled="operating"
+          @click="openCreateDialog"
+        >
           <Plus class="size-4" />
           {{ t('project.createProject') }}
         </button>
@@ -33,9 +38,14 @@
     </ToolbarRoot>
 
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="text-center py-16 text-destructive">
-        <p class="text-sm">{{ error || t('project.loadFailed') }}</p>
+      <AppLoadingState v-if="loadStatus === 'loading'" />
+      <div v-else-if="loadStatus === 'error'" class="space-y-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">
+          {{ loadError || t('project.loadFailed') }}
+        </p>
+        <button type="button" class="app-button" @click="fetchProjects">
+          {{ t('common.retry') }}
+        </button>
       </div>
       <AppEmptyState v-else-if="filteredProjects.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -84,21 +94,34 @@
               </td>
               <td class="app-table-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <button class="app-link" @click="openEditDialog(project)">
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="operating"
+                    @click="openEditDialog(project)"
+                  >
                     {{ t('common.edit') }}
                   </button>
                   <button
                     v-if="project.is_active"
+                    type="button"
                     class="app-link-danger"
+                    :disabled="operating"
                     @click="openDeprecateDialog(project)"
                   >
                     {{ t('project.deprecate') }}
                   </button>
                   <template v-else>
-                    <button class="app-link" :disabled="operating" @click="handleRestore(project)">
+                    <button
+                      type="button"
+                      class="app-link"
+                      :disabled="operating"
+                      @click="handleRestore(project)"
+                    >
                       {{ t('project.restore') }}
                     </button>
                     <button
+                      type="button"
                       class="app-link-danger"
                       :disabled="operating"
                       @click="openDeleteDialog(project)"
@@ -114,6 +137,7 @@
       </div>
 
       <ListPagination
+        v-if="loadStatus === 'success' && filteredProjects.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="filteredProjects.length"
@@ -123,351 +147,61 @@
       />
     </div>
 
-    <AppDialog
-      v-model:open="isDialogOpen"
-      :title="editingProject ? t('project.editProject') : t('project.createProject')"
-      width-class="w-[min(760px,calc(100vw-32px))]"
-    >
-      <form class="space-y-4" novalidate @submit.prevent="handleSave">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="project-name">
-            {{ t('project.name') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="project-name"
-            v-model="form.name"
-            type="text"
-            :class="errors.name ? 'app-input-error' : ''"
-            :aria-invalid="errors.name ? 'true' : undefined"
-            @input="errors.name = ''"
-          />
-          <p v-if="errors.name" class="app-field-error">{{ errors.name }}</p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="project-code">
-            {{ t('project.code') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="project-code"
-            v-model="form.code"
-            type="text"
-            :class="errors.code ? 'app-input-error' : ''"
-            :placeholder="t('project.codeHint')"
-            :readonly="Boolean(editingProject)"
-            :disabled="operating"
-            :aria-readonly="editingProject ? 'true' : undefined"
-            :aria-invalid="errors.code ? 'true' : undefined"
-            @input="errors.code = ''"
-          />
-          <p v-if="errors.code" class="app-field-error">{{ errors.code }}</p>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="submitError" class="app-field-error mt-3" role="alert">{{ submitError }}</p>
-      <template #footer>
-        <AppDialogActions :busy="operating" @cancel="isDialogOpen = false" @confirm="handleSave" />
-      </template>
-    </AppDialog>
+    <ProjectFormDialog
+      :open="isDialogOpen"
+      :project="editingProject"
+      :busy="operating"
+      :submit-error="submitError"
+      @update:open="handleFormDialogOpenChange"
+      @submit="handleSave"
+    />
 
-    <AppDialog
-      v-model:open="isHandoverDialogOpen"
-      :title="t('project.importHandover')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-4" novalidate @submit.prevent="handleHandoverImport">
-        <div class="space-y-1.5">
-          <label id="handover-file-label" class="app-field-label block">
-            {{ t('project.handoverFile') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <input
-            id="handover-file"
-            ref="handoverFileInput"
-            :key="handoverFileInputKey"
-            type="file"
-            accept="application/json,.json"
-            class="sr-only"
-            :disabled="operating"
-            :aria-invalid="handoverErrors.file ? 'true' : undefined"
-            :aria-labelledby="'handover-file-label'"
-            :aria-describedby="handoverErrors.file ? 'handover-file-error' : undefined"
-            @change="handleHandoverFile"
-          />
-          <div
-            class="flex min-h-28 flex-col gap-3 rounded-md border border-dashed bg-card p-4 sm:flex-row sm:items-center"
-            :class="[
-              handoverErrors.file ? 'border-destructive' : 'border-input',
-              operating ? 'cursor-not-allowed opacity-60' : 'hover:border-ring',
-            ]"
-            :aria-labelledby="'handover-file-label'"
-            @dragover.prevent
-            @drop.prevent="handleHandoverFileDrop"
-          >
-            <span
-              class="flex size-9 shrink-0 items-center justify-center rounded-md bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]"
-              aria-hidden="true"
-            >
-              <FileUp class="size-5" />
-            </span>
-            <template v-if="handoverFile">
-              <div class="min-w-0 flex-1">
-                <AppTruncatedText
-                  :text="handoverFile.name"
-                  class="text-sm font-medium text-foreground"
-                />
-                <p class="mt-0.5 text-sm text-muted-foreground">
-                  {{ formatHandoverFileSize(handoverFile.size) }}
-                </p>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  class="app-button"
-                  :disabled="operating"
-                  @click="selectHandoverFile"
-                >
-                  <FileUp class="size-4" />
-                  {{ t('project.handoverChooseFile') }}
-                </button>
-                <button
-                  type="button"
-                  class="app-button w-9 p-0"
-                  :disabled="operating"
-                  :aria-label="t('common.remove')"
-                  :title="t('common.remove')"
-                  @click="clearHandoverFile"
-                >
-                  <X class="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </template>
-            <template v-else>
-              <p class="min-w-0 flex-1 text-sm text-muted-foreground">
-                {{ t('project.handoverFileEmpty') }}
-              </p>
-              <button
-                type="button"
-                class="app-button-primary shrink-0"
-                :disabled="operating"
-                @click="selectHandoverFile"
-              >
-                <FileUp class="size-4" />
-                {{ t('project.handoverChooseFile') }}
-              </button>
-            </template>
-          </div>
-          <p
-            v-if="handoverErrors.file"
-            id="handover-file-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ handoverErrors.file }}
-          </p>
-        </div>
+    <ProjectHandoverImportDialog
+      :open="isHandoverDialogOpen"
+      :target-projects="projectStore.activeProjects"
+      @update:open="handleHandoverOpenChange"
+      @imported="handleHandoverImported"
+    />
 
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="handover-decryption-key">
-            {{ t('project.handoverDecryptionKey') }}
-          </label>
-          <AppInput
-            id="handover-decryption-key"
-            v-model="handoverDecryptionKey"
-            type="password"
-            autocomplete="off"
-            :placeholder="t('project.handoverDecryptionKeyHint')"
-            :disabled="operating || !handoverOverrideEnvironment"
-          />
-        </div>
-
-        <label
-          class="flex items-start gap-2 text-sm text-foreground"
-          for="handover-override-environment"
-        >
-          <input
-            id="handover-override-environment"
-            v-model="handoverOverrideEnvironment"
-            type="checkbox"
-            class="app-checkbox mt-0.5"
-            :disabled="operating"
-          />
-          <span>{{ t('project.handoverOverrideEnvironment') }}</span>
-        </label>
-
-        <div class="space-y-1.5">
-          <span id="handover-mode-label" class="app-field-label block">
-            {{ t('project.handoverMode') }}
-          </span>
-          <div
-            class="flex h-10 items-center gap-3"
-            role="group"
-            aria-labelledby="handover-mode-label"
-          >
-            <button
-              type="button"
-              class="text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              :class="handoverMode === 'new' ? 'text-foreground' : 'text-muted-foreground'"
-              :disabled="operating"
-              @click="setHandoverMode(false)"
-            >
-              {{ t('project.handoverModeNew') }}
-            </button>
-            <SwitchRoot
-              :model-value="handoverMode === 'replace'"
-              class="app-switch-root"
-              :disabled="operating"
-              :aria-label="t('project.handoverMode')"
-              @update:model-value="setHandoverMode"
-            >
-              <SwitchThumb class="app-switch-thumb" />
-            </SwitchRoot>
-            <button
-              type="button"
-              class="text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              :class="handoverMode === 'replace' ? 'text-foreground' : 'text-muted-foreground'"
-              :disabled="operating"
-              @click="setHandoverMode(true)"
-            >
-              {{ t('project.handoverModeReplace') }}
-            </button>
-          </div>
-        </div>
-
-        <template v-if="handoverMode === 'new'">
-          <div class="space-y-1.5">
-            <label class="app-field-label block" for="handover-project-name">
-              {{ t('project.name') }}
-              <span class="text-destructive">*</span>
-            </label>
-            <AppInput
-              id="handover-project-name"
-              v-model="handoverForm.name"
-              type="text"
-              :class="handoverErrors.name ? 'app-input-error' : ''"
-              :disabled="operating"
-              :aria-invalid="handoverErrors.name ? 'true' : undefined"
-              @input="handoverErrors.name = ''"
-            />
-            <p v-if="handoverErrors.name" class="app-field-error">
-              {{ handoverErrors.name }}
-            </p>
-          </div>
-          <div class="space-y-1.5">
-            <label class="app-field-label block" for="handover-project-code">
-              {{ t('project.code') }}
-              <span class="text-destructive">*</span>
-            </label>
-            <AppInput
-              id="handover-project-code"
-              v-model="handoverForm.code"
-              type="text"
-              :class="handoverErrors.code ? 'app-input-error' : ''"
-              :placeholder="t('project.codeHint')"
-              :disabled="operating"
-              :aria-invalid="handoverErrors.code ? 'true' : undefined"
-              @input="handoverErrors.code = ''"
-            />
-            <p v-if="handoverErrors.code" class="app-field-error">
-              {{ handoverErrors.code }}
-            </p>
-          </div>
-        </template>
-        <div v-else class="space-y-1.5">
-          <label class="app-field-label block">
-            {{ t('project.handoverTargetProject') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <ComboboxSelect
-            v-model="handoverTargetProjectId"
-            :options="handoverTargetOptions"
-            :placeholder="t('project.handoverTargetProject')"
-            :disabled="operating"
-            :invalid="Boolean(handoverErrors.targetProject)"
-            @update:model-value="handoverErrors.targetProject = ''"
-          />
-          <p v-if="handoverErrors.targetProject" class="app-field-error" role="alert">
-            {{ handoverErrors.targetProject }}
-          </p>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="handoverSubmitError" class="app-field-error mt-3" role="alert">
-        {{ handoverSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('project.importHandover')"
-          @cancel="closeHandoverDialog"
-          @confirm="handleHandoverImport"
-        />
-      </template>
-    </AppDialog>
-
-    <AppDialog v-model:open="isDeprecateDialogOpen" :title="t('project.deprecateProject')">
-      <p class="text-sm text-foreground">
-        {{ t('project.deprecateConfirmPrefix') }}
-        <span>{{ deprecatingProject?.name }}</span>
-        {{ t('project.deprecateConfirmSuffix') }}
-      </p>
-      <p v-if="deprecateSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deprecateSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDeprecateDialogOpen = false"
-          @confirm="handleDeprecate"
-        />
-      </template>
-    </AppDialog>
-
-    <AppDialog v-model:open="isDeleteDialogOpen" :title="t('project.deleteProject')">
-      <p class="text-sm text-foreground">
-        {{ t('project.deleteConfirm', { name: deletingProject?.name ?? '' }) }}
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDeleteDialogOpen = false"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <ProjectLifecycleDialogs
+      :deprecate-open="isDeprecateDialogOpen"
+      :delete-open="isDeleteDialogOpen"
+      :deprecate-project-name="deprecatingProject?.name"
+      :delete-project-name="deletingProject?.name"
+      :busy="operating"
+      :deprecate-error="deprecateSubmitError"
+      :delete-error="deleteSubmitError"
+      @update:deprecate-open="handleDeprecateOpenChange"
+      @update:delete-open="handleDeleteOpenChange"
+      @confirm-deprecate="handleDeprecate"
+      @confirm-delete="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import { FileUp, Plus, Upload, X } from '@lucide/vue';
-  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
-  import { useRoute, useRouter } from 'vue-router';
+  import { Plus, Upload } from '@lucide/vue';
+  import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { SwitchRoot, SwitchThumb, ToolbarRoot } from 'reka-ui';
-  import { projectApi } from '@/api/project/project';
-  import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
+  import { useRoute, useRouter } from 'vue-router';
+  import { ToolbarRoot } from 'reka-ui';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
-  import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
+  import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
+  import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useStorageStore } from '@/stores/storage';
+  import ProjectFormDialog from './components/ProjectFormDialog.vue';
+  import ProjectHandoverImportDialog from './components/ProjectHandoverImportDialog.vue';
+  import ProjectLifecycleDialogs from './components/ProjectLifecycleDialogs.vue';
   import {
     PROJECT_STATUS_FILTER_KEY,
     filterProjects,
@@ -475,17 +209,25 @@
     type ProjectStatusFilter,
   } from './projectFilter';
 
-  const projectCodePattern = /^[a-z][a-z0-9+.-]{0,31}$/;
-
   const router = useRouter();
   const route = useRoute();
   const { t } = useI18n();
   const toast = useToast();
   const projectStore = useProjectStore();
+  const initializationStore = useProjectInitializationStore();
   const storageStore = useStorageStore();
-  const { status, error, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
+  let active = true;
+  let fetchRequestSeq = 0;
+
+  onUnmounted(() => {
+    active = false;
+    fetchRequestSeq += 1;
+  });
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
   const statusFilter = ref<ProjectStatusFilter>(
     parseProjectStatusFilter(storageStore.getItem<string>(PROJECT_STATUS_FILTER_KEY))
   );
@@ -503,30 +245,9 @@
   const deprecatingProject = ref<ProjectResp | null>(null);
   const deletingProject = ref<ProjectResp | null>(null);
   const pagination = reactive({ current: 1, pageSize: 10 });
-  const form = reactive({
-    name: '',
-    code: '',
-  });
-  const errors = reactive({
-    name: '',
-    code: '',
-  });
   const submitError = ref('');
   const deprecateSubmitError = ref('');
   const deleteSubmitError = ref('');
-  const handoverMode = ref<'new' | 'replace'>('new');
-  const handoverFile = ref<File>();
-  const handoverFileInput = ref<HTMLInputElement>();
-  const handoverFileInputKey = ref(0);
-  const handoverForm = reactive({
-    name: '',
-    code: '',
-  });
-  const handoverTargetProjectId = ref('');
-  const handoverDecryptionKey = ref('');
-  const handoverOverrideEnvironment = ref(true);
-  const handoverErrors = reactive({ file: '', name: '', code: '', targetProject: '' });
-  const handoverSubmitError = ref('');
 
   const filteredProjects = computed(() =>
     filterProjects(projectStore.projects, statusFilter.value, appliedSearch.value)
@@ -543,137 +264,103 @@
     const start = (pagination.current - 1) * pagination.pageSize;
     return filteredProjects.value.slice(start, start + pagination.pageSize);
   });
-  const handoverTargetOptions = computed(() =>
-    projectStore.activeProjects.map((project) => ({
-      value: project.id,
-      label: project.name,
-      description: project.code,
-    }))
-  );
 
-  function resetForm(project?: ProjectResp) {
-    form.name = project?.name ?? '';
-    form.code = project?.code ?? '';
-    Object.keys(errors).forEach((key) => {
-      errors[key as keyof typeof errors] = '';
-    });
-    submitError.value = '';
-  }
-
-  function validate() {
-    errors.name = form.name.trim() ? '' : t('project.nameRequired');
-    if (editingProject.value) {
-      return !errors.name;
+  function clearHandoverQuery() {
+    if (route.query.handover === undefined) {
+      return;
     }
-    errors.code = projectCodePattern.test(form.code) ? '' : t('project.codeInvalid');
-    return !errors.name && !errors.code;
+    const nextQuery = { ...route.query };
+    delete nextQuery.handover;
+    void router.replace({ query: nextQuery });
   }
 
   function openCreateDialog() {
-    editingProject.value = null;
-    resetForm();
-    isDialogOpen.value = true;
-  }
-
-  function openHandoverDialog() {
-    handoverMode.value = 'new';
-    handoverFile.value = undefined;
-    handoverFileInputKey.value += 1;
-    handoverForm.name = '';
-    handoverForm.code = '';
-    handoverTargetProjectId.value = '';
-    handoverDecryptionKey.value = '';
-    handoverOverrideEnvironment.value = true;
-    handoverErrors.file = '';
-    handoverErrors.name = '';
-    handoverErrors.code = '';
-    handoverErrors.targetProject = '';
-    handoverSubmitError.value = '';
-    isHandoverDialogOpen.value = true;
-  }
-
-  function setHandoverMode(replace: boolean) {
-    handoverMode.value = replace ? 'replace' : 'new';
-    handoverErrors.name = '';
-    handoverErrors.code = '';
-    handoverErrors.targetProject = '';
-  }
-
-  function closeHandoverDialog() {
-    isHandoverDialogOpen.value = false;
-    handoverSubmitError.value = '';
-  }
-
-  function handleHandoverFile(event: Event) {
-    setHandoverFile((event.target as HTMLInputElement).files?.[0]);
-  }
-
-  function handleHandoverFileDrop(event: DragEvent) {
     if (operating.value) {
       return;
     }
-    setHandoverFile(event.dataTransfer?.files?.[0]);
-  }
-
-  function selectHandoverFile() {
-    if (operating.value || !handoverFileInput.value) {
-      return;
-    }
-    handoverFileInput.value.value = '';
-    handoverFileInput.value.click();
-  }
-
-  function clearHandoverFile() {
-    handoverFile.value = undefined;
-    handoverFileInputKey.value += 1;
-    handoverErrors.file = '';
-  }
-
-  function setHandoverFile(file?: File) {
-    if (!file) {
-      return;
-    }
-    handoverFile.value = file;
-    handoverErrors.file = '';
-  }
-
-  function formatHandoverFileSize(bytes: number) {
-    const units = ['B', 'KB', 'MB', 'GB'];
-    let value = bytes;
-    let unitIndex = 0;
-    while (value >= 1024 && unitIndex < units.length - 1) {
-      value /= 1024;
-      unitIndex += 1;
-    }
-    return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
-  }
-
-  function openEditDialog(project: ProjectResp) {
-    editingProject.value = project;
-    resetForm(project);
+    editingProject.value = null;
+    submitError.value = '';
     isDialogOpen.value = true;
   }
 
-  async function openDeprecateDialog(project: ProjectResp) {
+  function openEditDialog(project: ProjectResp) {
+    if (operating.value) {
+      return;
+    }
+    editingProject.value = project;
+    submitError.value = '';
+    isDialogOpen.value = true;
+  }
+
+  function handleFormDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    isDialogOpen.value = nextOpen;
+    if (!nextOpen) {
+      submitError.value = '';
+    }
+  }
+
+  function openHandoverDialog() {
+    if (operating.value) {
+      return;
+    }
+    isHandoverDialogOpen.value = true;
+  }
+
+  function handleHandoverOpenChange(nextOpen: boolean) {
+    isHandoverDialogOpen.value = nextOpen;
+    if (!nextOpen) {
+      clearHandoverQuery();
+    }
+  }
+
+  function handleHandoverImported(project: ProjectResp) {
+    void router.push({ name: 'ProjectDetail', params: { id: project.id } });
+  }
+
+  function openDeprecateDialog(project: ProjectResp) {
+    if (operating.value) {
+      return;
+    }
     deprecatingProject.value = project;
     deprecateSubmitError.value = '';
-    (document.activeElement as HTMLElement)?.blur();
-    await nextTick();
     isDeprecateDialogOpen.value = true;
   }
 
-  async function openDeleteDialog(project: ProjectResp) {
+  function handleDeprecateOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    isDeprecateDialogOpen.value = nextOpen;
+    if (!nextOpen) {
+      deprecateSubmitError.value = '';
+    }
+  }
+
+  function openDeleteDialog(project: ProjectResp) {
+    if (operating.value) {
+      return;
+    }
     deletingProject.value = project;
     deleteSubmitError.value = '';
-    (document.activeElement as HTMLElement)?.blur();
-    await nextTick();
     isDeleteDialogOpen.value = true;
+  }
+
+  function handleDeleteOpenChange(nextOpen: boolean) {
+    if (!nextOpen && operating.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = nextOpen;
+    if (!nextOpen) {
+      deleteSubmitError.value = '';
+    }
   }
 
   function handleSearch() {
     appliedSearch.value = searchText.value;
     pagination.current = 1;
-    void fetchProjects();
   }
 
   function handleStatusChange(value: SelectOptionValue) {
@@ -692,44 +379,67 @@
   }
 
   async function fetchProjects() {
-    await execute(async () => {
+    const seq = ++fetchRequestSeq;
+    loadStatus.value = 'loading';
+    loadError.value = '';
+    try {
       await projectStore.fetchProjects();
-    });
+      if (!active || seq !== fetchRequestSeq) {
+        return;
+      }
+      loadStatus.value = 'success';
+    } catch (error: unknown) {
+      if (!active || seq !== fetchRequestSeq) {
+        return;
+      }
+      loadError.value = error instanceof Error ? error.message : t('project.loadFailed');
+      loadStatus.value = 'error';
+    }
   }
 
-  async function handleSave() {
-    submitError.value = '';
-    if (!validate()) {
+  async function handleSave(payload: { name: string; code: string }) {
+    if (operating.value) {
       return;
     }
+    submitError.value = '';
+    const editing = editingProject.value;
     try {
       await executeOp(async () => {
-        if (editingProject.value) {
-          await projectStore.updateProject(editingProject.value.id, { name: form.name.trim() });
+        if (editing) {
+          await projectStore.updateProject(editing.id, { name: payload.name });
+          if (!active) {
+            return;
+          }
           toast.success(t('project.updated'));
           isDialogOpen.value = false;
         } else {
           const project = await projectStore.createProject({
-            name: form.name.trim(),
-            code: form.code.trim(),
+            name: payload.name,
+            code: payload.code,
           });
+          if (!active) {
+            return;
+          }
           toast.success(t('project.created'));
           isDialogOpen.value = false;
           projectStore.setActiveProject(project.id);
           await router.push({
             name: 'ProjectInitialization',
             params: { id: project.id },
-            query: { redirect: '/gateway' },
+            query: { returnTo: '/gateway' },
           });
         }
       });
     } catch (error: unknown) {
+      if (!active) {
+        return;
+      }
       submitError.value = error instanceof Error ? error.message : t('project.saveFailed');
     }
   }
 
   async function handleDeprecate() {
-    if (!deprecatingProject.value) {
+    if (operating.value || !deprecatingProject.value) {
       return;
     }
     deprecateSubmitError.value = '';
@@ -737,27 +447,42 @@
     try {
       await executeOp(async () => {
         await projectStore.deprecateProject(projectId);
+        if (!active) {
+          return;
+        }
         toast.success(t('project.deprecatedToast'));
         isDeprecateDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!active) {
+        return;
+      }
       deprecateSubmitError.value = error instanceof Error ? error.message : t('project.saveFailed');
     }
   }
 
   async function handleRestore(project: ProjectResp) {
+    if (operating.value) {
+      return;
+    }
     try {
       await executeOp(async () => {
         await projectStore.restoreProject(project.id);
+        if (!active) {
+          return;
+        }
         toast.success(t('project.restoredToast'));
       });
     } catch (error: unknown) {
+      if (!active) {
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('project.restoreFailed'));
     }
   }
 
   async function handleDelete() {
-    if (!deletingProject.value) {
+    if (operating.value || !deletingProject.value) {
       return;
     }
     deleteSubmitError.value = '';
@@ -765,70 +490,32 @@
     try {
       await executeOp(async () => {
         await projectStore.deleteProject(projectId);
+        initializationStore.clear(projectId);
+        if (!active) {
+          return;
+        }
         toast.success(t('project.deletedToast'));
         isDeleteDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!active) {
+        return;
+      }
       deleteSubmitError.value = error instanceof Error ? error.message : t('project.deleteFailed');
     }
   }
 
-  function validateHandoverImport() {
-    handoverErrors.file = handoverFile.value ? '' : t('project.handoverFileRequired');
-    if (handoverMode.value === 'new') {
-      handoverErrors.name = handoverForm.name.trim() ? '' : t('project.nameRequired');
-      handoverErrors.code = projectCodePattern.test(handoverForm.code)
-        ? ''
-        : t('project.codeInvalid');
-      handoverErrors.targetProject = '';
-    } else {
-      handoverErrors.name = '';
-      handoverErrors.code = '';
-      handoverErrors.targetProject = handoverTargetProjectId.value
-        ? ''
-        : t('project.handoverTargetRequired');
-    }
-    return (
-      !handoverErrors.file &&
-      !handoverErrors.name &&
-      !handoverErrors.code &&
-      !handoverErrors.targetProject &&
-      Boolean(handoverFile.value)
-    );
-  }
+  watch(
+    () => route.query.handover,
+    (handover) => {
+      if (handover === 'import') {
+        isHandoverDialogOpen.value = true;
+      }
+    },
+    { immediate: true }
+  );
 
-  async function handleHandoverImport() {
-    handoverSubmitError.value = '';
-    if (!validateHandoverImport() || !handoverFile.value) {
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        const project = await projectApi.importHandover(handoverFile.value as File, {
-          mode: handoverMode.value,
-          name: handoverMode.value === 'new' ? handoverForm.name.trim() : undefined,
-          code: handoverMode.value === 'new' ? handoverForm.code.trim() : undefined,
-          targetProjectId:
-            handoverMode.value === 'replace' ? handoverTargetProjectId.value : undefined,
-          decryptionKey: handoverDecryptionKey.value.trim(),
-          overrideEnvironment: handoverOverrideEnvironment.value,
-        });
-        await projectStore.fetchProjects();
-        projectStore.setActiveProject(project.id);
-        closeHandoverDialog();
-        toast.success(t('project.handoverImported'));
-        await router.push({ name: 'ProjectDetail', params: { id: project.id } });
-      });
-    } catch (error: unknown) {
-      handoverSubmitError.value =
-        error instanceof Error ? error.message : t('project.handoverImportFailed');
-    }
-  }
-
-  onMounted(async () => {
-    await fetchProjects();
-    if (route.query.handover === 'import') {
-      openHandoverDialog();
-    }
+  onMounted(() => {
+    void fetchProjects();
   });
 </script>

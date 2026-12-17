@@ -268,11 +268,19 @@ func TestRemapDefinitionsPreserveServiceAndRouteState(t *testing.T) {
 	if remappedService.Components[0].Id != "" || remappedService.Components[0].ServiceId != "" || remappedService.Components[0].SourceVersionComponentId != "target-version-component" {
 		t.Fatalf("Service Component was not remapped: %+v", remappedService.Components[0])
 	}
+	if service.Components[0].Id != "source-component" || service.Components[0].ServiceId != serviceId || service.Components[0].SourceVersionComponentId != "source-version-component" {
+		t.Fatalf("remapServiceDefinition mutated caller slice in place: %+v", service.Components[0])
+	}
 
 	route := routedto.RouteDefinitionInput{Route: model.Route{Id: "source-route", ProjectId: &projectId, ServiceId: &serviceId, Enabled: true}}
 	remappedRoute := remapRouteDefinition(route, maps)
 	if remappedRoute.Route.Id != "" || remappedRoute.Route.ProjectId != nil || !remappedRoute.Route.Enabled || remappedRoute.Route.ServiceId == nil || *remappedRoute.Route.ServiceId != "target-service" {
 		t.Fatalf("Route was not normalized for import: %+v", remappedRoute.Route)
+	}
+	emptyServiceId := ""
+	remappedEmptyRoute := remapRouteDefinition(routedto.RouteDefinitionInput{Route: model.Route{Id: "r-empty", ServiceId: &emptyServiceId}}, maps)
+	if remappedEmptyRoute.Route.ServiceId != nil {
+		t.Fatalf("empty ServiceId must be normalized to nil, got %q", *remappedEmptyRoute.Route.ServiceId)
 	}
 }
 
@@ -449,17 +457,101 @@ func TestImportDocumentSkipsEnvironmentAndCredentialWhenNotOverridden(t *testing
 	}
 }
 
+func TestImportDocumentAuthorizesReplaceBeforeDecryptingAndTrimsKey(t *testing.T) {
+	calls := []string{}
+	projectDomain := &testProjectDomain{calls: &calls, loadErr: apperror.New(apperror.KindForbidden, "Permission denied")}
+	service := newTestServiceWithProject(&calls, projectDomain)
+	item := testPackage()
+	item.Environment.Accesses = []environmentdto.AccessDefinition{{
+		Name: "ssh-primary", TargetType: model.EnvironmentTargetTypeSSH, Revision: 1,
+		Credential: &environmentdto.SSHCredentialDefinition{EncryptedPrivateKey: "invalid-ciphertext"},
+	}}
+	document, err := handoverdto.Encode(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unauthorized replace must fail with Forbidden BEFORE attempting credential decryption.
+	_, err = service.ImportDocument(context.Background(), "outsider", handoverdto.ImportInput{
+		Mode: handoverdto.ImportModeReplace, TargetProjectId: "target-project", OverrideEnvironment: true,
+	}, document)
+	if !apperror.IsKind(err, apperror.KindForbidden) {
+		t.Fatalf("unauthorized ImportDocument err = %v, want KindForbidden", err)
+	}
+
+	// Whitespace around supplied DecryptionKey must be trimmed.
+	customKey := "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+	assertImportDocumentDecryptsCredential(t, "  "+customKey+"  ", customKey)
+}
+
+func TestImportRunsInsideTransactionRunnerAndExportDocumentReturnsProject(t *testing.T) {
+	type txKey struct{}
+	calls := []string{}
+	txCalled := false
+	inTxDuringCreate := false
+	projectDomain := &testProjectDomain{
+		calls: &calls,
+		onCreate: func(ctx context.Context) {
+			inTxDuringCreate, _ = ctx.Value(txKey{}).(bool)
+		},
+	}
+	runner := testTransactionRunner{run: func(ctx context.Context, fn func(context.Context) error) error {
+		txCalled = true
+		return fn(context.WithValue(ctx, txKey{}, true))
+	}}
+	service := newTestServiceWithProject(&calls, projectDomain).WithTransactionRunner(runner)
+	if _, err := service.Import(context.Background(), "operator", handoverdto.ImportInput{
+		Mode: handoverdto.ImportModeNew, Name: "Taken Over", Code: "taken-over", Package: testPackage(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !txCalled || !inTxDuringCreate {
+		t.Fatalf("expected Import to execute inside TransactionRunner: txCalled=%v inTx=%v", txCalled, inTxDuringCreate)
+	}
+
+	calls = nil
+	project, doc, err := service.ExportDocument(context.Background(), "operator", "source-project")
+	if err != nil || project.Id != "source-project" || len(doc) == 0 {
+		t.Fatalf("ExportDocument project=%+v len=%d err=%v", project, len(doc), err)
+	}
+	loadCount := 0
+	for _, call := range calls {
+		if call == "project.load" {
+			loadCount++
+		}
+	}
+	if loadCount != 1 {
+		t.Fatalf("ExportDocument project.load count = %d, want 1", loadCount)
+	}
+}
+
+type testTransactionRunner struct {
+	run func(context.Context, func(context.Context) error) error
+}
+
+func (r testTransactionRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return r.run(ctx, fn)
+}
+
 type testProjectDomain struct {
-	calls   *[]string
-	created *projectdto.ProjectDefinition
+	calls    *[]string
+	created  *projectdto.ProjectDefinition
+	loadErr  error
+	onCreate func(context.Context)
 }
 
 func (d *testProjectDomain) LoadForUser(_ context.Context, projectId string, _ string) (model.Project, error) {
 	*d.calls = append(*d.calls, "project.load")
-	return model.Project{Id: projectId}, nil
+	if d.loadErr != nil {
+		return model.Project{}, d.loadErr
+	}
+	return model.Project{Id: projectId, Code: "source"}, nil
 }
-func (d *testProjectDomain) CreateFromDefinition(_ context.Context, _ string, input projectdto.ProjectDefinition) (model.Project, error) {
+func (d *testProjectDomain) CreateFromDefinition(ctx context.Context, _ string, input projectdto.ProjectDefinition) (model.Project, error) {
 	*d.calls = append(*d.calls, "project.create")
+	if d.onCreate != nil {
+		d.onCreate(ctx)
+	}
 	if d.created != nil {
 		*d.created = input
 	}

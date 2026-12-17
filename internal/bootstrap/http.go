@@ -224,7 +224,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		pipelineRunService,
 		deploymentService,
 		cfg.Jwt.SecretKey,
-	)
+	).WithTransactionRunner(transactionRunner)
 
 	terminalService := environmentsvc.NewTerminalService(environmentService)
 	services := applicationServices{

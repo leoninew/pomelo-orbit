@@ -171,6 +171,7 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useToast } from '@/composables/useToast';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import runtimeConfig from '@/config';
@@ -180,6 +181,7 @@
   const router = useRouter();
   const authStore = useAuthStore();
   const projectStore = useProjectStore();
+  const projectInitializationStore = useProjectInitializationStore();
   const { t } = useI18n({ useScope: 'global' });
   const toast = useToast();
   const { loading: passwordLoading, execute: executeChangePassword } = useStatusAsync();
@@ -236,6 +238,7 @@
 
   async function handleLogout() {
     projectStore.clearProjects();
+    projectInitializationStore.clear();
     await authStore.logout();
     router.push('/login');
   }

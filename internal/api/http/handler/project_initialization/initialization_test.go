@@ -1,14 +1,31 @@
 package projectinitializationhandler
 
 import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
+
+	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	initdto "github.com/leoninew/pomelo-orbit/internal/application/project_initialization/dto"
+	projectinitializationsvc "github.com/leoninew/pomelo-orbit/internal/application/project_initialization/usecase"
+	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/config"
 	environmentv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/environment"
 	initv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/project_initialization"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 func TestSaveEnvironmentInputPreservesPolicyPresence(t *testing.T) {
@@ -106,5 +123,142 @@ func TestInitializationResponseMapsReadyGateway(t *testing.T) {
 	resp := initializationResponse(view)
 	if resp.Status != initdto.StatusReady || resp.Gateway == nil || resp.Gateway.Id != "gateway-1" || resp.Gateway.ServiceStatus != "stopped" {
 		t.Fatalf("ready response = %#v", resp)
+	}
+}
+
+type initHandlerAuthStore struct{ repository.UserStore }
+
+func (initHandlerAuthStore) UserById(context.Context, string) (model.User, error) {
+	return model.User{Id: "user-1", Username: "alice", Status: "enabled"}, nil
+}
+func (initHandlerAuthStore) UserRoles(context.Context, string) ([]string, error) { return nil, nil }
+func (initHandlerAuthStore) UserPermissions(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
+type initHandlerProjectSvc struct{}
+
+func (initHandlerProjectSvc) LoadForUser(context.Context, string, string) (model.Project, error) {
+	return model.Project{Id: "proj-1", Code: "demo", Name: "Demo"}, nil
+}
+
+type initHandlerEnvSvc struct {
+	view *environmentdto.View
+}
+
+func (s *initHandlerEnvSvc) EnvironmentForUser(context.Context, string, string) (environmentdto.View, error) {
+	if s.view == nil {
+		return environmentdto.View{}, apperror.New(apperror.KindNotFound, "not found")
+	}
+	return *s.view, nil
+}
+func (s *initHandlerEnvSvc) SaveInitialization(_ context.Context, _ string, projectId string, input environmentdto.InitializationInput) (environmentdto.View, error) {
+	v := environmentdto.View{Id: "env-1", ProjectId: projectId, Platform: input.Platform, WorkspaceRoot: input.WorkspaceRoot}
+	s.view = &v
+	return v, nil
+}
+func (s *initHandlerEnvSvc) PrepareSSHInitialization(_ context.Context, _ string, projectId string, input environmentdto.InitializationInput) (environmentdto.SSHCommandView, error) {
+	v, _ := s.SaveInitialization(context.Background(), "", projectId, input)
+	return environmentdto.SSHCommandView{Environment: v, PublicKey: "ssh-ed25519 AAAA", KeyCreatedAt: time.Now().UTC(), SourceHost: "orbit"}, nil
+}
+func (s *initHandlerEnvSvc) ProbeForUser(context.Context, string, string, string) (environmentdto.View, error) {
+	return *s.view, nil
+}
+
+type initHandlerGatewaySvc struct {
+	item *gatewaydto.GatewayView
+}
+
+func (s *initHandlerGatewaySvc) ListGateways(context.Context, string, string, int, int, string) (repository.Page[gatewaydto.GatewayView], error) {
+	if s.item == nil {
+		return repository.Page[gatewaydto.GatewayView]{}, nil
+	}
+	return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{*s.item}, Total: 1}, nil
+}
+func (s *initHandlerGatewaySvc) CreateGateway(_ context.Context, _, projectId string, input gatewaydto.GatewayCreateInput) (gatewaydto.GatewayView, error) {
+	svc := model.Service{Id: "svc-1", Code: input.Code + "-default", Status: "stopped"}
+	v := gatewaydto.GatewayView{
+		Application: model.Application{Id: "gw-1", ProjectId: &projectId, Code: input.Code, Name: input.Name},
+		Config:      model.GatewayConfig{ApplicationId: "gw-1", RestApiUrl: input.RestApiUrl, RestApiHostUrl: input.RestApiHostUrl, InternalDomain: input.InternalDomain},
+		Service:     &svc,
+	}
+	s.item = &v
+	return v, nil
+}
+
+func TestInitializationHandlerEndpointsAndReadyConflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tokens := jwt.NewTokenService("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	token, err := tokens.Sign("user-1", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := security.New(logger, authsvc.New(initHandlerAuthStore{}, nil, tokens, logger, ""))
+	svc := projectinitializationsvc.New(
+		initHandlerProjectSvc{},
+		&initHandlerEnvSvc{},
+		&initHandlerGatewaySvc{},
+		config.ProjectInitializationConfig{
+			Environment: config.ProjectInitializationEnvironmentConfig{LocalWorkspaceRoot: "~/.pomelo-orbit"},
+			Gateway:     config.ProjectInitializationGatewayConfig{Image: "traefik:3.6", DNSApiToken: "secret-dns-token"},
+		},
+		environmentdto.LocalDisplaySnapshot{Platform: "linux"},
+	)
+	h := New(logger, svc, auth)
+	router := gin.New()
+	router.GET("/api/project-initialization", h.GetStatus)
+	router.PUT("/api/project-initialization/environment", h.SaveEnvironment)
+	router.POST("/api/project-initialization/ssh-command", h.PrepareSSHEnvironment)
+	router.POST("/api/project-initialization/probe", h.ProbeEnvironment)
+	router.POST("/api/project-initialization/gateway", h.CreateGateway)
+
+	call := func(method, target, body, tok string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Unauthenticated -> 401
+	if rec := call(http.MethodGet, "/api/project-initialization?project_id=proj-1", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth status=%d want 401", rec.Code)
+	}
+	// Bad JSON -> 400
+	if rec := call(http.MethodPut, "/api/project-initialization/environment?project_id=proj-1", "{bad", token); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad json status=%d want 400", rec.Code)
+	}
+	// Save environment -> 200 needs_gateway
+	if rec := call(http.MethodPut, "/api/project-initialization/environment?project_id=proj-1", `{"target_type":"local","platform":"linux","workspace_root":"/srv/orbit"}`, token); rec.Code != http.StatusOK {
+		t.Fatalf("save env status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// Probe -> 200
+	if rec := call(http.MethodPost, "/api/project-initialization/probe?project_id=proj-1", "", token); rec.Code != http.StatusOK {
+		t.Fatalf("probe status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// Create gateway -> 201 ready and must NOT return plaintext dns_api_token in defaults
+	rec := call(http.MethodPost, "/api/project-initialization/gateway?project_id=proj-1", `{"image":"traefik:3.6","rest_api_url":"http://traefik:8080","rest_api_host_url":"http://127.0.0.1:8080","rest_ready_timeout_seconds":20,"internal_domain":"lvh.me","default_entrypoint":"web","tls_mode":"none"}`, token)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create gateway status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var readyPayload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &readyPayload); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rec.Body.String(), "secret-dns-token") {
+		t.Fatalf("ready response leaked dns_api_token: %s", rec.Body.String())
+	}
+	// Repeat SSH prepare and CreateGateway on ready project -> 409 Conflict
+	if rec := call(http.MethodPost, "/api/project-initialization/ssh-command?project_id=proj-1", `{"target_type":"ssh","platform":"linux","workspace_root":"/srv/orbit","ssh":{"host":"10.0.0.1","port":22,"username":"orbit"}}`, token); rec.Code != http.StatusConflict {
+		t.Fatalf("ssh prepare after ready status=%d want 409 body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := call(http.MethodPost, "/api/project-initialization/gateway?project_id=proj-1", `{"image":"traefik:3.6"}`, token); rec.Code != http.StatusConflict {
+		t.Fatalf("create gateway after ready status=%d want 409 body=%s", rec.Code, rec.Body.String())
 	}
 }

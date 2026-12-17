@@ -26,8 +26,8 @@ func TestStoreRejectsOversizedAssignmentWithoutChangingFile(t *testing.T) {
 		values["VALUE"] = strings.Repeat("x", 64*1024)
 		return nil
 	})
-	if err == nil {
-		t.Fatal("expected oversized assignment to be rejected")
+	if !errors.Is(err, ErrEntryTooLarge) {
+		t.Fatalf("expected ErrEntryTooLarge for oversized assignment, got %v", err)
 	}
 	content, err := os.ReadFile(path)
 	if err != nil || string(content) != original {
@@ -125,5 +125,18 @@ func TestStoreRejectedMutationRetainsOriginal(t *testing.T) {
 	content, err := os.ReadFile(path)
 	if err != nil || string(content) != original {
 		t.Fatalf("original changed: %q, %v", content, err)
+	}
+}
+
+func TestStoreLoadMissingAndCanceledContext(t *testing.T) {
+	store := NewStore(filepath.Join(t.TempDir(), "overwrite.env"))
+	values, err := store.Load(t.Context())
+	if err != nil || len(values) != 0 {
+		t.Fatalf("missing file Load = %#v, %v", values, err)
+	}
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.Load(canceledCtx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Load err = %v, want context.Canceled", err)
 	}
 }

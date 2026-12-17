@@ -703,3 +703,31 @@ func writeTestJSON(w http.ResponseWriter, status int, value any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
 }
+
+func TestLogRequestSkipsSettingsConfigBodies(t *testing.T) {
+	const secretValue = "super-secret-jwt-fernet-key-value"
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			reqBody := `{"revision":"rev-1","updates":[{"key":"jwt__secret_key","value":"` + secretValue + `"}]}`
+			if method == http.MethodGet {
+				reqBody = ""
+			}
+			content, recorder := runLoggedRequestContentWithConfig(t, testLogRequestConfig(), method, "/api/setting/config", "application/json", reqBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeTestJSON(w, http.StatusOK, map[string]any{
+					"revision": "rev-2",
+					"items":    []map[string]any{{"key": "jwt__secret_key", "value": secretValue}},
+				})
+			}))
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", recorder.Code)
+			}
+			if strings.Contains(content, secretValue) {
+				t.Fatalf("expected /api/setting/config secret omitted from access logs, got %s", content)
+			}
+			entries := decodeLogEntries(t, content)
+			started, completed := assertStartedAndCompleted(t, entries)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+		})
+	}
+}

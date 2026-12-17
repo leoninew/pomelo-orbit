@@ -18,7 +18,10 @@ import (
 
 const OverrideFile = "overwrite.env"
 
-var profilePattern = regexp.MustCompile(`^[A-Za-z0-9_-]*$`)
+var (
+	profilePattern    = regexp.MustCompile(`^[A-Za-z0-9_-]*$`)
+	ErrConfigFileRead = errors.New("configuration file could not be read")
+)
 
 type Resolved struct {
 	Config          Config
@@ -109,12 +112,12 @@ func (r *Runtime) Resolve(overrides map[string]string) (Resolved, error) {
 	loader.SetConfigType("yaml")
 	loader.SetConfigFile(filepath.Join(r.cwd, DefaultConfigFile))
 	if err := loader.ReadInConfig(); err != nil {
-		return Resolved{}, fmt.Errorf("read base config: %w", err)
+		return Resolved{}, fmt.Errorf("read base config: %w", ErrConfigFileRead)
 	}
 	if profile != "" {
 		loader.SetConfigFile(filepath.Join(r.cwd, EnvConfigFile(profile)))
 		if err := loader.MergeInConfig(); err != nil && !isOptionalConfigMissing(err) {
-			return Resolved{}, fmt.Errorf("read env config: %w", err)
+			return Resolved{}, fmt.Errorf("read env config: %w", ErrConfigFileRead)
 		}
 	}
 	dotenvPath := filepath.Join(r.cwd, ".env")

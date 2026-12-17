@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode"
 
 	mapstructure "github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
@@ -287,11 +288,20 @@ func (c Config) Validate() error {
 	if err := validateServerRuntimeOriginConfig(c.Server); err != nil {
 		return err
 	}
+	if err := validateServerListenConfig(c.Server); err != nil {
+		return err
+	}
 	if _, err := c.Database.ParseUrl(); err != nil {
+		return err
+	}
+	if err := validateLoggingLevel(c.Logging.Level); err != nil {
 		return err
 	}
 	if strings.TrimSpace(c.Logging.File) == "" {
 		return errors.New("logging.file is required")
+	}
+	if strings.ContainsAny(c.Logging.File, "\r\n\x00") {
+		return errors.New("logging.file must not contain control characters")
 	}
 	if strings.TrimSpace(c.Logging.DeploymentRoot) == "" {
 		return errors.New("logging.deployment_root is required")
@@ -314,6 +324,9 @@ func (c Config) Validate() error {
 		}
 		if strings.TrimSpace(c.Turnstile.VerifyUrl) == "" {
 			return errors.New("turnstile.verify_url is required when turnstile is enabled")
+		}
+		if err := validateHTTPUrl("turnstile.verify_url", c.Turnstile.VerifyUrl, false); err != nil {
+			return err
 		}
 	}
 	if c.Worker.PollInterval <= 0 {
@@ -603,6 +616,31 @@ func normalizeApiPathPrefixes(values []string) []string {
 		out = append(out, value)
 	}
 	return out
+}
+
+func validateServerListenConfig(cfg ServerConfig) error {
+	if cfg.Port < 1 || cfg.Port > 65535 {
+		return errors.New("server.port must be between 1 and 65535")
+	}
+	for _, r := range cfg.Host {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return errors.New("server.host must not contain whitespace or control characters")
+		}
+	}
+	return nil
+}
+
+func validateLoggingLevel(level string) error {
+	normalized := strings.ToLower(strings.TrimSpace(level))
+	if normalized == "" {
+		return nil
+	}
+	switch normalized {
+	case "debug", "info", "warn", "warning", "error":
+		return nil
+	default:
+		return errors.New("logging.level must be one of debug, info, warn, warning, or error")
+	}
 }
 
 func validateServerRuntimeOriginConfig(cfg ServerConfig) error {

@@ -30,3 +30,15 @@ func TestBatchMappingDoesNotSilentlyDropNullUpdates(t *testing.T) {
 		t.Fatal("null update was silently omitted")
 	}
 }
+
+func TestSystemConfigResponseReturnsPointerWithItems(t *testing.T) {
+	resp := systemConfigResponse(settingsdto.SystemConfig{
+		Revision:        "rev-1",
+		PendingRestart:  true,
+		NextConfigError: "invalid",
+		Items:           []settingsdto.ConfigItem{{Key: "app__debug", Value: true, NextValueKnown: true}},
+	})
+	if resp == nil || resp.Revision != "rev-1" || !resp.PendingRestart || resp.NextConfigError != "invalid" || len(resp.Items) != 1 || resp.Items[0].Key != "app__debug" {
+		t.Fatalf("unexpected response: %+v", resp)
+	}
+}

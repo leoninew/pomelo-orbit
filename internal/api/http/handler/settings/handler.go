@@ -1,26 +1,23 @@
 package settingshandler
 
 import (
-	"log/slog"
 	"net/http"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
-	settingsv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/settings"
 
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	settingssvc "github.com/leoninew/pomelo-orbit/internal/application/settings/usecase"
+	settingsv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/settings"
 )
 
 type Handler struct {
-	logger        *slog.Logger
 	service       settingssvc.Service
 	authenticator security.Authenticator
 }
 
-func New(logger *slog.Logger, service settingssvc.Service, authenticator security.Authenticator) Handler {
-	return Handler{logger: logger, service: service, authenticator: authenticator}
+func New(service settingssvc.Service, authenticator security.Authenticator) Handler {
+	return Handler{service: service, authenticator: authenticator}
 }
 
 func (h Handler) GetConfig(c *gin.Context) {
@@ -32,8 +29,7 @@ func (h Handler) GetConfig(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	body := systemConfigResponse(resp)
-	transport.WriteProtoJSON(c, http.StatusOK, &body)
+	transport.WriteProtoJSON(c, http.StatusOK, systemConfigResponse(resp))
 }
 
 func (h Handler) UpdateConfig(c *gin.Context) {
@@ -50,8 +46,7 @@ func (h Handler) UpdateConfig(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	body := systemConfigResponse(resp)
-	transport.WriteProtoJSON(c, http.StatusOK, &body)
+	transport.WriteProtoJSON(c, http.StatusOK, systemConfigResponse(resp))
 }
 
 func (h Handler) ResetConfig(c *gin.Context) {
@@ -68,6 +63,5 @@ func (h Handler) ResetConfig(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	body := systemConfigResponse(resp)
-	transport.WriteProtoJSON(c, http.StatusOK, &body)
+	transport.WriteProtoJSON(c, http.StatusOK, systemConfigResponse(resp))
 }

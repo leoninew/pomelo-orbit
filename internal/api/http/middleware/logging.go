@@ -151,6 +151,7 @@ func requestLogAttrs(c *gin.Context) []any {
 func shouldSkipBodyLogging(path string) bool {
 	switch path {
 	case "/api/repository-credential",
+		"/api/setting/config",
 		"/api/auth/login",
 		"/api/auth/csrf-token",
 		"/api/auth/google/callback",

@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-var ErrBusy = errors.New("configuration file is busy")
+var (
+	ErrBusy          = errors.New("configuration file is busy")
+	ErrEntryTooLarge = errors.New("configuration entry exceeds maximum supported size")
+)
 
 type Store struct {
 	path      string
@@ -55,7 +58,7 @@ func (s Store) Mutate(ctx context.Context, change func(map[string]string) error)
 		}
 		// Reject assignments exceeding the parser's line limit before writing.
 		if _, err := Decode(content); err != nil {
-			return err
+			return fmt.Errorf("%w: %w", ErrEntryTooLarge, err)
 		}
 		if err := ctx.Err(); err != nil {
 			return err

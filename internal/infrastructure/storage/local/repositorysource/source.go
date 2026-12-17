@@ -2,7 +2,7 @@ package repositorysource
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,26 +31,12 @@ func (s Source) Validate(ctx context.Context, localPath string) (string, error) 
 	if err := inspectGitRepository(ctx, path); err != nil {
 		return "", err
 	}
+	if s.resolver != nil {
+		if _, err := s.resolver(ctx, path); err != nil {
+			return "", errors.New("local source path is not accessible from the Docker host")
+		}
+	}
 	return filepath.ToSlash(path), nil
-}
-
-func (s Source) ResolveRevision(ctx context.Context, localPath string, ref string) (string, error) {
-	path, err := s.resolvePath(localPath)
-	if err != nil {
-		return "", err
-	}
-	if err := inspectGitRepository(ctx, path); err != nil {
-		return "", err
-	}
-	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return "", fmt.Errorf("source revision is required")
-	}
-	output, err := gitOutput(ctx, path, "rev-parse", "--verify", ref+"^{commit}")
-	if err != nil {
-		return "", fmt.Errorf("resolve source revision %q: %w", ref, err)
-	}
-	return strings.TrimSpace(output), nil
 }
 
 func (s Source) DockerHostPath(ctx context.Context, localPath string) (string, error) {
@@ -66,56 +52,81 @@ func (s Source) DockerHostPath(ctx context.Context, localPath string) (string, e
 	}
 	hostPath, err := s.resolver(ctx, path)
 	if err != nil {
-		return "", fmt.Errorf("resolve local source host path: %w", err)
+		return "", errors.New("local source path is not accessible from the Docker host")
 	}
 	return hostPath, nil
 }
 
 func (s Source) resolvePath(localPath string) (string, error) {
-	localPath = filepath.FromSlash(strings.TrimSpace(localPath))
-	if localPath == "" {
-		return "", fmt.Errorf("local source path is required")
+	trimmed := strings.TrimSpace(localPath)
+	if trimmed == "" {
+		return "", errors.New("local source path is required")
 	}
-	candidate, err := filepath.Abs(localPath)
+	candidate := filepath.FromSlash(trimmed)
+	if !filepath.IsAbs(candidate) {
+		return "", errors.New("local source path must be an absolute path")
+	}
+	path, err := filepath.EvalSymlinks(filepath.Clean(candidate))
 	if err != nil {
-		return "", fmt.Errorf("resolve local source path: %w", err)
+		if os.IsNotExist(err) {
+			return "", errors.New("local source path does not exist")
+		}
+		return "", errors.New("local source path cannot be resolved")
 	}
-	path, err := filepath.EvalSymlinks(candidate)
-	if err != nil {
-		return "", fmt.Errorf("resolve local source path: %w", err)
-	}
-	return path, nil
+	return filepath.Clean(path), nil
 }
 
 func inspectGitRepository(ctx context.Context, path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("stat local source: %w", err)
+		if os.IsNotExist(err) {
+			return errors.New("local source path does not exist")
+		}
+		return errors.New("local source path cannot be accessed")
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("local source path must be a directory")
+		return errors.New("local source path must be a directory")
 	}
 	isBare, err := gitOutput(ctx, path, "rev-parse", "--is-bare-repository")
 	if err != nil {
-		return fmt.Errorf("local source is not a Git repository: %w", err)
+		return errors.New("local source is not a Git repository")
 	}
 	if strings.TrimSpace(isBare) == "true" {
+		gitDir, err := gitPath(ctx, path, "--git-dir")
+		if err != nil {
+			return errors.New("local source Git metadata could not be inspected")
+		}
+		if !samePath(gitDir, path) {
+			return errors.New("local source path must be the root of a Git repository")
+		}
 		return nil
 	}
 	isWorkTree, err := gitOutput(ctx, path, "rev-parse", "--is-inside-work-tree")
 	if err != nil || strings.TrimSpace(isWorkTree) != "true" {
-		return fmt.Errorf("local source must be a Git worktree or bare repository")
+		return errors.New("local source must be a Git worktree or bare repository")
 	}
 	gitDir, err := gitPath(ctx, path, "--git-dir")
 	if err != nil {
-		return err
+		return errors.New("local source Git metadata could not be inspected")
 	}
 	commonDir, err := gitPath(ctx, path, "--git-common-dir")
 	if err != nil {
-		return err
+		return errors.New("local source Git metadata could not be inspected")
 	}
-	if gitDir != commonDir {
-		return fmt.Errorf("linked Git worktrees are not supported as local sources")
+	if !samePath(gitDir, commonDir) {
+		return errors.New("linked Git worktrees are not supported as local sources")
+	}
+	topLevel, err := gitPath(ctx, path, "--show-toplevel")
+	if err != nil {
+		return errors.New("local source Git metadata could not be inspected")
+	}
+	if !samePath(topLevel, path) {
+		return errors.New("local source path must be the root of a Git repository")
+	}
+	expectedGitDir := filepath.Join(path, ".git")
+	dotGitInfo, err := os.Stat(expectedGitDir)
+	if err != nil || !dotGitInfo.IsDir() || !samePath(gitDir, expectedGitDir) {
+		return errors.New("git submodules and redirected .git files are not supported as local sources")
 	}
 	return nil
 }
@@ -123,24 +134,33 @@ func inspectGitRepository(ctx context.Context, path string) error {
 func gitPath(ctx context.Context, repositoryPath string, arg string) (string, error) {
 	output, err := gitOutput(ctx, repositoryPath, "rev-parse", arg)
 	if err != nil {
-		return "", fmt.Errorf("inspect Git metadata: %w", err)
+		return "", err
 	}
-	value := strings.TrimSpace(output)
+	value := filepath.FromSlash(strings.TrimSpace(output))
 	if !filepath.IsAbs(value) {
 		value = filepath.Join(repositoryPath, value)
 	}
-	resolved, err := filepath.EvalSymlinks(value)
+	resolved, err := filepath.EvalSymlinks(filepath.Clean(value))
 	if err != nil {
-		return "", fmt.Errorf("resolve Git metadata: %w", err)
+		return "", err
 	}
 	return filepath.Clean(resolved), nil
+}
+
+func samePath(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(infoA, infoB)
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
 }
 
 func gitOutput(ctx context.Context, repositoryPath string, args ...string) (string, error) {
 	commandArgs := append([]string{"-C", repositoryPath}, args...)
 	output, err := exec.CommandContext(ctx, "git", commandArgs...).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", strings.TrimSpace(string(output)), err)
+		return "", err
 	}
 	return string(output), nil
 }

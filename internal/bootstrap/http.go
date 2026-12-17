@@ -296,6 +296,8 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 			"/api/version/:version_id/preview",
 			"/api/deployment/:deployment_id",
 			"/api/pipeline-run/:run_id",
+			"/api/repository",
+			"/api/repository/:repository_id",
 		),
 		Authenticator:                security.New(logger, services.AuthService),
 		AuthService:                  services.AuthService,

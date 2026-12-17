@@ -31,9 +31,9 @@ FROM repository
 WHERE project_id IS NULL
   AND (
     CAST(? AS CHAR) IS NULL
-    OR name LIKE ?
-    OR code LIKE ?
-    OR repository_url LIKE ?
+    OR LOWER(name) LIKE ?
+    OR LOWER(code) LIKE ?
+    OR LOWER(repository_url) LIKE ?
   )
 `
 
@@ -87,15 +87,18 @@ func (q *Queries) CreateRepository(ctx context.Context, arg CreateRepositoryPara
 	return err
 }
 
-const deleteRepository = `-- name: DeleteRepository :exec
+const deleteRepository = `-- name: DeleteRepository :execrows
 DELETE FROM repository
 WHERE id = ?
   AND project_id IS NULL
 `
 
-func (q *Queries) DeleteRepository(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteRepository, id)
-	return err
+func (q *Queries) DeleteRepository(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRepository, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listRepositories = `-- name: ListRepositories :many
@@ -109,9 +112,9 @@ LEFT JOIN repository_credential AS c
 WHERE r.project_id IS NULL
   AND (
     CAST(? AS CHAR) IS NULL
-    OR r.name LIKE ?
-    OR r.code LIKE ?
-    OR r.repository_url LIKE ?
+    OR LOWER(r.name) LIKE ?
+    OR LOWER(r.code) LIKE ?
+    OR LOWER(r.repository_url) LIKE ?
   )
 ORDER BY r.id DESC
 LIMIT ? OFFSET ?
@@ -269,7 +272,7 @@ func (q *Queries) RepositoryById(ctx context.Context, id string) (RepositoryById
 	return i, err
 }
 
-const updateRepository = `-- name: UpdateRepository :exec
+const updateRepository = `-- name: UpdateRepository :execrows
 UPDATE repository
 SET name = ?,
     repository_type = ?,
@@ -293,8 +296,8 @@ type UpdateRepositoryParams struct {
 	Id                string         `db:"id"`
 }
 
-func (q *Queries) UpdateRepository(ctx context.Context, arg UpdateRepositoryParams) error {
-	_, err := q.db.ExecContext(ctx, updateRepository,
+func (q *Queries) UpdateRepository(ctx context.Context, arg UpdateRepositoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateRepository,
 		arg.Name,
 		arg.RepositoryType,
 		arg.RepositoryUrl,
@@ -304,5 +307,8 @@ func (q *Queries) UpdateRepository(ctx context.Context, arg UpdateRepositoryPara
 		arg.UpdatedAt,
 		arg.Id,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

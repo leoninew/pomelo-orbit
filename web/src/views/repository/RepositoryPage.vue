@@ -1,22 +1,32 @@
 <template>
   <div class="repository-workspace space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" aria-label="仓库工具栏">
+    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('repository.toolbar')">
       <SearchControl
         v-model="searchText"
-        placeholder="搜索名称/地址"
-        :loading="status === 'loading'"
+        :placeholder="t('repository.searchPlaceholder')"
+        :loading="loadStatus === 'loading'"
         @search="handleSearch"
       />
-      <button class="app-button-primary" @click="openCreateModal">
+      <button
+        type="button"
+        class="app-button-primary"
+        :disabled="operating"
+        @click="openCreateModal"
+      >
         <Plus class="size-4" />
-        创建
+        {{ t('common.create') }}
       </button>
     </ToolbarRoot>
 
     <div class="repository-data app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || '获取项目列表失败' }}</p>
+      <AppLoadingState v-if="loadStatus === 'loading'" />
+      <div v-else-if="loadStatus === 'error'" class="space-y-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">
+          {{ loadError || t('repository.loadListFailed') }}
+        </p>
+        <button type="button" class="app-button" @click="fetchRepositories">
+          {{ t('common.retry') }}
+        </button>
       </div>
       <AppEmptyState v-else-if="repositories.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -33,56 +43,73 @@
           </colgroup>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>编码</th>
-              <th>地址/目录</th>
-              <th>仓库类型</th>
-              <th>默认分支</th>
-              <th>Git 凭据</th>
-              <th>更新时间</th>
-              <th>操作</th>
+              <th>{{ t('repository.name') }}</th>
+              <th>{{ t('repository.code') }}</th>
+              <th>{{ t('repository.location') }}</th>
+              <th>{{ t('repository.repositoryType') }}</th>
+              <th>{{ t('repository.defaultBranch') }}</th>
+              <th>{{ t('repository.gitCredential') }}</th>
+              <th>{{ t('common.updatedAt') }}</th>
+              <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in repositories" :key="p.id">
+            <tr v-for="repo in repositories" :key="repo.id">
               <td>
-                <router-link :to="`/repository/${p.id}`" class="repository-name app-link">
+                <router-link :to="`/repository/${repo.id}`" class="repository-name app-link">
                   <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <AppTruncatedText :text="p.name" class="min-w-0" />
+                  <AppTruncatedText :text="repo.name" class="min-w-0" />
                 </router-link>
               </td>
               <td class="repository-code">
-                <span class="app-code-chip"><AppTruncatedText :text="p.code" /></span>
+                <span class="app-code-chip"><AppTruncatedText :text="repo.code" /></span>
               </td>
               <td class="repository-location">
-                <AppTruncatedText :text="repositoryLocation(p)" />
+                <AppTruncatedText :text="repo.repository_url" />
               </td>
               <td class="whitespace-nowrap text-foreground">
-                {{ p.repository_type === 'local_directory' ? '本地目录' : '远程 Git' }}
+                {{
+                  repo.repository_type === 'local_directory'
+                    ? t('repository.localDirectory')
+                    : t('repository.remoteGit')
+                }}
               </td>
               <td>
                 <span class="repository-branch max-w-full">
                   <GitBranch class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <AppTruncatedText :text="p.default_branch" />
+                  <AppTruncatedText :text="repo.default_branch" />
                 </span>
               </td>
               <td class="repository-credential whitespace-nowrap">
                 <router-link
-                  v-if="p.git_credential_id"
-                  :to="`/repository-credential/${p.git_credential_id}`"
+                  v-if="repo.git_credential_id"
+                  :to="`/repository-credential/${repo.git_credential_id}`"
                   class="app-link"
                 >
-                  已配置
+                  {{ t('repository.credentialConfigured') }}
                 </router-link>
-                <span v-else-if="p.has_credential">已配置</span>
               </td>
               <td class="repository-updated whitespace-nowrap">
-                <AppTableTime :time="p.updated_at" />
+                <AppTableTime :time="repo.updated_at" />
               </td>
               <td class="app-table-actions repository-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <button class="repository-edit app-link" @click="openEditModal(p)">编辑</button>
-                  <button class="app-link-danger" @click="openDeleteDialog(p)">删除</button>
+                  <button
+                    type="button"
+                    class="repository-edit app-link"
+                    :disabled="operating"
+                    @click="openEditModal(repo)"
+                  >
+                    {{ t('common.edit') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="app-link-danger"
+                    :disabled="operating"
+                    @click="openDeleteDialog(repo)"
+                  >
+                    {{ t('common.delete') }}
+                  </button>
                 </div>
               </td>
             </tr>
@@ -91,6 +118,7 @@
       </div>
 
       <ListPagination
+        v-if="loadStatus === 'success' && repositories.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -101,687 +129,371 @@
     </div>
   </div>
 
-  <AppDialog :open="showCreateModal" title="创建仓库" @update:open="handleCreateModalOpenChange">
-    <div class="space-y-4">
-      <div class="space-y-1.5">
-        <label for="create-repository-name" class="app-field-label block">
-          名称
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="create-repository-name"
-          v-model="form.name"
-          type="text"
-          placeholder="例如: my-backend"
-          :class="errors.name ? 'app-input-error' : ''"
-          :aria-invalid="errors.name ? 'true' : undefined"
-          :aria-describedby="errors.name ? 'create-repository-name-error' : undefined"
-          @input="clearError('name')"
-        />
-        <p
-          v-if="errors.name"
-          id="create-repository-name-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ errors.name }}
-        </p>
-      </div>
+  <RepositoryFormDialog
+    :open="showCreateModal"
+    :project-id="projectStore.activeProjectId"
+    :busy="operating"
+    :field-errors="createFieldErrors"
+    :submit-error="createFormError"
+    @update:open="handleCreateModalOpenChange"
+    @clear-submit-error="createFormError = ''"
+    @submit="handleCreateOk"
+  />
 
-      <div class="space-y-1.5">
-        <label for="create-repository-code" class="app-field-label block">
-          仓库编码
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="create-repository-code"
-          v-model="form.code"
-          type="text"
-          placeholder="例如: my-backend（固化工作目录，创建后不可修改）"
-          :class="errors.code ? 'app-input-error' : ''"
-          :aria-invalid="errors.code ? 'true' : undefined"
-          :aria-describedby="errors.code ? 'create-repository-code-error' : undefined"
-          @input="clearError('code')"
-        />
-        <p
-          v-if="errors.code"
-          id="create-repository-code-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ errors.code }}
-        </p>
-      </div>
+  <RepositoryFormDialog
+    :open="showEditModal"
+    :repository="editingRepository"
+    :project-id="projectStore.activeProjectId"
+    :busy="operating"
+    :field-errors="editFieldErrors"
+    :submit-error="editFormError"
+    @update:open="handleEditModalOpenChange"
+    @clear-submit-error="editFormError = ''"
+    @submit="handleEditOk"
+  />
 
-      <div v-if="form.repository_type === 'remote_git'" class="space-y-1.5">
-        <label for="create-repository-url" class="app-field-label block">
-          仓库地址
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="create-repository-url"
-          v-model="form.repository_url"
-          type="text"
-          placeholder="git@github.com:user/repo.git"
-          :class="errors.repository_url ? 'app-input-error' : ''"
-          :aria-invalid="errors.repository_url ? 'true' : undefined"
-          :aria-describedby="errors.repository_url ? 'create-repository-url-error' : undefined"
-          @input="clearError('repository_url')"
-        />
-        <p
-          v-if="errors.repository_url"
-          id="create-repository-url-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ errors.repository_url }}
-        </p>
-      </div>
-
-      <div v-else class="space-y-1.5">
-        <label for="create-repository-url" class="app-field-label block">
-          本地目录
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="create-repository-url"
-          v-model="form.repository_url"
-          type="text"
-          placeholder="例如: D:/workspace/my-backend"
-          :class="errors.repository_url ? 'app-input-error' : ''"
-          :aria-invalid="errors.repository_url ? 'true' : undefined"
-          :aria-describedby="errors.repository_url ? 'create-repository-url-error' : undefined"
-          @input="clearError('repository_url')"
-        />
-        <p
-          v-if="errors.repository_url"
-          id="create-repository-url-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ errors.repository_url }}
-        </p>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="create-repository-type" class="app-field-label block">仓库类型</label>
-        <SelectControl
-          id="create-repository-type"
-          :model-value="form.repository_type"
-          :options="repositoryTypeOptions"
-          @update:model-value="updateCreateRepositoryType"
-        />
-      </div>
-
-      <div class="space-y-1.5">
-        <label class="app-field-label block">默认分支</label>
-        <AppInput v-model="form.default_branch" type="text" placeholder="develop" />
-      </div>
-
-      <div v-if="form.repository_type === 'remote_git'" class="space-y-1.5">
-        <label class="app-field-label block">Git 凭据</label>
-        <RepositoryCredentialSelect
-          v-model="form.git_credential_id"
-          :project-id="projectStore.activeProjectId"
-          placeholder="不使用凭据"
-        />
-      </div>
-
-      <p v-if="createFormError" class="app-field-error" role="alert">
-        {{ createFormError }}
-      </p>
-    </div>
-
-    <template #footer>
-      <AppDialogActions :busy="operating" @cancel="closeCreateModal" @confirm="handleCreateOk" />
-    </template>
-  </AppDialog>
-
-  <AppDialog :open="showEditModal" title="编辑仓库" @update:open="handleEditModalOpenChange">
-    <form class="space-y-4" novalidate @submit.prevent="handleEditOk">
-      <div class="space-y-1.5">
-        <label for="edit-repository-name" class="app-field-label block">
-          名称
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="edit-repository-name"
-          v-model="editForm.name"
-          type="text"
-          :class="editErrors.name ? 'app-input-error' : ''"
-          :aria-invalid="editErrors.name ? 'true' : undefined"
-          :aria-describedby="editErrors.name ? 'edit-repository-name-error' : undefined"
-          @input="clearEditError('name')"
-        />
-        <p
-          v-if="editErrors.name"
-          id="edit-repository-name-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ editErrors.name }}
-        </p>
-      </div>
-
-      <div class="space-y-1.5">
-        <label class="app-field-label block">仓库编码</label>
-        <AppInput :model-value="editingRepository?.code" type="text" disabled />
-      </div>
-
-      <div v-if="editForm.repository_type === 'remote_git'" class="space-y-1.5">
-        <label for="edit-repository-url" class="app-field-label block">
-          仓库地址
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="edit-repository-url"
-          v-model="editForm.repository_url"
-          type="text"
-          placeholder="git@github.com:user/repo.git"
-          :class="editErrors.repository_url ? 'app-input-error' : ''"
-          :aria-invalid="editErrors.repository_url ? 'true' : undefined"
-          :aria-describedby="editErrors.repository_url ? 'edit-repository-url-error' : undefined"
-          @input="clearEditError('repository_url')"
-        />
-        <p
-          v-if="editErrors.repository_url"
-          id="edit-repository-url-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ editErrors.repository_url }}
-        </p>
-      </div>
-
-      <div v-else class="space-y-1.5">
-        <label for="edit-repository-url" class="app-field-label block">
-          本地目录
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          id="edit-repository-url"
-          v-model="editForm.repository_url"
-          type="text"
-          placeholder="例如: D:/workspace/my-backend"
-          :class="editErrors.repository_url ? 'app-input-error' : ''"
-          :aria-invalid="editErrors.repository_url ? 'true' : undefined"
-          :aria-describedby="editErrors.repository_url ? 'edit-repository-url-error' : undefined"
-          @input="clearEditError('repository_url')"
-        />
-        <p
-          v-if="editErrors.repository_url"
-          id="edit-repository-url-error"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ editErrors.repository_url }}
-        </p>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="edit-repository-type" class="app-field-label block">仓库类型</label>
-        <SelectControl
-          id="edit-repository-type"
-          :model-value="editForm.repository_type"
-          :options="repositoryTypeOptions"
-          @update:model-value="updateEditRepositoryType"
-        />
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="edit-repository-default-branch" class="app-field-label block">默认分支</label>
-        <AppInput
-          id="edit-repository-default-branch"
-          v-model="editForm.default_branch"
-          type="text"
-          placeholder="master"
-        />
-      </div>
-
-      <div v-if="editForm.repository_type === 'remote_git'" class="space-y-1.5">
-        <label class="app-field-label block">Git 凭据</label>
-        <RepositoryCredentialSelect
-          v-model="editForm.git_credential_id"
-          :project-id="projectStore.activeProjectId"
-          :selected-label="editingRepository?.git_credential_name"
-          placeholder="不使用凭据"
-        />
-      </div>
-
-      <p v-if="editFormError" class="app-field-error" role="alert">
-        {{ editFormError }}
-      </p>
-    </form>
-
-    <template #footer>
-      <AppDialogActions :busy="operating" @cancel="closeEditModal" @confirm="handleEditOk" />
-    </template>
-  </AppDialog>
-
-  <AppDialog
-    v-model:open="showDeleteDialog"
-    title="删除仓库"
-    width-class="w-[min(420px,calc(100vw-32px))]"
-  >
-    <p class="text-sm text-foreground">
-      确定要删除仓库「
-      <span>{{ pendingDelete?.name ?? '' }}</span>
-      」吗？此操作不可撤销。
-    </p>
-    <label class="mt-4 flex cursor-pointer items-center gap-2">
-      <input v-model="deleteWorkspace" type="checkbox" class="app-checkbox accent-destructive" />
-      <span class="text-sm text-foreground">
-        同时删除由 CI 工作区管理的源码目录（{{ pendingDelete?.code }}）
-      </span>
-    </label>
-    <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-      {{ deleteSubmitError }}
-    </p>
-    <template #footer>
-      <AppDialogActions
-        :busy="operating"
-        variant="destructive"
-        @cancel="showDeleteDialog = false"
-        @confirm="handleDeleteOk"
-      />
-    </template>
-  </AppDialog>
+  <RepositoryDeleteDialog
+    :open="showDeleteDialog"
+    :repository-name="pendingDelete?.name"
+    :busy="operating"
+    :submit-error="deleteSubmitError"
+    @update:open="handleDeleteDialogOpenChange"
+    @confirm="handleDeleteOk"
+  />
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { FolderGit2, GitBranch, Plus } from '@lucide/vue';
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
+  import { ToolbarRoot } from 'reka-ui';
   import { repositoryApi } from '@/api/repository/repository';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
-  import RepositoryCredentialSelect from '@/components/repository/RepositoryCredentialSelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useProjectStore } from '@/stores/project';
   import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
-  import {
-    repositoryFormFeedback,
-    type RepositoryFormErrors,
-    type RepositoryFormFields,
-    validateRepositoryForm,
-  } from '@/views/repository/repositoryForm';
-  import { ToolbarRoot } from 'reka-ui';
+  import { useProjectStore } from '@/stores/project';
+  import RepositoryDeleteDialog from './components/RepositoryDeleteDialog.vue';
+  import RepositoryFormDialog, {
+    type RepositoryFormSubmitPayload,
+  } from './components/RepositoryFormDialog.vue';
+  import { repositoryFormFeedback, type RepositoryFormErrors } from './repositoryForm';
 
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { status, error, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
+  let active = true;
+  let fetchRequestSeq = 0;
+
+  onUnmounted(() => {
+    active = false;
+    fetchRequestSeq += 1;
+  });
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
   const repositories = ref<RepositoryResp[]>([]);
-  const repositoryTypeOptions = [
-    { value: 'remote_git', label: '远程 Git' },
-    { value: 'local_directory', label: '本地目录' },
-  ];
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
+  const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
   const searchText = ref('');
+  const appliedSearch = ref('');
+
   const showCreateModal = ref(false);
-  const showEditModal = ref(false);
-  const showDeleteDialog = ref(false);
-  const pendingDelete = ref<RepositoryResp>();
-  const deleteWorkspace = ref(false);
-  const deleteSubmitError = ref('');
-  const editingRepository = ref<RepositoryResp>();
+  const createFieldErrors = ref<RepositoryFormErrors>({});
   const createFormError = ref('');
+
+  const showEditModal = ref(false);
+  const editingRepository = ref<RepositoryResp>();
+  const editFieldErrors = ref<RepositoryFormErrors>({});
   const editFormError = ref('');
 
-  const form = reactive({
-    name: '',
-    code: '',
-    repository_type: 'remote_git',
-    repository_url: '',
-    git_credential_id: '',
-    default_branch: 'develop',
-  });
-  const errors = reactive<Record<RepositoryFormFields, string>>({
-    name: '',
-    code: '',
-    repository_url: '',
-  });
-  const editForm = reactive({
-    name: '',
-    repository_type: 'remote_git',
-    repository_url: '',
-    git_credential_id: '',
-    default_branch: 'master',
-  });
-  const editErrors = reactive<Record<RepositoryFormFields, string>>({
-    name: '',
-    code: '',
-    repository_url: '',
-  });
+  const showDeleteDialog = ref(false);
+  const pendingDelete = ref<RepositoryResp>();
+  const deleteSubmitError = ref('');
 
-  function validate() {
-    applyErrors(validateRepositoryForm(form, { requireCode: true }));
-    return !Object.values(errors).some(Boolean);
+  function isCurrentProject(projectId: string): boolean {
+    return active && projectStore.activeProjectId === projectId;
   }
 
-  function applyErrors(next: RepositoryFormErrors) {
-    Object.assign(errors, { name: '', code: '', repository_url: '' }, next);
-  }
-
-  function resetCreateFormFeedback() {
-    applyErrors({});
-    createFormError.value = '';
-  }
-
-  function clearError(field: RepositoryFormFields) {
-    errors[field] = '';
-  }
-
-  function handleRepositoryTypeChange() {
-    clearError('repository_url');
-    createFormError.value = '';
-  }
-
-  function updateCreateRepositoryType(value: string | number) {
-    if (value !== 'remote_git' && value !== 'local_directory') {
-      return;
-    }
-    form.repository_type = value;
-    handleRepositoryTypeChange();
-  }
-
-  function resetEditForm() {
-    if (!editingRepository.value) {
-      return;
-    }
-    Object.assign(editForm, {
-      name: editingRepository.value.name,
-      repository_type: editingRepository.value.repository_type || 'remote_git',
-      repository_url: editingRepository.value.repository_url,
-      git_credential_id: editingRepository.value.git_credential_id ?? '',
-      default_branch: editingRepository.value.default_branch || 'master',
-    });
-    resetEditFormFeedback();
-  }
-
-  function validateEditForm() {
-    applyEditErrors(validateRepositoryForm(editForm, { requireCode: false }));
-    return !Object.values(editErrors).some(Boolean);
-  }
-
-  function applyEditErrors(next: RepositoryFormErrors) {
-    Object.assign(editErrors, { name: '', code: '', repository_url: '' }, next);
-  }
-
-  function resetEditFormFeedback() {
-    applyEditErrors({});
-    editFormError.value = '';
-  }
-
-  function clearEditError(field: RepositoryFormFields) {
-    editErrors[field] = '';
-  }
-
-  function handleEditRepositoryTypeChange() {
-    clearEditError('repository_url');
-    editFormError.value = '';
-  }
-
-  function updateEditRepositoryType(value: string | number) {
-    if (value !== 'remote_git' && value !== 'local_directory') {
-      return;
-    }
-    editForm.repository_type = value;
-    handleEditRepositoryTypeChange();
-  }
-
-  function handleCreateModalOpenChange(open: boolean) {
-    showCreateModal.value = open;
-    if (!open) {
-      resetCreateFormFeedback();
-    }
-  }
-
-  function closeCreateModal() {
-    handleCreateModalOpenChange(false);
-  }
-
-  function handleEditModalOpenChange(open: boolean) {
-    showEditModal.value = open;
-    if (!open) {
-      resetEditFormFeedback();
-    }
-  }
-
-  function closeEditModal() {
-    handleEditModalOpenChange(false);
-  }
-
-  function applyCreateFailure(error: unknown) {
-    const feedback = repositoryFormFeedback(error);
-    if (!feedback) {
-      return false;
-    }
-    if (feedback.kind === 'field') {
-      applyErrors(feedback.errors);
-    } else {
-      createFormError.value = feedback.message;
-    }
-    return true;
-  }
-
-  function applyEditFailure(error: unknown) {
-    const feedback = repositoryFormFeedback(error);
-    if (!feedback) {
-      return false;
-    }
-    if (feedback.kind === 'field') {
-      applyEditErrors(feedback.errors);
-    } else {
-      editFormError.value = feedback.message;
-    }
-    return true;
-  }
-
-  async function fetchProjects() {
+  async function fetchRepositories() {
     const projectId = projectStore.activeProjectId;
+    const seq = ++fetchRequestSeq;
     if (!projectId) {
-      toast.error('请先选择项目');
+      repositories.value = [];
+      pagination.total = 0;
+      loadStatus.value = 'idle';
+      loadError.value = '';
       return;
     }
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const res = await repositoryApi.list(projectId, {
-          page: pagination.current,
-          per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
-        });
-        if (projectStore.activeProjectId !== projectId) {
-          return;
-        }
-        repositories.value = res.items;
-        pagination.total = res.total;
+      const res = await repositoryApi.list(projectId, {
+        page: pagination.current,
+        per_page: pagination.pageSize,
+        search: appliedSearch.value || undefined,
       });
-    } catch {
-      toast.error('获取项目列表失败');
+      if (!isCurrentProject(projectId) || seq !== fetchRequestSeq) {
+        return;
+      }
+      repositories.value = res.items;
+      pagination.total = res.total;
+      loadStatus.value = 'success';
+    } catch (error: unknown) {
+      if (!isCurrentProject(projectId) || seq !== fetchRequestSeq) {
+        return;
+      }
+      loadError.value = error instanceof Error ? error.message : t('repository.loadListFailed');
+      loadStatus.value = 'error';
     }
   }
 
   function handleSearch() {
+    appliedSearch.value = searchText.value.trim();
     pagination.current = 1;
-    fetchProjects();
+    void fetchRepositories();
   }
 
-  function goPage(p: number) {
-    if (p < 1 || p > totalPages.value || p === pagination.current) {
+  function goPage(page: number) {
+    if (page < 1 || page > totalPages.value || page === pagination.current) {
       return;
     }
-    pagination.current = p;
-    fetchProjects();
+    pagination.current = page;
+    void fetchRepositories();
   }
 
   function handlePageSizeChange(pageSize: number) {
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchProjects();
+    void fetchRepositories();
   }
 
-  async function openCreateModal() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error('请先选择项目');
+  function openCreateModal() {
+    if (operating.value) {
       return;
     }
-    Object.assign(form, {
-      name: '',
-      code: '',
-      repository_type: 'remote_git',
-      repository_url: '',
-      git_credential_id: '',
-      default_branch: 'develop',
-    });
-    resetCreateFormFeedback();
+    if (!projectStore.activeProjectId) {
+      toast.error(t('repository.selectProjectFirst'));
+      return;
+    }
+    createFieldErrors.value = {};
+    createFormError.value = '';
     showCreateModal.value = true;
   }
 
-  async function openEditModal(repository: RepositoryResp) {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      toast.error('请先选择项目');
+  function handleCreateModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    showCreateModal.value = open;
+    if (!open) {
+      createFieldErrors.value = {};
+      createFormError.value = '';
+    }
+  }
+
+  function openEditModal(repository: RepositoryResp) {
+    if (operating.value) {
+      return;
+    }
+    if (!projectStore.activeProjectId) {
+      toast.error(t('repository.selectProjectFirst'));
       return;
     }
     editingRepository.value = repository;
-    resetEditForm();
+    editFieldErrors.value = {};
+    editFormError.value = '';
     showEditModal.value = true;
   }
 
-  async function handleCreateOk() {
-    createFormError.value = '';
-    if (!validate()) {
+  function handleEditModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
       return;
     }
+    showEditModal.value = open;
+    if (!open) {
+      editFieldErrors.value = {};
+      editFormError.value = '';
+    }
+  }
+
+  function openDeleteDialog(repository: RepositoryResp) {
+    if (operating.value) {
+      return;
+    }
+    pendingDelete.value = repository;
+    deleteSubmitError.value = '';
+    showDeleteDialog.value = true;
+  }
+
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    showDeleteDialog.value = open;
+    if (!open) {
+      deleteSubmitError.value = '';
+    }
+  }
+
+  async function handleCreateOk(payload: RepositoryFormSubmitPayload) {
+    if (operating.value) {
+      return;
+    }
+    createFieldErrors.value = {};
+    createFormError.value = '';
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      createFormError.value = '请先选择项目';
+      createFormError.value = t('repository.selectProjectFirst');
       return;
     }
     try {
       await executeOp(async () => {
         const repository = await repositoryApi.create(projectId, {
-          name: form.name,
-          code: form.code,
-          repository_type: form.repository_type,
-          repository_url: form.repository_url,
+          name: payload.name,
+          code: payload.code,
+          repository_type: payload.repository_type,
+          repository_url: payload.repository_url,
           git_credential_id:
-            form.repository_type === 'remote_git' ? form.git_credential_id || undefined : undefined,
+            payload.repository_type === 'remote_git'
+              ? payload.git_credential_id || undefined
+              : undefined,
           variable_overrides: [],
-          default_branch: form.default_branch,
+          default_branch: payload.default_branch,
         });
-        toast.success('创建成功');
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        toast.success(t('repository.createSuccess'));
         showCreateModal.value = false;
-        router.push(`/repository/${repository.id}`);
+        await router.push(`/repository/${repository.id}`);
       });
-    } catch (error) {
-      if (!applyCreateFailure(error)) {
-        createFormError.value = error instanceof Error ? error.message : '创建失败';
+    } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
+      const feedback = repositoryFormFeedback(error, t);
+      if (feedback?.kind === 'field') {
+        createFieldErrors.value = { ...feedback.errors };
+      } else if (feedback?.kind === 'form') {
+        createFormError.value = feedback.message;
+      } else {
+        createFormError.value =
+          error instanceof Error ? error.message : t('repository.createFailed');
       }
     }
   }
 
-  async function handleEditOk() {
+  async function handleEditOk(payload: RepositoryFormSubmitPayload) {
     const repository = editingRepository.value;
-    editFormError.value = '';
-    if (!repository || !validateEditForm()) {
+    if (operating.value || !repository) {
       return;
     }
+    editFieldErrors.value = {};
+    editFormError.value = '';
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      editFormError.value = '请先选择项目';
+      editFormError.value = t('repository.selectProjectFirst');
       return;
     }
     try {
       await executeOp(async () => {
         const updated = await repositoryApi.update(projectId, repository.id, {
-          name: editForm.name,
-          repository_type: editForm.repository_type,
-          repository_url: editForm.repository_url,
+          name: payload.name,
+          repository_type: payload.repository_type,
+          repository_url: payload.repository_url,
           git_credential_id:
-            editForm.repository_type === 'remote_git' ? editForm.git_credential_id : '',
-          default_branch: editForm.default_branch || 'master',
+            payload.repository_type === 'remote_git' ? payload.git_credential_id : '',
+          default_branch: payload.default_branch,
         });
-        repositories.value = repositories.value.map((repository) =>
-          repository.id === updated.id ? updated : repository
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        repositories.value = repositories.value.map((item) =>
+          item.id === updated.id ? updated : item
         );
         editingRepository.value = updated;
-        toast.success('更新成功');
-        closeEditModal();
+        toast.success(t('repository.updateSuccess'));
+        showEditModal.value = false;
       });
-    } catch (error) {
-      if (!applyEditFailure(error)) {
-        editFormError.value = error instanceof Error ? error.message : '更新失败';
+    } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
+      const feedback = repositoryFormFeedback(error, t);
+      if (feedback?.kind === 'field') {
+        editFieldErrors.value = { ...feedback.errors };
+      } else if (feedback?.kind === 'form') {
+        editFormError.value = feedback.message;
+      } else {
+        editFormError.value = error instanceof Error ? error.message : t('repository.updateFailed');
       }
     }
   }
 
-  function openDeleteDialog(repository: RepositoryResp) {
-    pendingDelete.value = repository;
-    deleteWorkspace.value = false;
-    deleteSubmitError.value = '';
-    showDeleteDialog.value = true;
-  }
-
   async function handleDeleteOk() {
     const repository = pendingDelete.value;
-    if (!repository) {
+    if (operating.value || !repository) {
       return;
     }
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      deleteSubmitError.value = '请先选择项目';
+      deleteSubmitError.value = t('repository.selectProjectFirst');
       return;
     }
     deleteSubmitError.value = '';
     try {
       await executeOp(async () => {
-        await repositoryApi.delete(projectId, repository.id, {
-          delete_workspace: deleteWorkspace.value,
-        });
-        toast.success('删除成功');
+        await repositoryApi.delete(projectId, repository.id);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        toast.success(t('repository.deleteSuccess'));
         showDeleteDialog.value = false;
         pendingDelete.value = undefined;
         if (repositories.value.length === 1 && pagination.current > 1) {
           pagination.current -= 1;
         }
-        await fetchProjects();
+        await fetchRepositories();
       });
-    } catch (error) {
-      deleteSubmitError.value = error instanceof Error ? error.message : '删除失败';
+    } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
+      deleteSubmitError.value =
+        error instanceof Error ? error.message : t('repository.deleteFailed');
     }
-  }
-
-  function repositoryLocation(repository: RepositoryResp) {
-    return repository.repository_url;
   }
 
   watch(
     () => projectStore.activeProjectId,
     () => {
+      fetchRequestSeq += 1;
       showCreateModal.value = false;
       showEditModal.value = false;
       showDeleteDialog.value = false;
       editingRepository.value = undefined;
+      pendingDelete.value = undefined;
+      createFieldErrors.value = {};
+      createFormError.value = '';
+      editFieldErrors.value = {};
+      editFormError.value = '';
+      deleteSubmitError.value = '';
       repositories.value = [];
       searchText.value = '';
+      appliedSearch.value = '';
       pagination.current = 1;
       pagination.total = 0;
-      void fetchProjects();
+      void fetchRepositories();
     },
     { immediate: true }
   );

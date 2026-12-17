@@ -78,6 +78,7 @@ export function useDeploymentDirectory(currentProjectId: () => string | null) {
     sequence++;
     Object.assign(state, {
       directory: '',
+      platform: '',
       runtimeDirectory: '',
       error: '',
       targetRevision: 0,

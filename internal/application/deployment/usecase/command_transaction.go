@@ -55,8 +55,11 @@ func (s Service) runCommandTransaction(ctx context.Context, fn func(context.Cont
 }
 
 func (s Service) createCurrentDeployment(ctx context.Context, projectId string, deployment model.Deployment) error {
-	if err := s.commandStore.CreateDeployment(ctx, projectId, deployment); err != nil {
+	if s.deployment == nil || s.service == nil {
+		return apperror.New(apperror.KindInternal, "deployment stores are not configured")
+	}
+	if err := s.deployment.CreateDeployment(ctx, projectId, deployment); err != nil {
 		return err
 	}
-	return s.commandStore.SetServiceCurrentDeployment(ctx, projectId, *deployment.ServiceId, deployment.Id)
+	return s.service.SetServiceCurrentDeployment(ctx, projectId, *deployment.ServiceId, deployment.Id)
 }

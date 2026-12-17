@@ -60,25 +60,136 @@ func TestDeploymentExecutionTimeoutReleasesWaitAndPreservesTerminalResult(t *tes
 	})
 }
 
+func TestPreBeginExecutionFailureFaultsWaitingDeploymentAndReturnsError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		appErr   error
+		beginErr error
+		wantMsg  string
+	}{
+		{name: "load_execution failure", appErr: errors.New("app load failed"), wantMsg: "app load failed"},
+		{name: "begin_execution error", beginErr: errors.New("begin write failed"), wantMsg: "begin write failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &controlExecutionStore{
+				current:          "deployment-1",
+				deploymentStatus: status.WorkStatusWaitingToRun,
+				appErr:           tc.appErr,
+				beginErr:         tc.beginErr,
+			}
+			service := NewExecutionService(store, slog.New(slog.DiscardHandler), nil, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, nil, nil)
+			err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", func(context.Context, model.Application, model.Deployment) error {
+				t.Fatal("body must not run when pre-begin fails")
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.wantMsg) {
+				t.Fatalf("executeDeployment error = %v, want %q", err, tc.wantMsg)
+			}
+			completions := store.results()
+			if len(completions) != 1 || completions[0].status != status.WorkStatusFaulted || !strings.Contains(completions[0].message, tc.wantMsg) {
+				t.Fatalf("completions = %+v, want faulted with %q", completions, tc.wantMsg)
+			}
+			if store.serviceStatus != status.ServiceStatusFaulted {
+				t.Fatalf("serviceStatus = %q, want faulted", store.serviceStatus)
+			}
+		})
+	}
+}
+
+func TestCancellationWaitsBrieflyForBodyBeforeReconcilingService(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		target := deploymentTestTarget(1)
+		optionsJSON := "{}"
+		dep := model.Deployment{Id: "deployment-1", Status: status.WorkStatusRunning, OptionsJSON: &optionsJSON}
+		applyDeploymentTargetSnapshot(&dep, target, nil)
+		bodyExited := false
+		store := &controlExecutionStore{
+			current:          "deployment-1",
+			deploymentStatus: status.WorkStatusRunning,
+			baseDeployment:   &dep,
+		}
+		var bodyExitedAtReconcile bool
+		observer := &reconcileOrderObserver{onObserve: func() { bodyExitedAtReconcile = bodyExited }}
+		service := NewExecutionService(store, slog.New(slog.DiscardHandler), staticTargetResolver{target: target}, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, observer, nil)
+
+		err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", func(ctx context.Context, _ model.Application, _ model.Deployment) error {
+			store.setStatus(status.WorkStatusCanceled)
+			<-ctx.Done()
+			time.Sleep(10 * time.Millisecond)
+			bodyExited = true
+			return ctx.Err()
+		})
+		if err != nil {
+			t.Fatalf("canceled execution returned error: %v", err)
+		}
+		if !bodyExitedAtReconcile {
+			t.Fatal("reconcileCanceledService ran before canceled body finished within grace window")
+		}
+	})
+}
+
+type reconcileOrderObserver struct {
+	deploymentport.ContainerObserver
+	onObserve func()
+}
+
+func (o *reconcileOrderObserver) Containers(context.Context, deploymentport.RuntimeScope) (deploymentport.ContainerObservation, error) {
+	if o.onObserve != nil {
+		o.onObserve()
+	}
+	return deploymentport.ContainerObservation{}, nil
+}
+
 type controlCompletion struct{ id, status, message string }
 type controlExecutionStore struct {
 	deploymentport.ExecutionStore
-	current     string
-	mu          sync.Mutex
-	completions []controlCompletion
+	current          string
+	deploymentStatus string
+	baseDeployment   *model.Deployment
+	appErr           error
+	beginErr         error
+	serviceStatus    string
+	mu               sync.Mutex
+	completions      []controlCompletion
 }
 
-func (*controlExecutionStore) Application(context.Context, string, string) (model.Application, error) {
+func (s *controlExecutionStore) setStatus(next string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deploymentStatus = next
+}
+
+func (s *controlExecutionStore) Application(context.Context, string, string) (model.Application, error) {
+	if s.appErr != nil {
+		return model.Application{}, s.appErr
+	}
 	return model.Application{Id: "app-1"}, nil
 }
-func (*controlExecutionStore) Deployment(_ context.Context, _, id string) (model.Deployment, error) {
+func (s *controlExecutionStore) Deployment(_ context.Context, _, id string) (model.Deployment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	serviceId := "service-1"
-	return model.Deployment{Id: id, ServiceId: &serviceId, Status: status.WorkStatusRunning}, nil
+	st := s.deploymentStatus
+	if st == "" {
+		st = status.WorkStatusRunning
+	}
+	if s.baseDeployment != nil {
+		dep := *s.baseDeployment
+		dep.Id = id
+		dep.ServiceId = &serviceId
+		dep.Status = st
+		return dep, nil
+	}
+	return model.Deployment{Id: id, ServiceId: &serviceId, Status: st}, nil
 }
 func (s *controlExecutionStore) Service(context.Context, string, string) (model.Service, error) {
-	return model.Service{Id: "service-1", CurrentDeploymentId: &s.current}, nil
+	return model.Service{Id: "service-1", Code: "demo", RuntimeDirectory: "/custom/demo", CurrentDeploymentId: &s.current}, nil
 }
-func (*controlExecutionStore) BeginDeployment(context.Context, string, string) (bool, error) {
+func (s *controlExecutionStore) BeginDeployment(context.Context, string, string) (bool, error) {
+	if s.beginErr != nil {
+		return false, s.beginErr
+	}
+	s.setStatus(status.WorkStatusRunning)
 	return true, nil
 }
 func (*controlExecutionStore) CancelSupersededDeployments(context.Context, string, string, string) ([]string, error) {
@@ -87,12 +198,28 @@ func (*controlExecutionStore) CancelSupersededDeployments(context.Context, strin
 func (*controlExecutionStore) CancelObsoleteDeployment(context.Context, string, string) (bool, error) {
 	return true, nil
 }
-func (*controlExecutionStore) UpdateServiceDeploymentResult(context.Context, string, string, string, string, *string) (bool, error) {
+func (s *controlExecutionStore) UpdateServiceDeploymentResult(_ context.Context, _, _, _, state string, _ *string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.deploymentStatus != status.WorkStatusRunning && (state != status.ServiceStatusFaulted || s.deploymentStatus != status.WorkStatusWaitingToRun) {
+		return false, nil
+	}
+	s.serviceStatus = state
+	return true, nil
+}
+func (s *controlExecutionStore) ReconcileServiceAfterCancellation(_ context.Context, _, _, _, state string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.serviceStatus = state
 	return true, nil
 }
 func (s *controlExecutionStore) CompleteDeployment(_ context.Context, _, id, state, message string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deploymentStatus != status.WorkStatusRunning && (state != status.WorkStatusFaulted || s.deploymentStatus != status.WorkStatusWaitingToRun) {
+		return false, nil
+	}
+	s.deploymentStatus = state
 	s.completions = append(s.completions, controlCompletion{id: id, status: state, message: message})
 	return true, nil
 }

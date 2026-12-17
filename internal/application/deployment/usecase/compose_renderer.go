@@ -26,8 +26,7 @@ type RenderResult struct {
 	ResolvedMounts []ResolvedMount
 }
 
-const gatewayNetworkKey = "traefik"
-const consumerPlatformNetworkKey = "traefik"
+const traefikNetworkKey = "traefik"
 
 func RenderCompose(ctx context.Context, input RenderInput) (string, error) {
 	result, err := RenderComposeDetailed(ctx, input)
@@ -89,9 +88,9 @@ func RenderComposeDetailed(ctx context.Context, input RenderInput) (RenderResult
 		data["volumes"] = volumes
 	}
 	if policy.gatewayCarrier {
-		data["networks"] = map[string]any{gatewayNetworkKey: map[string]any{"name": policy.networkName, "driver": "bridge"}}
+		data["networks"] = map[string]any{traefikNetworkKey: map[string]any{"name": policy.networkName, "driver": "bridge"}}
 	} else if policy.joinNetwork {
-		data["networks"] = map[string]any{consumerPlatformNetworkKey: map[string]any{"name": policy.networkName, "external": true}}
+		data["networks"] = map[string]any{traefikNetworkKey: map[string]any{"name": policy.networkName, "external": true}}
 	}
 	content, err := yaml.Marshal(data)
 	if err != nil {
@@ -292,15 +291,16 @@ func applyComposePolicy(services map[string]any, plan model.EffectiveServicePlan
 	}
 	if policy.gatewayCarrier {
 		for _, raw := range services {
-			raw.(map[string]any)["networks"] = []string{gatewayNetworkKey}
+			raw.(map[string]any)["networks"] = []string{traefikNetworkKey}
 		}
-		service := services[plan.Components[0].Name].(map[string]any)
-		router := plan.Service.Code + "-dashboard"
-		appendStrings(service, "labels", []string{"traefik.enable=true", "traefik.http.routers." + router + ".rule=Host(`" + policy.dashboardHost + "`)", "traefik.http.routers." + router + ".entrypoints=" + policy.dashboardEntrypoint, "traefik.http.routers." + router + ".service=api@internal"})
-		appendTLSLabels(service, router, "http", plan.Gateway.TLSMode)
+		if service, ok := services[model.GatewayComponentName()].(map[string]any); ok {
+			router := plan.Service.Code + "-dashboard"
+			appendStrings(service, "labels", []string{"traefik.enable=true", "traefik.http.routers." + router + ".rule=Host(`" + policy.dashboardHost + "`)", "traefik.http.routers." + router + ".entrypoints=" + policy.dashboardEntrypoint, "traefik.http.routers." + router + ".service=api@internal"})
+			appendTLSLabels(service, router, "http", plan.Gateway.TLSMode)
+		}
 	} else if policy.joinNetwork {
 		for name, raw := range services {
-			raw.(map[string]any)["networks"] = map[string]any{"default": map[string]any{}, consumerPlatformNetworkKey: map[string]any{"aliases": []string{model.RuntimeContainerName(plan.Application.Code, name)}}}
+			raw.(map[string]any)["networks"] = map[string]any{"default": map[string]any{}, traefikNetworkKey: map[string]any{"aliases": []string{model.RuntimeContainerName(plan.Application.Code, name)}}}
 		}
 	}
 }

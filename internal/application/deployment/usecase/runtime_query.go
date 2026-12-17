@@ -33,6 +33,9 @@ func (s Service) ApplicationStatus(ctx context.Context, userId string, projectId
 	if err != nil {
 		return nil, err
 	}
+	if s.runtime == nil || s.inspector == nil {
+		return nil, apperror.New(apperror.KindInternal, "remote deployment runtime is not configured")
+	}
 	exists, err := s.runtime.ServiceDirExists(ctx, target, location)
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to inspect service workspace", err)
@@ -55,6 +58,9 @@ func (s Service) populateContainerComponentIds(ctx context.Context, projectId st
 	if versionId == "" || len(containers) == 0 {
 		return nil
 	}
+	if s.application == nil {
+		return apperror.New(apperror.KindInternal, "deployment application store is not configured")
+	}
 	components, err := s.application.VersionComponentsByVersion(ctx, projectId, versionId)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
@@ -76,29 +82,33 @@ func applyContainerComponentIds(containers []deploymentdto.RuntimeContainer, ver
 
 // PreviewService renders a saved service configuration without creating a deployment.
 func (s Service) PreviewService(ctx context.Context, userId string, projectId string, serviceId string, input deploymentdto.PreviewComposeInput) (string, error) {
-	if s.commandStore == nil {
-		return "", apperror.New(apperror.KindInternal, "deployment stores are not configured")
-	}
 	service, app, err := s.serviceForUser(ctx, userId, projectId, serviceId)
 	if err != nil {
 		return "", err
 	}
-	version, err := s.commandStore.Version(ctx, projectId, service.VersionId)
+	return s.previewServiceLoaded(ctx, projectId, app, service, input)
+}
+
+func (s Service) previewServiceLoaded(ctx context.Context, projectId string, app model.Application, service model.Service, input deploymentdto.PreviewComposeInput) (string, error) {
+	if s.application == nil || s.service == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment stores are not configured")
+	}
+	version, err := s.application.Version(ctx, projectId, service.VersionId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return "", apperror.New(apperror.KindNotFound, "Version "+service.VersionId+" not found")
 		}
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to load version", err)
 	}
-	components, err := s.commandStore.VersionComponentsByVersion(ctx, projectId, version.Id)
+	components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
 	}
-	overlays, err := s.commandStore.ServiceComponentsByService(ctx, projectId, service.Id)
+	overlays, err := s.service.ServiceComponentsByService(ctx, projectId, service.Id)
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to list service components", err)
 	}
-	env, err := s.commandStore.ServiceEnvByService(ctx, projectId, service.Id)
+	env, err := s.service.ServiceEnvByService(ctx, projectId, service.Id)
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
 	}
@@ -106,27 +116,36 @@ func (s Service) PreviewService(ctx context.Context, userId string, projectId st
 	if err != nil {
 		return "", apperror.New(apperror.KindValidation, err.Error())
 	}
-	setPlanJoinTraefikNetwork(&plan, previewJoinTraefikNetwork(input))
+	setPlanJoinTraefikNetwork(&plan, input.JoinTraefikNetwork)
 	return s.renderComposePreview(ctx, projectId, app, plan)
 }
 
 // PreviewVersion renders version declarations without reading Service runtime configuration.
 func (s Service) PreviewVersion(ctx context.Context, userId string, projectId string, versionId string, input deploymentdto.PreviewComposeInput) (string, error) {
-	if s.commandStore == nil {
-		return "", apperror.New(apperror.KindInternal, "deployment command store is not configured")
+	if projectId == "" {
+		return "", apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	version, err := s.commandStore.Version(ctx, projectId, versionId)
+	if versionId == "" {
+		return "", apperror.New(apperror.KindValidation, "version_id is required")
+	}
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+		return "", err
+	}
+	if s.application == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment application store is not configured")
+	}
+	version, err := s.application.Version(ctx, projectId, versionId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return "", apperror.New(apperror.KindNotFound, "Version "+versionId+" not found")
 		}
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to load version", err)
 	}
-	app, err := s.loadApplicationForUser(ctx, userId, projectId, version.ApplicationId)
+	app, err := s.loadApplication(ctx, projectId, version.ApplicationId)
 	if err != nil {
 		return "", err
 	}
-	components, err := s.commandStore.VersionComponentsByVersion(ctx, projectId, version.Id)
+	components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
 	}
@@ -134,7 +153,7 @@ func (s Service) PreviewVersion(ctx context.Context, userId string, projectId st
 	if err != nil {
 		return "", apperror.New(apperror.KindValidation, err.Error())
 	}
-	setPlanJoinTraefikNetwork(&plan, previewJoinTraefikNetwork(input))
+	setPlanJoinTraefikNetwork(&plan, input.JoinTraefikNetwork)
 	return s.renderComposePreview(ctx, projectId, app, plan)
 }
 

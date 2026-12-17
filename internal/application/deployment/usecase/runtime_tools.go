@@ -8,8 +8,10 @@ import (
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -18,43 +20,55 @@ var runtimeSegmentPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 // ResolveRuntimeTarget validates that a requested runtime target is an Orbit
 // managed Service belonging to the configured actor.
 func (s Service) ResolveRuntimeTarget(ctx context.Context, userId, projectId, serviceId string, allowGateway bool) (deploymentdto.RuntimeTarget, error) {
-	if serviceId == "" {
-		return deploymentdto.RuntimeTarget{}, apperror.New(apperror.KindValidation, "service_id is required")
-	}
-	service, err := s.service.Service(ctx, projectId, serviceId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return deploymentdto.RuntimeTarget{}, apperror.New(apperror.KindNotFound, "Service not found")
-		}
-		return deploymentdto.RuntimeTarget{}, apperror.Wrap(apperror.KindInternal, "Failed to load service", err)
-	}
-	app, err := s.loadApplicationForUser(ctx, userId, projectId, service.ApplicationId)
+	service, app, err := s.serviceForUser(ctx, userId, projectId, serviceId)
 	if err != nil {
 		return deploymentdto.RuntimeTarget{}, err
 	}
+	target, _, err := s.resolveRuntimeTargetLoaded(ctx, projectId, app, service, allowGateway)
+	return target, err
+}
+
+func (s Service) resolveRuntimeTargetLoaded(ctx context.Context, projectId string, app model.Application, service model.Service, allowGateway bool) (deploymentdto.RuntimeTarget, environmentport.Target, error) {
 	if app.Kind != status.ApplicationKindStandard && (!allowGateway || app.Kind != status.ApplicationKindGateway) {
-		return deploymentdto.RuntimeTarget{}, apperror.New(apperror.KindValidation, "runtime tools only support managed standard Applications")
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, apperror.New(apperror.KindValidation, "runtime tools only support managed standard Applications")
 	}
 	if !safeRuntimeSegment(service.Code) {
-		return deploymentdto.RuntimeTarget{}, apperror.New(apperror.KindInternal, "invalid managed service code")
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, apperror.New(apperror.KindInternal, "invalid managed service code")
+	}
+	if s.runtime == nil {
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, apperror.New(apperror.KindInternal, "remote deployment runtime is not configured")
 	}
 	target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
 	if err != nil {
-		return deploymentdto.RuntimeTarget{}, err
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, err
 	}
 	location, err := runtimeServiceLocation(target, service)
 	if err != nil {
-		return deploymentdto.RuntimeTarget{}, err
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, err
 	}
 	workingDirectory, err := s.runtime.ResolveDirectory(ctx, target, location)
 	if err != nil {
-		return deploymentdto.RuntimeTarget{}, apperror.Wrap(apperror.KindInternal, "Failed to resolve remote runtime directory", err)
+		return deploymentdto.RuntimeTarget{}, environmentport.Target{}, apperror.Wrap(apperror.KindInternal, "Failed to resolve remote runtime directory", err)
 	}
-	return deploymentdto.RuntimeTarget{ApplicationId: app.Id, ServiceId: service.Id, ServiceCode: service.Code, WorkingDirectory: workingDirectory, ComposeProject: service.Code, ProjectId: projectId}, nil
+	return deploymentdto.RuntimeTarget{
+		ApplicationId:    app.Id,
+		ServiceId:        service.Id,
+		ServiceCode:      service.Code,
+		WorkingDirectory: workingDirectory,
+		ComposeProject:   service.Code,
+		ProjectId:        projectId,
+	}, target, nil
 }
 
 func safeRuntimeSegment(value string) bool {
 	return runtimeSegmentPattern.MatchString(value) && value != "." && value != ".."
+}
+
+func (s Service) openRuntimeSession(ctx context.Context, target environmentport.Target) (context.Context, func(), error) {
+	if sessions, ok := s.runtime.(deploymentport.RuntimeSessions); ok {
+		return sessions.OpenSession(ctx, target)
+	}
+	return ctx, func() {}, nil
 }
 
 func (s Service) RuntimeComposeConfig(ctx context.Context, target deploymentdto.RuntimeTarget) (deploymentdto.RuntimeTextResult, error) {
@@ -74,19 +88,29 @@ func (s Service) RuntimeComposePS(ctx context.Context, target deploymentdto.Runt
 	if err != nil {
 		return deploymentdto.RuntimeComposePSResult{}, err
 	}
+	return s.runtimeComposePSInScope(ctx, scope, target, "")
+}
+
+func (s Service) runtimeComposePSInScope(ctx context.Context, scope deploymentport.RuntimeScope, target deploymentdto.RuntimeTarget, versionId string) (deploymentdto.RuntimeComposePSResult, error) {
 	observation, err := s.inspector.Containers(ctx, scope)
 	if err != nil {
 		return deploymentdto.RuntimeComposePSResult{}, err
 	}
 	containers := observation.Containers
-	service, err := s.service.Service(ctx, target.ProjectId, target.ServiceId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return deploymentdto.RuntimeComposePSResult{}, apperror.New(apperror.KindNotFound, "Service not found")
+	if versionId == "" {
+		if s.service == nil {
+			return deploymentdto.RuntimeComposePSResult{}, apperror.New(apperror.KindInternal, "deployment service store is not configured")
 		}
-		return deploymentdto.RuntimeComposePSResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load runtime service", err)
+		service, err := s.service.Service(ctx, target.ProjectId, target.ServiceId)
+		if err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return deploymentdto.RuntimeComposePSResult{}, apperror.New(apperror.KindNotFound, "Service not found")
+			}
+			return deploymentdto.RuntimeComposePSResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load runtime service", err)
+		}
+		versionId = service.VersionId
 	}
-	if err := s.populateContainerComponentIds(ctx, target.ProjectId, service.VersionId, containers); err != nil {
+	if err := s.populateContainerComponentIds(ctx, target.ProjectId, versionId, containers); err != nil {
 		return deploymentdto.RuntimeComposePSResult{}, err
 	}
 	return deploymentdto.RuntimeComposePSResult{Target: target, Containers: containers, Raw: observation.Raw}, nil
@@ -122,18 +146,23 @@ func (s Service) inspectManagedContainer(ctx context.Context, target deploymentd
 	if !safeRuntimeSegment(containerId) {
 		return deploymentport.ContainerInspection{}, apperror.New(apperror.KindValidation, "invalid container_id")
 	}
-	ps, err := s.RuntimeComposePS(ctx, target)
-	if err != nil {
-		return deploymentport.ContainerInspection{}, err
-	}
-	if !runtimeContainerIdExists(ps.Containers, containerId) {
-		return deploymentport.ContainerInspection{}, apperror.New(apperror.KindNotFound, "container_id is not managed by this runtime target")
-	}
 	scope, err := s.runtimeScope(ctx, target)
 	if err != nil {
 		return deploymentport.ContainerInspection{}, err
 	}
-	return s.inspector.InspectContainer(ctx, scope, containerId)
+	sessionCtx, closeSession, err := s.openRuntimeSession(ctx, scope.Target)
+	if err != nil {
+		return deploymentport.ContainerInspection{}, err
+	}
+	defer closeSession()
+	observation, err := s.inspector.Containers(sessionCtx, scope)
+	if err != nil {
+		return deploymentport.ContainerInspection{}, err
+	}
+	if !runtimeContainerIdExists(observation.Containers, containerId) {
+		return deploymentport.ContainerInspection{}, apperror.New(apperror.KindNotFound, "container_id is not managed by this runtime target")
+	}
+	return s.inspector.InspectContainer(sessionCtx, scope, containerId)
 }
 
 func runtimeContainerIdExists(containers []deploymentdto.RuntimeContainer, containerId string) bool {
@@ -150,16 +179,28 @@ func (s Service) RuntimeNetworkInspect(ctx context.Context, target deploymentdto
 	if !safeRuntimeSegment(networkName) {
 		return deploymentdto.RuntimeInspectResult{}, apperror.New(apperror.KindValidation, "invalid network_name")
 	}
-	ps, err := s.RuntimeComposePS(ctx, target)
+	scope, err := s.runtimeScope(ctx, target)
 	if err != nil {
 		return deploymentdto.RuntimeInspectResult{}, err
 	}
-	if len(ps.Containers) == 0 {
+	sessionCtx, closeSession, err := s.openRuntimeSession(ctx, scope.Target)
+	if err != nil {
+		return deploymentdto.RuntimeInspectResult{}, err
+	}
+	defer closeSession()
+	observation, err := s.inspector.Containers(sessionCtx, scope)
+	if err != nil {
+		return deploymentdto.RuntimeInspectResult{}, err
+	}
+	if len(observation.Containers) == 0 {
 		return deploymentdto.RuntimeInspectResult{}, apperror.New(apperror.KindNotFound, "runtime target has no containers")
 	}
 	managedName := ""
-	for _, container := range ps.Containers {
-		inspect, err := s.inspectManagedContainer(ctx, target, container.Id)
+	for _, container := range observation.Containers {
+		if !safeRuntimeSegment(container.Id) {
+			return deploymentdto.RuntimeInspectResult{}, apperror.New(apperror.KindValidation, "invalid container_id")
+		}
+		inspect, err := s.inspector.InspectContainer(sessionCtx, scope, container.Id)
 		if err != nil {
 			return deploymentdto.RuntimeInspectResult{}, err
 		}
@@ -170,11 +211,7 @@ func (s Service) RuntimeNetworkInspect(ctx context.Context, target deploymentdto
 	if managedName == "" {
 		return deploymentdto.RuntimeInspectResult{}, apperror.New(apperror.KindNotFound, "network_name is not managed by this runtime target")
 	}
-	scope, err := s.runtimeScope(ctx, target)
-	if err != nil {
-		return deploymentdto.RuntimeInspectResult{}, err
-	}
-	data, err := s.inspector.InspectNetwork(ctx, scope, managedName)
+	data, err := s.inspector.InspectNetwork(sessionCtx, scope, managedName)
 	if err != nil {
 		return deploymentdto.RuntimeInspectResult{}, err
 	}
@@ -239,25 +276,40 @@ func (s Service) runtimeScope(ctx context.Context, target deploymentdto.RuntimeT
 	if s.runtime == nil || s.targetResolver == nil || s.inspector == nil {
 		return deploymentport.RuntimeScope{}, apperror.New(apperror.KindInternal, "remote deployment runtime is not configured")
 	}
-	sshTarget, err := s.targetResolver.ResolveProjectTarget(ctx, target.ProjectId)
+	sshTarget, err := resolveProjectTarget(ctx, s.targetResolver, target.ProjectId)
 	if err != nil {
 		return deploymentport.RuntimeScope{}, err
 	}
-	exists, err := s.runtime.ServiceDirExists(ctx, sshTarget, deploymentport.ServiceLocation{Code: target.ServiceCode, Directory: target.WorkingDirectory})
+	return s.runtimeScopeForTarget(ctx, sshTarget, target)
+}
+
+func (s Service) runtimeScopeForTarget(ctx context.Context, sshTarget environmentport.Target, target deploymentdto.RuntimeTarget) (deploymentport.RuntimeScope, error) {
+	if s.runtime == nil || s.inspector == nil {
+		return deploymentport.RuntimeScope{}, apperror.New(apperror.KindInternal, "remote deployment runtime is not configured")
+	}
+	location := deploymentport.ServiceLocation{Code: target.ServiceCode, Directory: target.WorkingDirectory}
+	exists, err := s.runtime.ServiceDirExists(ctx, sshTarget, location)
 	if err != nil {
 		return deploymentport.RuntimeScope{}, apperror.Wrap(apperror.KindInternal, "Failed to inspect remote service workspace", err)
 	}
 	if !exists {
 		return deploymentport.RuntimeScope{}, apperror.New(apperror.KindNotFound, "managed runtime workspace does not exist")
 	}
-	return deploymentport.RuntimeScope{Target: sshTarget, Location: deploymentport.ServiceLocation{Code: target.ServiceCode, Directory: target.WorkingDirectory}, Project: target.ComposeProject}, nil
+	return deploymentport.RuntimeScope{Target: sshTarget, Location: location, Project: target.ComposeProject}, nil
 }
+
 func (s Service) ensureRuntimeServiceNames(ctx context.Context, projectId string, serviceId string, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
+	if s.service == nil || s.application == nil {
+		return apperror.New(apperror.KindInternal, "deployment stores are not configured")
+	}
 	service, err := s.service.Service(ctx, projectId, serviceId)
 	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return apperror.New(apperror.KindNotFound, "Service not found")
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to load runtime service", err)
 	}
 	components, err := s.application.VersionComponentsByVersion(ctx, projectId, service.VersionId)

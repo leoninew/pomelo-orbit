@@ -57,7 +57,7 @@ func (s Service) OpenDeploymentContainerLogStream(ctx context.Context, userId, p
 	}
 	service, err := s.resolveServiceTarget(ctx, projectId, *deployment.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: *deployment.ServiceId})
 	if err != nil {
-		return logstream.Subscription{}, apperror.New(apperror.KindNotFound, "Deployment service not found")
+		return logstream.Subscription{}, err
 	}
 	since := deployment.StartedAt
 	return s.openContainerLogStream(ctx, userId, projectId, service, "", cursor, since, &deployment)
@@ -67,9 +67,12 @@ func (s Service) validateLogComponent(ctx context.Context, projectId string, ser
 	if component == "" {
 		return nil
 	}
+	if s.application == nil {
+		return apperror.New(apperror.KindInternal, "deployment application store is not configured")
+	}
 	components, err := s.application.VersionComponentsByVersion(ctx, projectId, service.VersionId)
 	if err != nil {
-		return err
+		return apperror.Wrap(apperror.KindInternal, "Failed to load version components", err)
 	}
 	for _, item := range components {
 		if item.Name == component {
@@ -93,6 +96,9 @@ func sameLogTarget(a, b environmentport.Target) bool {
 }
 
 func (s Service) logContainerSource(ctx context.Context, target environmentport.Target, service model.Service, component, scope string) (string, error) {
+	if s.containerLogs == nil {
+		return "", apperror.New(apperror.KindInternal, "container log reader is not configured")
+	}
 	queryCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	ids, err := s.containerLogs.ContainerIds(queryCtx, target, service.Code, component)
@@ -107,6 +113,9 @@ func (s Service) logContainerSource(ctx context.Context, target environmentport.
 }
 
 func (s Service) openContainerLogStream(ctx context.Context, userId, projectId string, service model.Service, component, cursor string, since time.Time, deployment *model.Deployment) (logstream.Subscription, error) {
+	if s.containerLogs == nil {
+		return logstream.Subscription{}, apperror.New(apperror.KindInternal, "container log reader is not configured")
+	}
 	target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
 	if err != nil {
 		return logstream.Subscription{}, err
@@ -114,7 +123,7 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 	if deployment != nil {
 		options, err := parseDeployOptions(deployment.OptionsJSON)
 		if err != nil {
-			return logstream.Subscription{}, err
+			return logstream.Subscription{}, apperror.Wrap(apperror.KindValidation, "Invalid deployment options", err)
 		}
 		if err := verifyDeploymentTargetSnapshot(*deployment, options, target); err != nil {
 			return logstream.Subscription{}, apperror.New(apperror.KindConflict, "Deployment log target changed")
@@ -142,36 +151,44 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 			return logstream.Subscription{}, apperror.New(apperror.KindValidation, "Invalid container log timestamp")
 		}
 	}
-	source, err := s.logContainerSource(ctx, target, service, component, scope)
+	initialObservedSource, err := s.logContainerSource(ctx, target, service, component, scope)
 	if err != nil {
 		return logstream.Subscription{}, err
 	}
-	initialSource := source
+	initialSource := initialObservedSource
 	if initialSource == "" {
 		initialSource = scope
 	}
+	recheckAccess := func(ctx context.Context) (model.Service, error) {
+		if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+			return model.Service{}, err
+		}
+		if deployment != nil {
+			if _, err := s.loadDeployment(ctx, projectId, deployment.Id); err != nil {
+				return model.Service{}, err
+			}
+		}
+		currentService, err := s.resolveServiceTarget(ctx, projectId, service.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: service.Id})
+		if err != nil {
+			return model.Service{}, err
+		}
+		if currentService.Code != service.Code {
+			return model.Service{}, apperror.New(apperror.KindConflict, "Container log service changed")
+		}
+		if err := s.validateLogComponent(ctx, projectId, currentService, component); err != nil {
+			return model.Service{}, err
+		}
+		return currentService, nil
+	}
 	return logstream.Subscription{SourceId: initialSource, Close: func() error { return nil }, Run: func(ctx context.Context, emit logdto.Emit) error {
 		currentSource := resume.Source
+		firstIteration := true
 		for {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := ensureProjectMembership(ctx, s.project, projectId, userId); err != nil {
-				return err
-			}
-			if deployment != nil {
-				if _, err := s.loadDeploymentForUser(ctx, userId, projectId, deployment.Id); err != nil {
-					return err
-				}
-			}
-			currentService, err := s.resolveServiceTarget(ctx, projectId, service.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: service.Id})
+			currentService, err := recheckAccess(ctx)
 			if err != nil {
-				return err
-			}
-			if currentService.Code != service.Code {
-				return apperror.New(apperror.KindConflict, "Container log service changed")
-			}
-			if err := s.validateLogComponent(ctx, projectId, currentService, component); err != nil {
 				return err
 			}
 			currentTarget, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
@@ -182,9 +199,15 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 				return apperror.New(apperror.KindConflict, "Container log target changed")
 			}
 			service = currentService
-			source, err = s.logContainerSource(ctx, target, service, component, scope)
-			if err != nil {
-				return err
+			var source string
+			if firstIteration {
+				source = initialObservedSource
+				firstIteration = false
+			} else {
+				source, err = s.logContainerSource(ctx, target, service, component, scope)
+				if err != nil {
+					return err
+				}
 			}
 			if source == "" {
 				if err := emit(logdto.Event{Type: "waiting", SourceId: initialSource}); err != nil {
@@ -222,22 +245,8 @@ func (s Service) openContainerLogStream(ctx context.Context, userId, projectId s
 				return err
 			}
 			check := func(ctx context.Context) error {
-				if err := ensureProjectMembership(ctx, s.project, projectId, userId); err != nil {
-					return err
-				}
-				if deployment != nil {
-					if _, err := s.loadDeploymentForUser(ctx, userId, projectId, deployment.Id); err != nil {
-						return err
-					}
-				}
-				current, err := s.resolveServiceTarget(ctx, projectId, service.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: service.Id})
-				if err != nil {
-					return err
-				}
-				if current.Code != service.Code {
-					return apperror.New(apperror.KindConflict, "Container log service changed")
-				}
-				return s.validateLogComponent(ctx, projectId, current, component)
+				_, err := recheckAccess(ctx)
+				return err
 			}
 			changed, err := s.followContainerLogs(ctx, target, service, component, scope, source, request, &resume, emit, check)
 			if err != nil {

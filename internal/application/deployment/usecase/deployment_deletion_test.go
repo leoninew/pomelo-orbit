@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -53,7 +54,27 @@ func TestDeleteDeploymentRejectsActiveRecord(t *testing.T) {
 	}
 }
 
-func TestDeleteDeploymentKeepsRecordWhenLogRemovalFails(t *testing.T) {
+func TestDeleteDeploymentPreservesLogWhenDatabaseDeleteFailsWithReferencedError(t *testing.T) {
+	deployment := deploymentForDeletion(status.WorkStatusFaulted)
+	store := &deploymentDeletionStore{deployment: deployment, deleteErr: repository.ErrReferenced}
+	workspace := testWorkspace(t.TempDir())
+	service := newDeploymentDeletionService(store, &deploymentDeletionServiceStore{
+		service: model.Service{Id: *deployment.ServiceId, Code: "demo-default"},
+	}, workspace)
+
+	err := service.DeleteDeployment(context.Background(), "user-1", "project-1", deployment.Id)
+	if !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("DeleteDeployment error = %v, want KindConflict", err)
+	}
+	if store.deleted {
+		t.Fatal("failed database delete should not mark deleted")
+	}
+	if workspace.removedLog != (workspaceRemovedLog{}) {
+		t.Fatalf("log file must not be removed when DB delete fails: %#v", workspace.removedLog)
+	}
+}
+
+func TestDeleteDeploymentDeletesRecordBeforeRemovingLog(t *testing.T) {
 	deployment := deploymentForDeletion(status.WorkStatusFaulted)
 	store := &deploymentDeletionStore{deployment: deployment}
 	workspace := testWorkspace(t.TempDir())
@@ -66,8 +87,8 @@ func TestDeleteDeploymentKeepsRecordWhenLogRemovalFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Failed to delete deployment log") {
 		t.Fatalf("DeleteDeployment error = %v, want log removal error", err)
 	}
-	if store.deleted {
-		t.Fatal("deployment record must remain when log removal fails")
+	if !store.deleted {
+		t.Fatal("deployment record must be deleted before attempting log removal")
 	}
 }
 
@@ -133,6 +154,7 @@ type deploymentDeletionStore struct {
 	repository.DeploymentStore
 	deployment model.Deployment
 	deleted    bool
+	deleteErr  error
 }
 
 func (s *deploymentDeletionStore) Deployment(context.Context, string, string) (model.Deployment, error) {
@@ -140,6 +162,9 @@ func (s *deploymentDeletionStore) Deployment(context.Context, string, string) (m
 }
 
 func (s *deploymentDeletionStore) DeleteDeployment(context.Context, string, string) error {
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	s.deleted = true
 	return nil
 }

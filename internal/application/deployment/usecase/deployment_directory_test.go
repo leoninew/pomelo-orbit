@@ -68,7 +68,7 @@ func (s *directoryVersionSelector) SelectServiceDeploymentVersion(_ context.Cont
 func TestDeploymentRequestFreezesVersionDirectoryAndRevision(t *testing.T) {
 	directory := "/custom/api"
 	executor, store, _, _ := independentDeploymentTestService(t, false)
-	service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+	service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 	service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}}
 	selector := &directoryVersionSelector{store: store}
 	service.versionSelector = selector
@@ -95,7 +95,7 @@ func TestDeploymentRequestFreezesVersionDirectoryAndRevision(t *testing.T) {
 
 func TestDeploymentRejectsStaleEnvironmentBeforeChangingConfiguration(t *testing.T) {
 	executor, store, _, _ := independentDeploymentTestService(t, false)
-	service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+	service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 	selector := &directoryVersionSelector{store: store}
 	service.versionSelector = selector
 	_, err := service.DeployService(context.Background(), "user-1", "project-1", "service-1", deploymentdto.DeployServiceInput{
@@ -108,7 +108,7 @@ func TestDeploymentRejectsStaleEnvironmentBeforeChangingConfiguration(t *testing
 
 func TestRestartFreezesRuntimeDirectoryInsteadOfPendingDirectory(t *testing.T) {
 	executor, store, _, _ := independentDeploymentTestService(t, false)
-	service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+	service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 	service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}}
 	store.service.Status = status.ServiceStatusRunning
 	store.service.RuntimeDirectory, store.service.RuntimeTargetRevision = "/running/api", 1
@@ -133,7 +133,7 @@ func TestLifecycleOperationsUseHistoricalDirectoriesWithCurrentTarget(t *testing
 				executor, store, runtime, _ := independentDeploymentTestService(t, false)
 				target := deploymentTestTarget(3)
 				executor.targetResolver = staticTargetResolver{target: target}
-				service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+				service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 				service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}}
 				want := store.service.DeploymentDirectory
 				if directorySource == "runtime" {
@@ -173,7 +173,7 @@ func TestRuntimeOperationsRejectMissingServiceDirectoryWithActionableError(t *te
 	for _, operation := range []string{"stop", "restart"} {
 		t.Run(operation, func(t *testing.T) {
 			executor, store, _, _ := independentDeploymentTestService(t, false)
-			service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+			service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 			store.service.Status = status.ServiceStatusFaulted
 			store.service.DeploymentDirectory = ""
 			input := deploymentdto.ServiceTargetInput{ServiceId: store.service.Id}
@@ -210,7 +210,7 @@ func TestLifecycleOperationsUseConfirmedDirectoryWithoutRuntimeRecord(t *testing
 		for _, serviceState := range []string{status.ServiceStatusStopped, status.ServiceStatusRunning} {
 			t.Run(operation+"/"+serviceState, func(t *testing.T) {
 				executor, store, _, _ := independentDeploymentTestService(t, false)
-				service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+				service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 				service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}}
 				store.service.Status = serviceState
 				input := deploymentdto.ServiceTargetInput{ServiceId: store.service.Id}

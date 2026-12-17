@@ -59,11 +59,11 @@ func TestRenderGatewayComposeUsesDeclaredVersionTopology(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	network, ok := document.Networks[consumerPlatformNetworkKey]
+	network, ok := document.Networks[traefikNetworkKey]
 	if !ok || network.Name != "traefik" || network.Driver != "bridge" {
 		t.Fatalf("gateway network = %#v", document.Networks)
 	}
-	if got := document.Services["traefik"].Networks; len(got) != 1 || got[0] != gatewayNetworkKey {
+	if got := document.Services["traefik"].Networks; len(got) != 1 || got[0] != traefikNetworkKey {
 		t.Fatalf("gateway service networks = %#v", got)
 	}
 	ports := strings.Join(document.Services["traefik"].Ports, "\n")

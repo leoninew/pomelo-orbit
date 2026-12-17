@@ -2,6 +2,7 @@ package deploymentsvc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -11,13 +12,14 @@ import (
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 // VerifyDeployment compares the persisted deployment intent, rendered Compose
 // configuration, and managed runtime evidence. It never calls a tool handler
 // or executes an unbounded Docker operation.
 func (s Service) VerifyDeployment(ctx context.Context, userId, projectId, applicationId, deploymentId string, input deploymentdto.DeploymentVerificationInput) (deploymentdto.DeploymentVerificationResult, error) {
-	deployment, err := s.DeploymentForUser(ctx, userId, projectId, deploymentId)
+	deployment, err := s.loadDeploymentForUser(ctx, userId, projectId, deploymentId)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
@@ -38,38 +40,61 @@ func (s Service) VerifyDeployment(ctx context.Context, userId, projectId, applic
 		return verificationResult("inconclusive", []string{"deployment lacks service or version linkage"}, evidence), nil
 	}
 
-	app, err := s.loadApplicationForUser(ctx, userId, projectId, applicationId)
+	app, err := s.loadApplication(ctx, projectId, applicationId)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
+	if s.service == nil {
+		return deploymentdto.DeploymentVerificationResult{}, apperror.New(apperror.KindInternal, "deployment service store is not configured")
+	}
 	service, err := s.service.Service(ctx, projectId, *deployment.ServiceId)
 	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return deploymentdto.DeploymentVerificationResult{}, apperror.New(apperror.KindNotFound, "Service not found")
+		}
 		return deploymentdto.DeploymentVerificationResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployment service", err)
 	}
 	if service.ApplicationId != app.Id {
 		return verificationResult("inconclusive", []string{"deployment service does not belong to application"}, evidence), nil
 	}
-	target, err := s.ResolveRuntimeTarget(ctx, userId, projectId, service.Id, false)
+	var joinTraefikNetwork *bool
+	if deployment.OptionsJSON != nil && strings.TrimSpace(*deployment.OptionsJSON) != "" {
+		opts, err := parseDeployOptions(deployment.OptionsJSON)
+		if err != nil {
+			return deploymentdto.DeploymentVerificationResult{}, apperror.Wrap(apperror.KindValidation, "Invalid deployment options", err)
+		}
+		joinTraefikNetwork = opts.JoinTraefikNetwork
+	}
+	target, sshTarget, err := s.resolveRuntimeTargetLoaded(ctx, projectId, app, service, false)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
-	preview, err := s.PreviewService(ctx, userId, projectId, service.Id, deploymentdto.PreviewComposeInput{})
+	sessionCtx, closeSession, err := s.openRuntimeSession(ctx, sshTarget)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
-	config, err := s.RuntimeComposeConfig(ctx, target)
+	defer closeSession()
+	scope, err := s.runtimeScopeForTarget(sessionCtx, sshTarget, target)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
-	ps, err := s.RuntimeComposePS(ctx, target)
+	preview, err := s.previewServiceLoaded(sessionCtx, projectId, app, service, deploymentdto.PreviewComposeInput{JoinTraefikNetwork: joinTraefikNetwork})
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
-	inspections, err := s.runtimeInspections(ctx, target, ps.Containers)
+	configText, err := s.inspector.Config(sessionCtx, scope)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
-	stability, err := s.observeRuntimeStability(ctx, target, input)
+	ps, err := s.runtimeComposePSInScope(sessionCtx, scope, target, service.VersionId)
+	if err != nil {
+		return deploymentdto.DeploymentVerificationResult{}, err
+	}
+	inspections, err := s.runtimeInspectionsInScope(sessionCtx, scope, ps.Containers)
+	if err != nil {
+		return deploymentdto.DeploymentVerificationResult{}, err
+	}
+	stability, err := s.observeRuntimeStabilityInScope(sessionCtx, scope, input)
 	if err != nil {
 		return deploymentdto.DeploymentVerificationResult{}, err
 	}
@@ -78,7 +103,7 @@ func (s Service) VerifyDeployment(ctx context.Context, userId, projectId, applic
 	evidence["service"] = service
 	evidence["target"] = target
 	evidence["preview_compose"] = preview
-	evidence["compose_config"] = config.Text
+	evidence["compose_config"] = configText
 	evidence["containers"] = ps.Containers
 	rawInspections := make(map[string]any, len(inspections))
 	for id, inspection := range inspections {
@@ -94,7 +119,7 @@ func (s Service) VerifyDeployment(ctx context.Context, userId, projectId, applic
 		}
 		return verificationResult(conclusion, issues, evidence), nil
 	}
-	differences := s.compareRuntimeCompose(preview, config.Text, ps.Containers)
+	differences := s.compareRuntimeCompose(preview, configText, ps.Containers)
 	conclusion := "consistent"
 	if len(differences) > 0 {
 		conclusion = "drift"
@@ -106,13 +131,16 @@ func verificationResult(conclusion string, differences []string, evidence map[st
 	return deploymentdto.DeploymentVerificationResult{Conclusion: conclusion, Differences: differences, Evidence: evidence, Summary: verificationSummary(evidence, differences)}
 }
 
-func (s Service) runtimeInspections(ctx context.Context, target deploymentdto.RuntimeTarget, containers []deploymentdto.RuntimeContainer) (map[string]deploymentport.ContainerInspection, error) {
+func (s Service) runtimeInspectionsInScope(ctx context.Context, scope deploymentport.RuntimeScope, containers []deploymentdto.RuntimeContainer) (map[string]deploymentport.ContainerInspection, error) {
 	items := make(map[string]deploymentport.ContainerInspection, len(containers))
 	for _, container := range containers {
 		if container.Id == "" {
 			return nil, apperror.New(apperror.KindInternal, "docker compose ps result did not contain a container id")
 		}
-		inspect, err := s.inspectManagedContainer(ctx, target, container.Id)
+		if !safeRuntimeSegment(container.Id) {
+			return nil, apperror.New(apperror.KindValidation, "invalid container_id")
+		}
+		inspect, err := s.inspector.InspectContainer(ctx, scope, container.Id)
 		if err != nil {
 			return nil, err
 		}
@@ -122,6 +150,19 @@ func (s Service) runtimeInspections(ctx context.Context, target deploymentdto.Ru
 }
 
 func (s Service) observeRuntimeStability(ctx context.Context, target deploymentdto.RuntimeTarget, input deploymentdto.DeploymentVerificationInput) (map[string]any, error) {
+	scope, err := s.runtimeScope(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	sessionCtx, closeSession, err := s.openRuntimeSession(ctx, scope.Target)
+	if err != nil {
+		return nil, err
+	}
+	defer closeSession()
+	return s.observeRuntimeStabilityInScope(sessionCtx, scope, input)
+}
+
+func (s Service) observeRuntimeStabilityInScope(ctx context.Context, scope deploymentport.RuntimeScope, input deploymentdto.DeploymentVerificationInput) (map[string]any, error) {
 	window := input.StabilityWindow
 	if window < 0 {
 		return nil, apperror.New(apperror.KindValidation, "stability_window must not be negative")
@@ -134,20 +175,20 @@ func (s Service) observeRuntimeStability(ctx context.Context, target deploymentd
 	baseline := map[string]int{}
 	samples := make([]map[string]any, 0, 1)
 	for {
-		ps, err := s.RuntimeComposePS(ctx, target)
+		observation, err := s.inspector.Containers(ctx, scope)
 		if err != nil {
 			return nil, err
 		}
-		if len(ps.Containers) == 0 {
+		if len(observation.Containers) == 0 {
 			return map[string]any{"state": "failed", "issues": []string{"no containers are running for the managed Compose project"}, "samples": samples}, nil
 		}
-		inspections, err := s.runtimeInspections(ctx, target, ps.Containers)
+		inspections, err := s.runtimeInspectionsInScope(ctx, scope, observation.Containers)
 		if err != nil {
 			return nil, err
 		}
 		issues := make([]string, 0)
-		current := make([]map[string]any, 0, len(ps.Containers))
-		for _, container := range ps.Containers {
+		current := make([]map[string]any, 0, len(observation.Containers))
+		for _, container := range observation.Containers {
 			state, health, restarts := inspectRuntimeState(inspections[container.Id], container)
 			current = append(current, map[string]any{"container_id": container.Id, "status": state, "health": health, "restart_count": restarts})
 			if state != "running" || health == "unhealthy" || strings.Contains(strings.ToLower(container.Status), "unhealthy") {

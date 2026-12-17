@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	servicesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/service"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -463,7 +464,20 @@ func (r Repository) SetServiceCurrentDeployment(ctx context.Context, projectId, 
 }
 
 func (r Repository) UpdateServiceDeploymentResult(ctx context.Context, projectId, id, deploymentId, state string, versionId *string) (bool, error) {
-	rows, err := r.q(ctx).UpdateServiceDeploymentResult(ctx, servicesqlc.UpdateServiceDeploymentResultParams{ProjectId: projectId, Id: id, DeploymentId: deploymentId, Status: state, VersionId: dbmodel.NullString(versionId), UpdatedAt: time.Now().UTC()})
+	fallbackStatus := status.WorkStatusRunning
+	if state == status.ServiceStatusFaulted {
+		fallbackStatus = status.WorkStatusWaitingToRun
+	}
+	rows, err := r.q(ctx).UpdateServiceDeploymentResult(ctx, servicesqlc.UpdateServiceDeploymentResultParams{
+		ProjectId:      projectId,
+		Id:             id,
+		DeploymentId:   deploymentId,
+		Status:         state,
+		VersionId:      dbmodel.NullString(versionId),
+		UpdatedAt:      time.Now().UTC(),
+		RunningStatus:  status.WorkStatusRunning,
+		FallbackStatus: fallbackStatus,
+	})
 	if err != nil {
 		return false, fmt.Errorf("update service deployment result %s: %w", id, sqlcommon.TranslateError(err))
 	}

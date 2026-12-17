@@ -8,11 +8,10 @@ import (
 )
 
 type Handler struct {
-	logger        *slog.Logger
 	service       deploymentsvc.Service
 	authenticator security.Authenticator
 }
 
-func New(logger *slog.Logger, service deploymentsvc.Service, authenticator security.Authenticator) Handler {
-	return Handler{logger: logger, service: service, authenticator: authenticator}
+func New(_ *slog.Logger, service deploymentsvc.Service, authenticator security.Authenticator) Handler {
+	return Handler{service: service, authenticator: authenticator}
 }

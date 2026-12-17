@@ -21,7 +21,7 @@ func TestDeploymentPullPolicyIsSavedAndExecuted(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				executor, store, runtime, _ := independentDeploymentTestService(t, gateway)
 				description := &recordingLifecycleCommands{}
-				service := Service{commands: description, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+				service := Service{project: store, application: store, service: store, deployment: store, commands: description, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 				config := &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}
 				if gateway {
 					config = testGatewayEnrichmentPlan("", "", "").Gateway
@@ -81,7 +81,7 @@ func (r *recordingLifecycleCommands) DeployDescription(project string, settings 
 
 func TestDeploymentRejectsInvalidPullPolicyBeforeChangingConfiguration(t *testing.T) {
 	executor, store, _, _ := independentDeploymentTestService(t, false)
-	service := Service{commands: lifecycleCommandsFake{}, commandStore: store, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
+	service := Service{project: store, application: store, service: store, deployment: store, commands: lifecycleCommandsFake{}, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 	policy := "unless-stopped"
 	_, err := service.DeployService(context.Background(), "user-1", "project-1", store.service.Id, deploymentdto.DeployServiceInput{
 		DeploymentDirectory: "/new/api", EnvironmentTargetRevision: 1, PullPolicy: &policy,

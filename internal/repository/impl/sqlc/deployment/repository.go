@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -33,29 +34,8 @@ func (r Repository) q(ctx context.Context) *deploymentsqlc.Queries {
 	})
 }
 
-func optionalTime(t *time.Time) sql.NullTime {
-	if t == nil {
-		return sql.NullTime{}
-	}
-	return sql.NullTime{Time: *t, Valid: true}
-}
-
-func optionalInt64(value *int64) sql.NullInt64 {
-	if value == nil {
-		return sql.NullInt64{}
-	}
-	return sql.NullInt64{Int64: *value, Valid: true}
-}
-
 func projectScopeId(value string) sql.NullString {
 	return sql.NullString{String: strings.TrimSpace(value), Valid: true}
-}
-
-func int64Pointer(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	return &value.Int64
 }
 
 func (r Repository) CreateDeployment(ctx context.Context, projectId string, deployment model.Deployment) error {
@@ -77,11 +57,11 @@ func (r Repository) CreateDeployment(ctx context.Context, projectId string, depl
 		ServiceId:                 dbmodel.NullString(deployment.ServiceId),
 		EnvironmentId:             dbmodel.NullString(deployment.EnvironmentId),
 		EnvironmentTargetType:     dbmodel.NullString(deployment.EnvironmentTargetType),
-		EnvironmentTargetRevision: optionalInt64(deployment.EnvironmentTargetRevision),
+		EnvironmentTargetRevision: dbmodel.NullInt64(deployment.EnvironmentTargetRevision),
 		EnvironmentAccessId:       dbmodel.NullString(deployment.EnvironmentAccessId),
-		EnvironmentAccessRevision: optionalInt64(deployment.EnvironmentAccessRevision),
+		EnvironmentAccessRevision: dbmodel.NullInt64(deployment.EnvironmentAccessRevision),
 		SSHCredentialId:           dbmodel.NullString(deployment.SSHCredentialId),
-		SshCredentialRevision:     optionalInt64(deployment.SSHCredentialRevision),
+		SshCredentialRevision:     dbmodel.NullInt64(deployment.SSHCredentialRevision),
 		GatewayApplicationId:      dbmodel.NullString(deployment.GatewayApplicationId),
 		OptionsJson:               dbmodel.NullString(deployment.OptionsJSON),
 		EffectivePlanHash:         dbmodel.NullString(deployment.EffectivePlanHash),
@@ -94,7 +74,7 @@ func (r Repository) CreateDeployment(ctx context.Context, projectId string, depl
 		RollbackFromDeploymentId:  dbmodel.NullString(deployment.RollbackFromDeploymentId),
 	})
 	if err != nil {
-		return fmt.Errorf("create deployment %s: %w", deployment.Id, err)
+		return fmt.Errorf("create deployment %s: %w", deployment.Id, translateWriteError(err))
 	}
 	return nil
 }
@@ -105,19 +85,24 @@ func (r Repository) CompleteDeployment(ctx context.Context, projectId string, id
 	if err != nil {
 		return false, fmt.Errorf("load deployment started_at %s: %w", id, sqlcommon.TranslateError(err))
 	}
+	fallbackStatus := status.WorkStatusRunning
+	if deployStatus == status.WorkStatusFaulted {
+		fallbackStatus = status.WorkStatusWaitingToRun
+	}
 	now := time.Now().UTC()
 	durationMs := now.Sub(startedAt).Milliseconds()
 	rows, err := q.CompleteDeployment(ctx, deploymentsqlc.CompleteDeploymentParams{
-		Status:        deployStatus,
-		FinishedAt:    sql.NullTime{Time: now, Valid: true},
-		DurationMs:    sql.NullInt64{Int64: durationMs, Valid: true},
-		ErrorMessage:  message,
-		Id:            id,
-		ProjectId:     projectScopeId(projectId),
-		CurrentStatus: status.WorkStatusRunning,
+		Status:         deployStatus,
+		FinishedAt:     sql.NullTime{Time: now, Valid: true},
+		DurationMs:     sql.NullInt64{Int64: durationMs, Valid: true},
+		ErrorMessage:   message,
+		Id:             id,
+		ProjectId:      projectScopeId(projectId),
+		CurrentStatus:  status.WorkStatusRunning,
+		FallbackStatus: fallbackStatus,
 	})
 	if err != nil {
-		return false, fmt.Errorf("complete deployment %s: %w", id, err)
+		return false, fmt.Errorf("complete deployment %s: %w", id, translateWriteError(err))
 	}
 	return rows == 1, nil
 }
@@ -137,34 +122,32 @@ func (r Repository) ListDeployments(ctx context.Context, projectId string, appli
 		ApplicationId:          appNS,
 		Status:                 statusValue,
 		ApplicationNamePattern: applicationNamePattern,
-		DateFrom:               optionalTime(dateFrom),
-		DateTo:                 optionalTime(dateTo),
+		DateFrom:               dbmodel.NullTime(dateFrom),
+		DateTo:                 dbmodel.NullTime(dateTo),
 	})
 	if err != nil {
-		return repository.Page[model.Deployment]{}, fmt.Errorf("count deployments: %w", err)
+		return repository.Page[model.Deployment]{}, fmt.Errorf("count deployments: %w", sqlcommon.TranslateError(err))
 	}
+	if int64(page-1) > int64(math.MaxInt32)/int64(perPage) {
+		return repository.Page[model.Deployment]{Items: []model.Deployment{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
+	offset := int32((page - 1) * perPage)
 	rows, err := q.ListDeployments(ctx, deploymentsqlc.ListDeploymentsParams{
 		ProjectId:              sql.NullString{String: projectId, Valid: true},
 		ApplicationId:          appNS,
 		Status:                 statusValue,
 		ApplicationNamePattern: applicationNamePattern,
-		DateFrom:               optionalTime(dateFrom),
-		DateTo:                 optionalTime(dateTo),
-		Offset:                 int32((page - 1) * perPage),
+		DateFrom:               dbmodel.NullTime(dateFrom),
+		DateTo:                 dbmodel.NullTime(dateTo),
+		Offset:                 offset,
 		Limit:                  int32(perPage),
 	})
 	if err != nil {
-		return repository.Page[model.Deployment]{}, fmt.Errorf("list deployments: %w", err)
+		return repository.Page[model.Deployment]{}, fmt.Errorf("list deployments: %w", sqlcommon.TranslateError(err))
 	}
 	items := make([]model.Deployment, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, deploymentFrom(
-			row.Id, row.ProjectId, row.ApplicationId, row.ApplicationName, row.VersionId, row.ServiceId,
-			row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.EnvironmentAccessId, row.EnvironmentAccessRevision,
-			row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
-			row.OptionsJson, row.EffectivePlanHash, row.OperationType, row.TriggerType, row.CommandText, row.Status, row.StartedAt, row.FinishedAt,
-			row.DurationMs, row.LogText, row.ErrorMessage, row.IsRollback, row.RollbackFromDeploymentId,
-		))
+		items = append(items, deploymentModel(row))
 	}
 	return repository.Page[model.Deployment]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
@@ -174,28 +157,22 @@ func (r Repository) Deployment(ctx context.Context, projectId string, id string)
 	if err != nil {
 		return model.Deployment{}, fmt.Errorf("load deployment %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return deploymentFrom(
-		row.Id, row.ProjectId, row.ApplicationId, row.ApplicationName, row.VersionId, row.ServiceId,
-		row.EnvironmentId, row.EnvironmentTargetType, row.EnvironmentTargetRevision, row.EnvironmentAccessId, row.EnvironmentAccessRevision,
-		row.SSHCredentialId, row.SshCredentialRevision, row.GatewayApplicationId, row.WorkingDirectory,
-		row.OptionsJson, row.EffectivePlanHash, row.OperationType, row.TriggerType, row.CommandText, row.Status, row.StartedAt, row.FinishedAt,
-		row.DurationMs, row.LogText, row.ErrorMessage, row.IsRollback, row.RollbackFromDeploymentId,
-	), nil
+	return deploymentModel(row), nil
 }
 
 func (r Repository) DeleteDeployment(ctx context.Context, projectId string, id string) error {
 	if err := r.q(ctx).DeleteDeployment(ctx, deploymentsqlc.DeleteDeploymentParams{Id: id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete deployment %s: %w", id, sqlcommon.TranslateError(err))
+		return fmt.Errorf("delete deployment %s: %w", id, translateDeleteError(err))
 	}
 	return nil
 }
 
 func (r Repository) ClearProjectDeploymentHistory(ctx context.Context, projectId string) error {
 	if err := r.q(ctx).ClearProjectDeploymentRollbackReferences(ctx, projectScopeId(projectId)); err != nil {
-		return fmt.Errorf("clear project deployment rollback references: %w", err)
+		return fmt.Errorf("clear project deployment rollback references: %w", translateWriteError(err))
 	}
 	if err := r.q(ctx).ClearProjectDeploymentHistory(ctx, projectScopeId(projectId)); err != nil {
-		return fmt.Errorf("clear project deployment history: %w", err)
+		return fmt.Errorf("clear project deployment history: %w", translateDeleteError(err))
 	}
 	return nil
 }
@@ -219,7 +196,7 @@ func (r Repository) CancelDeployment(ctx context.Context, projectId string, id s
 		RunningStatus: status.WorkStatusRunning,
 	})
 	if err != nil {
-		return false, fmt.Errorf("cancel deployment %s: %w", id, err)
+		return false, fmt.Errorf("cancel deployment %s: %w", id, translateWriteError(err))
 	}
 	return rows == 1, nil
 }
@@ -233,7 +210,7 @@ func (r Repository) BeginDeployment(ctx context.Context, projectId string, id st
 		WaitingStatus: status.WorkStatusWaitingToRun,
 	})
 	if err != nil {
-		return false, fmt.Errorf("begin deployment %s: %w", id, err)
+		return false, fmt.Errorf("begin deployment %s: %w", id, translateWriteError(err))
 	}
 	return rows == 1, nil
 }
@@ -245,7 +222,7 @@ func (r Repository) CancelObsoleteDeployment(ctx context.Context, projectId, id 
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("load obsolete deployment %s: %w", id, err)
+		return false, fmt.Errorf("load obsolete deployment %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	now := time.Now().UTC()
 	rows, err := q.CancelObsoleteDeployment(ctx, deploymentsqlc.CancelObsoleteDeploymentParams{
@@ -253,25 +230,41 @@ func (r Repository) CancelObsoleteDeployment(ctx context.Context, projectId, id 
 		DurationMs:   sql.NullInt64{Int64: now.Sub(startedAt).Milliseconds(), Valid: true},
 		ErrorMessage: sql.NullString{String: "Superseded by a newer Service operation", Valid: true},
 	})
-	return rows == 1, err
+	if err != nil {
+		return false, fmt.Errorf("cancel obsolete deployment %s: %w", id, translateWriteError(err))
+	}
+	return rows == 1, nil
 }
 
 func (r Repository) CancelSupersededDeployments(ctx context.Context, projectId, serviceId, currentDeploymentId string) ([]string, error) {
-	ids, err := r.q(ctx).SupersededDeployments(ctx, deploymentsqlc.SupersededDeploymentsParams{
-		ProjectId: projectScopeId(projectId), ServiceId: sql.NullString{String: serviceId, Valid: true},
+	q := r.q(ctx)
+	scopeId := projectScopeId(projectId)
+	rows, err := q.SupersededDeployments(ctx, deploymentsqlc.SupersededDeploymentsParams{
+		ProjectId:           scopeId,
+		ServiceId:           sql.NullString{String: serviceId, Valid: true},
 		CurrentDeploymentId: sql.NullString{String: currentDeploymentId, Valid: true},
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list superseded deployments for service %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	now := time.Now().UTC()
 	var canceled []string
 	var failures []error
-	for _, id := range ids {
-		changed, err := r.CancelObsoleteDeployment(ctx, projectId, id)
+	for _, row := range rows {
+		affected, err := q.CancelObsoleteDeployment(ctx, deploymentsqlc.CancelObsoleteDeploymentParams{
+			Id:           row.Id,
+			ProjectId:    scopeId,
+			FinishedAt:   sql.NullTime{Time: now, Valid: true},
+			DurationMs:   sql.NullInt64{Int64: now.Sub(row.StartedAt).Milliseconds(), Valid: true},
+			ErrorMessage: sql.NullString{String: "Superseded by a newer Service operation", Valid: true},
+		})
 		if err != nil {
-			failures = append(failures, fmt.Errorf("cancel superseded deployment %s: %w", id, err))
-		} else if changed {
-			canceled = append(canceled, id)
+			failures = append(failures, fmt.Errorf("cancel superseded deployment %s: %w", row.Id, translateWriteError(err)))
+		} else if affected == 1 {
+			canceled = append(canceled, row.Id)
 		}
 	}
 	return canceled, errors.Join(failures...)
@@ -285,7 +278,7 @@ func (r Repository) HasActiveDeployment(ctx context.Context, projectId string, s
 		RunningStatus: status.WorkStatusRunning,
 	})
 	if err != nil {
-		return false, fmt.Errorf("count active deployments for service %s: %w", serviceId, err)
+		return false, fmt.Errorf("count active deployments for service %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	return count > 0, nil
 }
@@ -299,49 +292,63 @@ func (r Repository) LatestSuccessfulDeploymentPlanHash(ctx context.Context, proj
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("load latest successful deployment plan hash for service %s: %w", serviceId, err)
+		return nil, fmt.Errorf("load latest successful deployment plan hash for service %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	return dbmodel.StringPtr(value), nil
 }
 
-func deploymentFrom(
-	id string, projectId, applicationId sql.NullString, applicationName string,
-	versionId, serviceId, environmentId, environmentTargetType sql.NullString,
-	environmentTargetRevision sql.NullInt64, environmentAccessId sql.NullString, environmentAccessRevision sql.NullInt64,
-	sshCredentialId sql.NullString, sshCredentialRevision sql.NullInt64,
-	gatewayApplicationId, workingDirectory, optionsJSON, effectivePlanHash sql.NullString,
-	operationType, triggerType, commandText, deployStatus string,
-	startedAt time.Time, finishedAt sql.NullTime, durationMs sql.NullInt64,
-	logText, errorMessage sql.NullString, isRollback int64, rollbackFrom sql.NullString,
-) model.Deployment {
+func deploymentModel(row deploymentsqlc.Deployment) model.Deployment {
 	return model.Deployment{
-		WorkingDirectory:          dbmodel.StringPtr(workingDirectory),
-		Id:                        id,
-		ProjectId:                 dbmodel.StringPtr(projectId),
-		ApplicationId:             dbmodel.StringPtr(applicationId),
-		ApplicationName:           applicationName,
-		VersionId:                 dbmodel.StringPtr(versionId),
-		ServiceId:                 dbmodel.StringPtr(serviceId),
-		EnvironmentId:             dbmodel.StringPtr(environmentId),
-		EnvironmentTargetType:     dbmodel.StringPtr(environmentTargetType),
-		EnvironmentTargetRevision: int64Pointer(environmentTargetRevision),
-		EnvironmentAccessId:       dbmodel.StringPtr(environmentAccessId),
-		EnvironmentAccessRevision: int64Pointer(environmentAccessRevision),
-		SSHCredentialId:           dbmodel.StringPtr(sshCredentialId),
-		SSHCredentialRevision:     int64Pointer(sshCredentialRevision),
-		GatewayApplicationId:      dbmodel.StringPtr(gatewayApplicationId),
-		OptionsJSON:               dbmodel.StringPtr(optionsJSON),
-		EffectivePlanHash:         dbmodel.StringPtr(effectivePlanHash),
-		OperationType:             operationType,
-		TriggerType:               triggerType,
-		CommandText:               commandText,
-		Status:                    deployStatus,
-		StartedAt:                 startedAt,
-		FinishedAt:                dbmodel.TimePtr(finishedAt),
-		DurationMs:                dbmodel.IntPtrFromNullInt64(durationMs),
-		LogText:                   dbmodel.StringPtr(logText),
-		ErrorMessage:              dbmodel.StringPtr(errorMessage),
-		IsRollback:                dbmodel.IntBool(isRollback),
-		RollbackFromDeploymentId:  dbmodel.StringPtr(rollbackFrom),
+		WorkingDirectory:          dbmodel.StringPtr(row.WorkingDirectory),
+		Id:                        row.Id,
+		ProjectId:                 dbmodel.StringPtr(row.ProjectId),
+		ApplicationId:             dbmodel.StringPtr(row.ApplicationId),
+		ApplicationName:           row.ApplicationName,
+		VersionId:                 dbmodel.StringPtr(row.VersionId),
+		ServiceId:                 dbmodel.StringPtr(row.ServiceId),
+		EnvironmentId:             dbmodel.StringPtr(row.EnvironmentId),
+		EnvironmentTargetType:     dbmodel.StringPtr(row.EnvironmentTargetType),
+		EnvironmentTargetRevision: dbmodel.Int64Ptr(row.EnvironmentTargetRevision),
+		EnvironmentAccessId:       dbmodel.StringPtr(row.EnvironmentAccessId),
+		EnvironmentAccessRevision: dbmodel.Int64Ptr(row.EnvironmentAccessRevision),
+		SSHCredentialId:           dbmodel.StringPtr(row.SSHCredentialId),
+		SSHCredentialRevision:     dbmodel.Int64Ptr(row.SshCredentialRevision),
+		GatewayApplicationId:      dbmodel.StringPtr(row.GatewayApplicationId),
+		OptionsJSON:               dbmodel.StringPtr(row.OptionsJson),
+		EffectivePlanHash:         dbmodel.StringPtr(row.EffectivePlanHash),
+		OperationType:             row.OperationType,
+		TriggerType:               row.TriggerType,
+		CommandText:               row.CommandText,
+		Status:                    row.Status,
+		StartedAt:                 row.StartedAt,
+		FinishedAt:                dbmodel.TimePtr(row.FinishedAt),
+		DurationMs:                dbmodel.IntPtrFromNullInt64(row.DurationMs),
+		LogText:                   dbmodel.StringPtr(row.LogText),
+		ErrorMessage:              dbmodel.StringPtr(row.ErrorMessage),
+		IsRollback:                dbmodel.IntBool(row.IsRollback),
+		RollbackFromDeploymentId:  dbmodel.StringPtr(row.RollbackFromDeploymentId),
 	}
+}
+
+func translateWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if sqlcommon.IsUniqueViolation(err) {
+		return errors.Join(repository.ErrDuplicate, err)
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrMissingReference, err)
+	}
+	return sqlcommon.TranslateError(err)
+}
+
+func translateDeleteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrReferenced, err)
+	}
+	return sqlcommon.TranslateError(err)
 }

@@ -37,7 +37,14 @@ func (takeoverProjectReader) IsProjectMember(context.Context, string, string) (b
 	return true, nil
 }
 
-func takeoverTestService(t *testing.T) (Service, *stores, *sql.DB) {
+type takeoverStores struct {
+	repository.ProjectReader
+	repository.ApplicationStore
+	repository.ServiceStore
+	repository.DeploymentStore
+}
+
+func takeoverTestService(t *testing.T) (Service, *takeoverStores, *sql.DB) {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -62,7 +69,7 @@ func takeoverTestService(t *testing.T) (Service, *stores, *sql.DB) {
 			t.Fatal(err)
 		}
 	}
-	store := &stores{ProjectReader: takeoverProjectReader{}, ApplicationStore: applicationrepo.NewRepository(database), ServiceStore: servicerepo.NewRepository(database), DeploymentStore: deploymentrepo.NewRepository(database)}
+	store := &takeoverStores{ProjectReader: takeoverProjectReader{}, ApplicationStore: applicationrepo.NewRepository(database), ServiceStore: servicerepo.NewRepository(database), DeploymentStore: deploymentrepo.NewRepository(database)}
 	target := environmentport.Target{
 		Environment: model.Environment{Id: "environment-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux, TargetRevision: 1},
 		Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},

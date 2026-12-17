@@ -1332,16 +1332,18 @@ UPDATE service
 SET status = ?, version_id = COALESCE(?, version_id), updated_at = ?
 WHERE service.id = ? AND service.project_id = ?
   AND service.current_deployment_id = CAST(? AS CHAR(26))
-  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = ? AND d.service_id = service.id AND d.project_id = service.project_id AND d.status = 'running')
+  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = ? AND d.service_id = service.id AND d.project_id = service.project_id AND d.status IN (?, ?))
 `
 
 type UpdateServiceDeploymentResultParams struct {
-	Status       string         `db:"status"`
-	VersionId    sql.NullString `db:"version_id"`
-	UpdatedAt    time.Time      `db:"updated_at"`
-	Id           string         `db:"id"`
-	ProjectId    string         `db:"project_id"`
-	DeploymentId string         `db:"deployment_id"`
+	Status         string         `db:"status"`
+	VersionId      sql.NullString `db:"version_id"`
+	UpdatedAt      time.Time      `db:"updated_at"`
+	Id             string         `db:"id"`
+	ProjectId      string         `db:"project_id"`
+	DeploymentId   string         `db:"deployment_id"`
+	RunningStatus  string         `db:"running_status"`
+	FallbackStatus string         `db:"fallback_status"`
 }
 
 func (q *Queries) UpdateServiceDeploymentResult(ctx context.Context, arg UpdateServiceDeploymentResultParams) (int64, error) {
@@ -1353,6 +1355,8 @@ func (q *Queries) UpdateServiceDeploymentResult(ctx context.Context, arg UpdateS
 		arg.ProjectId,
 		arg.DeploymentId,
 		arg.DeploymentId,
+		arg.RunningStatus,
+		arg.FallbackStatus,
 	)
 	if err != nil {
 		return 0, err

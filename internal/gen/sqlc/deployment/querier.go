@@ -21,11 +21,11 @@ type Querier interface {
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
 	CreateDeployment(ctx context.Context, arg CreateDeploymentParams) error
 	DeleteDeployment(ctx context.Context, arg DeleteDeploymentParams) error
-	DeploymentById(ctx context.Context, arg DeploymentByIdParams) (DeploymentByIdRow, error)
+	DeploymentById(ctx context.Context, arg DeploymentByIdParams) (Deployment, error)
 	DeploymentStartedAt(ctx context.Context, arg DeploymentStartedAtParams) (time.Time, error)
 	LatestSuccessfulDeploymentPlanHash(ctx context.Context, arg LatestSuccessfulDeploymentPlanHashParams) (sql.NullString, error)
-	ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]ListDeploymentsRow, error)
-	SupersededDeployments(ctx context.Context, arg SupersededDeploymentsParams) ([]string, error)
+	ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]Deployment, error)
+	SupersededDeployments(ctx context.Context, arg SupersededDeploymentsParams) ([]SupersededDeploymentsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

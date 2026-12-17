@@ -1232,14 +1232,28 @@ export default {
     filterApplication: 'Filter application',
     searchPlaceholder: 'Search application',
     fields: {
+      deploymentId: 'Deployment ID',
       application: 'Application',
       service: 'Service',
       operationType: 'Operation Type',
       pullPolicy: 'Image pull policy',
       triggerType: 'Trigger Type',
+      commandText: 'Command',
       errorMessage: 'Error Message',
       startTime: 'Start Time',
+      finishTime: 'Finish Time',
       duration: 'Duration',
+    },
+    detail: {
+      title: 'Deployment Details',
+      unrecorded: 'Not recorded',
+      backToApplication: 'Back to Application',
+      backToVersions: 'Back to Versions',
+      sections: {
+        overview: 'Deployment Overview',
+        executionConfig: 'Execution Configuration',
+        operationLogs: 'Operation Logs',
+      },
     },
     dialog: {
       confirmCancel: 'Confirm Cancel',

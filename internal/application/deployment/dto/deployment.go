@@ -101,13 +101,6 @@ type RuntimeContainer struct {
 	ComponentId  string
 }
 
-// RuntimeNetwork is a small, stable projection of a Docker network.
-type RuntimeNetwork struct {
-	Id     string
-	Name   string
-	Driver string
-}
-
 // RuntimeTarget identifies one managed Compose workspace after the
 // application use case has checked ownership and application scope.
 type RuntimeTarget struct {

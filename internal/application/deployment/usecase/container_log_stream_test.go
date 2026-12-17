@@ -20,9 +20,10 @@ import (
 
 type containerStreamStore struct {
 	*runtimeQueryStore
-	mu         sync.Mutex
-	deployment model.Deployment
-	member     bool
+	mu              sync.Mutex
+	deployment      model.Deployment
+	member          bool
+	membershipCalls int
 }
 
 func (s *containerStreamStore) Deployment(context.Context, string, string) (model.Deployment, error) {
@@ -33,14 +34,16 @@ func (s *containerStreamStore) Deployment(context.Context, string, string) (mode
 func (s *containerStreamStore) IsProjectMember(context.Context, string, string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.membershipCalls++
 	return s.member, nil
 }
 
 type containerStreamRuntime struct {
-	mu       sync.Mutex
-	id       string
-	requests []deploymentport.ContainerLogRequest
-	closed   int
+	mu                sync.Mutex
+	id                string
+	containerIdsCalls int
+	requests          []deploymentport.ContainerLogRequest
+	closed            int
 }
 
 type containerStreamTargetResolver struct {
@@ -54,6 +57,7 @@ func (r *containerStreamTargetResolver) ResolveProjectTarget(context.Context, st
 func (r *containerStreamRuntime) ContainerIds(context.Context, environmentport.Target, string, string) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.containerIdsCalls++
 	if r.id == "" {
 		return nil, nil
 	}
@@ -284,5 +288,33 @@ func TestContainerLogSubscriptionRejectsChangedTarget(t *testing.T) {
 				t.Fatalf("changed target started a follower: %v", runtime.requests)
 			}
 		})
+	}
+}
+
+func TestDeploymentContainerLogStreamAvoidsFirstRoundDuplicateChecks(t *testing.T) {
+	svc, store, runtime := newContainerStreamService()
+	runtime.id = "container-1"
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	stream, err := svc.OpenDeploymentContainerLogStream(ctx, "user-1", "project-1", "deployment-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = stream.Run(ctx, func(event logdto.Event) error {
+		if event.Type == "chunk" {
+			cancel()
+		}
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("stream error = %v", err)
+	}
+	if runtime.containerIdsCalls != 1 {
+		t.Fatalf("ContainerIds calls = %d, want 1 (reused from Open on first Run iteration)", runtime.containerIdsCalls)
+	}
+	// 1 in OpenDeploymentContainerLogStream + 1 in first Run iteration (NOT 1 + 2)
+	if store.membershipCalls != 2 {
+		t.Fatalf("IsProjectMember calls = %d, want 2 (no double auth on deployment stream)", store.membershipCalls)
 	}
 }

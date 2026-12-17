@@ -6,14 +6,13 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/leoninew/pomelo-orbit/internal/common/workspacepath"
-
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
+	"github.com/leoninew/pomelo-orbit/internal/common/workspacepath"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -37,18 +36,90 @@ func NewCommandService(
 	inspector deploymentport.RuntimeInspector,
 	commands deploymentport.LifecycleCommands,
 ) Service {
-	store := &stores{
-		ProjectReader: project, ApplicationStore: application,
-		ServiceStore: service, DeploymentStore: deployment,
-	}
 	return Service{
-		project: project, application: application,
-		service: service, deployment: deployment,
-		dispatcher: dispatcher, commandStore: store, logger: logger,
-		targetResolver: targetResolver, runtime: runtime, logStore: logStore, containerLogs: containerLogs,
-		gatewayCoordinator: gatewayCoordinator, versionSelector: versionSelector, transactionRunner: transactionRunner,
-		inspector: inspector, commands: commands,
+		project:            project,
+		application:        application,
+		service:            service,
+		deployment:         deployment,
+		dispatcher:         dispatcher,
+		logger:             logger,
+		targetResolver:     targetResolver,
+		runtime:            runtime,
+		logStore:           logStore,
+		containerLogs:      containerLogs,
+		gatewayCoordinator: gatewayCoordinator,
+		versionSelector:    versionSelector,
+		transactionRunner:  transactionRunner,
+		inspector:          inspector,
+		commands:           commands,
 	}
+}
+
+type preparedDeploymentPlan struct {
+	service  model.Service
+	version  model.Version
+	plan     model.EffectiveServicePlan
+	gateway  *model.GatewayConfig
+	planHash string
+}
+
+func (s Service) prepareDeploymentPlan(ctx context.Context, projectId string, app model.Application, service model.Service, joinTraefikNetwork *bool) (preparedDeploymentPlan, error) {
+	if s.application == nil || s.service == nil {
+		return preparedDeploymentPlan{}, apperror.New(apperror.KindInternal, "deployment stores are not configured")
+	}
+	service, err := s.selectGatewayVersionForDeployment(ctx, projectId, app, service)
+	if err != nil {
+		return preparedDeploymentPlan{}, err
+	}
+	version, err := s.application.Version(ctx, projectId, service.VersionId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return preparedDeploymentPlan{}, apperror.New(apperror.KindNotFound, "Version "+service.VersionId+" not found")
+		}
+		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to load version", err)
+	}
+	components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
+	if err != nil {
+		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
+	}
+	for _, component := range components {
+		if err := validateVersionComponent(component); err != nil {
+			return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
+		}
+	}
+	overlays, err := s.service.ServiceComponentsByService(ctx, projectId, service.Id)
+	if err != nil {
+		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to load service components", err)
+	}
+	env, err := s.service.ServiceEnvByService(ctx, projectId, service.Id)
+	if err != nil {
+		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
+	}
+	plan, _, err := BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
+	if err != nil {
+		return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
+	}
+	setPlanJoinTraefikNetwork(&plan, joinTraefikNetwork)
+	gateway, err := s.gatewayForDeployment(ctx, projectId, app, plan)
+	if err != nil {
+		return preparedDeploymentPlan{}, err
+	}
+	plan.Gateway = gateway
+	setPlanJoinTraefikNetwork(&plan, joinTraefikNetwork)
+	if err := enrichGatewayPlan(&plan); err != nil {
+		return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
+	}
+	planHash, err := EffectiveServicePlanHash(plan)
+	if err != nil {
+		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to hash deployment plan", err)
+	}
+	return preparedDeploymentPlan{
+		service:  service,
+		version:  version,
+		plan:     plan,
+		gateway:  gateway,
+		planHash: planHash,
+	}, nil
 }
 
 func (s Service) deployService(ctx context.Context, userId string, projectId string, serviceId string, input deploymentdto.DeployServiceInput) (deploymentdto.DeployServiceResult, error) {
@@ -84,74 +155,40 @@ func (s Service) deployService(ctx context.Context, userId string, projectId str
 			return deploymentdto.DeployServiceResult{}, err
 		}
 	}
-	if err := s.commandStore.UpdateServiceDeploymentDirectory(ctx, projectId, service.Id, directory, target.Environment.TargetRevision); err != nil {
-		return deploymentdto.DeployServiceResult{}, err
+	if err := s.service.UpdateServiceDeploymentDirectory(ctx, projectId, service.Id, directory, target.Environment.TargetRevision); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindNotFound, "Service not found")
+		}
+		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to update service deployment directory", err)
 	}
 	service.DeploymentDirectory, service.DirectoryTargetRevision = directory, target.Environment.TargetRevision
-	service, err = s.selectGatewayVersionForDeployment(ctx, projectId, app, service)
+	prepared, err := s.prepareDeploymentPlan(ctx, projectId, app, service, input.JoinTraefikNetwork)
 	if err != nil {
 		return deploymentdto.DeployServiceResult{}, err
 	}
-	version, err := s.commandStore.Version(ctx, projectId, service.VersionId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindNotFound, "Version "+service.VersionId+" not found")
-		}
-		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load version", err)
-	}
-	components, err := s.commandStore.VersionComponentsByVersion(ctx, projectId, version.Id)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
-	}
-	for _, component := range components {
-		if err := validateVersionComponent(component); err != nil {
-			return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindValidation, err.Error())
-		}
-	}
-	overlays, err := s.commandStore.ServiceComponentsByService(ctx, projectId, service.Id)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load service components", err)
-	}
-	env, err := s.commandStore.ServiceEnvByService(ctx, projectId, service.Id)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
-	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindValidation, err.Error())
-	}
-	setPlanJoinTraefikNetwork(&plan, input.JoinTraefikNetwork)
-	gateway, err := s.gatewayForDeployment(ctx, projectId, app, plan)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, err
-	}
-	plan.Gateway = gateway
-	setPlanJoinTraefikNetwork(&plan, input.JoinTraefikNetwork)
-	if err := enrichGatewayPlan(&plan); err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindValidation, err.Error())
-	}
-	planHash, err := EffectiveServicePlanHash(plan)
-	if err != nil {
-		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to hash deployment plan", err)
-	}
-	deployment := newDeployment(projectId, app, "deploy")
-	deployment.WorkingDirectory = &directory
-	deployment.VersionId = &version.Id
-	forceRecreate := input.ForceRecreate || isGatewayCarrier(plan)
-	opts := deploymentdto.DeployOptionsJSON{
-		ForceRecreate:      forceRecreate,
-		PullPolicy:         pullPolicy,
-		JoinTraefikNetwork: deploymentJoinTraefikNetwork(plan), GatewayConfig: cloneGatewayConfig(gateway),
-	}
-	applyDeploymentTargetSnapshot(&deployment, target, gateway)
-	if err := setDeploymentOptions(&deployment, opts); err != nil {
-		return deploymentdto.DeployServiceResult{}, err
+	service = prepared.service
+	if s.commands == nil {
+		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindInternal, "deployment lifecycle commands are not configured")
 	}
 	if s.dispatcher == nil {
 		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindInternal, "deployment dispatcher is not configured")
 	}
+	deployment := newDeployment(projectId, app, "deploy")
+	deployment.WorkingDirectory = &directory
+	deployment.VersionId = &prepared.version.Id
+	forceRecreate := input.ForceRecreate || isGatewayCarrier(prepared.plan)
+	opts := deploymentdto.DeployOptionsJSON{
+		ForceRecreate:      forceRecreate,
+		PullPolicy:         pullPolicy,
+		JoinTraefikNetwork: deploymentJoinTraefikNetwork(prepared.plan),
+		GatewayConfig:      cloneGatewayConfig(prepared.gateway),
+	}
+	applyDeploymentTargetSnapshot(&deployment, target, prepared.gateway)
+	if err := setDeploymentOptions(&deployment, opts); err != nil {
+		return deploymentdto.DeployServiceResult{}, err
+	}
 	deployment.ServiceId = &service.Id
-	deployment.EffectivePlanHash = &planHash
+	deployment.EffectivePlanHash = &prepared.planHash
 	deployment.CommandText = s.commands.DeployDescription(service.Code, deploymentport.DeploySettings{PullPolicy: opts.PullPolicy, ForceRecreate: forceRecreate})
 	if err := s.createCurrentDeployment(ctx, projectId, deployment); err != nil {
 		return deploymentdto.DeployServiceResult{}, apperror.Wrap(apperror.KindInternal, "Failed to create deployment", err)
@@ -179,6 +216,12 @@ func (s Service) stopApplication(ctx context.Context, userId string, projectId s
 	if err != nil {
 		return "", err
 	}
+	if s.commands == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment lifecycle commands are not configured")
+	}
+	if s.dispatcher == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment dispatcher is not configured")
+	}
 	deployment := newDeployment(projectId, app, "stop")
 	deployment.WorkingDirectory = &location.Directory
 	deployment.ServiceId = &service.Id
@@ -189,9 +232,6 @@ func (s Service) stopApplication(ctx context.Context, userId string, projectId s
 		return "", err
 	}
 	deployment.CommandText = s.commands.StopDescription(service.Code, input.RemoveVolumes)
-	if s.dispatcher == nil {
-		return "", apperror.New(apperror.KindInternal, "deployment dispatcher is not configured")
-	}
 	if err := s.createCurrentDeployment(ctx, projectId, deployment); err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to create deployment", err)
 	}
@@ -219,58 +259,33 @@ func (s Service) restartApplication(ctx context.Context, userId string, projectI
 		return "", err
 	}
 	service.DeploymentDirectory, service.DirectoryTargetRevision = location.Directory, target.Environment.TargetRevision
-	version, err := s.commandStore.Version(ctx, projectId, service.VersionId)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to load version", err)
-	}
-	components, err := s.commandStore.VersionComponentsByVersion(ctx, projectId, version.Id)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
-	}
-	overlays, err := s.commandStore.ServiceComponentsByService(ctx, projectId, service.Id)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to load service components", err)
-	}
-	env, err := s.commandStore.ServiceEnvByService(ctx, projectId, service.Id)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
-	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
-	if err != nil {
-		return "", apperror.New(apperror.KindValidation, err.Error())
-	}
-	setPlanJoinTraefikNetwork(&plan, nil)
-	gateway, err := s.gatewayForDeployment(ctx, projectId, app, plan)
+	prepared, err := s.prepareDeploymentPlan(ctx, projectId, app, service, nil)
 	if err != nil {
 		return "", err
 	}
-	plan.Gateway = gateway
-	setPlanJoinTraefikNetwork(&plan, nil)
-	if err := enrichGatewayPlan(&plan); err != nil {
-		return "", apperror.New(apperror.KindValidation, err.Error())
+	service = prepared.service
+	if s.commands == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment lifecycle commands are not configured")
 	}
-	planHash, err := EffectiveServicePlanHash(plan)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to hash deployment plan", err)
+	if s.dispatcher == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment dispatcher is not configured")
 	}
 	deployment := newDeployment(projectId, app, "restart")
 	deployment.WorkingDirectory = &location.Directory
 	deployment.ServiceId = &service.Id
-	deployment.VersionId = &version.Id
+	deployment.VersionId = &prepared.version.Id
 	restartOptions := deploymentdto.DeployOptionsJSON{
-		ForceRecreate:      isGatewayCarrier(plan),
-		PullPolicy:         deploymentPullPolicy(plan),
-		JoinTraefikNetwork: deploymentJoinTraefikNetwork(plan), GatewayConfig: cloneGatewayConfig(gateway),
+		ForceRecreate:      isGatewayCarrier(prepared.plan),
+		PullPolicy:         deploymentPullPolicy(prepared.plan),
+		JoinTraefikNetwork: deploymentJoinTraefikNetwork(prepared.plan),
+		GatewayConfig:      cloneGatewayConfig(prepared.gateway),
 	}
-	applyDeploymentTargetSnapshot(&deployment, target, gateway)
+	applyDeploymentTargetSnapshot(&deployment, target, prepared.gateway)
 	if err := setDeploymentOptions(&deployment, restartOptions); err != nil {
 		return "", err
 	}
-	deployment.EffectivePlanHash = &planHash
+	deployment.EffectivePlanHash = &prepared.planHash
 	deployment.CommandText = s.commands.DeployDescription(service.Code, deploymentport.DeploySettings{PullPolicy: restartOptions.PullPolicy, ForceRecreate: restartOptions.ForceRecreate})
-	if s.dispatcher == nil {
-		return "", apperror.New(apperror.KindInternal, "deployment dispatcher is not configured")
-	}
 	if err := s.createCurrentDeployment(ctx, projectId, deployment); err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to create deployment", err)
 	}
@@ -281,16 +296,20 @@ func (s Service) restartApplication(ctx context.Context, userId string, projectI
 }
 
 func (s Service) loadApplicationForUser(ctx context.Context, userId string, projectId string, applicationId string) (model.Application, error) {
-	if s.commandStore == nil {
-		return model.Application{}, apperror.New(apperror.KindInternal, "deployment command store is not configured")
-	}
 	if projectId == "" {
 		return model.Application{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureCommandProjectMembership(ctx, projectId, userId); err != nil {
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.Application{}, err
 	}
-	app, err := s.commandStore.Application(ctx, projectId, applicationId)
+	return s.loadApplication(ctx, projectId, applicationId)
+}
+
+func (s Service) loadApplication(ctx context.Context, projectId string, applicationId string) (model.Application, error) {
+	if s.application == nil {
+		return model.Application{}, apperror.New(apperror.KindInternal, "deployment application store is not configured")
+	}
+	app, err := s.application.Application(ctx, projectId, applicationId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.Application{}, apperror.New(apperror.KindNotFound, "Application "+applicationId+" not found")
@@ -305,7 +324,10 @@ func (s Service) resolveServiceTarget(ctx context.Context, projectId, applicatio
 	if serviceId == "" {
 		return model.Service{}, apperror.New(apperror.KindValidation, "service_id is required")
 	}
-	service, err := s.commandStore.Service(ctx, projectId, serviceId)
+	if s.service == nil {
+		return model.Service{}, apperror.New(apperror.KindInternal, "deployment service store is not configured")
+	}
+	service, err := s.service.Service(ctx, projectId, serviceId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.Service{}, apperror.New(apperror.KindNotFound, "Service not found")
@@ -319,17 +341,26 @@ func (s Service) resolveServiceTarget(ctx context.Context, projectId, applicatio
 }
 
 func (s Service) serviceForUser(ctx context.Context, userId string, projectId string, serviceId string) (model.Service, model.Application, error) {
+	if projectId == "" {
+		return model.Service{}, model.Application{}, apperror.New(apperror.KindValidation, "project_id is required")
+	}
 	if serviceId == "" {
 		return model.Service{}, model.Application{}, apperror.New(apperror.KindValidation, "service_id is required")
 	}
-	service, err := s.commandStore.Service(ctx, projectId, serviceId)
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+		return model.Service{}, model.Application{}, err
+	}
+	if s.service == nil {
+		return model.Service{}, model.Application{}, apperror.New(apperror.KindInternal, "deployment service store is not configured")
+	}
+	service, err := s.service.Service(ctx, projectId, serviceId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.Service{}, model.Application{}, apperror.New(apperror.KindNotFound, "Service not found")
 		}
 		return model.Service{}, model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to load service", err)
 	}
-	app, err := s.loadApplicationForUser(ctx, userId, projectId, service.ApplicationId)
+	app, err := s.loadApplication(ctx, projectId, service.ApplicationId)
 	if err != nil {
 		return model.Service{}, model.Application{}, err
 	}
@@ -350,23 +381,6 @@ func deploymentPullPolicy(plan model.EffectiveServicePlan) string {
 		return "never"
 	}
 	return "missing"
-}
-
-func (s Service) ensureCommandProjectMembership(ctx context.Context, projectId string, userId string) error {
-	if _, err := s.commandStore.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.commandStore.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
 }
 
 func newDeployment(projectId string, app model.Application, operationType string) model.Deployment {

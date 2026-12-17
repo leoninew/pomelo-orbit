@@ -89,4 +89,23 @@ describe('deployment directory', () => {
       scope.stop();
     }
   });
+
+  it('clears platform on reset when switching across projects', async () => {
+    vi.mocked(projectEnvironmentApi.get).mockResolvedValue(environment);
+    const scope = effectScope();
+    const form = scope.run(() => useDeploymentDirectory(() => 'project-1'));
+    if (!form) {
+      throw new Error('Deployment directory scope is inactive');
+    }
+    try {
+      expect(await form.load('project-1', snapshot, 'api')).toBe(true);
+      expect(form.state.platform).toBe('windows');
+
+      form.reset();
+      expect(form.state.platform).toBe('');
+      expect(form.state.ready).toBe(false);
+    } finally {
+      scope.stop();
+    }
+  });
 });

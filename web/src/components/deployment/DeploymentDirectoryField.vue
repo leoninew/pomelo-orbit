@@ -11,7 +11,7 @@
       :class="{ 'app-input-error': error }"
       :aria-invalid="Boolean(error)"
       :aria-describedby="error ? id + '-error' : undefined"
-      @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+      @update:model-value="emit('update:modelValue', $event)"
     />
     <p v-if="error" :id="id + '-error'" class="app-field-error" role="alert">{{ error }}</p>
     <p v-if="directoryChanged" class="app-field-warning" role="status">

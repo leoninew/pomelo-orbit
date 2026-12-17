@@ -1200,14 +1200,28 @@ export default {
     filterApplication: '筛选应用',
     searchPlaceholder: '搜索应用',
     fields: {
+      deploymentId: '部署 ID',
       application: '应用',
       service: '服务',
       operationType: '操作类型',
       pullPolicy: '镜像拉取策略',
       triggerType: '触发方式',
+      commandText: '执行命令',
       errorMessage: '错误信息',
       startTime: '开始时间',
+      finishTime: '完成时间',
       duration: '耗时',
+    },
+    detail: {
+      title: '部署详情',
+      unrecorded: '未记录',
+      backToApplication: '返回应用',
+      backToVersions: '返回版本',
+      sections: {
+        overview: '部署概况',
+        executionConfig: '执行配置',
+        operationLogs: '操作日志',
+      },
     },
     dialog: {
       confirmCancel: '确认取消',

@@ -354,7 +354,7 @@ UPDATE service
 SET status = sqlc.arg(status), version_id = COALESCE(sqlc.narg(version_id), version_id), updated_at = sqlc.arg(updated_at)
 WHERE service.id = sqlc.arg(id) AND service.project_id = sqlc.arg(project_id)
   AND service.current_deployment_id = CAST(sqlc.arg(deployment_id) AS CHAR(26))
-  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = sqlc.arg(deployment_id) AND d.service_id = service.id AND d.project_id = service.project_id AND d.status = 'running');
+  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = sqlc.arg(deployment_id) AND d.service_id = service.id AND d.project_id = service.project_id AND d.status IN (sqlc.arg(running_status), sqlc.arg(fallback_status)));
 
 -- name: ReconcileServiceAfterCancellation :execrows
 UPDATE service SET status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)

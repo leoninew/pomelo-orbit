@@ -226,15 +226,19 @@ func TestForwardStartPassesPortMappingToApplication(t *testing.T) {
 }
 
 func TestForwardStartRequiresPairedPortsBeforeOpeningServices(t *testing.T) {
-	command := NewCommand(Dependencies{Open: func(context.Context) (Services, func(), error) {
-		t.Error("opened business services for an invalid port mapping")
-		return Services{}, nil, errors.New("unexpected open")
-	}})
-	command.SetErr(io.Discard)
-	command.SetArgs([]string{"env", "forward", "start", "--project", "prod", "-p", "15432"})
-	var exit *ExitError
-	if err := command.Execute(); !errors.As(err, &exit) || exit.Code != 2 {
-		t.Fatalf("wrong mapping error: %v", err)
+	for _, spec := range []string{"15432", "0:5432", "65536:5432", "15432:0", "15432:65536", "-1:5432", "15432:-5"} {
+		t.Run(spec, func(t *testing.T) {
+			command := NewCommand(Dependencies{Open: func(context.Context) (Services, func(), error) {
+				t.Error("opened business services for an invalid port mapping")
+				return Services{}, nil, errors.New("unexpected open")
+			}})
+			command.SetErr(io.Discard)
+			command.SetArgs([]string{"env", "forward", "start", "--project", "prod", "-p", spec})
+			var exit *ExitError
+			if err := command.Execute(); !errors.As(err, &exit) || exit.Code != 2 {
+				t.Fatalf("port %q wrong mapping error: %v", spec, err)
+			}
+		})
 	}
 }
 

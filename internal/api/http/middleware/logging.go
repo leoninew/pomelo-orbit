@@ -154,7 +154,9 @@ func shouldSkipBodyLogging(path string) bool {
 		"/api/auth/csrf-token",
 		"/api/auth/google/callback",
 		"/api/auth/password",
-		"/api/auth/mcp-access-token":
+		"/api/auth/mcp-access-token",
+		"/api/environment/terminal/ticket",
+		"/api/environment/terminal":
 		return true
 	}
 	return strings.HasPrefix(path, "/api/repository-credential/") ||
@@ -163,7 +165,12 @@ func shouldSkipBodyLogging(path string) bool {
 
 func sanitizedRequestURI(r *http.Request) string {
 	uri := r.URL.RequestURI()
-	if (r.URL.Path != "/google/callback" && r.URL.Path != "/api/auth/google/callback") || r.URL.RawQuery == "" {
+	if r.URL.RawQuery == "" {
+		return uri
+	}
+	isGoogleCallback := r.URL.Path == "/google/callback" || r.URL.Path == "/api/auth/google/callback"
+	isTerminalConnect := r.URL.Path == "/api/environment/terminal"
+	if !isGoogleCallback && !isTerminalConnect {
 		return uri
 	}
 	parts := strings.Split(r.URL.RawQuery, "&")
@@ -174,7 +181,9 @@ func sanitizedRequestURI(r *http.Request) string {
 		if err != nil {
 			decodedKey = key
 		}
-		if strings.EqualFold(decodedKey, "code") || strings.EqualFold(decodedKey, "state") {
+		shouldMask := (isGoogleCallback && (strings.EqualFold(decodedKey, "code") || strings.EqualFold(decodedKey, "state"))) ||
+			(isTerminalConnect && strings.EqualFold(decodedKey, "ticket"))
+		if shouldMask {
 			if hasVal {
 				parts[i] = key + "=" + privateKeyMask
 			} else {

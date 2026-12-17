@@ -5,7 +5,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/aymanbagabas/go-pty"
@@ -65,12 +68,14 @@ func startTerminalProcess(terminal pty.Pty, directory string) (terminalProcess, 
 	startup.Cb = uint32(unsafe.Sizeof(startup))
 	startup.ProcThreadAttributeList = attributes.List()
 	var process windows.ProcessInformation
-	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_SUSPENDED)
-	// A nil environment inherits Orbit's complete environment.
-	if err := windows.CreateProcess(application, commandLine, nil, nil, false, flags, nil, cwd, &startup.StartupInfo, &process); err != nil {
+	envBlock := windowsEnvironmentBlock(sanitizedTerminalEnv(os.Environ()))
+	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT)
+	if err := windows.CreateProcess(application, commandLine, nil, nil, false, flags, &envBlock[0], cwd, &startup.StartupInfo, &process); err != nil {
+		runtime.KeepAlive(envBlock)
 		_ = windows.CloseHandle(job)
 		return nil, err
 	}
+	runtime.KeepAlive(envBlock)
 	defer func() { _ = windows.CloseHandle(process.Thread) }()
 	cleanup := func() {
 		_ = windows.TerminateProcess(process.Process, 1)
@@ -125,4 +130,19 @@ func finishTerminalOutput(s *localTerminal) { s.closePty() }
 
 func terminalOutputEnded(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, os.ErrClosed) || errors.Is(err, windows.ERROR_BROKEN_PIPE)
+}
+
+func windowsEnvironmentBlock(env []string) []uint16 {
+	var block []uint16
+	for _, entry := range env {
+		if entry == "" || strings.ContainsRune(entry, 0) {
+			continue
+		}
+		block = append(block, utf16.Encode([]rune(entry))...)
+		block = append(block, 0)
+	}
+	if len(block) == 0 {
+		return []uint16{0, 0}
+	}
+	return append(block, 0)
 }

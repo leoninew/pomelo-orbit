@@ -63,12 +63,13 @@
         v-if="detail"
         class="shrink-0 break-words text-sm"
         :class="status === 'failed' ? 'text-destructive' : 'text-muted-foreground'"
-        role="status"
+        :role="status === 'failed' ? 'alert' : 'status'"
       >
         {{ detail }}
       </p>
       <div
         ref="terminalElement"
+        role="region"
         class="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-background p-2"
         :aria-label="t('project.environment.terminal.title')"
       />
@@ -87,6 +88,13 @@
   import AppDrawer from '@/components/ui/AppDrawer.vue';
   import { useTheme } from '@/composables/useTheme';
   import { buildApiUrl } from '@/config';
+  import { isAbortError } from '@/utils/request';
+
+  const MIN_COLS = 1;
+  const MAX_COLS = 500;
+  const MIN_ROWS = 1;
+  const MAX_ROWS = 200;
+  const textEncoder = new TextEncoder();
 
   const props = defineProps<{
     open: boolean;
@@ -148,23 +156,59 @@
   );
   const detail = ref('');
   let socket: WebSocket | undefined;
+  let ticketAbortController: AbortController | undefined;
   let terminal: Terminal | undefined;
   let terminalContainer: HTMLDivElement | undefined;
   let fitAddon: FitAddon | undefined;
+  let dataListener: { dispose(): void } | undefined;
   let observer: ResizeObserver | undefined;
+  let fitFrameId: number | undefined;
+  let lastSentSize: { cols: number; rows: number } | undefined;
   let connectionTimer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
+
+  function clampDimension(value: number, min: number, max: number): number {
+    if (!Number.isFinite(value)) {
+      return min;
+    }
+    return Math.min(max, Math.max(min, Math.trunc(value)));
+  }
 
   function clearConnectionTimer() {
     clearTimeout(connectionTimer);
     connectionTimer = undefined;
   }
 
+  function cancelScheduledFit() {
+    if (fitFrameId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(fitFrameId);
+    }
+    fitFrameId = undefined;
+  }
+
+  function closeSocket(target?: WebSocket) {
+    if (!target) {
+      return;
+    }
+    target.onopen = null;
+    target.onmessage = null;
+    target.onerror = null;
+    target.onclose = null;
+    if (target.readyState === WebSocket.CONNECTING || target.readyState === WebSocket.OPEN) {
+      target.close();
+    }
+  }
+
   function disconnect() {
     clearConnectionTimer();
+    cancelScheduledFit();
+    ticketAbortController?.abort();
+    ticketAbortController = undefined;
     generation++;
-    socket?.close();
+    lastSentSize = undefined;
+    const currentSocket = socket;
     socket = undefined;
+    closeSocket(currentSocket);
     status.value = 'disconnected';
     detail.value = '';
   }
@@ -173,21 +217,61 @@
     disconnect();
     observer?.disconnect();
     observer = undefined;
+    dataListener?.dispose();
+    dataListener = undefined;
+    fitAddon?.dispose();
+    fitAddon = undefined;
     terminal?.dispose();
     terminal = undefined;
-    fitAddon = undefined;
     terminalContainer?.remove();
     terminalContainer = undefined;
   }
 
+  function isElementVisible(element: HTMLElement): boolean {
+    const rect = element.getBoundingClientRect();
+    const width = element.clientWidth || rect.width;
+    const height = element.clientHeight || rect.height;
+    return width > 0 && height > 0;
+  }
+
   function fit() {
-    if (!props.open || !terminal || !fitAddon || !terminalElement.value) {
+    if (
+      !props.open ||
+      !terminal ||
+      !fitAddon ||
+      !terminalElement.value ||
+      !isElementVisible(terminalElement.value)
+    ) {
       return;
     }
-    fitAddon.fit();
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows }));
+    try {
+      fitAddon.fit();
+    } catch {
+      return;
     }
+    const cols = clampDimension(terminal.cols, MIN_COLS, MAX_COLS);
+    const rows = clampDimension(terminal.rows, MIN_ROWS, MAX_ROWS);
+    if (
+      socket?.readyState === WebSocket.OPEN &&
+      (!lastSentSize || lastSentSize.cols !== cols || lastSentSize.rows !== rows)
+    ) {
+      lastSentSize = { cols, rows };
+      socket.send(JSON.stringify({ type: 'resize', cols, rows }));
+    }
+  }
+
+  function scheduleFit() {
+    if (!props.open || fitFrameId !== undefined) {
+      return;
+    }
+    if (typeof requestAnimationFrame !== 'function') {
+      fit();
+      return;
+    }
+    fitFrameId = requestAnimationFrame(() => {
+      fitFrameId = undefined;
+      fit();
+    });
   }
 
   async function connect() {
@@ -212,30 +296,45 @@
       terminalContainer.className = 'h-full w-full';
       terminalElement.value.append(terminalContainer);
       terminal.open(terminalContainer);
-      terminal.onData((value) => {
+      dataListener = terminal.onData((value) => {
         if (!props.open || status.value !== 'connected' || socket?.readyState !== WebSocket.OPEN) {
           return;
         }
-        const data = new TextEncoder().encode(value);
+        const data = textEncoder.encode(value);
         for (let offset = 0; offset < data.length; offset += 16 * 1024) {
           socket.send(data.subarray(offset, offset + 16 * 1024));
         }
       });
-      observer = new ResizeObserver(fit);
-      observer.observe(terminalElement.value);
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(scheduleFit);
+        observer.observe(terminalElement.value);
+      }
     }
     terminal.reset();
     fit();
+    const controller = new AbortController();
+    ticketAbortController = controller;
     try {
-      const { ticket } = await projectEnvironmentApi.terminalTicket(props.projectId);
+      const { ticket } = await projectEnvironmentApi.terminalTicket(
+        props.projectId,
+        controller.signal
+      );
+      if (ticketAbortController === controller) {
+        ticketAbortController = undefined;
+      }
       if (current !== generation) {
         return;
+      }
+      const trimmedTicket = ticket?.trim() ?? '';
+      if (!trimmedTicket) {
+        throw new Error(t('project.environment.terminal.connectionFailed'));
       }
       const url = new URL(buildApiUrl('/api/environment/terminal'), window.location.href);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       url.searchParams.set('project_id', props.projectId);
-      const connection = new WebSocket(url, ['orbit-terminal-v1', `ticket.${ticket}`]);
+      const connection = new WebSocket(url, ['orbit-terminal-v1', `ticket.${trimmedTicket}`]);
       socket = connection;
+      lastSentSize = undefined;
       connection.binaryType = 'arraybuffer';
       connectionTimer = setTimeout(() => {
         if (current !== generation) {
@@ -270,8 +369,13 @@
           } else if (control.type === 'exit') {
             detail.value = t('project.environment.terminal.exited', { code: control.code ?? 0 });
           } else if (control.type === 'connection_failed') {
+            clearConnectionTimer();
             status.value = 'failed';
             detail.value = t('project.environment.terminal.connectionFailed');
+            if (socket === connection) {
+              socket = undefined;
+            }
+            closeSocket(connection);
           } else if (
             control.type === 'idle_timeout' ||
             control.type === 'access_or_target_changed' ||
@@ -280,8 +384,13 @@
             detail.value = t(`project.environment.terminal.${control.type}`);
           }
         } catch {
+          clearConnectionTimer();
           status.value = 'failed';
           detail.value = t('project.environment.terminal.connectionFailed');
+          if (socket === connection) {
+            socket = undefined;
+          }
+          closeSocket(connection);
         }
       };
       connection.onerror = () => {
@@ -296,20 +405,32 @@
       connection.onclose = () => {
         if (current === generation) {
           clearConnectionTimer();
-          socket = undefined;
-          if (status.value !== 'failed') {
+          lastSentSize = undefined;
+          if (socket === connection) {
+            socket = undefined;
+          }
+          if (status.value === 'connecting') {
+            status.value = 'failed';
+            if (!detail.value) {
+              detail.value = t('project.environment.terminal.connectionFailed');
+            }
+          } else if (status.value !== 'failed') {
             status.value = 'disconnected';
           }
         }
       };
     } catch (error) {
-      if (current === generation) {
-        status.value = 'failed';
-        detail.value =
-          error instanceof Error
-            ? error.message
-            : t('project.environment.terminal.connectionFailed');
+      if (ticketAbortController === controller) {
+        ticketAbortController = undefined;
       }
+      if (current !== generation || isAbortError(error)) {
+        return;
+      }
+      status.value = 'failed';
+      detail.value =
+        error instanceof Error && error.message
+          ? error.message
+          : t('project.environment.terminal.connectionFailed');
     }
   }
 
@@ -327,6 +448,7 @@
       }
       observer?.disconnect();
       if (!open || !element) {
+        cancelScheduledFit();
         terminal?.blur();
         if (!element) {
           terminalContainer?.remove();
@@ -342,7 +464,9 @@
       }
       observer?.observe(element);
       fit();
-      terminal.focus();
+      if (status.value === 'connected') {
+        terminal.focus();
+      }
     },
     { immediate: true, flush: 'post' }
   );

@@ -17,6 +17,10 @@ func (h Handler) IssueTerminalTicket(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if h.terminal == nil {
+		transport.WriteStatusError(c, http.StatusServiceUnavailable, "Terminal service is not configured")
+		return
+	}
 	ticket, err := h.terminal.IssueTicket(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")))
 	if err != nil {
 		transport.WriteError(c, err)
@@ -27,6 +31,10 @@ func (h Handler) IssueTerminalTicket(c *gin.Context) {
 }
 
 func (h Handler) ConnectTerminal(c *gin.Context) {
+	if h.terminal == nil || h.runner == nil {
+		transport.WriteStatusError(c, http.StatusServiceUnavailable, "Terminal service is not configured")
+		return
+	}
 	projectId := strings.TrimSpace(c.Query("project_id"))
 	token := terminalTicketProtocol(c.Request.Header.Values("Sec-WebSocket-Protocol"))
 	if token == "" || projectId == "" {

@@ -94,4 +94,20 @@ describe('projectEnvironmentApi', () => {
       params: { project_id: 'project-1' },
     });
   });
+
+  it('forwards optional AbortSignal for get and terminalTicket when provided', async () => {
+    const controller = new AbortController();
+
+    await projectEnvironmentApi.get('project-1', controller.signal);
+    expect(request.get).toHaveBeenCalledWith('/api/environment', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+
+    await projectEnvironmentApi.terminalTicket('project-1', controller.signal);
+    expect(request.post).toHaveBeenCalledWith('/api/environment/terminal/ticket', undefined, {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+  });
 });

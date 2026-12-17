@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,6 +18,14 @@ import (
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+)
+
+var (
+	cliTerminalConnectLimit = environmentsvc.TerminalConnectLimit
+	cliGetTermSize          = term.GetSize
+	cliMakeTermRaw          = term.MakeRaw
+	cliRestoreTerm          = term.Restore
+	cliEnableTermOutput     = enableTerminalOutput
 )
 
 func sshCommand(deps Dependencies) *cobra.Command {
@@ -41,12 +50,18 @@ func sshCommand(deps Dependencies) *cobra.Command {
 				return failure(command, err, false)
 			}
 		}
-		return runTerminal(command.Context(), services, project, access, input, output)
+		if err := runTerminal(command.Context(), services, project, access, input, output); err != nil {
+			return failure(command, err, false)
+		}
+		return nil
 	}
 	return command
 }
 
 func selectProject(ctx context.Context, services Services, input io.Reader, output io.Writer) (string, error) {
+	if services.Access == nil {
+		return "", errors.New("environment access service is not configured")
+	}
 	projects, err := services.Access.List(ctx, services.ActorId)
 	if err != nil {
 		return "", err
@@ -88,64 +103,159 @@ func selectProject(ctx context.Context, services Services, input io.Reader, outp
 	return projects[selected-1].Code, nil
 }
 
-func runTerminal(ctx context.Context, services Services, project string, access string, input, output *os.File) error {
-	grant, release, err := services.Access.AcquireTerminal(ctx, services.ActorId, project, access)
-	if err != nil {
-		return &ExitError{Code: 255, Err: err}
+func clampTerminalSize(columns, rows int) (int, int) {
+	if columns < 1 {
+		columns = 1
+	} else if columns > 500 {
+		columns = 500
 	}
-	defer release()
-	ctx, cancel := context.WithTimeout(ctx, environmentsvc.TerminalSessionLimit)
-	defer cancel()
-	columns, rows, err := term.GetSize(int(output.Fd()))
+	if rows < 1 {
+		rows = 1
+	} else if rows > 200 {
+		rows = 200
+	}
+	return columns, rows
+}
+
+type terminalSessionApp interface {
+	ConfirmConnection(context.Context, environmentsvc.TerminalGrant, string) (environmentsvc.TerminalGrant, error)
+	ValidateSession(context.Context, environmentsvc.TerminalGrant) error
+	MonitorSession(context.Context, environmentsvc.TerminalGrant, func() time.Time) string
+}
+
+func runTerminal(ctx context.Context, services Services, project string, access string, input, output *os.File) error {
+	if services.Terminal == nil {
+		return &ExitError{Code: 255, Err: errors.New("terminal dependencies are not configured")}
+	}
+	return runTerminalWithApp(ctx, services.ActorId, services.Access, services.Terminal, services.TerminalRunner, project, access, input, output)
+}
+
+func runTerminalWithApp(ctx context.Context, actorId string, accessSvc EnvironmentAccess, terminalApp terminalSessionApp, runner environmentport.TerminalRunner, project string, access string, input, output *os.File) error {
+	if accessSvc == nil || terminalApp == nil || runner == nil || input == nil || output == nil {
+		return &ExitError{Code: 255, Err: errors.New("terminal dependencies are not configured")}
+	}
+	grant, release, err := accessSvc.AcquireTerminal(ctx, actorId, project, access)
 	if err != nil {
 		return err
 	}
-	connectTimer := time.AfterFunc(environmentsvc.TerminalConnectLimit, cancel)
-	defer connectTimer.Stop()
-	session, err := services.TerminalRunner.StartTerminal(ctx, grant.Target, columns, rows)
+	defer release()
+
+	ctx, cancel := context.WithTimeout(ctx, environmentsvc.TerminalSessionLimit)
+	defer cancel()
+
+	rawCols, rawRows, err := cliGetTermSize(int(output.Fd()))
 	if err != nil {
+		return err
+	}
+	columns, rows := clampTerminalSize(rawCols, rawRows)
+
+	sessionCtx, cancelSession := context.WithCancel(ctx)
+	defer cancelSession()
+	connectCtx, connectCancel := context.WithTimeout(ctx, cliTerminalConnectLimit)
+	stopConnectTimeout := context.AfterFunc(connectCtx, cancelSession)
+
+	session, err := runner.StartTerminal(sessionCtx, grant.Target, columns, rows)
+	if err != nil {
+		stopConnectTimeout()
+		connectCancel()
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return context.Canceled
+		}
 		return &ExitError{Code: 255, Err: errors.New("SSH connection or authentication failed")}
 	}
-	defer func() { _ = session.Close() }()
+	var closeSessionOnce sync.Once
+	closeSession := func() {
+		closeSessionOnce.Do(func() {
+			_ = session.Close()
+		})
+	}
+	defer closeSession()
+
 	fingerprint := ""
 	if metadata, ok := session.(environmentport.TerminalHostKey); ok {
 		fingerprint = metadata.HostKeyFingerprint()
 	}
-	grant, err = services.Terminal.ConfirmConnection(ctx, grant, fingerprint)
-	if err != nil {
+	grant, err = terminalApp.ConfirmConnection(connectCtx, grant, fingerprint)
+	if err != nil || !stopConnectTimeout() {
+		connectCancel()
+		closeSession()
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return context.Canceled
+		}
+		if err == nil {
+			err = errors.New("SSH connection timed out")
+		}
 		return &ExitError{Code: 255, Err: err}
 	}
-	connectTimer.Stop()
-	restoreOutput, err := enableTerminalOutput(output)
+	connectCancel()
+
+	restoreOutput, err := cliEnableTermOutput(output)
 	if err != nil {
 		return err
 	}
-	defer restoreOutput()
-	raw, err := term.MakeRaw(int(input.Fd()))
+	raw, err := cliMakeTermRaw(int(input.Fd()))
 	if err != nil {
+		restoreOutput()
 		return err
 	}
-	defer func() { _ = term.Restore(int(input.Fd()), raw) }()
+
+	var restoreOnce sync.Once
+	restoreTerminal := func() {
+		restoreOnce.Do(func() {
+			_ = cliRestoreTerm(int(input.Fd()), raw)
+			restoreOutput()
+		})
+	}
+
 	var activity atomic.Int64
 	activity.Store(time.Now().UnixNano())
-	events := make(chan error, 3)
+	events := make(chan error, 8)
 	report := func(err error) {
 		select {
 		case events <- err:
-		case <-ctx.Done():
+		default:
 		}
 	}
+
+	var wg sync.WaitGroup
+	runWorker := func(fn func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					report(fmt.Errorf("terminal worker panicked: %v", recovered))
+				}
+			}()
+			fn()
+		}()
+	}
+
+	defer func() {
+		restoreTerminal()
+		cancel()
+		cancelSession()
+		closeSession()
+		wg.Wait()
+	}()
+
 	outputDone := make(chan struct{})
-	go func() {
+	runWorker(func() {
 		defer close(outputDone)
 		_, err := io.Copy(activityWriter{output, &activity}, session.Output())
 		if err != nil && ctx.Err() == nil {
 			report(err)
 		}
-	}()
+	})
+
 	// This reads the process-owned TTY. The CLI process ends with this shell;
 	// the remote streams and terminal mode are closed/restored before it exits.
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				report(fmt.Errorf("terminal input panicked: %v", recovered))
+			}
+		}()
 		buffer := make([]byte, 4096)
 		for {
 			n, readErr := input.Read(buffer)
@@ -159,7 +269,7 @@ func runTerminal(ctx context.Context, services Services, project string, access 
 			}
 			if len(data) != 0 {
 				checkCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				err := services.Terminal.ValidateSession(checkCtx, grant)
+				err := terminalApp.ValidateSession(checkCtx, grant)
 				stop()
 				if err == nil {
 					_, err = session.Input().Write(data)
@@ -176,16 +286,15 @@ func runTerminal(ctx context.Context, services Services, project string, access 
 			}
 		}
 	}()
-	monitorDone := make(chan struct{})
-	go func() {
-		defer close(monitorDone)
-		reason := services.Terminal.MonitorSession(ctx, grant, func() time.Time { return time.Unix(0, activity.Load()) })
+
+	runWorker(func() {
+		reason := terminalApp.MonitorSession(ctx, grant, func() time.Time { return time.Unix(0, activity.Load()) })
 		if reason != "" {
 			report(errors.New(reason))
 		}
-	}()
-	defer func() { cancel(); _ = session.Close(); <-monitorDone; <-outputDone }()
-	go func() {
+	})
+
+	runWorker(func() {
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -193,19 +302,23 @@ func runTerminal(ctx context.Context, services Services, project string, access 
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				cols, lines, err := term.GetSize(int(output.Fd()))
-				if err == nil && cols > 0 && lines > 0 && (cols != columns || lines != rows) {
-					if err := session.Resize(cols, lines); err != nil {
-						report(err)
-						return
+				cols, lines, err := cliGetTermSize(int(output.Fd()))
+				if err == nil && cols > 0 && lines > 0 {
+					cols, lines = clampTerminalSize(cols, lines)
+					if cols != columns || lines != rows {
+						if err := session.Resize(cols, lines); err != nil {
+							report(err)
+							return
+						}
+						columns, rows = cols, lines
 					}
-					columns, rows = cols, lines
 				}
 			}
 		}
-	}()
+	})
+
 	completed := make(chan error, 1)
-	go func() {
+	runWorker(func() {
 		code, err := session.Wait()
 		<-outputDone
 		if err != nil {
@@ -215,20 +328,18 @@ func runTerminal(ctx context.Context, services Services, project string, access 
 		} else {
 			completed <- nil
 		}
-	}()
+	})
+
 	select {
 	case err := <-completed:
 		return err
 	case err := <-events:
-		if err != nil {
-			return &ExitError{Code: 255, Err: err}
-		}
-		return nil
+		return err
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return &ExitError{Code: 255, Err: errors.New("terminal session limit reached")}
 		}
-		return &ExitError{Code: 130}
+		return context.Canceled
 	}
 }
 

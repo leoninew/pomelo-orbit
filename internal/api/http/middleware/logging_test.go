@@ -90,20 +90,37 @@ func TestLogRequestSkipsSensitiveAuthBodiesAndMasksGoogleCallbackURI(t *testing.
 	}
 }
 
-func TestLogRequestRecordsTerminalBodies(t *testing.T) {
+func TestLogRequestSkipsTerminalBodiesAndMasksTerminalTicketURI(t *testing.T) {
 	for _, path := range []string{"/api/environment/terminal/ticket", "/api/environment/terminal"} {
 		t.Run(path, func(t *testing.T) {
 			requestBody := `{"input":"terminal command"}`
-			responseBody := `{"ticket":"ticket-value"}`
-			entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			responseBody := `{"ticket":"secret-terminal-ticket"}`
+			entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(responseBody))
 			}))
 			started, completed := assertStartedAndCompleted(t, entries)
 			assertLogValue(t, started, "path", path)
-			assertLogValue(t, started, "request_body", requestBody)
-			assertLogValue(t, completed, "response_body", responseBody)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+			if recorder.Body.String() != responseBody {
+				t.Fatalf("response body did not reach client: %q", recorder.Body.String())
+			}
 		})
+	}
+
+	entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodGet, "/api/environment/terminal?project_id=proj-1&ticket=secret-terminal-ticket", "", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	for _, entry := range []map[string]any{started, completed} {
+		uri, _ := entry["uri"].(string)
+		if strings.Contains(uri, "secret-terminal-ticket") {
+			t.Fatalf("terminal URI leaked ticket: %q", uri)
+		}
+		if uri != "/api/environment/terminal?project_id=proj-1&ticket=******" {
+			t.Fatalf("unexpected sanitized terminal URI: %q", uri)
+		}
 	}
 }
 
@@ -396,7 +413,7 @@ func TestLogRequestMasksPrivateKeysAndPreservesBodies(t *testing.T) {
 	requestBody := `{"private_key":"private-material-1234","private_key_passphrase":"private-passphrase-5678","token":"visible-token"}`
 	responseBody := `{"deployment_ssh_private_key":"deployment-private-9012","deployment_ssh_key_passphrase":"deployment-passphrase-3456","token":"visible-token"}`
 	var handlerBody string
-	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/environment/terminal/ticket", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/test", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)

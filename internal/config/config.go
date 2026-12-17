@@ -659,6 +659,10 @@ func validateServerRuntimeOriginConfig(cfg ServerConfig) error {
 		if err := validateHTTPUrl("server.cors_allowed_origins", origin, true); err != nil {
 			return err
 		}
+		parsed, err := url.Parse(strings.TrimSpace(origin))
+		if err != nil || strings.ContainsAny(parsed.Hostname(), "*?[]") {
+			return errors.New("server.cors_allowed_origins must not contain wildcard characters")
+		}
 	}
 	return nil
 }

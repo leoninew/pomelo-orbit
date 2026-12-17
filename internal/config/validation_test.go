@@ -65,6 +65,26 @@ func TestValidateServerRejectsInvalidCorsOrigin(t *testing.T) {
 	if err := validateServerRuntimeOriginConfig(cfg); err == nil || !strings.Contains(err.Error(), "server.cors_allowed_origins must not include path") {
 		t.Fatalf("expected CORS origin validation, got %v", err)
 	}
+
+	for _, wildcard := range []string{
+		"https://*.example.com",
+		"https://app?.example.com",
+		"https://[a-z].example.com",
+		"https://bad].example.com",
+	} {
+		wCfg := ServerConfig{ApiPathPrefixes: []string{"/api"}, CorsAllowedOrigins: []string{wildcard}}
+		if err := validateServerRuntimeOriginConfig(wCfg); err == nil {
+			t.Fatalf("accepted wildcard CORS origin %q", wildcard)
+		}
+	}
+
+	valid := ServerConfig{
+		ApiPathPrefixes:    []string{"/api"},
+		CorsAllowedOrigins: []string{"https://orbit.example.test", "http://[::1]:5173"},
+	}
+	if err := validateServerRuntimeOriginConfig(valid); err != nil {
+		t.Fatalf("rejected valid CORS origins: %v", err)
+	}
 }
 
 func TestValidateJwtSecretKeyRejectsInvalidFernetKeys(t *testing.T) {

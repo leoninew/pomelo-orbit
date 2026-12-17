@@ -456,3 +456,27 @@ func TestTerminalDoesNotSendReadyOrInputWhenHostKeyConfirmationFails(t *testing.
 	_, _, _ = conn.Read(ctx)
 	awaitTerminalClosed(t, finished)
 }
+
+func TestTerminalHandlerGuardsNilDependencies(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name    string
+		handler Handler
+	}{
+		{"nil terminal and runner", Handler{}},
+		{"nil runner", Handler{}.WithTerminal(&environmentsvc.TerminalService{}, nil, nil)},
+		{"nil terminal", Handler{}.WithTerminal(nil, terminalTestRunner{}, nil)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := gin.New()
+			engine.GET("/api/environment/terminal", tc.handler.ConnectTerminal)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/environment/terminal?project_id=project", nil)
+			req.Header.Set("Sec-WebSocket-Protocol", terminalProtocol+", ticket.abc")
+			engine.ServeHTTP(rec, req)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("ConnectTerminal status = %d, want 503", rec.Code)
+			}
+		})
+	}
+}

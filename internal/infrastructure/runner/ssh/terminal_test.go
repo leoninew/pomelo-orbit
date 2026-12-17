@@ -241,3 +241,26 @@ func TestSSHTerminalObservesFirstHostKeyOnAuthenticatedConnection(t *testing.T) 
 		t.Fatal("terminal accepted first host key without managed key authentication")
 	}
 }
+
+func TestSSHTerminalRejectsOutOfBoundsDimensions(t *testing.T) {
+	target, _, _ := terminalSSHServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	for _, dim := range [][2]int{{0, 24}, {501, 24}, {80, 0}, {80, 201}, {-1, 24}, {80, -1}} {
+		if _, err := NewRuntime().StartTerminal(ctx, target, dim[0], dim[1]); err == nil || !strings.Contains(err.Error(), "invalid") {
+			t.Fatalf("StartTerminal(%d,%d) err = %v, want invalid dimensions error", dim[0], dim[1], err)
+		}
+	}
+
+	session, err := NewRuntime().StartTerminal(ctx, target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	for _, dim := range [][2]int{{0, 24}, {501, 24}, {80, 0}, {80, 201}} {
+		if err := session.Resize(dim[0], dim[1]); err == nil || !strings.Contains(err.Error(), "invalid") {
+			t.Fatalf("Resize(%d,%d) err = %v, want invalid dimensions error", dim[0], dim[1], err)
+		}
+	}
+}

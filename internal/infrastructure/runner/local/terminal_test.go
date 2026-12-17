@@ -154,3 +154,60 @@ func TestLocalTerminalDooDSocket(t *testing.T) {
 		return "container terminal could not use inherited Docker socket: " + capture.output()
 	})
 }
+
+func TestSanitizedTerminalEnvStripsOrbitSecretsAndPreservesRuntimeVars(t *testing.T) {
+	input := []string{
+		"PATH=/usr/bin",
+		"HOME=/home/orbit",
+		"USERPROFILE=C:\\Users\\orbit",
+		"DOCKER_HOST=unix:///var/run/docker.sock",
+		"SYSTEMROOT=C:\\Windows",
+		"COMSPEC=C:\\Windows\\System32\\cmd.exe",
+		"TEMP=/tmp",
+		"TMP=/tmp",
+		"POMELO_ORBIT_JWT__SECRET_KEY=top-secret-jwt",
+		"pomelo_orbit_database__url=postgres://secret",
+		"ORBIT_MCP_ACCESS_TOKEN=pat-secret",
+		"orbit_custom=hidden",
+	}
+	got := sanitizedTerminalEnv(input)
+	joined := strings.Join(got, "\n")
+	for _, removed := range []string{"POMELO_ORBIT_JWT__SECRET_KEY", "pomelo_orbit_database__url", "ORBIT_MCP_ACCESS_TOKEN", "orbit_custom"} {
+		if strings.Contains(joined, removed) {
+			t.Fatalf("sanitizedTerminalEnv did not strip %q: %v", removed, got)
+		}
+	}
+	for _, kept := range []string{"PATH=/usr/bin", "HOME=/home/orbit", "USERPROFILE=C:\\Users\\orbit", "DOCKER_HOST=unix:///var/run/docker.sock", "SYSTEMROOT=C:\\Windows", "COMSPEC=C:\\Windows\\System32\\cmd.exe", "TEMP=/tmp", "TMP=/tmp"} {
+		if !strings.Contains(joined, kept) {
+			t.Fatalf("sanitizedTerminalEnv dropped required var %q: %v", kept, got)
+		}
+	}
+}
+
+func TestLocalTerminalChildShellDoesNotInheritOrbitSecrets(t *testing.T) {
+	t.Setenv("POMELO_ORBIT_JWT__SECRET_KEY", "secret-jwt-should-not-leak")
+	t.Setenv("ORBIT_INTERNAL_TOKEN", "secret-orbit-should-not-leak")
+
+	session := startTestLocalTerminal(t, t.TempDir())
+	capture := captureTerminal(session)
+	command := `printf 'CHECK-JWT=%s;CHECK-ORB=%s;CHECK-PATH=%s\n' "${POMELO_ORBIT_JWT__SECRET_KEY:-}" "${ORBIT_INTERNAL_TOKEN:-}" "${PATH:+present}"; exit 0`
+	if runtime.GOOS == "windows" {
+		command = `Write-Output ('CHECK-JWT='+$env:POMELO_ORBIT_JWT__SECRET_KEY+';CHECK-ORB='+$env:ORBIT_INTERNAL_TOKEN+';CHECK-PATH='+($(if ($env:PATH) {'present'} else {'missing'}))); exit 0`
+	}
+	writeTerminalCommand(t, session, command)
+	exit := make(chan int, 1)
+	go func() { code, _ := session.Wait(); exit <- code }()
+	select {
+	case <-exit:
+	case <-time.After(20 * time.Second):
+		t.Fatalf("shell did not exit: %q", capture.output())
+	}
+	<-capture.done
+	output := capture.output()
+	if strings.Contains(output, "secret-jwt-should-not-leak") || strings.Contains(output, "secret-orbit-should-not-leak") {
+		t.Fatalf("child shell leaked Orbit secrets: %q", output)
+	}
+	if !strings.Contains(output, "CHECK-JWT=;CHECK-ORB=;CHECK-PATH=present") {
+		t.Fatalf("unexpected child shell env check output: %q", output)
+	}
+}

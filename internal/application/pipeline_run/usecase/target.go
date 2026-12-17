@@ -2,8 +2,6 @@ package pipelinerunsvc
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -11,7 +9,6 @@ import (
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
-	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 func applyRunTargetSnapshot(run *model.PipelineRun, target environmentport.Target) {
@@ -87,30 +84,13 @@ func resolveProjectTarget(ctx context.Context, resolver environmentport.TargetRe
 	return resolver.ResolveProjectTarget(ctx, projectId)
 }
 
-func runEnvironment(ctx context.Context, environments repository.EnvironmentStore, projectId string, run model.PipelineRun) (model.Environment, error) {
-	if environments == nil {
-		return model.Environment{}, errors.New("pipeline environment store is not configured")
-	}
-	environment, err := environments.EnvironmentByProject(ctx, projectId)
-	if errors.Is(err, repository.ErrNotFound) {
-		return model.Environment{}, apperror.New(apperror.KindConflict, "project environment no longer exists; pipeline run files cannot be located")
-	}
-	if err != nil {
-		return model.Environment{}, fmt.Errorf("load pipeline run environment: %w", err)
-	}
-	if err := verifyRunEnvironmentIdentity(run, environment); err != nil {
-		return model.Environment{}, err
-	}
-	return environment, nil
-}
-
 func (s ExecutionService) resolveQueuedTarget(ctx context.Context, projectId string, run model.PipelineRun) (environmentport.Target, error) {
 	if run.EnvironmentId == nil {
-		return environmentport.Target{}, errors.New("historical pipeline run cannot execute without a target snapshot; retry run")
+		return environmentport.Target{}, apperror.New(apperror.KindConflict, "historical pipeline run cannot execute without a target snapshot; retry run")
 	}
 	target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
 	if err != nil {
-		return environmentport.Target{}, fmt.Errorf("project environment is not ready for queued pipeline run: %w; retry run", err)
+		return environmentport.Target{}, apperror.Wrap(apperror.KindConflict, "project environment is not ready for queued pipeline run; retry run", err)
 	}
 	if err := verifyRunTargetSnapshot(run, target); err != nil {
 		return environmentport.Target{}, err
@@ -120,14 +100,14 @@ func (s ExecutionService) resolveQueuedTarget(ctx context.Context, projectId str
 
 func workspaceForTarget(ctx context.Context, workspace pipelinerunport.Workspace, target environmentport.Target) (pipelinerunport.Workspace, error) {
 	if !target.IsLocal() {
-		return nil, errors.New("remote pipeline workspace is not available until SSH CI execution is installed")
+		return nil, apperror.New(apperror.KindValidation, "remote pipeline workspace is not available until SSH CI execution is installed")
 	}
 	if strings.TrimSpace(target.Environment.WorkspaceRoot) == "" {
-		return nil, errors.New("project environment workspace root is required")
+		return nil, apperror.New(apperror.KindValidation, "project environment workspace root is required")
 	}
 	resolver, ok := workspace.(pipelinerunport.TargetWorkspaceResolver)
 	if !ok {
-		return nil, errors.New("target-aware pipeline workspace is not configured")
+		return nil, apperror.New(apperror.KindInternal, "target-aware pipeline workspace is not configured")
 	}
 	return resolver.WorkspaceForTarget(ctx, target)
 }
@@ -141,7 +121,7 @@ type runRuntime struct {
 func (s ExecutionService) runtimeForTarget(ctx context.Context, target environmentport.Target) (runRuntime, error) {
 	if target.IsSSH() {
 		if s.remoteRuntime == nil {
-			return runRuntime{}, errors.New("SSH pipeline runtime is not configured")
+			return runRuntime{}, apperror.New(apperror.KindUnavailable, "SSH pipeline runtime is not configured")
 		}
 		workspace, runner, logs, err := s.remoteRuntime.RuntimeForTarget(ctx, target)
 		if err != nil {
@@ -154,20 +134,19 @@ func (s ExecutionService) runtimeForTarget(ctx context.Context, target environme
 }
 
 func (s Service) runtimeForRun(ctx context.Context, projectId string, run model.PipelineRun) (runFiles, error) {
-	environment, err := runEnvironment(ctx, s.environments, projectId, run)
-	if err != nil {
-		return runFiles{}, err
-	}
 	target, err := resolveProjectTarget(ctx, s.targetResolver, projectId)
 	if err != nil {
+		if apperror.IsKind(err, apperror.KindNotFound) {
+			return runFiles{}, apperror.New(apperror.KindConflict, "project environment no longer exists; pipeline run files cannot be located")
+		}
 		return runFiles{}, err
 	}
-	if target.Environment.Id != environment.Id || target.Environment.TargetRevision != environment.TargetRevision {
-		return runFiles{}, apperror.New(apperror.KindConflict, "project environment changed while accessing pipeline run files")
+	if err := verifyRunEnvironmentIdentity(run, target.Environment); err != nil {
+		return runFiles{}, err
 	}
 	if target.IsSSH() {
 		if s.remoteRuntime == nil {
-			return runFiles{}, errors.New("SSH pipeline runtime is not configured")
+			return runFiles{}, apperror.New(apperror.KindUnavailable, "SSH pipeline runtime is not configured")
 		}
 		workspace, _, logs, err := s.remoteRuntime.RuntimeForTarget(ctx, target)
 		return runFiles{environment: target.Environment, target: target, workspace: workspace, reader: logs}, err

@@ -6,6 +6,10 @@ import type {
 } from '@/gen/proto/orbit/v1/repository/repository';
 import request from '@/utils/request';
 
+function encodeSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
 export const repositoryApi = {
   list(
     projectId: string,
@@ -13,13 +17,19 @@ export const repositoryApi = {
       page?: number;
       per_page?: number;
       search?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<RepositoryPaginatedResp> {
-    return request.get('/api/repository', { params: { project_id: projectId, ...params } });
+    return request.get('/api/repository', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   get(projectId: string, id: string): Promise<RepositoryResp> {
-    return request.get(`/api/repository/${id}`, { params: { project_id: projectId } });
+    return request.get(`/api/repository/${encodeSegment(id)}`, {
+      params: { project_id: projectId },
+    });
   },
 
   create(projectId: string, data: RepositoryCreateReq): Promise<RepositoryResp> {
@@ -27,12 +37,14 @@ export const repositoryApi = {
   },
 
   update(projectId: string, id: string, data: RepositoryUpdateReq): Promise<RepositoryResp> {
-    return request.put(`/api/repository/${id}`, data, { params: { project_id: projectId } });
+    return request.put(`/api/repository/${encodeSegment(id)}`, data, {
+      params: { project_id: projectId },
+    });
   },
 
-  delete(projectId: string, id: string, params?: { delete_workspace?: boolean }): Promise<void> {
-    return request.delete(`/api/repository/${id}`, {
-      params: { project_id: projectId, ...params },
+  delete(projectId: string, id: string): Promise<void> {
+    return request.delete(`/api/repository/${encodeSegment(id)}`, {
+      params: { project_id: projectId },
     });
   },
 };

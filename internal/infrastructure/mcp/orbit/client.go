@@ -43,6 +43,9 @@ func (f Factory) Connect(ctx context.Context, actorUserId string, projectId stri
 	if err != nil {
 		return nil, err
 	}
+	if server == nil {
+		return nil, errors.New("server factory returned a nil MCP server")
+	}
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
 	serverSession, err := server.Connect(ctx, serverTransport, nil)
 	if err != nil {
@@ -62,29 +65,52 @@ type sessionClient struct {
 }
 
 func (c sessionClient) ListTools(ctx context.Context) ([]port.ToolDefinition, error) {
-	result, err := c.session.ListTools(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	tools := make([]port.ToolDefinition, 0, len(result.Tools))
-	for _, tool := range result.Tools {
-		schema, err := json.Marshal(tool.InputSchema)
-		if err != nil {
-			return nil, fmt.Errorf("marshal MCP tool schema %q: %w", tool.Name, err)
+	tools := []port.ToolDefinition{}
+	var cursor string
+	for {
+		var params *mcp.ListToolsParams
+		if cursor != "" {
+			params = &mcp.ListToolsParams{Cursor: cursor}
 		}
-		tools = append(tools, port.ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
+		result, err := c.session.ListTools(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		if result == nil {
+			return nil, errors.New("MCP ListTools returned a nil result")
+		}
+		for _, tool := range result.Tools {
+			schema, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				return nil, fmt.Errorf("marshal MCP tool schema %q: %w", tool.Name, err)
+			}
+			tools = append(tools, port.ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
+		}
+		if result.NextCursor == "" || result.NextCursor == cursor {
+			break
+		}
+		cursor = result.NextCursor
 	}
 	return tools, nil
 }
 
 func (c sessionClient) CallTool(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, bool, error) {
-	var values map[string]any
-	if err := json.Unmarshal(arguments, &values); err != nil {
-		return nil, false, fmt.Errorf("decode MCP tool arguments for %q: %w", name, err)
+	trimmed := strings.TrimSpace(string(arguments))
+	values := map[string]any{}
+	if trimmed != "" && trimmed != "null" {
+		if err := json.Unmarshal([]byte(trimmed), &values); err != nil {
+			return nil, false, fmt.Errorf("decode MCP tool arguments for %q: %w", name, err)
+		}
+		if values == nil {
+			values = map[string]any{}
+		}
 	}
 	result, err := c.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: values})
 	if err != nil {
 		return nil, false, err
+	}
+	if result == nil {
+		return nil, false, fmt.Errorf("MCP tool %q returned a nil result", name)
 	}
 	if result.StructuredContent != nil {
 		content, err := json.Marshal(result.StructuredContent)
@@ -95,5 +121,12 @@ func (c sessionClient) CallTool(ctx context.Context, name string, arguments json
 }
 
 func (c sessionClient) Close() error {
-	return errors.Join(c.session.Close(), c.serverSession.Close())
+	var errs []error
+	if c.session != nil {
+		errs = append(errs, c.session.Close())
+	}
+	if c.serverSession != nil {
+		errs = append(errs, c.serverSession.Close())
+	}
+	return errors.Join(errs...)
 }

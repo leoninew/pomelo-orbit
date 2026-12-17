@@ -73,164 +73,6 @@ func (x *GatewayVersionBinding) GetVersionId() string {
 	return ""
 }
 
-type GatewayCreateReq struct {
-	state                      protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId                  string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	Code                       string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	Name                       string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	RestApiUrl                 string                 `protobuf:"bytes,4,opt,name=rest_api_url,json=restApiUrl,proto3" json:"rest_api_url,omitempty"`
-	InternalDomain             string                 `protobuf:"bytes,5,opt,name=internal_domain,json=internalDomain,proto3" json:"internal_domain,omitempty"`
-	InitialComponentImage      *string                `protobuf:"bytes,6,opt,name=initial_component_image,json=initialComponentImage,proto3,oneof" json:"initial_component_image,omitempty"`
-	InitialComponentPullPolicy string                 `protobuf:"bytes,7,opt,name=initial_component_pull_policy,json=initialComponentPullPolicy,proto3" json:"initial_component_pull_policy,omitempty"`
-	// Traefik entryPoints name: web|websecure (default web when empty on create)
-	DefaultEntrypoint *string `protobuf:"bytes,8,opt,name=default_entrypoint,json=defaultEntrypoint,proto3,oneof" json:"default_entrypoint,omitempty"`
-	// none|letsencrypt|tls (default none when empty on create)
-	TlsMode                 *string `protobuf:"bytes,9,opt,name=tls_mode,json=tlsMode,proto3,oneof" json:"tls_mode,omitempty"`
-	RestReadyTimeoutSeconds *int32  `protobuf:"varint,11,opt,name=rest_ready_timeout_seconds,json=restReadyTimeoutSeconds,proto3,oneof" json:"rest_ready_timeout_seconds,omitempty"`
-	AcmeProfile             *string `protobuf:"bytes,12,opt,name=acme_profile,json=acmeProfile,proto3,oneof" json:"acme_profile,omitempty"`
-	AcmeEmail               *string `protobuf:"bytes,13,opt,name=acme_email,json=acmeEmail,proto3,oneof" json:"acme_email,omitempty"`
-	DnsApiToken             *string `protobuf:"bytes,14,opt,name=dns_api_token,json=dnsApiToken,proto3,oneof" json:"dns_api_token,omitempty"`
-	RestApiHostUrl          string  `protobuf:"bytes,15,opt,name=rest_api_host_url,json=restApiHostUrl,proto3" json:"rest_api_host_url,omitempty"`
-	ExternalDomain          string  `protobuf:"bytes,16,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
-}
-
-func (x *GatewayCreateReq) Reset() {
-	*x = GatewayCreateReq{}
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GatewayCreateReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GatewayCreateReq) ProtoMessage() {}
-
-func (x *GatewayCreateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GatewayCreateReq.ProtoReflect.Descriptor instead.
-func (*GatewayCreateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *GatewayCreateReq) GetProjectId() string {
-	if x != nil {
-		return x.ProjectId
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetCode() string {
-	if x != nil {
-		return x.Code
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetRestApiUrl() string {
-	if x != nil {
-		return x.RestApiUrl
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetInternalDomain() string {
-	if x != nil {
-		return x.InternalDomain
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetInitialComponentImage() string {
-	if x != nil && x.InitialComponentImage != nil {
-		return *x.InitialComponentImage
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetInitialComponentPullPolicy() string {
-	if x != nil {
-		return x.InitialComponentPullPolicy
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetDefaultEntrypoint() string {
-	if x != nil && x.DefaultEntrypoint != nil {
-		return *x.DefaultEntrypoint
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetTlsMode() string {
-	if x != nil && x.TlsMode != nil {
-		return *x.TlsMode
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetRestReadyTimeoutSeconds() int32 {
-	if x != nil && x.RestReadyTimeoutSeconds != nil {
-		return *x.RestReadyTimeoutSeconds
-	}
-	return 0
-}
-
-func (x *GatewayCreateReq) GetAcmeProfile() string {
-	if x != nil && x.AcmeProfile != nil {
-		return *x.AcmeProfile
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetAcmeEmail() string {
-	if x != nil && x.AcmeEmail != nil {
-		return *x.AcmeEmail
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetDnsApiToken() string {
-	if x != nil && x.DnsApiToken != nil {
-		return *x.DnsApiToken
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetRestApiHostUrl() string {
-	if x != nil {
-		return x.RestApiHostUrl
-	}
-	return ""
-}
-
-func (x *GatewayCreateReq) GetExternalDomain() string {
-	if x != nil {
-		return x.ExternalDomain
-	}
-	return ""
-}
-
 type GatewayUpdateReq struct {
 	state                   protoimpl.MessageState `protogen:"open.v1"`
 	Name                    *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
@@ -250,7 +92,7 @@ type GatewayUpdateReq struct {
 
 func (x *GatewayUpdateReq) Reset() {
 	*x = GatewayUpdateReq{}
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[2]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -262,7 +104,7 @@ func (x *GatewayUpdateReq) String() string {
 func (*GatewayUpdateReq) ProtoMessage() {}
 
 func (x *GatewayUpdateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[2]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -275,7 +117,7 @@ func (x *GatewayUpdateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayUpdateReq.ProtoReflect.Descriptor instead.
 func (*GatewayUpdateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{2}
+	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *GatewayUpdateReq) GetName() string {
@@ -374,7 +216,7 @@ type GatewayExposureItem struct {
 
 func (x *GatewayExposureItem) Reset() {
 	*x = GatewayExposureItem{}
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[3]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +228,7 @@ func (x *GatewayExposureItem) String() string {
 func (*GatewayExposureItem) ProtoMessage() {}
 
 func (x *GatewayExposureItem) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[3]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +241,7 @@ func (x *GatewayExposureItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayExposureItem.ProtoReflect.Descriptor instead.
 func (*GatewayExposureItem) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{3}
+	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GatewayExposureItem) GetApplicationId() string {
@@ -508,7 +350,7 @@ type GatewayResp struct {
 
 func (x *GatewayResp) Reset() {
 	*x = GatewayResp{}
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[4]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +362,7 @@ func (x *GatewayResp) String() string {
 func (*GatewayResp) ProtoMessage() {}
 
 func (x *GatewayResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[4]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +375,7 @@ func (x *GatewayResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayResp.ProtoReflect.Descriptor instead.
 func (*GatewayResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{4}
+	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GatewayResp) GetId() string {
@@ -745,7 +587,7 @@ type GatewayPaginatedResp struct {
 
 func (x *GatewayPaginatedResp) Reset() {
 	*x = GatewayPaginatedResp{}
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[5]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -757,7 +599,7 @@ func (x *GatewayPaginatedResp) String() string {
 func (*GatewayPaginatedResp) ProtoMessage() {}
 
 func (x *GatewayPaginatedResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[5]
+	mi := &file_orbit_v1_gateway_gateway_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -770,7 +612,7 @@ func (x *GatewayPaginatedResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayPaginatedResp.ProtoReflect.Descriptor instead.
 func (*GatewayPaginatedResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{5}
+	return file_orbit_v1_gateway_gateway_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GatewayPaginatedResp) GetItems() []*GatewayResp {
@@ -816,33 +658,7 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\x15GatewayVersionBinding\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x02 \x01(\tR\tversionId\"\x94\x06\n" +
-	"\x10GatewayCreateReq\x12\x1d\n" +
-	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
-	"\frest_api_url\x18\x04 \x01(\tR\n" +
-	"restApiUrl\x12'\n" +
-	"\x0finternal_domain\x18\x05 \x01(\tR\x0einternalDomain\x12;\n" +
-	"\x17initial_component_image\x18\x06 \x01(\tH\x00R\x15initialComponentImage\x88\x01\x01\x12A\n" +
-	"\x1dinitial_component_pull_policy\x18\a \x01(\tR\x1ainitialComponentPullPolicy\x122\n" +
-	"\x12default_entrypoint\x18\b \x01(\tH\x01R\x11defaultEntrypoint\x88\x01\x01\x12\x1e\n" +
-	"\btls_mode\x18\t \x01(\tH\x02R\atlsMode\x88\x01\x01\x12@\n" +
-	"\x1arest_ready_timeout_seconds\x18\v \x01(\x05H\x03R\x17restReadyTimeoutSeconds\x88\x01\x01\x12&\n" +
-	"\facme_profile\x18\f \x01(\tH\x04R\vacmeProfile\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"acme_email\x18\r \x01(\tH\x05R\tacmeEmail\x88\x01\x01\x12'\n" +
-	"\rdns_api_token\x18\x0e \x01(\tH\x06R\vdnsApiToken\x88\x01\x01\x12)\n" +
-	"\x11rest_api_host_url\x18\x0f \x01(\tR\x0erestApiHostUrl\x12'\n" +
-	"\x0fexternal_domain\x18\x10 \x01(\tR\x0eexternalDomainB\x1a\n" +
-	"\x18_initial_component_imageB\x15\n" +
-	"\x13_default_entrypointB\v\n" +
-	"\t_tls_modeB\x1d\n" +
-	"\x1b_rest_ready_timeout_secondsB\x0f\n" +
-	"\r_acme_profileB\r\n" +
-	"\v_acme_emailB\x10\n" +
-	"\x0e_dns_api_token\"\xb6\x05\n" +
+	"version_id\x18\x02 \x01(\tR\tversionId\"\xb6\x05\n" +
 	"\x10GatewayUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
 	"\frest_api_url\x18\x02 \x01(\tH\x01R\n" +
@@ -941,19 +757,18 @@ func file_orbit_v1_gateway_gateway_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_gateway_gateway_proto_rawDescData
 }
 
-var file_orbit_v1_gateway_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_orbit_v1_gateway_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_orbit_v1_gateway_gateway_proto_goTypes = []any{
 	(*GatewayVersionBinding)(nil), // 0: orbit.v1.gateway.GatewayVersionBinding
-	(*GatewayCreateReq)(nil),      // 1: orbit.v1.gateway.GatewayCreateReq
-	(*GatewayUpdateReq)(nil),      // 2: orbit.v1.gateway.GatewayUpdateReq
-	(*GatewayExposureItem)(nil),   // 3: orbit.v1.gateway.GatewayExposureItem
-	(*GatewayResp)(nil),           // 4: orbit.v1.gateway.GatewayResp
-	(*GatewayPaginatedResp)(nil),  // 5: orbit.v1.gateway.GatewayPaginatedResp
+	(*GatewayUpdateReq)(nil),      // 1: orbit.v1.gateway.GatewayUpdateReq
+	(*GatewayExposureItem)(nil),   // 2: orbit.v1.gateway.GatewayExposureItem
+	(*GatewayResp)(nil),           // 3: orbit.v1.gateway.GatewayResp
+	(*GatewayPaginatedResp)(nil),  // 4: orbit.v1.gateway.GatewayPaginatedResp
 }
 var file_orbit_v1_gateway_gateway_proto_depIdxs = []int32{
-	3, // 0: orbit.v1.gateway.GatewayResp.exposures:type_name -> orbit.v1.gateway.GatewayExposureItem
+	2, // 0: orbit.v1.gateway.GatewayResp.exposures:type_name -> orbit.v1.gateway.GatewayExposureItem
 	0, // 1: orbit.v1.gateway.GatewayResp.version_bindings:type_name -> orbit.v1.gateway.GatewayVersionBinding
-	4, // 2: orbit.v1.gateway.GatewayPaginatedResp.items:type_name -> orbit.v1.gateway.GatewayResp
+	3, // 2: orbit.v1.gateway.GatewayPaginatedResp.items:type_name -> orbit.v1.gateway.GatewayResp
 	3, // [3:3] is the sub-list for method output_type
 	3, // [3:3] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
@@ -967,14 +782,13 @@ func file_orbit_v1_gateway_gateway_proto_init() {
 		return
 	}
 	file_orbit_v1_gateway_gateway_proto_msgTypes[1].OneofWrappers = []any{}
-	file_orbit_v1_gateway_gateway_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_gateway_gateway_proto_rawDesc), len(file_orbit_v1_gateway_gateway_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

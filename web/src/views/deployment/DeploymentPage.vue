@@ -12,7 +12,7 @@
         <SearchControl
           v-model="searchText"
           :placeholder="t('deployment.searchPlaceholder')"
-          :loading="status === 'loading'"
+          :loading="loadStatus === 'loading'"
           class="shrink-0"
           @search="handleSearch"
         />
@@ -30,9 +30,9 @@
 
     <!-- Table Card -->
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || t('deployment.toast.loadFailed') }}</p>
+      <AppLoadingState v-if="loadStatus === 'loading'" />
+      <div v-else-if="loadStatus === 'error'" class="py-16 text-center text-destructive">
+        <p class="text-sm">{{ loadError || t('deployment.toast.loadFailed') }}</p>
       </div>
       <AppEmptyState v-else-if="deployments.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -96,6 +96,7 @@
               <td class="app-table-actions whitespace-nowrap">
                 <button
                   v-if="isComplete(deployment.status)"
+                  type="button"
                   class="app-link-danger"
                   :disabled="operating"
                   @click="openDeleteDialog(deployment)"
@@ -119,9 +120,10 @@
     </div>
 
     <AppDialog
-      v-model:open="isDeleteDialogOpen"
+      :open="isDeleteDialogOpen"
       :title="t('deployment.dialog.confirmDelete')"
       width-class="w-[min(420px,calc(100vw-32px))]"
+      @update:open="handleDeleteDialogOpenChange"
     >
       <p class="text-sm text-foreground">
         {{ t('deployment.dialog.deleteConfirm', { id: pendingDelete?.id ?? '' }) }}
@@ -134,7 +136,7 @@
           :busy="operating"
           :confirm-label="t('common.delete')"
           variant="destructive"
-          @cancel="closeDeleteDialog"
+          @cancel="handleDeleteDialogOpenChange(false)"
           @confirm="handleDelete"
         />
       </template>
@@ -143,10 +145,11 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref, watch } from 'vue';
+  import { MessageSquareText } from '@lucide/vue';
+  import { ToolbarRoot } from 'reka-ui';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import { MessageSquareText } from '@lucide/vue';
   import { applicationApi } from '@/api/application/application';
   import { deploymentApi } from '@/api/deployment/deployment';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -158,16 +161,14 @@
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
-  import { useAuthStore } from '@/stores/auth';
-  import { useProjectStore } from '@/stores/project';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
+  import { useAuthStore } from '@/stores/auth';
+  import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { formatDuration } from '@/utils/time';
-  import { ToolbarRoot } from 'reka-ui';
 
   const route = useRoute();
   const router = useRouter();
@@ -176,8 +177,10 @@
   const authStore = useAuthStore();
   const projectStore = useProjectStore();
   const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
-  const { status, error, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOperation } = useStatusAsync();
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
+  const operating = ref(false);
 
   const deployments = ref<DeploymentResp[]>([]);
   const isDeleteDialogOpen = ref(false);
@@ -187,8 +190,12 @@
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
   const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
 
+  function readRouteApplicationId(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+  }
+
   const query = reactive({
-    application_id: (route.query.application_id as string) || '',
+    application_id: readRouteApplicationId(route.query.application_id),
   });
 
   const appOptions = ref<ApplicationResp[]>([]);
@@ -199,48 +206,71 @@
     }))
   );
 
+  let listRequestSeq = 0;
+  let appsRequestSeq = 0;
+  let deleteRequestSeq = 0;
+  let active = true;
+
   async function loadApps() {
+    const requestSeq = ++appsRequestSeq;
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
+      appOptions.value = [];
       return;
     }
     try {
       const resp = await applicationApi.list(projectId, { per_page: 100 });
-      if (projectStore.activeProjectId === projectId) {
-        appOptions.value = resp.items;
+      if (!active || requestSeq !== appsRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
       }
+      appOptions.value = resp.items;
     } catch (err: unknown) {
+      if (!active || requestSeq !== appsRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
       toast.error(err instanceof Error ? err.message : t('application.toast.loadFailed'));
     }
   }
 
   async function fetchDeployments() {
+    const requestSeq = ++listRequestSeq;
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      toast.error(t('application.toast.selectProjectRequired'));
+      deployments.value = [];
+      pagination.total = 0;
+      loadError.value = '';
+      loadStatus.value = 'idle';
       return;
     }
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const res = await deploymentApi.list(projectId, {
-          page: pagination.current,
-          per_page: pagination.pageSize,
-          application_id: query.application_id || undefined,
-          search: searchText.value.trim() || undefined,
-        });
-        if (projectStore.activeProjectId === projectId) {
-          deployments.value = res.items;
-          pagination.total = res.total;
-        }
+      const res = await deploymentApi.list(projectId, {
+        page: pagination.current,
+        per_page: pagination.pageSize,
+        application_id: query.application_id || undefined,
+        search: searchText.value.trim() || undefined,
       });
-    } catch {
-      toast.error(t('deployment.toast.loadFailed'));
+      if (!active || requestSeq !== listRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      deployments.value = res.items;
+      pagination.total = res.total;
+      loadStatus.value = 'success';
+    } catch (err: unknown) {
+      if (!active || requestSeq !== listRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      const message = err instanceof Error ? err.message : t('deployment.toast.loadFailed');
+      loadError.value = message;
+      loadStatus.value = 'error';
+      toast.error(message);
     }
   }
 
   function handleSearch() {
     pagination.current = 1;
-    fetchDeployments();
+    void fetchDeployments();
   }
 
   function handleApplicationChange(value: string | number | boolean) {
@@ -250,21 +280,24 @@
     }
     query.application_id = nextValue;
     pagination.current = 1;
-    fetchDeployments();
+    void fetchDeployments();
   }
 
   function goPage(p: number) {
     pagination.current = p;
-    fetchDeployments();
+    void fetchDeployments();
   }
 
   function handlePageSizeChange(pageSize: number) {
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchDeployments();
+    void fetchDeployments();
   }
 
   function openDeleteDialog(deployment: DeploymentResp) {
+    if (operating.value) {
+      return;
+    }
     pendingDelete.value = deployment;
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
@@ -276,51 +309,110 @@
     deleteSubmitError.value = '';
   }
 
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open) {
+      if (operating.value) {
+        return;
+      }
+      closeDeleteDialog();
+      return;
+    }
+    isDeleteDialogOpen.value = true;
+  }
+
   async function handleDelete() {
     const deployment = pendingDelete.value;
     const projectId = projectStore.activeProjectId;
-    if (!deployment || !projectId) {
+    if (!deployment || !projectId || operating.value) {
       return;
     }
+    const requestSeq = ++deleteRequestSeq;
     deleteSubmitError.value = '';
+    operating.value = true;
     try {
-      await executeOperation(async () => {
-        await deploymentApi.delete(projectId, deployment.id);
-        toast.success(t('deployment.toast.deleteSuccess'));
-        if (deployments.value.length === 1 && pagination.current > 1) {
-          pagination.current -= 1;
-        }
-        closeDeleteDialog();
-        await fetchDeployments();
-      });
+      await deploymentApi.delete(projectId, deployment.id);
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId
+      ) {
+        return;
+      }
+      toast.success(t('deployment.toast.deleteSuccess'));
+      if (deployments.value.length === 1 && pagination.current > 1) {
+        pagination.current -= 1;
+      }
+      closeDeleteDialog();
+      await fetchDeployments();
     } catch (err: unknown) {
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId
+      ) {
+        return;
+      }
       deleteSubmitError.value =
         err instanceof Error ? err.message : t('deployment.toast.deleteFailed');
+    } finally {
+      if (active && requestSeq === deleteRequestSeq) {
+        operating.value = false;
+      }
     }
   }
 
   watch(
-    () => projectStore.activeProjectId,
-    (projectId) => {
-      query.application_id = '';
-      searchText.value = '';
-      pagination.current = 1;
-      pagination.total = 0;
-      deployments.value = [];
-      appOptions.value = [];
-      closeDeleteDialog();
-      if (route.query.application_id) {
-        void router.replace({ query: { ...route.query, application_id: undefined } });
+    () => route.query.application_id,
+    (nextQueryValue) => {
+      const nextValue = readRouteApplicationId(nextQueryValue);
+      if (query.application_id === nextValue) {
+        return;
       }
-      if (projectId) {
+      query.application_id = nextValue;
+      pagination.current = 1;
+      if (projectStore.activeProjectId) {
         void fetchDeployments();
-        void loadApps();
       }
     }
   );
 
-  onMounted(() => {
-    void fetchDeployments();
-    void loadApps();
+  watch(
+    () => projectStore.activeProjectId,
+    (nextProjectId, prevProjectId) => {
+      deleteRequestSeq += 1;
+      operating.value = false;
+      closeDeleteDialog();
+      if (prevProjectId && prevProjectId !== nextProjectId) {
+        query.application_id = '';
+        searchText.value = '';
+        pagination.current = 1;
+        pagination.total = 0;
+        deployments.value = [];
+        appOptions.value = [];
+        if (route.query.application_id) {
+          void router.replace({ query: { ...route.query, application_id: undefined } });
+        }
+      }
+      if (!nextProjectId) {
+        listRequestSeq += 1;
+        appsRequestSeq += 1;
+        deployments.value = [];
+        appOptions.value = [];
+        pagination.total = 0;
+        loadError.value = '';
+        loadStatus.value = 'idle';
+        return;
+      }
+      void fetchDeployments();
+      void loadApps();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    active = false;
+    listRequestSeq += 1;
+    appsRequestSeq += 1;
+    deleteRequestSeq += 1;
   });
 </script>

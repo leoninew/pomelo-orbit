@@ -7,45 +7,6 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func TestResolvePipelineVariableDeclarationsKeepsPipelineConfigurationAndStageDeclarations(t *testing.T) {
-	stages := []model.PipelineStage{{Name: "build", Script: "cd {{ working_dir }}\ndocker build -f {{ repository_dockerfile }} ."}}
-	declarations, err := ResolvePipelineVariableDeclarations(stages, `[{"name":"working_dir","default":".","source":"pipeline_custom","editable":true}]`)
-	if err != nil {
-		t.Fatalf("ResolvePipelineVariableDeclarations returned error: %v", err)
-	}
-	byName := make(map[string]model.VariableDeclaration, len(declarations))
-	for _, declaration := range declarations {
-		byName[declaration.Name] = declaration
-	}
-	if got := byName["working_dir"].Default; got != "." || byName["working_dir"].Source != "pipeline_custom" {
-		t.Fatalf("working_dir = %#v", byName["working_dir"])
-	}
-	if declaration, ok := byName["repository_dockerfile"]; !ok || declaration.Source != "pipeline_stage" || declaration.Editable || declaration.StageName != "build" {
-		t.Fatalf("repository_dockerfile = %#v", declaration)
-	}
-	if declaration, ok := byName["repository_ref"]; !ok || declaration.Source != "pipeline" || declaration.Editable {
-		t.Fatalf("repository_ref = %#v", declaration)
-	}
-}
-
-func TestResolvePipelineVariableDeclarationsUsesStageDefaultAfterPipelineConfigurationIsDeleted(t *testing.T) {
-	stages := []model.PipelineStage{{Id: "stage-build", Name: "build", Script: `echo {{ IMAGE_TAG | default: "stage" }}`}}
-	declarations, err := ResolvePipelineVariableDeclarations(stages, `[]`)
-	if err != nil {
-		t.Fatalf("ResolvePipelineVariableDeclarations returned error: %v", err)
-	}
-	byName := make(map[string]model.VariableDeclaration, len(declarations))
-	for _, declaration := range declarations {
-		byName[declaration.Name] = declaration
-	}
-	if declaration := byName["IMAGE_TAG"]; declaration.Default != nil || declaration.Source != "pipeline_stage" || len(declaration.StageDefaults) != 1 || declaration.StageDefaults[0].StageId != "stage-build" || declaration.StageDefaults[0].StageName != "build" || declaration.StageDefaults[0].Default != "stage" {
-		t.Fatalf("declarations = %#v", declarations)
-	}
-	if declaration, ok := byName["repository_ref"]; !ok || declaration.Editable {
-		t.Fatalf("repository_ref = %#v", declaration)
-	}
-}
-
 func TestResolveRuntimeVariablesKeepsAllDeclarationsAndAppliesPersistedPrecedence(t *testing.T) {
 	repo := model.Repository{
 		Id: "repo-1", Name: "Repo", Code: "repo", RepositoryUrl: "https://example.invalid/repo.git", DefaultBranch: "main",
@@ -384,26 +345,6 @@ func TestResolveRuntimeVariablesReportsRequiredVariableStage(t *testing.T) {
 	}
 }
 
-func TestResolvePipelineVariablesCollectsArtifactStageDefaults(t *testing.T) {
-	artifacts := `[{"name":"{{ IMAGE_NAME | default: \"app\" }}","collector":"docker_image","reference":"registry/{{ IMAGE_NAME | default: \"app\" }}:{{ IMAGE_TAG | default: \"latest\" }}"}]`
-	stages := []model.PipelineStage{{Id: "stage-build", Name: "build", Script: "echo build", Artifacts: &artifacts}}
-
-	declarations, err := ResolvePipelineVariableDeclarations(stages, `[]`)
-	if err != nil {
-		t.Fatalf("resolve pipeline declarations: %v", err)
-	}
-	byName := make(map[string]model.VariableDeclaration, len(declarations))
-	for _, declaration := range declarations {
-		byName[declaration.Name] = declaration
-	}
-	if defaults := byName["IMAGE_NAME"].StageDefaults; len(defaults) != 2 || defaults[0].Default != "app" || defaults[1].Default != "app" {
-		t.Fatalf("IMAGE_NAME defaults=%#v", defaults)
-	}
-	if defaults := byName["IMAGE_TAG"].StageDefaults; len(defaults) != 1 || defaults[0].Default != "latest" {
-		t.Fatalf("IMAGE_TAG defaults=%#v", defaults)
-	}
-}
-
 func TestNormalizePipelineVariablesRejectsInvalidNamesAndDuplicates(t *testing.T) {
 	for _, variables := range [][]map[string]any{
 		{{"name": "repository_ref"}},
@@ -426,115 +367,6 @@ func TestNormalizePipelineVariablesDropsDerivedStageDefaults(t *testing.T) {
 	}
 	if _, exists := variables[0]["stage_defaults"]; exists {
 		t.Fatalf("derived stage defaults must not be persisted: %#v", variables)
-	}
-}
-
-func TestResolveTemplatePipelineVariablesPreservesTemplateDetailContract(t *testing.T) {
-	stages := []model.PipelineStage{{Name: "build", Script: "echo {{ IMAGE_TAG }}"}}
-	variables := []map[string]any{{"name": "CUSTOM_IMAGE_TAG", "value": "allowed-for-template"}}
-
-	resolved, err := ResolveTemplatePipelineVariables(stages, variables)
-	if err != nil {
-		t.Fatalf("resolve template variables: %v", err)
-	}
-	byName := make(map[string]map[string]any, len(resolved))
-	for _, variable := range resolved {
-		name, _ := variable["name"].(string)
-		byName[name] = variable
-	}
-	if byName["IMAGE_TAG"]["source"] != "pipeline_stage" || byName["IMAGE_TAG"]["editable"] != false {
-		t.Fatalf("stage declaration=%#v", byName["IMAGE_TAG"])
-	}
-	if _, exists := byName["repository_ref"]; !exists {
-		t.Fatalf("template declarations=%#v", byName)
-	}
-	if byName["CUSTOM_IMAGE_TAG"]["value"] != "allowed-for-template" {
-		t.Fatalf("template custom declaration=%#v", byName["CUSTOM_IMAGE_TAG"])
-	}
-}
-
-func TestResolveTemplatePipelineVariablesInheritsGlobalCustomOntoExtractedStageVariable(t *testing.T) {
-	artifacts := `[{"collector":"docker_image","reference":"{{ image_name }}:{{ runtime_datetime }}","name":"image"}]`
-	stages := []model.PipelineStage{{
-		Id:        "01KZGBGDK1G249681EVBDA9035",
-		Name:      "docker build",
-		Script:    "docker build -t {{ image_name }}:{{ runtime_datetime }} -f {{ repository_dockerfile | default: \"Dockerfile\" }} .",
-		Artifacts: &artifacts,
-	}}
-	resolved, err := ResolveTemplatePipelineVariables(stages, []map[string]any{{
-		"name": "image_name", "source": "pipeline_custom", "value": "{{ repository_code }}",
-	}})
-	if err != nil {
-		t.Fatalf("resolve template variables: %v", err)
-	}
-
-	var stageImage, globalImage map[string]any
-	for _, variable := range resolved {
-		if variable["name"] != "image_name" {
-			continue
-		}
-		if stageId, _ := variable["stage_id"].(string); stageId == "01KZGBGDK1G249681EVBDA9035" {
-			stageImage = variable
-			continue
-		}
-		if _, exists := variable["stage_id"]; !exists {
-			globalImage = variable
-		}
-	}
-	if stageImage["value"] != "{{ repository_code }}" || stageImage["source"] != "pipeline_stage" {
-		t.Fatalf("stage image_name=%#v", stageImage)
-	}
-	if globalImage["value"] != "{{ repository_code }}" || globalImage["source"] != "pipeline_custom" {
-		t.Fatalf("global image_name=%#v", globalImage)
-	}
-}
-
-func TestResolvePipelineVariablesInheritsGlobalCustomOntoExtractedStageVariable(t *testing.T) {
-	artifacts := `[{"collector":"docker_image","reference":"{{ image_name }}:{{ runtime_datetime }}","name":"image"}]`
-	stages := []model.PipelineStage{{
-		Id:        "stage-build",
-		Name:      "docker build",
-		Script:    "docker build -t {{ image_name }}:{{ runtime_datetime }} .",
-		Artifacts: &artifacts,
-	}}
-	resolved, err := ResolvePipelineVariables(stages, []map[string]any{{
-		"name": "image_name", "value": "{{ repository_code }}",
-	}})
-	if err != nil {
-		t.Fatalf("resolve pipeline variables: %v", err)
-	}
-
-	var stageImage map[string]any
-	for _, variable := range resolved {
-		if variable["name"] == "image_name" && variable["stage_id"] == "stage-build" {
-			stageImage = variable
-			break
-		}
-	}
-	if stageImage["value"] != "{{ repository_code }}" || stageImage["source"] != "pipeline_stage" {
-		t.Fatalf("stage image_name=%#v", stageImage)
-	}
-}
-
-func TestResolvePipelineVariablesKeepsStageScopedCustomOverGlobal(t *testing.T) {
-	stages := []model.PipelineStage{{Id: "stage-build", Name: "docker build", Script: "docker build -t {{ image_name }} ."}}
-	resolved, err := ResolvePipelineVariables(stages, []map[string]any{
-		{"name": "image_name", "value": "from-global"},
-		{"name": "image_name", "stage_id": "stage-build", "value": "from-stage"},
-	})
-	if err != nil {
-		t.Fatalf("resolve pipeline variables: %v", err)
-	}
-
-	var stageImage map[string]any
-	for _, variable := range resolved {
-		if variable["name"] == "image_name" && variable["stage_id"] == "stage-build" {
-			stageImage = variable
-			break
-		}
-	}
-	if stageImage["value"] != "from-stage" || stageImage["source"] != "pipeline_custom" {
-		t.Fatalf("stage image_name=%#v", stageImage)
 	}
 }
 

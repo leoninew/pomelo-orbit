@@ -24,12 +24,12 @@ func TestTriggerPipelineRejectsMissingVariableBeforeCreatingSnapshot(t *testing.
 		VariableDeclarations: `[{"name":"IMAGE_TAG"}]`,
 	}
 	pipelineStore := &directTriggerPipelineStore{pipeline: pipeline}
-	service := Service{store: stores{
-		project:     directTriggerProjectStore{},
-		repository:  directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
-		pipeline:    pipelineStore,
-		pipelineRun: &directTriggerPipelineRunStore{},
-	}}
+	service := Service{
+		projects:     directTriggerProjectStore{},
+		repositories: directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
+		pipelines:    pipelineStore,
+		pipelineRuns: &directTriggerPipelineRunStore{},
+	}
 
 	_, err := service.TriggerPipeline(context.Background(), "user-1", projectId, pipeline.Id, "release")
 	if err == nil || !strings.Contains(err.Error(), "Missing variable value: IMAGE_TAG") {
@@ -52,12 +52,10 @@ func TestTriggerPipelineRejectsUnconfiguredWorkspaceBeforeCreatingSnapshot(t *te
 	pipelineStore := &directTriggerPipelineStore{pipeline: pipeline}
 	runStore := &directTriggerPipelineRunStore{}
 	service := Service{
-		store: stores{
-			project:     directTriggerProjectStore{},
-			repository:  directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
-			pipeline:    pipelineStore,
-			pipelineRun: runStore,
-		},
+		projects:     directTriggerProjectStore{},
+		repositories: directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
+		pipelines:    pipelineStore,
+		pipelineRuns: runStore,
 		targetResolver: directTriggerTargetResolver{target: environmentport.Target{
 			Environment: model.Environment{Id: "env-1", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1},
 			Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "env-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
@@ -101,12 +99,10 @@ func TestRetryPipelineRunRejectsUnconfiguredWorkspaceBeforeCreatingSnapshot(t *t
 		},
 	}
 	service := Service{
-		store: stores{
-			project:     directTriggerProjectStore{},
-			repository:  directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
-			pipeline:    pipelineStore,
-			pipelineRun: runStore,
-		},
+		projects:     directTriggerProjectStore{},
+		repositories: directTriggerRepositoryStore{repository: model.Repository{Id: repositoryId, DefaultBranch: "main"}},
+		pipelines:    pipelineStore,
+		pipelineRuns: runStore,
 		targetResolver: directTriggerTargetResolver{target: environmentport.Target{
 			Environment: model.Environment{Id: "env-1", ProjectId: projectId, Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1},
 			Access:      model.EnvironmentAccess{Id: "access-1", EnvironmentId: "env-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
@@ -197,10 +193,6 @@ func (directTriggerPipelineRunStore) RepositoryHasActivePipelineRun(context.Cont
 
 type directTriggerFailingWorkspace struct {
 	err error
-}
-
-func (w directTriggerFailingWorkspace) WorkspaceForProject(context.Context, string) (pipelinerunport.Workspace, error) {
-	return nil, w.err
 }
 
 func (directTriggerFailingWorkspace) CreateRunDirectories(string, string) error   { return nil }

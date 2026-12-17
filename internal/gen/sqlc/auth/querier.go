@@ -11,7 +11,7 @@ import (
 type Querier interface {
 	CountLoginHistory(ctx context.Context, arg CountLoginHistoryParams) (int64, error)
 	CreateMCPAccessToken(ctx context.Context, arg CreateMCPAccessTokenParams) error
-	DeleteMCPAccessToken(ctx context.Context, id string) error
+	DeleteMCPAccessToken(ctx context.Context, arg DeleteMCPAccessTokenParams) (int64, error)
 	ListLoginHistory(ctx context.Context, arg ListLoginHistoryParams) ([]LoginHistory, error)
 	ListMCPAccessTokens(ctx context.Context, userID string) ([]MCPAccessToken, error)
 	MCPAccessTokenByHash(ctx context.Context, tokenHash string) (MCPAccessToken, error)

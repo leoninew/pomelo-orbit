@@ -1,25 +1,35 @@
 <template>
   <div class="space-y-6">
-    <div class="app-toolbar-simple" aria-label="用户工具栏">
+    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('userManagement.toolbar')">
       <SearchControl
         v-model="searchText"
         class="shrink-0"
         :placeholder="t('userManagement.searchPlaceholder')"
-        :loading="status === 'loading'"
+        :loading="loadStatus === 'loading'"
         @search="handleSearch"
       />
       <div v-if="canWriteUsers" class="flex items-center gap-3">
-        <button class="app-button-primary" @click="openCreateDialog">
+        <button
+          type="button"
+          class="app-button-primary"
+          :disabled="operating"
+          @click="openCreateDialog"
+        >
           <Plus class="size-4" />
           {{ t('userManagement.create') }}
         </button>
       </div>
-    </div>
+    </ToolbarRoot>
 
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || t('userManagement.loadFailed') }}</p>
+      <AppLoadingState v-if="loadStatus === 'loading'" />
+      <div v-else-if="loadStatus === 'error'" class="space-y-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">
+          {{ loadError || t('userManagement.loadFailed') }}
+        </p>
+        <button type="button" class="app-button" @click="fetchUsers">
+          {{ t('common.retry') }}
+        </button>
       </div>
       <AppEmptyState v-else-if="users.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -32,7 +42,7 @@
             <col class="w-[9%]" />
             <col class="w-[14%]" />
             <col class="w-[14%]" />
-            <col class="w-[6%]" />
+            <col v-if="canWriteUsers" class="w-[6%]" />
           </colgroup>
           <thead>
             <tr>
@@ -50,7 +60,10 @@
             <tr v-for="user in users" :key="user.id">
               <td class="max-w-0 text-foreground">
                 <AppTruncatedText :text="user.username" as-child>
-                  <router-link :to="`/user/${user.id}`" class="app-link">
+                  <router-link
+                    :to="{ name: 'UserDetail', params: { id: user.id } }"
+                    class="app-link"
+                  >
                     {{ user.username }}
                   </router-link>
                 </AppTruncatedText>
@@ -66,7 +79,7 @@
                   variant="status"
                   :tone="user.status === 'enabled' ? 'success' : 'default'"
                 >
-                  {{ user.status }}
+                  {{ t(userStatusLabelKey(user.status)) }}
                 </AppBadge>
               </td>
               <td>
@@ -80,17 +93,30 @@
               </td>
               <td v-if="canWriteUsers" class="app-table-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <button class="app-link" @click="openEditDialog(user)">
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="operating"
+                    @click="openEditDialog(user)"
+                  >
                     {{ t('common.edit') }}
                   </button>
                   <button
                     v-if="user.status === 'enabled'"
+                    type="button"
                     class="app-link-danger"
-                    @click="openConfirmDialog('disable', user)"
+                    :disabled="operating"
+                    @click="openDisableDialog(user)"
                   >
                     {{ t('userManagement.disable') }}
                   </button>
-                  <button v-else class="app-link" @click="handleEnable(user)">
+                  <button
+                    v-else
+                    type="button"
+                    class="app-link"
+                    :disabled="operating"
+                    @click="handleEnable(user)"
+                  >
                     {{ t('userManagement.enable') }}
                   </button>
                 </div>
@@ -101,6 +127,7 @@
       </div>
 
       <ListPagination
+        v-if="loadStatus === 'success' && users.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -110,357 +137,99 @@
       />
     </div>
 
-    <AppDialog v-model:open="isDialogOpen" :title="t('userManagement.create')">
-      <form class="space-y-4" novalidate @submit.prevent="handleSave">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="username">
-            {{ t('userManagement.username') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="username"
-            v-model="form.username"
-            type="text"
-            :class="formErrors.username ? 'app-input-error' : ''"
-            maxlength="50"
-            required
-            :aria-invalid="formErrors.username ? 'true' : undefined"
-            @input="formErrors.username = ''"
-          />
-          <p v-if="formErrors.username" class="app-field-error" role="alert">
-            {{ formErrors.username }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="email">
-            {{ t('userManagement.email') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="email"
-            v-model="form.email"
-            type="email"
-            :class="formErrors.email ? 'app-input-error' : ''"
-            maxlength="36"
-            required
-            :aria-invalid="formErrors.email ? 'true' : undefined"
-            :aria-describedby="formErrors.email ? 'create-user-email-error' : undefined"
-            @input="formErrors.email = ''"
-          />
-          <p
-            v-if="formErrors.email"
-            id="create-user-email-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ formErrors.email }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="password">
-            {{ t('userManagement.password') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="password"
-            v-model="form.password"
-            type="password"
-            :class="formErrors.password ? 'app-input-error' : ''"
-            minlength="6"
-            maxlength="36"
-            required
-            :aria-invalid="formErrors.password ? 'true' : undefined"
-            @input="formErrors.password = ''"
-          />
-          <p v-if="formErrors.password" class="app-field-error" role="alert">
-            {{ formErrors.password }}
-          </p>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="createSubmitError" class="app-field-error mt-3" role="alert">
-        {{ createSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions :busy="operating" @cancel="closeCreateDialog" @confirm="handleSave" />
-      </template>
-    </AppDialog>
+    <UserFormDialog
+      :open="isCreateDialogOpen"
+      :busy="operating"
+      :submit-error="createSubmitError"
+      @update:open="handleCreateDialogOpenChange"
+      @submit="handleCreateSave"
+    />
 
-    <AppDialog
-      v-model:open="isEditDialogOpen"
-      :title="t('userManagement.edit')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-5" novalidate @submit.prevent="handleEditSave">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="edit-username">
-            {{ t('userManagement.username') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-username"
-            v-model="editForm.username"
-            type="text"
-            :class="editFormErrors.username ? 'app-input-error' : ''"
-            maxlength="50"
-            required
-            :aria-invalid="editFormErrors.username ? 'true' : undefined"
-            @input="editFormErrors.username = ''"
-          />
-          <p v-if="editFormErrors.username" class="app-field-error" role="alert">
-            {{ editFormErrors.username }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="edit-email">
-            {{ t('userManagement.email') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-email"
-            v-model="editForm.email"
-            type="email"
-            :class="editFormErrors.email ? 'app-input-error' : ''"
-            maxlength="255"
-            required
-            :aria-invalid="editFormErrors.email ? 'true' : undefined"
-            :aria-describedby="editFormErrors.email ? 'edit-user-email-error' : undefined"
-            @input="editFormErrors.email = ''"
-          />
-          <p
-            v-if="editFormErrors.email"
-            id="edit-user-email-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ editFormErrors.email }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">
-            {{ t('common.status') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <SelectControl
-            v-model="editForm.status"
-            :options="userStatusValues"
-            :invalid="Boolean(editFormErrors.status)"
-            @update:model-value="editFormErrors.status = ''"
-          />
-          <p v-if="editFormErrors.status" class="app-field-error" role="alert">
-            {{ editFormErrors.status }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="edit-password">
-            {{ t('userManagement.password') }}
-          </label>
-          <AppInput
-            id="edit-password"
-            v-model="editForm.password"
-            type="password"
-            :class="editFormErrors.password ? 'app-input-error' : ''"
-            minlength="6"
-            maxlength="255"
-            :aria-invalid="editFormErrors.password ? 'true' : undefined"
-            @input="editFormErrors.password = ''"
-          />
-          <p v-if="editFormErrors.password" class="app-field-error" role="alert">
-            {{ editFormErrors.password }}
-          </p>
-          <p class="app-field-hint">
-            {{ t('common.emptyKeepUnchanged') }}
-          </p>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions :busy="operating" @cancel="closeEditDialog" @confirm="handleEditSave" />
-      </template>
-    </AppDialog>
+    <UserFormDialog
+      :open="isEditDialogOpen"
+      :user="editingUser"
+      :busy="operating"
+      :submit-error="editSubmitError"
+      @update:open="handleEditDialogOpenChange"
+      @submit="handleEditSave"
+    />
 
-    <AppDialog v-model:open="confirmDialogOpen" :title="confirmTitle">
-      <p class="text-sm text-foreground">
-        {{ confirmMessage }}
-        <span>{{ confirmAction?.user.username }}</span>
-      </p>
-      <p v-if="confirmSubmitError" class="app-field-error mt-3" role="alert">
-        {{ confirmSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="closeConfirmDialog"
-          @confirm="handleConfirm"
-        />
-      </template>
-    </AppDialog>
+    <UserConfirmDialog
+      :open="isDisableDialogOpen"
+      mode="disable"
+      :username="disablingUser?.username"
+      :busy="operating"
+      :submit-error="disableSubmitError"
+      @update:open="handleDisableDialogOpenChange"
+      @confirm="handleDisableConfirm"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { Plus } from '@lucide/vue';
-  import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
+  import { ToolbarRoot } from 'reka-ui';
   import { userApi } from '@/api/user/user';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTableTime from '@/components/ui/AppTableTime.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useAuthStore } from '@/stores/auth';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { UserListResp, UserResp } from '@/gen/proto/orbit/v1/user/user';
+  import { useAuthStore } from '@/stores/auth';
+  import UserConfirmDialog from './components/UserConfirmDialog.vue';
+  import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
+  import { isAbortError, userStatusLabelKey } from './userForm';
 
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { status, error, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
+  let active = true;
+  let fetchSeq = 0;
+  let listAbort: AbortController | undefined;
+  let opAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    fetchSeq += 1;
+    listAbort?.abort();
+    opAbort?.abort();
+  });
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
   const users = ref<UserListResp[]>([]);
   const searchText = ref('');
+  const appliedSearch = ref('');
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  type ConfirmAction = { type: 'disable'; user: UserListResp };
 
-  const confirmAction = ref<ConfirmAction | null>(null);
-  const isDialogOpen = ref(false);
+  const isCreateDialogOpen = ref(false);
+  const createSubmitError = ref('');
+
   const isEditDialogOpen = ref(false);
   const editingUser = ref<UserListResp | null>(null);
-  const form = reactive({ username: '', email: '', password: '' });
-  const formErrors = reactive({ username: '', email: '', password: '' });
-  const editForm = reactive({
-    username: '',
-    email: '',
-    password: '',
-    status: '',
-  });
-  const editFormErrors = reactive({ username: '', email: '', password: '', status: '' });
-  const createSubmitError = ref('');
   const editSubmitError = ref('');
-  const confirmSubmitError = ref('');
+
+  const isDisableDialogOpen = ref(false);
+  const disablingUser = ref<UserListResp | null>(null);
+  const disableSubmitError = ref('');
+
   const canWriteUsers = computed(() => authStore.hasPermission(PERMISSIONS.USER_WRITE));
-  const userStatusValues = ['enabled', 'disabled'];
   const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
-  const confirmDialogOpen = computed({
-    get: () => confirmAction.value !== null,
-    set: (open) => {
-      if (!open) {
-        confirmAction.value = null;
-        confirmSubmitError.value = '';
-      }
-    },
-  });
-  const confirmTitle = computed(() => t('userManagement.disable'));
-  const confirmMessage = computed(() => t('userManagement.disableConfirm'));
 
-  function resetForm() {
-    form.username = '';
-    form.email = '';
-    form.password = '';
-    Object.assign(formErrors, { username: '', email: '', password: '' });
-    createSubmitError.value = '';
-  }
-
-  function validateCreateForm() {
-    formErrors.username = form.username.trim() ? '' : t('userManagement.usernameRequired');
-    formErrors.email = !form.email.trim()
-      ? t('userManagement.emailRequired')
-      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-        ? ''
-        : t('userManagement.emailInvalid');
-    formErrors.password =
-      form.password.trim().length >= 6 ? '' : t('userManagement.passwordTooShort');
-    return !formErrors.username && !formErrors.email && !formErrors.password;
-  }
-
-  function validateEditForm() {
-    editFormErrors.username = editForm.username.trim() ? '' : t('userManagement.usernameRequired');
-    editFormErrors.email = !editForm.email.trim()
-      ? t('userManagement.emailRequired')
-      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editForm.email.trim())
-        ? ''
-        : t('userManagement.emailInvalid');
-    editFormErrors.password =
-      !editForm.password || editForm.password.trim().length >= 6
-        ? ''
-        : t('userManagement.passwordTooShort');
-    editFormErrors.status = userStatusValues.includes(editForm.status)
-      ? ''
-      : t('userManagement.statusRequired');
-    return (
-      !editFormErrors.username &&
-      !editFormErrors.email &&
-      !editFormErrors.password &&
-      !editFormErrors.status
-    );
-  }
-
-  function formatRoleNames(user: UserListResp) {
+  function formatRoleNames(user: UserListResp): string {
     return user.role_items.map((role) => role.name).join(', ');
-  }
-
-  async function fetchUsers() {
-    try {
-      await execute(async () => {
-        const res = await userApi.list({
-          page: pagination.current,
-          per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
-        });
-        users.value = res.items;
-        pagination.total = res.total;
-      });
-    } catch {
-      toast.error(t('userManagement.loadFailed'));
-    }
-  }
-
-  function handleSearch() {
-    pagination.current = 1;
-    fetchUsers();
-  }
-
-  function goPage(page: number) {
-    pagination.current = page;
-    fetchUsers();
-  }
-
-  function handlePageSizeChange(pageSize: number) {
-    pagination.pageSize = pageSize;
-    pagination.current = 1;
-    fetchUsers();
-  }
-
-  function openCreateDialog() {
-    resetForm();
-    isDialogOpen.value = true;
-  }
-
-  function closeCreateDialog() {
-    createSubmitError.value = '';
-    isDialogOpen.value = false;
-  }
-
-  async function openConfirmDialog(type: 'disable', user: UserListResp) {
-    confirmAction.value = { type, user };
-    confirmSubmitError.value = '';
-    (document.activeElement as HTMLElement)?.blur();
-    await nextTick();
   }
 
   function updateUserStatus(userId: string, status: string) {
@@ -483,108 +252,278 @@
     );
   }
 
-  async function handleSave() {
-    createSubmitError.value = '';
-    if (!validateCreateForm()) {
+  async function refreshCurrentUserSilently() {
+    try {
+      await authStore.fetchUser();
+    } catch {
+      // Updating the target user already succeeded; do not turn profile refresh failure into a save error.
+    }
+  }
+
+  async function fetchUsers() {
+    listAbort?.abort();
+    const controller = new AbortController();
+    listAbort = controller;
+    const seq = ++fetchSeq;
+    loadStatus.value = 'loading';
+    loadError.value = '';
+    try {
+      const res = await userApi.list(
+        {
+          page: pagination.current,
+          per_page: pagination.pageSize,
+          search: appliedSearch.value || undefined,
+        },
+        controller.signal
+      );
+      if (!active || seq !== fetchSeq) {
+        return;
+      }
+      users.value = res.items;
+      pagination.total = res.total;
+      loadStatus.value = 'success';
+    } catch (error: unknown) {
+      if (!active || seq !== fetchSeq || isAbortError(error)) {
+        return;
+      }
+      loadError.value = error instanceof Error ? error.message : t('userManagement.loadFailed');
+      loadStatus.value = 'error';
+    } finally {
+      if (listAbort === controller) {
+        listAbort = undefined;
+      }
+    }
+  }
+
+  function handleSearch() {
+    appliedSearch.value = searchText.value.trim();
+    pagination.current = 1;
+    void fetchUsers();
+  }
+
+  function goPage(page: number) {
+    if (page < 1 || page > totalPages.value || page === pagination.current) {
       return;
     }
-    try {
-      await executeOp(async () => {
-        const user = await userApi.create({
-          username: form.username.trim(),
-          email: form.email.trim(),
-          password: form.password.trim(),
-        });
-        toast.success(t('userManagement.created'));
-        isDialogOpen.value = false;
-        router.push({ name: 'UserDetail', params: { id: user.id } });
-      });
-    } catch (e: unknown) {
-      createSubmitError.value = e instanceof Error ? e.message : t('userManagement.saveFailed');
+    pagination.current = page;
+    void fetchUsers();
+  }
+
+  function handlePageSizeChange(pageSize: number) {
+    pagination.pageSize = pageSize;
+    pagination.current = 1;
+    void fetchUsers();
+  }
+
+  function openCreateDialog() {
+    if (operating.value) {
+      return;
+    }
+    createSubmitError.value = '';
+    isCreateDialogOpen.value = true;
+  }
+
+  function handleCreateDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isCreateDialogOpen.value = open;
+    if (!open) {
+      createSubmitError.value = '';
     }
   }
 
   function openEditDialog(user: UserListResp) {
+    if (operating.value) {
+      return;
+    }
     editingUser.value = user;
-    editForm.username = user.username;
-    editForm.email = user.email;
-    editForm.password = '';
-    editForm.status = user.status;
-    Object.assign(editFormErrors, { username: '', email: '', password: '', status: '' });
     editSubmitError.value = '';
     isEditDialogOpen.value = true;
   }
 
-  function closeEditDialog() {
-    editSubmitError.value = '';
-    isEditDialogOpen.value = false;
+  function handleEditDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isEditDialogOpen.value = open;
+    if (!open) {
+      editingUser.value = null;
+      editSubmitError.value = '';
+    }
   }
 
-  async function handleEditSave() {
+  function openDisableDialog(user: UserListResp) {
+    if (operating.value) {
+      return;
+    }
+    disablingUser.value = user;
+    disableSubmitError.value = '';
+    isDisableDialogOpen.value = true;
+  }
+
+  function handleDisableDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isDisableDialogOpen.value = open;
+    if (!open) {
+      disablingUser.value = null;
+      disableSubmitError.value = '';
+    }
+  }
+
+  async function handleCreateSave(payload: UserFormSubmitPayload) {
+    if (operating.value) {
+      return;
+    }
+    createSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        const created = await userApi.create(
+          {
+            username: payload.username,
+            email: payload.email,
+            password: payload.password ?? '',
+          },
+          controller.signal
+        );
+        if (!active) {
+          return;
+        }
+        toast.success(t('userManagement.created'));
+        isCreateDialogOpen.value = false;
+        await router.push({ name: 'UserDetail', params: { id: created.id } });
+      });
+    } catch (error: unknown) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
+      createSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.saveFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  async function handleEditSave(payload: UserFormSubmitPayload) {
     const user = editingUser.value;
-    if (!user) {
+    if (operating.value || !user) {
       return;
     }
     editSubmitError.value = '';
-    if (!validateEditForm()) {
-      return;
-    }
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    const targetId = user.id;
     try {
       await executeOp(async () => {
-        const updated = await userApi.update(user.id, {
-          username: editForm.username.trim(),
-          email: editForm.email.trim(),
-          password: editForm.password.trim() || undefined,
-          status: editForm.status,
-        });
+        const updated = await userApi.update(
+          targetId,
+          {
+            username: payload.username,
+            email: payload.email,
+            password: payload.password,
+            status: payload.status,
+          },
+          controller.signal
+        );
+        if (!active) {
+          return;
+        }
         updateUserSummary(updated);
-        if (user.id === authStore.user?.id) {
-          await authStore.fetchUser();
+        if (targetId === authStore.user?.id) {
+          await refreshCurrentUserSilently();
+        }
+        if (!active) {
+          return;
         }
         toast.success(t('userManagement.updated'));
         isEditDialogOpen.value = false;
+        editingUser.value = null;
       });
-    } catch (e: unknown) {
-      editSubmitError.value = e instanceof Error ? e.message : t('userManagement.saveFailed');
+    } catch (error: unknown) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
+      editSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.saveFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
     }
   }
 
   async function handleEnable(user: UserListResp) {
-    try {
-      await executeOp(async () => {
-        await userApi.enable(user.id, {});
-        updateUserStatus(user.id, 'enabled');
-        toast.success(t('userManagement.enabledToast'));
-      });
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('userManagement.enableFailed'));
-    }
-  }
-
-  async function handleConfirm() {
-    const action = confirmAction.value;
-    if (!action) {
+    if (operating.value) {
       return;
     }
-    confirmSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    const targetId = user.id;
     try {
       await executeOp(async () => {
-        await userApi.disable(action.user.id, {});
-        updateUserStatus(action.user.id, 'disabled');
-        toast.success(t('userManagement.disabledToast'));
-        confirmAction.value = null;
+        await userApi.enable(targetId, {}, controller.signal);
+        if (!active) {
+          return;
+        }
+        updateUserStatus(targetId, 'enabled');
+        toast.success(t('userManagement.enabledToast'));
       });
-    } catch (e: unknown) {
-      confirmSubmitError.value = e instanceof Error ? e.message : t('userManagement.disableFailed');
+    } catch (error: unknown) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : t('userManagement.enableFailed'));
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
     }
   }
 
-  function closeConfirmDialog() {
-    confirmAction.value = null;
-    confirmSubmitError.value = '';
+  async function handleDisableConfirm() {
+    const target = disablingUser.value;
+    if (operating.value || !target) {
+      return;
+    }
+    disableSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    const targetId = target.id;
+    try {
+      await executeOp(async () => {
+        await userApi.disable(targetId, {}, controller.signal);
+        if (!active) {
+          return;
+        }
+        updateUserStatus(targetId, 'disabled');
+        toast.success(t('userManagement.disabledToast'));
+        isDisableDialogOpen.value = false;
+        disablingUser.value = null;
+      });
+    } catch (error: unknown) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
+      disableSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.disableFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
   }
 
   onMounted(() => {
-    fetchUsers();
+    void fetchUsers();
   });
 </script>

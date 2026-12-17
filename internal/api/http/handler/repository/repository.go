@@ -23,11 +23,11 @@ func (h Handler) ListRepositories(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := make([]repositoryv1.RepositoryResp, 0, len(items.Items))
+	response := make([]*repositoryv1.RepositoryResp, 0, len(items.Items))
 	for _, item := range items.Items {
 		response = append(response, repositoryListResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &repositoryv1.RepositoryPaginatedResp{Items: transport.Ptrs(response), Total: int32(items.Total), Page: int32(items.Page), PerPage: int32(items.PerPage), Pages: int32(transport.PageCount(items.Total, items.PerPage))})
+	transport.WriteProtoJSON(c, http.StatusOK, &repositoryv1.RepositoryPaginatedResp{Items: response, Total: int32(items.Total), Page: int32(items.Page), PerPage: int32(items.PerPage), Pages: int32(transport.PageCount(items.Total, items.PerPage))})
 }
 func (h Handler) CreateRepository(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
@@ -44,8 +44,7 @@ func (h Handler) CreateRepository(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := repositoryDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusCreated, &response)
+	transport.WriteProtoJSON(c, http.StatusCreated, repositoryDetailResponse(detail))
 }
 func (h Handler) GetRepository(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
@@ -57,8 +56,7 @@ func (h Handler) GetRepository(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := repositoryDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &response)
+	transport.WriteProtoJSON(c, http.StatusOK, repositoryDetailResponse(detail))
 }
 func (h Handler) UpdateRepository(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
@@ -80,8 +78,7 @@ func (h Handler) UpdateRepository(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := repositoryDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &response)
+	transport.WriteProtoJSON(c, http.StatusOK, repositoryDetailResponse(detail))
 }
 func (h Handler) DeleteRepository(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
@@ -94,10 +91,10 @@ func (h Handler) DeleteRepository(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
-func repositoryListResponse(item model.Repository) repositoryv1.RepositoryResp {
-	return repositoryv1.RepositoryResp{Id: item.Id, Name: item.Name, Code: item.Code, RepositoryType: item.RepositoryType, RepositoryUrl: item.RepositoryUrl, HasCredential: item.GitCredentialId != nil, GitCredentialId: transport.OptionalStringValue(item.GitCredentialId), GitCredentialName: item.GitCredentialName, DefaultBranch: item.DefaultBranch, CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
+func repositoryListResponse(item model.Repository) *repositoryv1.RepositoryResp {
+	return &repositoryv1.RepositoryResp{Id: item.Id, Name: item.Name, Code: item.Code, RepositoryType: item.RepositoryType, RepositoryUrl: item.RepositoryUrl, HasCredential: item.GitCredentialId != nil, GitCredentialId: transport.OptionalStringValue(item.GitCredentialId), GitCredentialName: item.GitCredentialName, DefaultBranch: item.DefaultBranch, CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }
-func repositoryDetailResponse(detail repositorydto.RepositoryDetail) repositoryv1.RepositoryResp {
+func repositoryDetailResponse(detail repositorydto.RepositoryDetail) *repositoryv1.RepositoryResp {
 	item := detail.Repository
-	return repositoryv1.RepositoryResp{Id: item.Id, Name: item.Name, Code: item.Code, RepositoryType: item.RepositoryType, RepositoryUrl: item.RepositoryUrl, HasCredential: item.GitCredentialId != nil, GitCredentialId: transport.OptionalStringValue(item.GitCredentialId), GitCredentialName: detail.GitCredentialName, Variables: variableResponses(detail.Variables), DefaultBranch: item.DefaultBranch, CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
+	return &repositoryv1.RepositoryResp{Id: item.Id, Name: item.Name, Code: item.Code, RepositoryType: item.RepositoryType, RepositoryUrl: item.RepositoryUrl, HasCredential: item.GitCredentialId != nil, GitCredentialId: transport.OptionalStringValue(item.GitCredentialId), GitCredentialName: detail.GitCredentialName, Variables: variableResponses(detail.Variables), DefaultBranch: item.DefaultBranch, CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }

@@ -34,18 +34,6 @@ type Permission struct {
 	UpdatedAt   time.Time `db:"updated_at"`
 }
 
-type UserRole struct {
-	UserId    string    `db:"user_id"`
-	RoleId    string    `db:"role_id"`
-	CreatedAt time.Time `db:"created_at"`
-}
-
-type RolePermission struct {
-	RoleId       string    `db:"role_id"`
-	PermissionId string    `db:"permission_id"`
-	CreatedAt    time.Time `db:"created_at"`
-}
-
 type LoginHistory struct {
 	Id        string    `db:"id"`
 	UserId    string    `db:"user_id"`

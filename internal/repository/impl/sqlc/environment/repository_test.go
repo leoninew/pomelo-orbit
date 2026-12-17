@@ -163,9 +163,13 @@ func TestEnvironmentNodeAccessAndSingleLocalConstraint(t *testing.T) {
 	if err := repo.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{EnvironmentId: env.Id, NodeId: "node-b", AccessId: ssh1.Id}); err != nil {
 		t.Fatal(err)
 	}
-	// Upsert node-b to ssh2 without affecting node-a.
-	if err := repo.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{EnvironmentId: env.Id, NodeId: "node-b", AccessId: ssh2.Id}); err != nil {
+	// Upsert node-b to ssh2 without affecting node-a, and verify idempotent re-set with same timestamp.
+	fixedAt := time.Date(2026, time.December, 16, 10, 0, 0, 0, time.UTC)
+	if err := repo.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{EnvironmentId: env.Id, NodeId: "node-b", AccessId: ssh2.Id, UpdatedAt: fixedAt}); err != nil {
 		t.Fatal(err)
+	}
+	if err := repo.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{EnvironmentId: env.Id, NodeId: "node-b", AccessId: ssh2.Id, UpdatedAt: fixedAt}); err != nil {
+		t.Fatalf("idempotent SetEnvironmentNodeAccess failed: %v", err)
 	}
 	bindA, err := repo.EnvironmentNodeAccess(ctx, env.Id, "node-a")
 	if err != nil || bindA.AccessId != localAccess.Id {

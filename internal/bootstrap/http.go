@@ -88,7 +88,6 @@ type applicationServices struct {
 	DialogueService              dialoguesvc.Service
 	GatewayService               gatewaysvc.Service
 	DNSService                   dnssvc.Service
-	TaskService                  tasksvc.Service
 }
 
 func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, options dialogueport.SessionOptions) (*mcp.Server, error) {
@@ -165,9 +164,18 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		routeManager,
 		routeSyncTimeouts(cfg.Route),
 	)
-	gatewayCore := gatewaysvc.New(stores.project, stores.environment, stores.application, stores.gateway, stores.service, stores.deployment, transactionRunner).
+	gatewayCore := gatewaysvc.New(
+		stores.project,
+		stores.environment,
+		stores.application,
+		stores.gateway,
+		stores.service,
+		stores.deployment,
+		serviceService,
+		transactionRunner,
+	).
 		WithStaticConfigPath(cfg.TraefikConfigPath()).
-		WithDefinitionServices(applicationService, serviceService)
+		WithApplicationDefinitions(applicationService)
 	projectInitializationService := projectinitializationsvc.New(projectService, environmentService, gatewayCore, cfg.ProjectInitialization, localDisplay)
 	deploymentService := deploymentsvc.NewCommandService(
 		stores.project,
@@ -215,7 +223,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		pipelineRunService,
 		deploymentService,
 		cfg.Jwt.SecretKey,
-	)
+	).WithTransactionRunner(transactionRunner)
 
 	terminalService := environmentsvc.NewTerminalService(environmentService)
 	services := applicationServices{
@@ -250,7 +258,6 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		ServiceStatusCheck: deploymentsvc.NewStatusCheckService(stores.project, stores.service, targetResolver, dockerrunner.NewInventory(runtime)),
 		GatewayService:     gatewayService,
 		DNSService:         dnssvc.New(stores.project, stores.gateway, cloudflare.New()),
-		TaskService:        taskService,
 	}
 	services.DialogueService = dialoguesvc.New(
 		stores.project,
@@ -285,7 +292,12 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 			"/api/service/:service_id/preview",
 			"/api/service/status-check/preview",
 			"/api/version/:version_id/preview",
+			"/api/deployment/:deployment_id",
 			"/api/pipeline-run/:run_id",
+			"/api/repository",
+			"/api/repository/:repository_id",
+			"/api/dns/zone/:zone_id/record",
+			"/api/dns/zone/:zone_id/record/:record_id",
 		),
 		Authenticator:                security.New(logger, services.AuthService),
 		AuthService:                  services.AuthService,
@@ -313,7 +325,6 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 		DialogueService:              services.DialogueService,
 		GatewayService:               services.GatewayService,
 		DNSService:                   services.DNSService,
-		TaskService:                  services.TaskService,
 		TurnstileVerifier:            turnstile.NewVerifier(cfg.Turnstile),
 	}
 }

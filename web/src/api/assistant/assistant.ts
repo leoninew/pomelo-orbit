@@ -12,25 +12,44 @@ import request, { ApiError, toApiError } from '@/utils/request';
 
 const ASSISTANT_TIMEOUT = 600_000;
 
+class StreamCallbackError {
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    this.cause = cause;
+  }
+}
+
 export const assistantApi = {
-  listConversations(projectId: string): Promise<AssistantConversationListResp> {
+  listConversations(
+    projectId: string,
+    signal?: AbortSignal
+  ): Promise<AssistantConversationListResp> {
     return request.get('/api/assistant/conversation', {
       params: { project_id: projectId },
+      signal,
     });
   },
 
   getConversation(
     projectId: string,
-    conversationId: string
+    conversationId: string,
+    signal?: AbortSignal
   ): Promise<AssistantConversationDetailResp> {
     return request.get(`/api/assistant/conversation/${encodeURIComponent(conversationId)}`, {
       params: { project_id: projectId },
+      signal,
     });
   },
 
-  deleteConversation(projectId: string, conversationId: string): Promise<void> {
+  deleteConversation(
+    projectId: string,
+    conversationId: string,
+    signal?: AbortSignal
+  ): Promise<void> {
     return request.delete(`/api/assistant/conversation/${encodeURIComponent(conversationId)}`, {
       params: { project_id: projectId },
+      signal,
     });
   },
 
@@ -81,11 +100,15 @@ export const assistantApi = {
       if (!response.ok) {
         await throwStreamResponseError(response, token);
       }
-      if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (!response.body || !contentType.includes('text/event-stream')) {
         throw contractMismatch(response.status);
       }
       await readEventStream(response.body, onEvent, controller.signal);
     } catch (error: unknown) {
+      if (error instanceof StreamCallbackError) {
+        throw error.cause;
+      }
       controller.signal.throwIfAborted();
       if (error instanceof EventStreamError) {
         throw contractMismatch();
@@ -94,7 +117,7 @@ export const assistantApi = {
         throw error;
       }
       throw new ApiError(
-        '网络连接失败，请检查网络设置',
+        'Network request failed.',
         undefined,
         'network_error',
         undefined,
@@ -103,6 +126,9 @@ export const assistantApi = {
     } finally {
       clearTimeout(timeoutId);
       signal?.removeEventListener('abort', abort);
+      if (!controller.signal.aborted) {
+        controller.abort();
+      }
     }
   },
 };
@@ -121,9 +147,9 @@ async function throwStreamResponseError(response: Response, token: string | null
     handleUnauthorized(token)
   ) {
     throw new ApiError(
-      '登录已过期，请重新登录',
+      'Session expired.',
       response.status,
-      apiError.code,
+      apiError.code || 'unauthorized',
       apiError.requestId
     );
   }
@@ -144,7 +170,11 @@ async function readEventStream(
     }
     signal.throwIfAborted();
     const event = parseStreamEvent(data);
-    onEvent(event);
+    try {
+      onEvent(event);
+    } catch (callbackError: unknown) {
+      throw new StreamCallbackError(callbackError);
+    }
     if (event.type === 'error') {
       throw new ApiError(event.message, undefined, event.code, event.request_id);
     }
@@ -165,7 +195,7 @@ async function readEventStream(
       }
     }
   } finally {
-    void reader.cancel().catch(() => undefined);
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
@@ -230,7 +260,7 @@ function parseToolCall(value: unknown): AssistantStreamEvent['tool_call'] {
 
 function contractMismatch(status?: number): ApiError {
   return new ApiError(
-    '服务响应格式异常',
+    'Invalid server response.',
     status,
     'contract_mismatch',
     undefined,

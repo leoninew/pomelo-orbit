@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
+	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -411,101 +412,175 @@ func TestRemapServiceComponentsKeepsMountOverlayWithItsTargetAfterReorder(t *tes
 	}
 }
 
-func TestAlignServiceComponentsRebuildsMissingMappings(t *testing.T) {
-	declarations := []model.VersionComponent{{
-		Id: "component-new", Name: "traefik", Image: "traefik:3.6",
-	}}
-	aligned := alignServiceComponents("service-1", nil, declarations)
-	if len(aligned) != 1 {
-		t.Fatalf("aligned = %#v", aligned)
-	}
-	if aligned[0].ServiceId != "service-1" || aligned[0].SourceVersionComponentId != "component-new" || aligned[0].ComponentName != "traefik" {
-		t.Fatalf("aligned mapping = %#v", aligned[0])
-	}
-	if aligned[0].Id == "" || aligned[0].Status != "active" {
-		t.Fatalf("aligned mapping identity = %#v", aligned[0])
-	}
+type countingProjectReader struct {
+	projectCalls int
+	memberCalls  int
 }
 
-func TestAlignServiceComponentsKeepsOverlayWhenSourceIdChanges(t *testing.T) {
-	override := "runtime"
-	existing := []model.ServiceComponent{{
-		Id: "service-component-1", ServiceId: "service-1", SourceVersionComponentId: "component-old", ComponentName: "traefik",
-		Env: []model.ServiceComponentEnv{{Key: "FOO", Value: &override, State: model.ServiceComponentOverlayOverride}},
-	}}
-	declarations := []model.VersionComponent{{
-		Id: "component-new", Name: "traefik", Image: "traefik:3.6",
-	}}
-	aligned := alignServiceComponents("service-1", existing, declarations)
-	if len(aligned) != 1 {
-		t.Fatalf("aligned = %#v", aligned)
-	}
-	if aligned[0].Id != "service-component-1" || aligned[0].SourceVersionComponentId != "component-new" {
-		t.Fatalf("aligned mapping = %#v", aligned[0])
-	}
-	if len(aligned[0].Env) != 1 || aligned[0].Env[0].Value == nil || *aligned[0].Env[0].Value != override {
-		t.Fatalf("overlay lost: %#v", aligned[0].Env)
-	}
+func (r *countingProjectReader) Project(_ context.Context, id string) (model.Project, error) {
+	r.projectCalls++
+	return model.Project{Id: id}, nil
 }
 
-func TestAlignComponentMappingsToVersionRewritesBoundServices(t *testing.T) {
-	store := &alignServiceStoreFake{
-		services: []model.Service{
-			{Id: "service-bound", ApplicationId: "app-1", VersionId: "version-1"},
-			{Id: "service-other", ApplicationId: "app-1", VersionId: "version-2"},
-		},
-		components: map[string][]model.ServiceComponent{
-			"service-bound": nil,
-			"service-other": {{Id: "keep", ServiceId: "service-other", SourceVersionComponentId: "other", ComponentName: "web"}},
-		},
-	}
-	usecase := Service{
-		application: serviceApplicationFake{
-			version: model.Version{Id: "version-1", ApplicationId: "app-1"},
-			declarations: []model.VersionComponent{{
-				Id: "component-1", Name: "traefik", Image: "traefik:3.6",
-			}},
-		},
-		service: store,
-	}
-	if err := usecase.AlignComponentMappingsToVersion(context.Background(), "project-1", "app-1", "version-1"); err != nil {
-		t.Fatal(err)
-	}
-	if len(store.updated) != 1 || store.updated[0].service.Id != "service-bound" {
-		t.Fatalf("updated services = %#v", store.updated)
-	}
-	if len(store.updated[0].components) != 1 || store.updated[0].components[0].SourceVersionComponentId != "component-1" {
-		t.Fatalf("updated mappings = %#v", store.updated[0].components)
-	}
-	if _, touched := store.components["service-other"]; !touched {
-		t.Fatal("unrelated service mapping must remain")
-	}
+func (r *countingProjectReader) IsProjectMember(context.Context, string, string) (bool, error) {
+	r.memberCalls++
+	return true, nil
 }
 
-type alignServiceStoreFake struct {
+type countingApplicationReader struct {
+	app           model.Application
+	version       model.Version
+	declarations  []model.VersionComponent
+	appCalls      int
+	versionCalls  int
+	compDeclCalls int
+}
+
+func (r *countingApplicationReader) Application(_ context.Context, _, _ string) (model.Application, error) {
+	r.appCalls++
+	return r.app, nil
+}
+
+func (r *countingApplicationReader) Version(_ context.Context, _, _ string) (model.Version, error) {
+	r.versionCalls++
+	return r.version, nil
+}
+
+func (r *countingApplicationReader) VersionComponentsByVersion(_ context.Context, _, _ string) ([]model.VersionComponent, error) {
+	r.compDeclCalls++
+	return r.declarations, nil
+}
+
+type spyServiceLifecycleStore struct {
 	repository.ServiceStore
-	services   []model.Service
-	components map[string][]model.ServiceComponent
-	updated    []alignServiceUpdate
+	service            model.Service
+	components         []model.ServiceComponent
+	created            model.Service
+	updated            model.Service
+	serviceCalls       int
+	codeLookupCalls    int
+	listItemCalls      int
+	envCalls           int
+	updateConfigCalls  int
+	createWithCompCall int
 }
 
-type alignServiceUpdate struct {
-	service    model.Service
-	components []model.ServiceComponent
+func (s *spyServiceLifecycleStore) Service(context.Context, string, string) (model.Service, error) {
+	s.serviceCalls++
+	return s.service, nil
 }
 
-func (f *alignServiceStoreFake) ListServicesByApplication(context.Context, string, string) ([]model.Service, error) {
-	return append([]model.Service(nil), f.services...), nil
+func (s *spyServiceLifecycleStore) ServiceByProjectAndCode(context.Context, string, string) (model.Service, error) {
+	s.codeLookupCalls++
+	return model.Service{}, repository.ErrNotFound
 }
 
-func (f *alignServiceStoreFake) ServiceComponentsByService(_ context.Context, _ string, serviceId string) ([]model.ServiceComponent, error) {
-	return append([]model.ServiceComponent(nil), f.components[serviceId]...), nil
-}
-
-func (f *alignServiceStoreFake) UpdateServiceConfiguration(_ context.Context, _ string, svc model.Service, components []model.ServiceComponent) error {
-	f.updated = append(f.updated, alignServiceUpdate{service: svc, components: append([]model.ServiceComponent(nil), components...)})
-	f.components[svc.Id] = append([]model.ServiceComponent(nil), components...)
+func (s *spyServiceLifecycleStore) CreateServiceWithComponents(_ context.Context, _ string, svc model.Service, components []model.ServiceComponent) error {
+	s.createWithCompCall++
+	s.created = svc
+	s.components = components
 	return nil
+}
+
+func (s *spyServiceLifecycleStore) UpdateServiceConfiguration(_ context.Context, _ string, svc model.Service, components []model.ServiceComponent) error {
+	s.updateConfigCalls++
+	s.updated = svc
+	s.components = components
+	return nil
+}
+
+func (s *spyServiceLifecycleStore) ServiceListItem(context.Context, string, string) (model.ServiceListItem, error) {
+	s.listItemCalls++
+	return model.ServiceListItem{
+		Id: s.created.Id, ProjectId: s.created.ProjectId, ApplicationId: s.created.ApplicationId,
+		Code: s.created.Code, VersionId: s.created.VersionId, Status: s.created.Status,
+	}, nil
+}
+
+func (s *spyServiceLifecycleStore) ServiceEnvByService(context.Context, string, string) ([]model.ServiceEnv, error) {
+	s.envCalls++
+	return nil, nil
+}
+
+func (s *spyServiceLifecycleStore) ServiceComponentsByService(context.Context, string, string) ([]model.ServiceComponent, error) {
+	return append([]model.ServiceComponent(nil), s.components...), nil
+}
+
+type spyDeploymentStore struct {
+	repository.DeploymentStore
+	activeCalls int
+	hashCalls   int
+}
+
+func (s *spyDeploymentStore) HasActiveDeployment(context.Context, string, string) (bool, error) {
+	s.activeCalls++
+	return false, nil
+}
+
+func (s *spyDeploymentStore) LatestSuccessfulDeploymentPlanHash(context.Context, string, string) (*string, error) {
+	s.hashCalls++
+	return nil, nil
+}
+
+func TestCreateServiceValidatesAndChecksConflictsOnce(t *testing.T) {
+	projects := &countingProjectReader{}
+	apps := &countingApplicationReader{
+		app:          model.Application{Id: "app-1", Code: "demo"},
+		version:      model.Version{Id: "ver-1", ApplicationId: "app-1"},
+		declarations: []model.VersionComponent{{Id: "vc-1", Name: "web", Image: "nginx:latest"}},
+	}
+	store := &spyServiceLifecycleStore{}
+	usecase := New(projects, apps, store, nil)
+
+	view, err := usecase.CreateService(context.Background(), "user-1", "project-1", servicedto.ServiceCreateInput{
+		ApplicationId: "app-1", VersionId: "ver-1", Code: "demo-main",
+	})
+	if err != nil {
+		t.Fatalf("CreateService() error = %v", err)
+	}
+	if view.Service.Code != "demo-main" || store.createWithCompCall != 1 {
+		t.Fatalf("created service = %+v, calls = %d", view.Service, store.createWithCompCall)
+	}
+	if projects.projectCalls != 1 || projects.memberCalls != 1 {
+		t.Fatalf("project checks = (%d, %d), want (1, 1)", projects.projectCalls, projects.memberCalls)
+	}
+	if apps.appCalls != 1 || apps.versionCalls != 1 || apps.compDeclCalls != 1 {
+		t.Fatalf("application/version queries = (%d, %d, %d), want (1, 1, 1)", apps.appCalls, apps.versionCalls, apps.compDeclCalls)
+	}
+	if store.codeLookupCalls != 1 {
+		t.Fatalf("ServiceByProjectAndCode calls = %d, want 1", store.codeLookupCalls)
+	}
+}
+
+func TestSelectServiceDeploymentVersionSkipsServiceViewEnrichment(t *testing.T) {
+	projects := &countingProjectReader{}
+	apps := &countingApplicationReader{
+		version:      model.Version{Id: "ver-2", ApplicationId: "app-1"},
+		declarations: []model.VersionComponent{{Id: "vc-2", Name: "web", Image: "nginx:2"}},
+	}
+	store := &spyServiceLifecycleStore{
+		service: model.Service{Id: "svc-1", ProjectId: "project-1", ApplicationId: "app-1", VersionId: "ver-1", Code: "demo-main", Status: status.ServiceStatusStopped},
+		components: []model.ServiceComponent{{
+			Id: "sc-1", ServiceId: "svc-1", SourceVersionComponentId: "vc-1", ComponentName: "web", Status: "active",
+		}},
+	}
+	deployments := &spyDeploymentStore{}
+	usecase := New(projects, apps, store, deployments)
+
+	selected, err := usecase.SelectServiceDeploymentVersion(context.Background(), "user-1", "project-1", "svc-1", "ver-2")
+	if err != nil {
+		t.Fatalf("SelectServiceDeploymentVersion() error = %v", err)
+	}
+	if selected.VersionId != "ver-2" || store.updateConfigCalls != 1 || store.updated.VersionId != "ver-2" {
+		t.Fatalf("selected service = %+v, updated = %+v", selected, store.updated)
+	}
+	if store.serviceCalls != 1 {
+		t.Fatalf("Service calls = %d, want 1 (no trailing re-fetch)", store.serviceCalls)
+	}
+	if store.listItemCalls != 0 || store.envCalls != 0 || deployments.activeCalls != 0 || deployments.hashCalls != 0 || apps.appCalls != 0 {
+		t.Fatalf("SelectServiceDeploymentVersion triggered view enrichment: listItem=%d env=%d active=%d hash=%d app=%d",
+			store.listItemCalls, store.envCalls, deployments.activeCalls, deployments.hashCalls, apps.appCalls)
+	}
 }
 
 func TestRemapServiceComponentsRejectsMissingMountTarget(t *testing.T) {

@@ -8,10 +8,13 @@
     :clear-label="t('common.clearSearch')"
     :disabled="disabled || loading"
     @clear="emit('search')"
-    @keydown.enter.prevent="emit('search')"
+    @keydown.enter="handleEnter"
   >
     <template #leading>
-      <Search class="pointer-events-none mx-3 size-4 shrink-0 text-muted-foreground" />
+      <Search
+        class="pointer-events-none mx-3 size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     </template>
     <template v-if="showButton" #trailing>
       <button
@@ -58,4 +61,12 @@
     get: () => props.modelValue,
     set: (next: string) => emit('update:modelValue', next),
   });
+
+  function handleEnter(event: KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
+    event.preventDefault();
+    emit('search');
+  }
 </script>

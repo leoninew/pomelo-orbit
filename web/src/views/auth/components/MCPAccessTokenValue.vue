@@ -2,7 +2,7 @@
   <div v-if="value" class="flex w-fit max-w-xl items-start gap-2">
     <SensitiveValue
       :value="value"
-      :mask="`${value.slice(0, 4)}********${value.slice(-4)}`"
+      :mask="maskedValue"
       :label="t('mcpAccessTokens.token')"
       :show-label="t('mcpAccessTokens.showToken')"
       :hide-label="t('mcpAccessTokens.hideToken')"
@@ -22,14 +22,21 @@
 
 <script setup lang="ts">
   import { Copy } from '@lucide/vue';
+  import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
   import SensitiveValue from '@/components/ui/SensitiveValue.vue';
   import { useToast } from '@/composables/useToast';
 
-  defineProps<{ value?: string }>();
+  const props = defineProps<{ value?: string }>();
 
   const { t } = useI18n();
   const toast = useToast();
+
+  const maskedValue = computed(() =>
+    props.value && props.value.length > 8
+      ? `${props.value.slice(0, 4)}********${props.value.slice(-4)}`
+      : '********'
+  );
 
   async function copyValue(value: string) {
     try {

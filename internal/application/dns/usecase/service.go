@@ -25,7 +25,11 @@ func New(project dnsport.ProjectReader, gateway dnsport.GatewayReader, provider 
 }
 
 func (s Service) tokenForUser(ctx context.Context, userId, projectId string) (string, error) {
-	if strings.TrimSpace(projectId) == "" {
+	if s.project == nil || s.gateway == nil || s.provider == nil {
+		return "", apperror.New(apperror.KindInternal, "DNS service dependencies are not configured")
+	}
+	projectId = strings.TrimSpace(projectId)
+	if projectId == "" {
 		return "", apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if _, err := s.project.Project(ctx, projectId); err != nil {
@@ -65,6 +69,8 @@ func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId, rec
 	if err != nil {
 		return repository.Page[dnsdto.Record]{}, err
 	}
+	zoneId = strings.TrimSpace(zoneId)
+	recordType = strings.TrimSpace(recordType)
 	if !resourceIdPattern.MatchString(zoneId) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
@@ -82,6 +88,8 @@ func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, re
 	if err != nil {
 		return dnsdto.Record{}, err
 	}
+	zoneId = strings.TrimSpace(zoneId)
+	recordId = strings.TrimSpace(recordId)
 	if !resourceIdPattern.MatchString(zoneId) || !resourceIdPattern.MatchString(recordId) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone or record Id")
 	}
@@ -110,6 +118,8 @@ func (s Service) CreateRecord(ctx context.Context, userId, projectId, zoneId str
 	if err != nil {
 		return dnsdto.Record{}, err
 	}
+	zoneId = strings.TrimSpace(zoneId)
+	input.Type = strings.TrimSpace(input.Type)
 	if !resourceIdPattern.MatchString(zoneId) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
@@ -147,6 +157,8 @@ func (s Service) DeleteRecord(ctx context.Context, userId, projectId, zoneId, re
 	if err != nil {
 		return err
 	}
+	zoneId = strings.TrimSpace(zoneId)
+	recordId = strings.TrimSpace(recordId)
 	if !resourceIdPattern.MatchString(zoneId) || !resourceIdPattern.MatchString(recordId) {
 		return apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone or record Id")
 	}

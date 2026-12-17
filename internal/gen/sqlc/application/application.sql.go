@@ -11,45 +11,8 @@ import (
 	"time"
 )
 
-const applicationByCode = `-- name: ApplicationByCode :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
-FROM application
-WHERE code = ?
-  AND project_id = ?
-`
-
-type ApplicationByCodeParams struct {
-	Code      string         `db:"code"`
-	ProjectId sql.NullString `db:"project_id"`
-}
-
-type ApplicationByCodeRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ApplicationByCode(ctx context.Context, arg ApplicationByCodeParams) (ApplicationByCodeRow, error) {
-	row := q.db.QueryRowContext(ctx, applicationByCode, arg.Code, arg.ProjectId)
-	var i ApplicationByCodeRow
-	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.Name,
-		&i.Code,
-		&i.Kind,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const applicationById = `-- name: ApplicationById :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.id, application.name, application.code, application.kind, application.created_at, application.updated_at, application.project_id
 FROM application
 WHERE id = ?
   AND project_id = ?
@@ -60,70 +23,23 @@ type ApplicationByIdParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type ApplicationByIdRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ApplicationById(ctx context.Context, arg ApplicationByIdParams) (ApplicationByIdRow, error) {
+func (q *Queries) ApplicationById(ctx context.Context, arg ApplicationByIdParams) (Application, error) {
 	row := q.db.QueryRowContext(ctx, applicationById, arg.Id, arg.ProjectId)
-	var i ApplicationByIdRow
+	var i Application
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
 		&i.Name,
 		&i.Code,
 		&i.Kind,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const applicationByName = `-- name: ApplicationByName :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
-FROM application
-WHERE name = ?
-  AND project_id = ?
-`
-
-type ApplicationByNameParams struct {
-	Name      string         `db:"name"`
-	ProjectId sql.NullString `db:"project_id"`
-}
-
-type ApplicationByNameRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ApplicationByName(ctx context.Context, arg ApplicationByNameParams) (ApplicationByNameRow, error) {
-	row := q.db.QueryRowContext(ctx, applicationByName, arg.Name, arg.ProjectId)
-	var i ApplicationByNameRow
-	err := row.Scan(
-		&i.Id,
 		&i.ProjectId,
-		&i.Name,
-		&i.Code,
-		&i.Kind,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const applicationByProjectAndCode = `-- name: ApplicationByProjectAndCode :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.id, application.name, application.code, application.kind, application.created_at, application.updated_at, application.project_id
 FROM application
 WHERE project_id = ?
   AND code = ?
@@ -134,33 +50,23 @@ type ApplicationByProjectAndCodeParams struct {
 	Code      string         `db:"code"`
 }
 
-type ApplicationByProjectAndCodeRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ApplicationByProjectAndCode(ctx context.Context, arg ApplicationByProjectAndCodeParams) (ApplicationByProjectAndCodeRow, error) {
+func (q *Queries) ApplicationByProjectAndCode(ctx context.Context, arg ApplicationByProjectAndCodeParams) (Application, error) {
 	row := q.db.QueryRowContext(ctx, applicationByProjectAndCode, arg.ProjectId, arg.Code)
-	var i ApplicationByProjectAndCodeRow
+	var i Application
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
 		&i.Name,
 		&i.Code,
 		&i.Kind,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectId,
 	)
 	return i, err
 }
 
 const applicationByProjectAndName = `-- name: ApplicationByProjectAndName :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.id, application.name, application.code, application.kind, application.created_at, application.updated_at, application.project_id
 FROM application
 WHERE project_id = ?
   AND name = ?
@@ -171,27 +77,17 @@ type ApplicationByProjectAndNameParams struct {
 	Name      string         `db:"name"`
 }
 
-type ApplicationByProjectAndNameRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ApplicationByProjectAndName(ctx context.Context, arg ApplicationByProjectAndNameParams) (ApplicationByProjectAndNameRow, error) {
+func (q *Queries) ApplicationByProjectAndName(ctx context.Context, arg ApplicationByProjectAndNameParams) (Application, error) {
 	row := q.db.QueryRowContext(ctx, applicationByProjectAndName, arg.ProjectId, arg.Name)
-	var i ApplicationByProjectAndNameRow
+	var i Application
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
 		&i.Name,
 		&i.Code,
 		&i.Kind,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectId,
 	)
 	return i, err
 }
@@ -289,7 +185,7 @@ func (q *Queries) DeleteVersionsByApplication(ctx context.Context, arg DeleteVer
 }
 
 const listApplications = `-- name: ListApplications :many
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.id, application.name, application.code, application.kind, application.created_at, application.updated_at, application.project_id
 FROM application
 WHERE project_id = ?
   AND (CAST(? AS CHAR) IS NULL OR name LIKE ? OR code LIKE ?)
@@ -306,17 +202,7 @@ type ListApplicationsParams struct {
 	Offset        int32          `db:"offset"`
 }
 
-type ListApplicationsRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsParams) ([]ListApplicationsRow, error) {
+func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsParams) ([]Application, error) {
 	rows, err := q.db.QueryContext(ctx, listApplications,
 		arg.ProjectId,
 		arg.SearchPattern,
@@ -331,17 +217,17 @@ func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsPara
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListApplicationsRow
+	var items []Application
 	for rows.Next() {
-		var i ListApplicationsRow
+		var i Application
 		if err := rows.Scan(
 			&i.Id,
-			&i.ProjectId,
 			&i.Name,
 			&i.Code,
 			&i.Kind,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProjectId,
 		); err != nil {
 			return nil, err
 		}

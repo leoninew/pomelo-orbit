@@ -68,3 +68,77 @@ func TestLogStreamEmitsStructuredReadError(t *testing.T) {
 		t.Fatalf("error stream = %s", recorder.Body.String())
 	}
 }
+
+func TestWriteLogStreamDeduplicatesCloseGuardsNilAndRecoversPanic(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("nil Run writes 500 JSON and closes once", func(t *testing.T) {
+		closeCalls := 0
+		router := gin.New()
+		router.GET("/stream", func(c *gin.Context) {
+			WriteLogStream(c, logstream.Subscription{Close: func() error { closeCalls++; return nil }})
+		})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stream", nil))
+		if rec.Code != http.StatusInternalServerError || closeCalls != 1 {
+			t.Fatalf("status=%d closeCalls=%d body=%s", rec.Code, closeCalls, rec.Body.String())
+		}
+	})
+
+	t.Run("nil Close and single Close invocation on normal completion", func(t *testing.T) {
+		closeCalls := 0
+		router := gin.New()
+		router.GET("/nil-close", func(c *gin.Context) {
+			WriteLogStream(c, logstream.Subscription{
+				SourceId: "src",
+				Run:      func(context.Context, logdto.Emit) error { return nil },
+			})
+		})
+		router.GET("/once-close", func(c *gin.Context) {
+			WriteLogStream(c, logstream.Subscription{
+				SourceId: "src",
+				Close:    func() error { closeCalls++; return nil },
+				Run:      func(context.Context, logdto.Emit) error { return nil },
+			})
+		})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nil-close", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("nil-close status = %d", rec.Code)
+		}
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/once-close", nil))
+		if rec.Code != http.StatusOK || closeCalls != 1 {
+			t.Fatalf("once-close status=%d closeCalls=%d", rec.Code, closeCalls)
+		}
+	})
+
+	t.Run("panic in Run is recovered, recorded in c.Errors, and emits 500 error event without deadlock", func(t *testing.T) {
+		var recordedErr error
+		closeCalls := 0
+		router := gin.New()
+		router.GET("/panic", func(c *gin.Context) {
+			WriteLogStream(c, logstream.Subscription{
+				SourceId: "src",
+				Close:    func() error { closeCalls++; return nil },
+				Run: func(context.Context, logdto.Emit) error {
+					panic("boom in stream")
+				},
+			})
+			if last := c.Errors.Last(); last != nil {
+				recordedErr = last.Err
+			}
+		})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/panic", nil))
+		if closeCalls != 1 {
+			t.Fatalf("closeCalls = %d, want 1", closeCalls)
+		}
+		if recordedErr == nil || !strings.Contains(recordedErr.Error(), "boom in stream") {
+			t.Fatalf("expected panic error recorded in c.Errors, got %v", recordedErr)
+		}
+		if !strings.Contains(rec.Body.String(), `"type":"error"`) || !strings.Contains(rec.Body.String(), `"http_status":500`) {
+			t.Fatalf("unexpected panic SSE body: %s", rec.Body.String())
+		}
+	})
+}

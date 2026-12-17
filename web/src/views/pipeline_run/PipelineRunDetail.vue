@@ -5,7 +5,8 @@
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="run?.status === 'faulted'"
-          :disabled="retrying"
+          type="button"
+          :disabled="retrying || deleting"
           class="app-button-primary"
           @click="handleRetry"
         >
@@ -14,6 +15,7 @@
         </button>
         <button
           v-if="run && !isComplete(run.status)"
+          type="button"
           :disabled="canceling"
           class="app-button-destructive"
           @click="openCancelDialog"
@@ -23,7 +25,8 @@
         </button>
         <button
           v-if="run && isComplete(run.status)"
-          :disabled="deleting"
+          type="button"
+          :disabled="deleting || retrying"
           class="app-button-danger"
           @click="openDeleteDialog"
         >
@@ -37,7 +40,7 @@
           :aria-pressed="isPolling"
           @click="togglePolling"
         >
-          <Loader2 class="h-4 w-4" :class="isPolling ? 'animate-spin' : ''" />
+          <Loader2 class="size-4" :class="isPolling ? 'animate-spin' : ''" />
           {{ isPolling ? t('pipelineRun.autoRefreshing') : t('pipelineRun.refreshPaused') }}
         </button>
         <button
@@ -48,14 +51,14 @@
         >
           {{ t('assistant.investigateWithAI') }}
         </button>
-        <button class="app-button" @click="router.push('/pipeline-run')">
+        <button type="button" class="app-button" @click="router.push('/pipeline-run')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
       </div>
     </div>
 
-    <AppLoadingState v-if="loading" size="section" />
+    <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
 
     <div v-else-if="run" class="flex flex-col gap-4">
       <DetailInfoCard :title="t('pipelineRun.basicInfo')">
@@ -65,7 +68,7 @@
             <dd class="break-all">{{ run.id }}</dd>
           </div>
           <div>
-            <dt>流水线</dt>
+            <dt>{{ t('pipelineRun.fields.pipeline') }}</dt>
             <dd>
               <router-link :to="`/pipeline/${run.pipeline_id}`" class="app-link">
                 {{ run.pipeline_name }}
@@ -93,7 +96,7 @@
             </dd>
           </div>
           <div>
-            <dt>配置版本</dt>
+            <dt>{{ t('pipelineRun.fields.configVersion') }}</dt>
             <dd>
               <AppBadge>v{{ run.pipeline_version }}</AppBadge>
             </dd>
@@ -121,7 +124,7 @@
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="执行配置">
+      <DetailInfoCard :title="t('pipelineRun.executionConfig')">
         <dl class="app-detail-info-grid">
           <div>
             <dt>{{ t('pipelineRun.fields.triggerType') }}</dt>
@@ -159,354 +162,104 @@
         </dl>
       </DetailInfoCard>
 
-      <!-- Stage List -->
-      <DetailInfoCard :title="t('pipelineRun.stageOrchestration')" actions-class="flex-nowrap">
-        <template #actions>
-          <SearchControl
-            v-model="stageSearchText"
-            :placeholder="t('pipelineRun.searchStagesPlaceholder')"
-            :loading="loading"
-            class="min-w-0 flex-1"
-            @search="handleStageSearch"
-          />
-        </template>
-
-        <StageViewTabs v-if="snapshot?.stages_snapshot.length" v-model="stagesView" />
-        <AppLoadingState v-if="run.snapshot_id && !snapshot" size="compact" />
-        <AppEmptyState v-else-if="!snapshot || filteredStages.length === 0" size="compact" />
-
-        <!-- List View -->
-        <div v-else-if="stagesView === 'list'">
-          <div class="overflow-x-auto">
-            <table class="app-data-table min-w-[1000px]">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>{{ t('pipelineRun.stage') }}</th>
-                  <th>执行镜像</th>
-                  <th>{{ t('pipelineRun.dependency') }}</th>
-                  <th>制品推送</th>
-                  <th>{{ t('common.status') }}</th>
-                  <th>{{ t('common.operation') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(stage, index) in filteredStages" :key="stage.id">
-                  <td class="text-muted-foreground">{{ index + 1 }}</td>
-                  <td>
-                    <span class="text-foreground">{{ stage.name }}</span>
-                  </td>
-                  <td class="text-foreground">{{ stage.image }}</td>
-                  <td>
-                    <div v-if="stage.depends_on.length" class="flex flex-wrap gap-1">
-                      <AppBadge v-for="depId in stage.depends_on" :key="depId">
-                        {{ snapshotStageMap[depId]?.name }}
-                      </AppBadge>
-                    </div>
-                  </td>
-                  <td class="min-w-56">
-                    <ul v-if="stageArchiveTargets.has(stage.id)" class="space-y-2">
-                      <li
-                        v-for="target in stageArchiveTargets.get(stage.id)"
-                        :key="target.artifact_name"
-                      >
-                        <div class="break-words">
-                          {{ target.artifact_name }} →
-                          {{ target.registry_name || target.registry_id }}
-                        </div>
-                        <code class="block break-all font-sans">
-                          {{
-                            archiveImageRef(
-                              target.host,
-                              target.namespace,
-                              target.image_name,
-                              target.tag
-                            )
-                          }}
-                        </code>
-                      </li>
-                    </ul>
-                    <span v-else class="text-muted-foreground">-</span>
-                  </td>
-                  <td>
-                    <div class="flex items-center gap-1.5">
-                      <AppBadge
-                        variant="status"
-                        :tone="stageStatusTone(stageRunMap[stage.id]?.status ?? 'waiting_to_run')"
-                      >
-                        {{ stageRunMap[stage.id]?.status ?? 'waiting_to_run' }}
-                      </AppBadge>
-                      <AppPopover v-if="stageRunMap[stage.id]?.error_message">
-                        <template #trigger>
-                          <button
-                            type="button"
-                            class="app-icon-button-danger size-7"
-                            :title="t('pipelineRun.viewErrorDetails')"
-                            :aria-label="t('pipelineRun.viewErrorDetails')"
-                          >
-                            <CircleAlert class="size-4" aria-hidden="true" />
-                          </button>
-                        </template>
-                        <p class="mb-1 font-medium">
-                          {{ t('pipelineRun.fields.errorMessage') }}
-                        </p>
-                        <p
-                          class="app-code-content whitespace-pre-wrap break-words text-muted-foreground"
-                        >
-                          {{ stageRunMap[stage.id]?.error_message }}
-                        </p>
-                      </AppPopover>
-                    </div>
-                  </td>
-                  <td class="app-table-actions">
-                    <button
-                      v-if="stageRunMap[stage.id]"
-                      class="app-link"
-                      @click="openStageLog(stage.id)"
-                    >
-                      {{ t('pipelineRun.viewLog') }}
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- DAG View -->
-        <div v-else class="p-6">
-          <div class="h-[500px]">
-            <StageDAGView
-              :stages="filteredStages"
-              :stage-runs="stageRuns"
-              :animated="true"
-              @view-stage="openLogDrawer"
-            />
-          </div>
-        </div>
-      </DetailInfoCard>
+      <PipelineRunStagesCard
+        :context-key="contextKey"
+        :snapshot="snapshot"
+        :snapshot-status="snapshotStatus"
+        :snapshot-error="snapshotError"
+        :stage-runs="stageRuns"
+        :archive-targets="run.archive_targets"
+        @retry-snapshot="retryFetchSnapshot"
+        @view-stage-log="openLogDrawer"
+      />
 
       <DetailInfoCard :title="t('pipelineRun.variableSnapshot')">
         <VariableDeclarationsTable :variables="runVariables" :readonly="true" />
       </DetailInfoCard>
 
-      <DetailInfoCard :title="t('pipelineRun.imageArtifacts')">
-        <template #actions>
-          <SearchControl
-            v-model="artifactSearchText"
-            :placeholder="t('pipelineRun.searchArtifactsPlaceholder')"
-            :loading="outputsLoading"
-            class="shrink-0"
-            @search="handleArtifactSearch"
-          />
-        </template>
-        <AppLoadingState v-if="outputsLoading" size="compact" />
-        <AppEmptyState v-else-if="filteredArtifacts.length === 0" size="compact" />
-        <div v-else class="overflow-x-auto">
-          <table class="app-data-table table-fixed min-w-[1040px]">
-            <colgroup>
-              <col class="w-[23%]" />
-              <col class="w-[16%]" />
-              <col class="w-[17%]" />
-              <col class="w-[30%]" />
-              <col class="w-[14%]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>存储位置</th>
-                <th>{{ t('pipelineRun.stage') }} / {{ t('common.name') }}</th>
-                <th>镜像地址</th>
-                <th>{{ t('common.createdAt') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
-                <td class="break-all">
-                  <router-link :to="`/artifact/${artifact.id}`" class="app-link">
-                    {{ artifact.id }}
-                  </router-link>
-                </td>
-                <td class="overflow-hidden">
-                  <ArtifactStorageDisplay :artifact="artifact" truncate />
-                </td>
-                <td class="overflow-hidden text-foreground">
-                  <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
-                </td>
-                <td class="overflow-hidden text-foreground">
-                  <AppTruncatedText :text="artifact.image_ref" />
-                </td>
-                <td class="text-muted-foreground">
-                  <AppTableTime :time="artifact.created_at" />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </DetailInfoCard>
-
-      <DetailInfoCard :title="t('pipelineRun.outputs')">
-        <template #actions>
-          <SearchControl
-            v-model="outputSearchText"
-            :placeholder="t('pipelineRun.searchOutputsPlaceholder')"
-            :loading="outputsLoading"
-            class="shrink-0"
-            @search="handleOutputSearch"
-          />
-        </template>
-        <AppLoadingState v-if="outputsLoading" size="compact" />
-        <AppEmptyState v-else-if="filteredOutputs.length === 0" size="compact" />
-        <div v-else class="overflow-x-auto">
-          <table class="app-data-table min-w-[640px]">
-            <thead>
-              <tr>
-                <th>{{ t('pipelineRun.stage') }}</th>
-                <th>收集器</th>
-                <th>{{ t('common.name') }}</th>
-                <th>输出</th>
-                <th>{{ t('common.createdAt') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="output in filteredOutputs" :key="output.id">
-                <td class="text-foreground">{{ output.stage_name }}</td>
-                <td>
-                  <AppBadge variant="pill">
-                    {{ output.collector }}
-                  </AppBadge>
-                </td>
-                <td class="text-foreground">{{ output.name }}</td>
-                <td>
-                  <AppTruncatedText
-                    v-if="artifactOutput(output)"
-                    :text="artifactOutput(output)"
-                    class="app-code-content max-w-xs"
-                  />
-                  <span v-else class="text-muted-foreground">-</span>
-                </td>
-                <td class="text-muted-foreground">
-                  <AppTableTime :time="output.created_at" />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </DetailInfoCard>
+      <PipelineRunOutputsSection
+        :context-key="contextKey"
+        :artifacts="artifacts"
+        :outputs="outputs"
+        :outputs-status="outputsStatus"
+        :outputs-error="outputsError"
+        @retry-outputs="fetchOutputs(false)"
+      />
     </div>
 
     <LogDrawer
       :open="showLogsDrawer"
       :title="`${currentStageRun?.stage_name ?? ''} - ${t('pipelineRun.log')}`"
       :state="stageLogState"
-      @update:open="handleLogDrawerOpenChange"
-    ></LogDrawer>
+      @update:open="showLogsDrawer = $event"
+    />
 
-    <AppDialog
-      v-model:open="isCancelDialogOpen"
-      :title="t('pipelineRun.confirmCancel')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">{{ t('pipelineRun.cancelConfirm') }}</p>
-      <p v-if="cancelSubmitError" class="app-field-error mt-3" role="alert">
-        {{ cancelSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="canceling"
-          variant="destructive"
-          @cancel="isCancelDialogOpen = false"
-          @confirm="handleCancel"
-        />
-      </template>
-    </AppDialog>
-
-    <AppDialog
-      v-model:open="isDeleteDialogOpen"
-      :title="t('pipelineRun.confirmDelete')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{ t('pipelineRun.deleteConfirm', { id: runId }) }}
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="deleting"
-          :confirm-label="t('common.delete')"
-          variant="destructive"
-          @cancel="closeDeleteDialog"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <PipelineRunActionDialogs
+      :cancel-open="isCancelDialogOpen"
+      :delete-open="isDeleteDialogOpen"
+      :run-id="runId"
+      :canceling="canceling"
+      :deleting="deleting"
+      :cancel-error="cancelSubmitError"
+      :delete-error="deleteSubmitError"
+      @update:cancel-open="handleCancelDialogOpenChange"
+      @update:delete-open="handleDeleteDialogOpenChange"
+      @confirm-cancel="handleCancel"
+      @confirm-delete="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ArrowLeft, CircleAlert, Loader2, RotateCcw, Trash2, X } from '@lucide/vue';
-  import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+  import { ArrowLeft, Loader2, RotateCcw, Trash2, X } from '@lucide/vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import { ensureProjectExecutionReady } from '@/router/projectReadiness';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import { pipelineRunApi } from '@/api/pipeline_run/pipeline_run';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
+  import LogDrawer from '@/components/log/LogDrawer.vue';
+  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import AppPopover from '@/components/ui/AppPopover.vue';
+  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import AppEmptyState from '@/components/ui/AppEmptyState.vue';
-  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
-  import AppTableTime from '@/components/ui/AppTableTime.vue';
-  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
-  import SearchControl from '@/components/ui/SearchControl.vue';
-  import LogDrawer from '@/components/log/LogDrawer.vue';
-  import StageViewTabs from '@/components/pipeline/StageViewTabs.vue';
   import { provideLogStreamCache, useLogStream } from '@/composables/useLogStream';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
+  import type { PipelineSnapshotResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import type {
     ArtifactResp,
     PipelineRunOutputResp,
   } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
-  import type {
-    PipelineRunResp,
-    RunArchiveTargetResp,
-  } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
+  import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
-  import type {
-    PipelineSnapshotResp,
-    SnapshotStageResp,
-  } from '@/gen/proto/orbit/v1/pipeline/snapshot';
+  import { ensureProjectExecutionReady } from '@/router/projectReadiness';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
-  import ArtifactStorageDisplay from '@/components/artifact/ArtifactStorageDisplay.vue';
-  import StageDAGView from '@/components/pipeline/StageDAGView.vue';
-  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
-  import { archiveImageRef } from '../pipeline/archiveBindings';
-  import { artifactOutput, filterRunArtifacts, filterRunOutputs } from './artifactOutput';
+  import PipelineRunActionDialogs from './components/PipelineRunActionDialogs.vue';
+  import PipelineRunOutputsSection from './components/PipelineRunOutputsSection.vue';
+  import PipelineRunStagesCard from './components/PipelineRunStagesCard.vue';
+  import { isTerminalPipelineRunPollError } from './pipelineRunDetail';
 
   const route = useRoute();
   const router = useRouter();
-  const runId = computed(() => route.params.id as string);
+  const runId = computed(() => String(route.params.id ?? ''));
   const { t } = useI18n();
   const toast = useToast();
   const authStore = useAuthStore();
   const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
   const projectStore = useProjectStore();
 
-  const { loading, execute } = useStatusAsync();
-  const { loading: outputsLoading, execute: executeOutputs } = useStatusAsync();
-  const { loading: retrying, execute: executeRetry } = useStatusAsync();
-  const { loading: canceling, execute: executeCancel } = useStatusAsync();
-  const { loading: deleting, execute: executeDelete } = useStatusAsync();
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const snapshotStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const snapshotError = ref('');
+  const outputsStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const outputsError = ref('');
+  const retrying = ref(false);
+  const canceling = ref(false);
+  const deleting = ref(false);
 
   const run = ref<PipelineRunResp>();
   const snapshot = ref<PipelineSnapshotResp>();
@@ -518,32 +271,40 @@
   const cancelSubmitError = ref('');
   const isDeleteDialogOpen = ref(false);
   const deleteSubmitError = ref('');
-  const stagesView = ref<'list' | 'dag'>('list');
-  const stageSearchText = ref('');
-  const appliedStageSearch = ref('');
-  const artifactSearchText = ref('');
-  const appliedArtifactSearch = ref('');
-  const outputSearchText = ref('');
-  const appliedOutputSearch = ref('');
-  const logCache = provideLogStreamCache(() => `${projectStore.activeProjectId}:${runId.value}`);
-  const stageLogResource = computed(() =>
-    projectStore.activeProjectId && currentStageRunResp.value
-      ? {
-          projectId: projectStore.activeProjectId,
-          path: `/api/pipeline-run/${runId.value}/stage/${currentStageRunResp.value.id}/log/stream`,
-          kind: 'file' as const,
-        }
-      : undefined
-  );
-  const { state: stageLogState } = useLogStream(stageLogResource, showLogsDrawer);
+  const isPolling = ref(false);
 
-  function selectedProjectId() {
+  let pollAbort: AbortController | null = null;
+  let pollGeneration = 0;
+  let runRequestSeq = 0;
+  let snapshotRequestSeq = 0;
+  let outputsRequestSeq = 0;
+  let retryRequestSeq = 0;
+  let cancelRequestSeq = 0;
+  let deleteRequestSeq = 0;
+  let active = true;
+
+  const contextKey = computed(() => `${projectStore.activeProjectId ?? ''}:${runId.value}`);
+  const logCache = provideLogStreamCache(() => contextKey.value);
+  const stageLogResource = computed(() => {
     const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      throw new Error(t('pipelineRun.toast.loadDetailFailed'));
+    const currentRun = run.value;
+    const stageRun = currentStageRunResp.value;
+    if (
+      !projectId ||
+      !currentRun ||
+      !stageRun ||
+      currentRun.id !== runId.value ||
+      stageRun.pipeline_run_id !== runId.value
+    ) {
+      return undefined;
     }
-    return projectId;
-  }
+    return {
+      projectId,
+      path: `/api/pipeline-run/${runId.value}/stage/${stageRun.id}/log/stream`,
+      kind: 'file' as const,
+    };
+  });
+  const { state: stageLogState } = useLogStream(stageLogResource, showLogsDrawer);
 
   const runVariables = computed(() => run.value?.variables ?? []);
   const stageRuns = computed(() => run.value?.pipeline_stage_runs ?? []);
@@ -552,137 +313,186 @@
       stageRuns.value.find((stageRun) => stageRun.id === currentStageRunResp.value?.id) ??
       currentStageRunResp.value
   );
-  const stageRunMap = computed<Record<string, PipelineStageRunResp>>(() => {
-    const map: Record<string, PipelineStageRunResp> = {};
-    for (const sr of stageRuns.value) {
-      map[sr.stage_id] = sr;
-    }
-    return map;
-  });
-  const stageArchiveTargets = computed(() => {
-    const targetsByStage = new Map<string, RunArchiveTargetResp[]>();
-    run.value?.archive_targets.forEach((target) => {
-      const targets = targetsByStage.get(target.stage_id);
-      if (targets) {
-        targets.push(target);
-      } else {
-        targetsByStage.set(target.stage_id, [target]);
-      }
-    });
-    return targetsByStage;
-  });
-  const snapshotStageMap = computed<Record<string, SnapshotStageResp>>(() => {
-    const map: Record<string, SnapshotStageResp> = {};
-    for (const stage of snapshot.value?.stages_snapshot ?? []) {
-      map[stage.id] = stage;
-    }
-    return map;
-  });
-
-  const filteredStages = computed(() => {
-    const stages = snapshot.value?.stages_snapshot ?? [];
-    const keyword = appliedStageSearch.value.trim().toLowerCase();
-    if (!keyword) {
-      return stages;
-    }
-    return stages.filter(
-      (stage) =>
-        stage.name.toLowerCase().includes(keyword) || stage.image.toLowerCase().includes(keyword)
-    );
-  });
-
-  const filteredArtifacts = computed(() =>
-    filterRunArtifacts(artifacts.value, appliedArtifactSearch.value)
-  );
-
-  const filteredOutputs = computed(() =>
-    filterRunOutputs(outputs.value, appliedOutputSearch.value)
-  );
-
-  let pollAbort: AbortController | null = null;
-  const isPolling = ref(false);
-
   const pipelineStatusTone = computed(() => (run.value ? statusTone(run.value.status) : 'default'));
-  function stageStatusTone(status: string) {
-    return status === 'skipped' ? 'default' : statusTone(status);
+
+  function isCurrentContext(projectId: string, currentRunId: string) {
+    return active && projectStore.activeProjectId === projectId && runId.value === currentRunId;
   }
 
-  function openLogDrawer(sr: PipelineStageRunResp) {
-    currentStageRunResp.value = sr;
+  function openLogDrawer(stageRun: PipelineStageRunResp) {
+    currentStageRunResp.value = stageRun;
     showLogsDrawer.value = true;
   }
 
-  function openStageLog(stageId: string) {
-    const stageRun = stageRunMap.value[stageId];
-    if (stageRun) {
-      openLogDrawer(stageRun);
+  function isCurrentPoll(
+    generation: number,
+    signal: AbortSignal,
+    boundProjectId: string,
+    boundRunId: string
+  ) {
+    return (
+      !signal.aborted &&
+      generation === pollGeneration &&
+      isCurrentContext(boundProjectId, boundRunId)
+    );
+  }
+
+  function stopPolling() {
+    pollGeneration += 1;
+    pollAbort?.abort();
+    pollAbort = null;
+    isPolling.value = false;
+  }
+
+  function startPolling() {
+    const boundProjectId = projectStore.activeProjectId;
+    const boundRunId = runId.value;
+    if (!active || !boundProjectId || !boundRunId || !run.value || isComplete(run.value.status)) {
+      return;
+    }
+    stopPolling();
+    const generation = ++pollGeneration;
+    const controller = new AbortController();
+    const { signal } = controller;
+    pollAbort = controller;
+    isPolling.value = true;
+    void (async () => {
+      while (isCurrentPoll(generation, signal, boundProjectId, boundRunId)) {
+        await delayAsync(2000, signal);
+        if (!isCurrentPoll(generation, signal, boundProjectId, boundRunId)) {
+          break;
+        }
+        try {
+          const updatedRun = await pipelineRunApi.get(boundProjectId, boundRunId, { signal });
+          if (!isCurrentPoll(generation, signal, boundProjectId, boundRunId)) {
+            break;
+          }
+          run.value = updatedRun;
+          await fetchOutputs(true, { signal });
+          if (
+            !isCurrentPoll(generation, signal, boundProjectId, boundRunId) ||
+            isComplete(updatedRun.status)
+          ) {
+            break;
+          }
+        } catch (err: unknown) {
+          if (
+            !isCurrentPoll(generation, signal, boundProjectId, boundRunId) ||
+            isTerminalPipelineRunPollError(err)
+          ) {
+            break;
+          }
+        }
+      }
+      if (active && generation === pollGeneration) {
+        pollAbort = null;
+        isPolling.value = false;
+      }
+    })();
+  }
+
+  function togglePolling() {
+    if (isPolling.value) {
+      stopPolling();
+    } else {
+      startPolling();
     }
   }
 
-  function handleLogDrawerOpenChange(open: boolean) {
-    showLogsDrawer.value = open;
-  }
-
-  async function fetchRun() {
+  async function fetchRun(): Promise<PipelineRunResp | undefined> {
+    const requestSeq = ++runRequestSeq;
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      loadStatus.value = 'idle';
+      return undefined;
+    }
+    loadStatus.value = 'loading';
     try {
-      return await execute(async () => {
-        const data = await pipelineRunApi.get(selectedProjectId(), runId.value);
-        run.value = data;
-        return data;
-      });
+      const data = await pipelineRunApi.get(projectId, currentRunId);
+      if (requestSeq !== runRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return undefined;
+      }
+      run.value = data;
+      loadStatus.value = 'success';
+      return data;
     } catch {
+      if (requestSeq !== runRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return undefined;
+      }
+      loadStatus.value = 'error';
       toast.error(t('pipelineRun.toast.loadDetailFailed'));
-      router.push('/pipeline-run');
+      await router.push('/pipeline-run');
+      return undefined;
     }
   }
 
   async function fetchSnapshot(snapshotId: string) {
-    try {
-      const data = await pipelineApi.getSnapshot(selectedProjectId(), snapshotId);
-      snapshot.value = data;
-    } catch {
-      // Snapshot load failure does not block the main flow
-    }
-  }
-
-  async function fetchOutputs(silent = false) {
+    const requestSeq = ++snapshotRequestSeq;
+    const projectId = projectStore.activeProjectId;
     const currentRunId = runId.value;
-    const fetch = async () => {
-      const resp = await pipelineRunApi.listOutputs(selectedProjectId(), currentRunId);
-      if (runId.value === currentRunId) {
-        artifacts.value = resp.artifacts;
-        outputs.value = resp.outputs;
-      }
-    };
-
+    if (!projectId || !currentRunId || !snapshotId) {
+      snapshotStatus.value = 'idle';
+      return;
+    }
+    snapshotStatus.value = 'loading';
+    snapshotError.value = '';
     try {
-      if (silent) {
-        await fetch();
-      } else {
-        await executeOutputs(fetch);
+      const data = await pipelineApi.getSnapshot(projectId, snapshotId);
+      if (requestSeq !== snapshotRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
       }
-    } catch {
-      // Output load failure does not block the main flow
+      snapshot.value = data;
+      snapshotStatus.value = 'success';
+    } catch (reason) {
+      if (requestSeq !== snapshotRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      snapshotError.value =
+        reason instanceof Error ? reason.message : t('pipelineRun.toast.loadSnapshotFailed');
+      snapshotStatus.value = 'error';
     }
   }
 
-  function handleStageSearch() {
-    appliedStageSearch.value = stageSearchText.value;
-    const snapshotId = run.value?.snapshot_id;
-    if (snapshotId) {
-      void fetchSnapshot(snapshotId);
+  function retryFetchSnapshot() {
+    if (run.value?.snapshot_id) {
+      void fetchSnapshot(run.value.snapshot_id);
     }
-    void fetchRun();
   }
 
-  function handleArtifactSearch() {
-    appliedArtifactSearch.value = artifactSearchText.value;
-    void fetchOutputs();
-  }
-
-  function handleOutputSearch() {
-    appliedOutputSearch.value = outputSearchText.value;
-    void fetchOutputs();
+  async function fetchOutputs(silent = false, config?: { signal?: AbortSignal }) {
+    const requestSeq = ++outputsRequestSeq;
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      if (!silent) {
+        outputsStatus.value = 'idle';
+      }
+      return;
+    }
+    if (!silent) {
+      outputsStatus.value = 'loading';
+      outputsError.value = '';
+    }
+    try {
+      const resp = await pipelineRunApi.listOutputs(projectId, currentRunId, config);
+      if (requestSeq !== outputsRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      artifacts.value = resp.artifacts;
+      outputs.value = resp.outputs;
+      outputsError.value = '';
+      outputsStatus.value = 'success';
+    } catch (reason) {
+      if (requestSeq !== outputsRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      if (!silent) {
+        outputsError.value =
+          reason instanceof Error ? reason.message : t('pipelineRun.toast.loadOutputsFailed');
+        outputsStatus.value = 'error';
+      }
+    }
   }
 
   function investigateRun(currentRun: PipelineRunResp) {
@@ -701,142 +511,214 @@
   }
 
   async function handleRetry() {
-    try {
-      await executeRetry(async () => {
-        const projectId = selectedProjectId();
-        if (!(await ensureProjectExecutionReady(projectId, router, 'ci'))) {
-          return;
-        }
-        const newRun = await pipelineRunApi.retry(projectId, runId.value, {});
-        toast.success(t('pipelineRun.toast.retrySuccess'));
-        router.push(`/pipeline-run/${newRun.id}`);
-      });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('pipelineRun.toast.retryFailed'));
+    if (retrying.value || deleting.value) {
+      return;
     }
-  }
-
-  async function handleCancel() {
-    cancelSubmitError.value = '';
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      toast.error(t('pipelineRun.toast.selectProjectRequired'));
+      return;
+    }
+    const requestSeq = ++retryRequestSeq;
+    retrying.value = true;
     try {
-      await executeCancel(async () => {
-        await pipelineRunApi.cancel(selectedProjectId(), runId.value, {});
-        toast.success(t('pipelineRun.toast.cancelSuccess'));
-        isCancelDialogOpen.value = false;
-        const currentRun = await fetchRun();
-        if (currentRun && isComplete(currentRun.status)) {
-          await fetchOutputs();
-        }
-      });
+      if (!(await ensureProjectExecutionReady(projectId, router, 'ci'))) {
+        return;
+      }
+      if (requestSeq !== retryRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      const newRun = await pipelineRunApi.retry(projectId, currentRunId, {});
+      if (requestSeq !== retryRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      toast.success(t('pipelineRun.toast.retrySuccess'));
+      await router.push(`/pipeline-run/${newRun.id}`);
     } catch (error) {
-      cancelSubmitError.value =
-        error instanceof Error ? error.message : t('pipelineRun.toast.cancelFailed');
+      if (requestSeq === retryRequestSeq && isCurrentContext(projectId, currentRunId)) {
+        toast.error(error instanceof Error ? error.message : t('pipelineRun.toast.retryFailed'));
+      }
+    } finally {
+      if (active && requestSeq === retryRequestSeq) {
+        retrying.value = false;
+      }
     }
   }
 
   function openCancelDialog() {
+    if (canceling.value) {
+      return;
+    }
     cancelSubmitError.value = '';
     isCancelDialogOpen.value = true;
   }
 
+  function handleCancelDialogOpenChange(open: boolean) {
+    if (!open && canceling.value) {
+      return;
+    }
+    isCancelDialogOpen.value = open;
+    if (!open) {
+      cancelSubmitError.value = '';
+    }
+  }
+
+  async function handleCancel() {
+    if (canceling.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      cancelSubmitError.value = t('pipelineRun.toast.selectProjectRequired');
+      return;
+    }
+    const requestSeq = ++cancelRequestSeq;
+    cancelSubmitError.value = '';
+    canceling.value = true;
+    try {
+      const updated = await pipelineRunApi.cancel(projectId, currentRunId, {});
+      if (requestSeq !== cancelRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
+      }
+      run.value = updated;
+      stopPolling();
+      isCancelDialogOpen.value = false;
+      toast.success(t('pipelineRun.toast.cancelSuccess'));
+      if (isComplete(updated.status)) {
+        void fetchOutputs(true);
+      }
+    } catch (error) {
+      if (requestSeq === cancelRequestSeq && isCurrentContext(projectId, currentRunId)) {
+        cancelSubmitError.value =
+          error instanceof Error ? error.message : t('pipelineRun.toast.cancelFailed');
+      }
+    } finally {
+      if (active && requestSeq === cancelRequestSeq) {
+        canceling.value = false;
+      }
+    }
+  }
+
   function openDeleteDialog() {
+    if (deleting.value || retrying.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
   }
 
-  function closeDeleteDialog() {
-    isDeleteDialogOpen.value = false;
-    deleteSubmitError.value = '';
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open && deleting.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = open;
+    if (!open) {
+      deleteSubmitError.value = '';
+    }
   }
 
   async function handleDelete() {
+    if (deleting.value || retrying.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      deleteSubmitError.value = t('pipelineRun.toast.selectProjectRequired');
+      return;
+    }
+    const requestSeq = ++deleteRequestSeq;
     deleteSubmitError.value = '';
+    deleting.value = true;
     try {
-      await executeDelete(async () => {
-        stopPolling();
-        showLogsDrawer.value = false;
-        await pipelineRunApi.delete(selectedProjectId(), runId.value);
-        toast.success(t('pipelineRun.toast.deleteSuccess'));
-        await router.replace('/pipeline-run');
-      });
-    } catch (error) {
-      deleteSubmitError.value =
-        error instanceof Error ? error.message : t('pipelineRun.toast.deleteFailed');
-    }
-  }
-
-  async function startPolling() {
-    pollAbort = new AbortController();
-    const signal = pollAbort.signal;
-    isPolling.value = true;
-    while (!signal.aborted) {
-      try {
-        run.value = await pipelineRunApi.get(selectedProjectId(), runId.value);
-        await fetchOutputs(true);
-        if (isComplete(run.value.status)) {
-          isPolling.value = false;
-          break;
-        }
-      } catch {
-        // Silently retry on transient network failures without interrupting polling
+      await pipelineRunApi.delete(projectId, currentRunId);
+      if (requestSeq !== deleteRequestSeq || !isCurrentContext(projectId, currentRunId)) {
+        return;
       }
-      await delayAsync(2000, signal);
-    }
-  }
-
-  function stopPolling() {
-    pollAbort?.abort();
-    pollAbort = null;
-    isPolling.value = false;
-  }
-
-  function togglePolling() {
-    if (isPolling.value) {
       stopPolling();
-    } else {
-      startPolling();
+      showLogsDrawer.value = false;
+      isDeleteDialogOpen.value = false;
+      toast.success(t('pipelineRun.toast.deleteSuccess'));
+      await router.replace('/pipeline-run');
+    } catch (error) {
+      if (requestSeq === deleteRequestSeq && isCurrentContext(projectId, currentRunId)) {
+        deleteSubmitError.value =
+          error instanceof Error ? error.message : t('pipelineRun.toast.deleteFailed');
+      }
+    } finally {
+      if (active && requestSeq === deleteRequestSeq) {
+        deleting.value = false;
+      }
     }
   }
 
   function resetState() {
     stopPolling();
+    snapshotRequestSeq += 1;
+    outputsRequestSeq += 1;
+    retryRequestSeq += 1;
+    cancelRequestSeq += 1;
+    deleteRequestSeq += 1;
+    retrying.value = false;
+    canceling.value = false;
+    deleting.value = false;
     logCache.clear();
     showLogsDrawer.value = false;
     currentStageRunResp.value = undefined;
     run.value = undefined;
     snapshot.value = undefined;
+    snapshotStatus.value = 'idle';
+    snapshotError.value = '';
     artifacts.value = [];
     outputs.value = [];
-    artifactSearchText.value = '';
-    appliedArtifactSearch.value = '';
-    outputSearchText.value = '';
-    appliedOutputSearch.value = '';
-  }
-
-  async function handleRunStatus(currentRun: PipelineRunResp | undefined) {
-    if (!currentRun) {
-      return;
-    }
-    await fetchOutputs();
-    if (!isComplete(currentRun.status)) {
-      startPolling();
-    }
+    outputsStatus.value = 'idle';
+    outputsError.value = '';
+    isCancelDialogOpen.value = false;
+    cancelSubmitError.value = '';
+    isDeleteDialogOpen.value = false;
+    deleteSubmitError.value = '';
   }
 
   async function init() {
     resetState();
-    const currentRun = await fetchRun();
-    if (currentRun?.snapshot_id) {
-      await fetchSnapshot(currentRun.snapshot_id);
+    const projectId = projectStore.activeProjectId;
+    const currentRunId = runId.value;
+    if (!projectId || !currentRunId) {
+      runRequestSeq += 1;
+      loadStatus.value = 'idle';
+      return;
     }
-    await handleRunStatus(currentRun);
+    const currentRun = await fetchRun();
+    if (!currentRun || !isCurrentContext(projectId, currentRunId)) {
+      return;
+    }
+    await Promise.all([
+      currentRun.snapshot_id ? fetchSnapshot(currentRun.snapshot_id) : Promise.resolve(),
+      fetchOutputs(false),
+    ]);
+    if (isCurrentContext(projectId, currentRunId) && run.value && !isComplete(run.value.status)) {
+      startPolling();
+    }
   }
 
-  watch(runId, init);
-
-  onMounted(init);
+  watch(
+    () => [runId.value, projectStore.activeProjectId] as const,
+    () => {
+      void init();
+    },
+    { immediate: true }
+  );
 
   onUnmounted(() => {
+    active = false;
+    runRequestSeq += 1;
+    snapshotRequestSeq += 1;
+    outputsRequestSeq += 1;
+    retryRequestSeq += 1;
+    cancelRequestSeq += 1;
+    deleteRequestSeq += 1;
     stopPolling();
   });
 </script>

@@ -33,7 +33,7 @@ func (runtime *PipelineRuntime) RuntimeForTarget(ctx context.Context, target env
 		(target.Environment.Platform != model.EnvironmentPlatformWindows && target.Environment.Platform != model.EnvironmentPlatformLinux) {
 		return nil, nil, nil, errors.New("SSH pipeline target requires a supported platform and managed credential")
 	}
-	client, closeClient, err := runtime.ssh.openSFTP(ctx, target)
+	client, closeClient, err := openCancelableSFTP(ctx, runtime.ssh, target)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -75,7 +75,7 @@ func (workspace *pipelineWorkspace) CreateRunDirectories(projectCode string, run
 	if err != nil {
 		return err
 	}
-	client, closeClient, err := workspace.runtime.openSFTP(workspace.ctx, workspace.target)
+	client, closeClient, err := openCancelableSFTP(workspace.ctx, workspace.runtime, workspace.target)
 	if err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func (workspace *pipelineWorkspace) ArtifactExists(runId string, artifactPath st
 	if err != nil {
 		return false, err
 	}
-	client, closeClient, err := workspace.runtime.openSFTP(workspace.ctx, workspace.target)
+	client, closeClient, err := openCancelableSFTP(workspace.ctx, workspace.runtime, workspace.target)
 	if err != nil {
 		return false, err
 	}
@@ -129,7 +129,7 @@ func (workspace *pipelineWorkspace) RemoveRunFiles(runId string) error {
 	if err != nil {
 		return err
 	}
-	client, closeClient, err := workspace.runtime.openSFTP(workspace.ctx, workspace.target)
+	client, closeClient, err := openCancelableSFTP(workspace.ctx, workspace.runtime, workspace.target)
 	if err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func (logs *pipelineLogs) Writer(logPath string) (io.WriteCloser, error) {
 	if !logs.validLogPath(logPath) {
 		return nil, errors.New("invalid remote stage log path")
 	}
-	client, closeClient, err := logs.workspace.runtime.openSFTP(logs.workspace.ctx, logs.workspace.target)
+	client, closeClient, err := openCancelableSFTP(logs.workspace.ctx, logs.workspace.runtime, logs.workspace.target)
 	if err != nil {
 		return nil, err
 	}
@@ -214,30 +214,22 @@ func (logs *pipelineLogs) Writer(logPath string) (io.WriteCloser, error) {
 	return &remoteLogWriter{file: file, closeClient: closeClient}, nil
 }
 
-func (logs *pipelineLogs) Read(logPath string, offset int) ([]byte, int, error) {
-	if !logs.validLogPath(logPath) || offset < 0 {
-		return nil, offset, errors.New("invalid remote stage log read")
-	}
-	client, closeClient, err := logs.workspace.runtime.openSFTP(logs.workspace.ctx, logs.workspace.target)
+func openCancelableSFTP(ctx context.Context, runtime *Runtime, target environmentport.Target) (*sftp.Client, func(), error) {
+	client, rawClose, err := runtime.openSFTP(ctx, target)
 	if err != nil {
-		return nil, offset, err
+		return nil, nil, err
 	}
-	defer closeClient()
-	file, err := openStageLogFile(logs.workspace.ctx, logs.workspace.target.Environment.Platform, func() (*sftp.File, error) {
-		return client.Open(logPath)
-	})
-	if os.IsNotExist(err) {
-		return nil, offset, nil
+	closeOnce := sync.OnceFunc(rawClose)
+	stop := context.AfterFunc(ctx, closeOnce)
+	if err := ctx.Err(); err != nil {
+		stop()
+		closeOnce()
+		return nil, nil, err
 	}
-	if err != nil {
-		return nil, offset, fmt.Errorf("open remote stage log: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, offset, fmt.Errorf("stat remote stage log: %w", err)
-	}
-	return readRemoteStageLog(file, info.Size(), offset)
+	return client, func() {
+		stop()
+		closeOnce()
+	}, nil
 }
 
 func openStageLogFile(ctx context.Context, platform string, open func() (*sftp.File, error)) (*sftp.File, error) {
@@ -256,20 +248,6 @@ func openStageLogFile(ctx context.Context, platform string, open func() (*sftp.F
 func isSFTPSharingFailure(err error) bool {
 	var statusError *sftp.StatusError
 	return errors.As(err, &statusError) && statusError.FxCode() == sftp.ErrSSHFxFailure
-}
-
-func readRemoteStageLog(file io.ReadSeeker, size int64, offset int) ([]byte, int, error) {
-	if int64(offset) >= size {
-		return nil, offset, nil
-	}
-	if _, err := file.Seek(int64(offset), io.SeekStart); err != nil {
-		return nil, offset, fmt.Errorf("seek remote stage log: %w", err)
-	}
-	content, err := io.ReadAll(io.LimitReader(file, size-int64(offset)))
-	if err != nil {
-		return content, offset + len(content), fmt.Errorf("read remote stage log: %w", err)
-	}
-	return content, offset + len(content), nil
 }
 
 type remoteLogWriter struct {
@@ -339,7 +317,7 @@ func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipe
 		return pipelinerunport.PublishImageResult{}, err
 	}
 	directory := path.Join(runPath, "docker-config-"+idutil.NewId())
-	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
+	client, closeClient, err := openCancelableSFTP(ctx, runner.runtime, runner.target)
 	if err != nil {
 		return pipelinerunport.PublishImageResult{}, err
 	}
@@ -382,7 +360,7 @@ func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, 
 	if strings.TrimSpace(opts.Image) == "" || !safePathSegment(containerName) {
 		return nil, errors.New("invalid remote stage image or container name")
 	}
-	args := []string{"run", "--rm", "-i", "-w", "/workspace", "--entrypoint", "sh", "--name", containerName}
+	args := []string{"run", "--rm", "--init", "-i", "-w", "/workspace", "--entrypoint", "sh", "--name", containerName}
 	for _, value := range opts.Environment {
 		args = append(args, "-e", value)
 	}
@@ -420,32 +398,37 @@ func (runner *pipelineDockerRunner) runDocker(ctx context.Context, args []string
 		return fmt.Errorf("create pipeline SSH session: %w", err)
 	}
 	defer func() { _ = session.Close() }()
+	stopSession := context.AfterFunc(ctx, func() { _ = session.Close() })
+	defer stopSession()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	session.Stdin = strings.NewReader(script)
 	session.Stdout, session.Stderr = stdout, stderr
 	return session.Run(command)
 }
 
-func (runner *pipelineDockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, string, error) {
+func (runner *pipelineDockerRunner) Run(ctx context.Context, opts pipelinerunport.RunOptions) (int, error) {
 	args, err := runner.dockerArgs(opts, opts.ContainerName)
 	if err != nil {
-		return 1, "", err
+		return 1, err
 	}
 	err = runner.runDocker(ctx, args, opts.Script, opts.LogWriter, opts.LogWriter)
 	if ctx.Err() != nil {
-		cleanupErr := runner.removeContainer(opts.ContainerName)
+		cleanupErr := runner.stopAndRemoveContainer(opts.ContainerName)
 		if cleanupErr != nil {
-			return 1, "", fmt.Errorf("%w; remove remote container: %v", ctx.Err(), cleanupErr)
+			return 1, fmt.Errorf("%w; remove remote container: %v", ctx.Err(), cleanupErr)
 		}
-		return 1, "", ctx.Err()
+		return 1, ctx.Err()
 	}
 	if err == nil {
-		return 0, "", nil
+		return 0, nil
 	}
 	var exitError *ssh.ExitError
 	if errors.As(err, &exitError) {
-		return exitError.ExitStatus(), "", nil
+		return exitError.ExitStatus(), nil
 	}
-	return 1, "", fmt.Errorf("run SSH pipeline container: %w", err)
+	return 1, fmt.Errorf("run SSH pipeline container: %w", err)
 }
 
 func (runner *pipelineDockerRunner) RunCommand(ctx context.Context, opts pipelinerunport.RunOptions, command string) (string, error) {
@@ -460,7 +443,7 @@ func (runner *pipelineDockerRunner) RunCommand(ctx context.Context, opts pipelin
 	var stdout, stderr bytes.Buffer
 	err = runner.runDocker(ctx, args, command, &stdout, &stderr)
 	if ctx.Err() != nil {
-		if cleanupErr := runner.removeContainer(containerName); cleanupErr != nil {
+		if cleanupErr := runner.stopAndRemoveContainer(containerName); cleanupErr != nil {
 			return "", fmt.Errorf("%w; remove remote collector: %v", ctx.Err(), cleanupErr)
 		}
 		return "", ctx.Err()
@@ -501,27 +484,46 @@ func (runner *pipelineDockerRunner) ImageId(ctx context.Context, imageRef string
 	return imageId, nil
 }
 
-func (runner *pipelineDockerRunner) removeContainer(containerName string) error {
+const remoteContainerStopGraceSeconds = "5"
+
+func (runner *pipelineDockerRunner) stopAndRemoveContainer(containerName string) error {
+	if containerName == "" {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", "rm", "--force", containerName)
-	if err != nil {
-		return err
-	}
 	client, closeClient, err := runner.runtime.openSSH(ctx, runner.target)
 	if err != nil {
 		return err
 	}
 	defer closeClient()
+	stopOut, stopErrOut, stopErr := runner.runCleanupDockerCommand(client, "stop", "--time", remoteContainerStopGraceSeconds, containerName)
+	if stopErr != nil && isRemoteContainerGone(stopOut+stopErrOut) {
+		return nil
+	}
+	rmOut, rmErrOut, rmErr := runner.runCleanupDockerCommand(client, "rm", "--force", containerName)
+	if rmErr != nil && !isRemoteContainerGone(rmOut+rmErrOut) {
+		return formatRemoteCommandError("clean up remote stage container", rmErr, rmErrOut, rmOut)
+	}
+	return nil
+}
+
+func (runner *pipelineDockerRunner) runCleanupDockerCommand(client *ssh.Client, args ...string) (string, string, error) {
+	command, _, err := remoteCommand(runner.target.Environment.Platform, runner.root, "docker", args...)
+	if err != nil {
+		return "", "", err
+	}
 	session, err := client.NewSession()
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	defer func() { _ = session.Close() }()
 	var stdout, stderr bytes.Buffer
 	session.Stdout, session.Stderr = &stdout, &stderr
-	if err := session.Run(command); err != nil && !strings.Contains(stdout.String()+stderr.String(), "No such container") {
-		return formatRemoteCommandError("clean up remote stage container", err, stderr.String(), stdout.String())
-	}
-	return nil
+	err = session.Run(command)
+	return stdout.String(), stderr.String(), err
+}
+
+func isRemoteContainerGone(output string) bool {
+	return strings.Contains(output, "No such container") || strings.Contains(output, "already in progress")
 }

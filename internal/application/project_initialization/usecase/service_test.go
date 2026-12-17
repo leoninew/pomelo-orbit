@@ -75,11 +75,66 @@ func TestCreateGatewayRequiresEnvironmentAndReachesReadyWithoutProbe(t *testing.
 	if view.Status != initdto.StatusReady || view.Gateway == nil || view.Gateway.Service == nil {
 		t.Fatalf("ready status = %#v", view)
 	}
+	if view.Defaults != (initdto.Defaults{}) || view.Defaults.DNSApiToken != "" {
+		t.Fatalf("ready status must not expose defaults or DNSApiToken, got %#v", view.Defaults)
+	}
 	if view.Gateway.Application.Code != "traefik" || view.Gateway.Application.Name != "Traefik" || view.Gateway.Service.Code != "traefik-default" {
 		t.Fatalf("gateway = app %q %q service %q", view.Gateway.Application.Code, view.Gateway.Application.Name, view.Gateway.Service.Code)
 	}
 	if _, err := service.SaveEnvironment(context.Background(), "user-1", "project-1", localSaveInput("/srv/orbit-next")); !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("save after ready error = %v", err)
+	}
+	if _, err := service.PrepareSSHEnvironment(context.Background(), "user-1", "project-1", initdto.SaveEnvironmentInput{
+		TargetType:    model.EnvironmentTargetTypeSSH,
+		Platform:      model.EnvironmentPlatformLinux,
+		WorkspaceRoot: "/srv/orbit-next",
+		SSH:           &environmentdto.SSHAccessInput{Host: "192.0.2.10", Port: 22, Username: "orbit"},
+	}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("prepare ssh after ready error = %v, want KindConflict", err)
+	}
+	if _, err := service.CreateGateway(context.Background(), "user-1", "project-1", testGatewayInput()); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("create gateway after ready error = %v, want KindConflict", err)
+	}
+}
+
+func TestCreateGatewayDoesNotRepeatProjectLoad(t *testing.T) {
+	projectId := "project-1"
+	projects := &countingInitProject{project: model.Project{Id: projectId, Code: "demo", Name: "Demo"}}
+	environments := &fakeInitEnvironment{projectId: projectId}
+	gateways := &fakeInitGateway{projectId: projectId}
+	service := New(
+		projects,
+		environments,
+		gateways,
+		config.ProjectInitializationConfig{
+			Environment: config.ProjectInitializationEnvironmentConfig{LocalWorkspaceRoot: "~/.pomelo-orbit"},
+			Gateway: config.ProjectInitializationGatewayConfig{
+				Image: "traefik:3.6", RestApiUrl: model.GatewayRestApiContainerUrl, RestApiHostUrl: model.GatewayRestApiHostUrl,
+				InternalDomain: "lvh.me", RestReadyTimeout: 20 * time.Second, DefaultEntrypoint: "web", TLSMode: "none",
+				DNSApiToken: "global-dns-secret",
+			},
+		},
+		environmentdto.LocalDisplaySnapshot{Platform: "windows", Host: "orbit-host", Username: "orbit"},
+	)
+	if _, err := service.SaveEnvironment(context.Background(), "user-1", projectId, localSaveInput("/srv/orbit")); err != nil {
+		t.Fatal(err)
+	}
+	// Non-ready status keeps defaults including DNSApiToken for wizard.
+	needsGateway, err := service.Status(context.Background(), "user-1", projectId)
+	if err != nil || needsGateway.Status != initdto.StatusNeedsGateway || needsGateway.Defaults.DNSApiToken != "global-dns-secret" {
+		t.Fatalf("needs_gateway status = %#v, err=%v", needsGateway, err)
+	}
+	projects.calls = 0
+	readyView, err := service.CreateGateway(context.Background(), "user-1", projectId, testGatewayInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 1 load in initial Status + 1 load in final Status = 2 (no redundant intermediate load).
+	if projects.calls != 2 {
+		t.Fatalf("LoadForUser calls = %d, want 2", projects.calls)
+	}
+	if readyView.Status != initdto.StatusReady || readyView.Defaults != (initdto.Defaults{}) {
+		t.Fatalf("readyView = %#v", readyView)
 	}
 }
 
@@ -209,11 +264,21 @@ func newInitializationService(t *testing.T) (Service, *fakeInitEnvironment) {
 			Environment: config.ProjectInitializationEnvironmentConfig{LocalWorkspaceRoot: "~/.pomelo-orbit"},
 			Gateway: config.ProjectInitializationGatewayConfig{
 				Image: "traefik:3.6", RestApiUrl: model.GatewayRestApiContainerUrl, RestApiHostUrl: model.GatewayRestApiHostUrl, InternalDomain: "lvh.me",
-				RestReadyTimeout: 20 * time.Second, DefaultEntrypoint: "web", TLSMode: "none",
+				RestReadyTimeout: 20 * time.Second, DefaultEntrypoint: "web", TLSMode: "none", DNSApiToken: "secret-dns-token",
 			},
 		},
 		environmentdto.LocalDisplaySnapshot{Platform: "windows", Host: "orbit-host", Username: "orbit"},
 	), environments
+}
+
+type countingInitProject struct {
+	project model.Project
+	calls   int
+}
+
+func (f *countingInitProject) LoadForUser(context.Context, string, string) (model.Project, error) {
+	f.calls++
+	return f.project, nil
 }
 
 type fakeInitProject struct {
@@ -249,9 +314,6 @@ func (f *fakeInitEnvironment) PrepareSSHInitialization(_ context.Context, _ stri
 }
 
 func (f *fakeInitEnvironment) SaveInitialization(_ context.Context, _ string, projectId string, input environmentdto.InitializationInput) (environmentdto.View, error) {
-	if f.item != nil && f.item.GatewayApplicationId != nil {
-		return environmentdto.View{}, apperror.New(apperror.KindConflict, "Project environment is already bound to a gateway")
-	}
 	accessId := "access-1"
 	access := environmentdto.AccessView{
 		Id:             accessId,

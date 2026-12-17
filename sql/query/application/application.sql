@@ -1,29 +1,17 @@
 -- name: ApplicationById :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.*
 FROM application
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
--- name: ApplicationByName :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
-FROM application
-WHERE name = sqlc.arg(name)
-  AND project_id = sqlc.arg(project_id);
-
 -- name: ApplicationByProjectAndName :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.*
 FROM application
 WHERE project_id = sqlc.arg(project_id)
   AND name = sqlc.arg(name);
 
--- name: ApplicationByCode :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
-FROM application
-WHERE code = sqlc.arg(code)
-  AND project_id = sqlc.arg(project_id);
-
 -- name: ApplicationByProjectAndCode :one
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.*
 FROM application
 WHERE project_id = sqlc.arg(project_id)
   AND code = sqlc.arg(code);
@@ -36,7 +24,7 @@ WHERE project_id = sqlc.arg(project_id)
   AND (CAST(sqlc.narg(kind) AS CHAR) IS NULL OR kind = sqlc.narg(kind));
 
 -- name: ListApplications :many
-SELECT id, project_id, name, code, kind, created_at, updated_at
+SELECT application.*
 FROM application
 WHERE project_id = sqlc.arg(project_id)
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern) OR code LIKE sqlc.narg(search_pattern))

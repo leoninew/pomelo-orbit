@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
 	tasksvc "github.com/leoninew/pomelo-orbit/internal/queue/task"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
+
+const resultPersistenceTimeout = 5 * time.Second
 
 type Handler interface {
 	Handle(ctx context.Context, task tasksvc.Task) error
@@ -43,8 +47,8 @@ func (r *Router) Handle(ctx context.Context, item tasksvc.Task) error {
 
 type Repository interface {
 	ClaimNext(ctx context.Context, workerId string, nodeId string, lockTimeout time.Duration) (*tasksvc.Task, error)
-	Complete(ctx context.Context, taskId string) error
-	Fail(ctx context.Context, taskId string, message string) error
+	Complete(ctx context.Context, taskId string, lockedBy string, attempts int) error
+	Fail(ctx context.Context, taskId string, lockedBy string, attempts int, message string) error
 }
 
 type Worker struct {
@@ -72,6 +76,9 @@ type Config struct {
 // context to handlers without opening a transaction; applications own their
 // short atomic write phases. Complete/Fail persist the delivery result afterward.
 func New(repo Repository, router Handler, logger *slog.Logger, cfg Config) *Worker {
+	if logger == nil {
+		logger = slog.Default()
+	}
 	return &Worker{
 		repo:          repo,
 		router:        router,
@@ -85,11 +92,24 @@ func New(repo Repository, router Handler, logger *slog.Logger, cfg Config) *Work
 }
 
 func (w *Worker) Run(ctx context.Context) error {
+	if w.repo == nil {
+		return errors.New("worker repository is required")
+	}
+	if w.router == nil {
+		return errors.New("worker router is required")
+	}
+	if w.pollInterval <= 0 {
+		return errors.New("worker poll_interval must be positive")
+	}
+	if w.leaseDuration <= 0 {
+		return errors.New("worker lease_duration must be positive")
+	}
 	if w.concurrency < 1 {
 		return errors.New("worker concurrency must be at least 1")
 	}
 
-	w.logger.Info("background worker started", "worker_id", w.workerId, "node_id", w.nodeId, "concurrency", w.concurrency)
+	logger := w.log()
+	logger.Info("background worker started", "worker_id", w.workerId, "node_id", w.nodeId, "concurrency", w.concurrency)
 	var wg sync.WaitGroup
 	for i := range w.concurrency {
 		wg.Add(1)
@@ -101,7 +121,7 @@ func (w *Worker) Run(ctx context.Context) error {
 
 	<-ctx.Done()
 	wg.Wait()
-	w.logger.Info("background worker stopped", "worker_id", w.workerId, "node_id", w.nodeId)
+	logger.Info("background worker stopped", "worker_id", w.workerId, "node_id", w.nodeId)
 	return ctx.Err()
 }
 
@@ -110,8 +130,14 @@ func (w *Worker) runSlot(ctx context.Context, slot int) {
 	defer ticker.Stop()
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		if err := w.runOnce(ctx, slot); err != nil {
-			w.logger.Error("worker iteration failed", "slot", slot, "error", err)
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return
+			}
+			w.log().Error("worker iteration failed", "slot", slot, "error", err)
 		}
 
 		select {
@@ -131,18 +157,45 @@ func (w *Worker) runOnce(ctx context.Context, slot int) error {
 		return nil
 	}
 
-	logger := w.logger.With("slot", slot, "task_id", taskItem.Id, "task_type", taskItem.TaskType)
+	logger := w.log().With("slot", slot, "task_id", taskItem.Id, "task_type", taskItem.TaskType, "attempt", taskItem.Attempts)
 	logger.Info("task claimed")
-	if err := w.router.Handle(ctx, *taskItem); err != nil {
+	if err := w.executeHandler(ctx, logger, *taskItem); err != nil {
 		logger.Error("task failed", "error", err)
-		if failErr := w.repo.Fail(ctx, taskItem.Id, err.Error()); failErr != nil {
+		persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resultPersistenceTimeout)
+		defer cancel()
+		if failErr := w.repo.Fail(persistCtx, taskItem.Id, w.workerId, taskItem.Attempts, err.Error()); failErr != nil {
+			if errors.Is(failErr, repository.ErrStateConflict) {
+				logger.Warn("task lease lost before failure could be persisted", "error", failErr)
+			}
 			return errors.Join(err, failErr)
 		}
 		return nil
 	}
-	if err := w.repo.Complete(ctx, taskItem.Id); err != nil {
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resultPersistenceTimeout)
+	defer cancel()
+	if err := w.repo.Complete(persistCtx, taskItem.Id, w.workerId, taskItem.Attempts); err != nil {
+		if errors.Is(err, repository.ErrStateConflict) {
+			logger.Warn("task lease lost before completion could be persisted", "error", err)
+		}
 		return err
 	}
 	logger.Info("task completed")
 	return nil
+}
+
+func (w *Worker) executeHandler(ctx context.Context, logger *slog.Logger, taskItem tasksvc.Task) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			logger.Error("task handler panicked", "panic", recovered, "stack", string(debug.Stack()))
+			err = fmt.Errorf("task handler panicked: %v", recovered)
+		}
+	}()
+	return w.router.Handle(ctx, taskItem)
+}
+
+func (w *Worker) log() *slog.Logger {
+	if w.logger == nil {
+		return slog.Default()
+	}
+	return w.logger
 }

@@ -81,12 +81,18 @@
             </td>
             <td v-if="!readonly" class="app-table-actions w-32">
               <div class="flex items-center gap-3">
-                <button v-if="canEdit(variable)" class="app-link" @click="emit('edit', variable)">
+                <button
+                  v-if="canEdit(variable)"
+                  class="app-link"
+                  :disabled="disabled"
+                  @click="emit('edit', variable)"
+                >
                   {{ t('common.edit') }}
                 </button>
                 <button
                   v-if="canEdit(variable)"
                   class="app-link-danger"
+                  :disabled="disabled"
                   @click="emit('delete', variable)"
                 >
                   {{ t('common.reset') }}
@@ -94,6 +100,7 @@
                 <button
                   v-if="canOverride(variable)"
                   class="app-link"
+                  :disabled="disabled"
                   @click="emit('override', variable)"
                 >
                   {{ t('common.edit') }}
@@ -125,8 +132,9 @@
       variables: VariableResp[];
       readonly?: boolean;
       allowOverride?: boolean;
+      disabled?: boolean;
     }>(),
-    { readonly: false, allowOverride: false }
+    { readonly: false, allowOverride: false, disabled: false }
   );
 
   const { t } = useI18n();

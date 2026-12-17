@@ -113,7 +113,7 @@ WHERE version.id = sqlc.arg(id)
   );
 
 -- name: VersionComponentsByVersion :many
-SELECT id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+SELECT version_component.*
 FROM version_component
 WHERE version_id = sqlc.arg(version_id)
   AND EXISTS (
@@ -125,7 +125,7 @@ WHERE version_id = sqlc.arg(version_id)
 ORDER BY name;
 
 -- name: VersionComponentById :one
-SELECT id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+SELECT version_component.*
 FROM version_component
 WHERE version_component.id = sqlc.arg(id)
   AND EXISTS (
@@ -142,7 +142,13 @@ INSERT INTO version_component (
 
 -- name: UpdateVersionComponentBasic :exec
 UPDATE version_component
-SET name = sqlc.arg(name), image = sqlc.arg(image), pull_policy = sqlc.arg(pull_policy), restart_policy = sqlc.arg(restart_policy), updated_at = sqlc.arg(updated_at)
+SET name = sqlc.arg(name),
+    image = sqlc.arg(image),
+    entrypoint_json = sqlc.arg(entrypoint_json),
+    command_json = sqlc.arg(command_json),
+    pull_policy = sqlc.arg(pull_policy),
+    restart_policy = sqlc.arg(restart_policy),
+    updated_at = sqlc.arg(updated_at)
 WHERE version_component.id = sqlc.arg(id)
   AND EXISTS (
     SELECT 1 FROM version
@@ -175,28 +181,6 @@ WHERE version_component.id = sqlc.arg(id)
 
 -- name: DeleteVersionComponent :exec
 DELETE FROM version_component
-WHERE version_component.id = sqlc.arg(id)
-  AND EXISTS (
-    SELECT 1 FROM version
-    JOIN application ON application.id = version.application_id
-    WHERE version.id = version_component.version_id
-      AND application.project_id = sqlc.arg(project_id)
-  );
-
--- name: UpdateVersionComponentCommand :exec
-UPDATE version_component
-SET command_json = sqlc.arg(command_json), updated_at = sqlc.arg(updated_at)
-WHERE version_component.id = sqlc.arg(id)
-  AND EXISTS (
-    SELECT 1 FROM version
-    JOIN application ON application.id = version.application_id
-    WHERE version.id = version_component.version_id
-      AND application.project_id = sqlc.arg(project_id)
-  );
-
--- name: UpdateVersionComponentEntrypoint :exec
-UPDATE version_component
-SET entrypoint_json = sqlc.arg(entrypoint_json), updated_at = sqlc.arg(updated_at)
 WHERE version_component.id = sqlc.arg(id)
   AND EXISTS (
     SELECT 1 FROM version

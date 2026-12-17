@@ -2,13 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { LogBuffer, LogReplayWindow } from './log-buffer';
 
 describe('LogBuffer', () => {
-  it('trims old lines while preserving the bounded suffix', () => {
+  it('trims old lines while preserving the bounded suffix and tracking cumulative removedLines', () => {
     const buffer = new LogBuffer(100, 3);
     buffer.append('one\ntwo\n');
-    const patch = buffer.append('three\nfour\n');
+    const firstTrim = buffer.append('three\nfour\n');
     expect(buffer.text).toBe('three\nfour\n');
-    expect(patch.removedLines).toBe(2);
+    expect(firstTrim.removedLines).toBe(2);
     expect(buffer.lines).toBe(3);
+    expect(buffer.removedLines).toBe(2);
+
+    const secondTrim = buffer.append('five\n');
+    expect(buffer.text).toBe('four\nfive\n');
+    expect(secondTrim.removedLines).toBe(1);
+    expect(buffer.removedLines).toBe(3);
+
+    buffer.clear();
+    expect(buffer.removedLines).toBe(0);
+    expect(buffer.lines).toBe(1);
   });
 
   it('bounds UTF-8 bytes even for one very long line', () => {
@@ -17,6 +27,13 @@ describe('LogBuffer', () => {
     expect(buffer.text).toBe('文中文');
     expect(buffer.bytes).toBe(9);
     expect(buffer.text).not.toContain('\uFFFD');
+  });
+
+  it('safely handles single-line overflow when bytes are below maxBytes', () => {
+    const buffer = new LogBuffer(100, 0);
+    buffer.append('hello');
+    expect(buffer.text).toBe('hello');
+    expect(buffer.bytes).toBe(5);
   });
 });
 

@@ -29,10 +29,8 @@ type CommandStore interface {
 	Version(ctx context.Context, projectId string, id string) (model.Version, error)
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
 	Service(ctx context.Context, projectId string, id string) (model.Service, error)
-	ListServicesByApplication(ctx context.Context, projectId string, applicationId string) ([]model.Service, error)
 	ServiceEnvByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceEnv, error)
 	ServiceComponentsByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceComponent, error)
-	UpdateServiceStatus(ctx context.Context, projectId string, id string, status string) error
 	CreateDeployment(ctx context.Context, projectId string, deployment model.Deployment) error
 }
 

@@ -3,13 +3,16 @@ package logstream
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	logdto "github.com/leoninew/pomelo-orbit/internal/application/logstream/dto"
+	logport "github.com/leoninew/pomelo-orbit/internal/application/logstream/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
 type readerStub struct {
@@ -113,4 +116,82 @@ func TestCursorBindsSourceAndKeepsInt64Precision(t *testing.T) {
 	if _, err := DecodeCursor(cursor, "another"); err == nil {
 		t.Fatal("accepted another resource cursor")
 	}
+	oversized := strings.Repeat("A", maxEncodedCursorLen+1)
+	if _, err := DecodeCursor(oversized, "source"); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("oversized cursor err = %v, want KindValidation", err)
+	}
 }
+
+type failingReader struct {
+	err    error
+	closed int
+}
+
+func (r *failingReader) Read(context.Context, int64, int) ([]byte, bool, error) {
+	return nil, true, r.err
+}
+func (r *failingReader) Close() error { r.closed++; return nil }
+
+func TestFileGuardsTruncationCancellationAndSkipsFirstRedundantCheck(t *testing.T) {
+	// Nil dependencies fail closed and close non-nil reader when state is nil.
+	if _, err := File("source", "", status.WorkStatusRunning, nil, func(context.Context) (string, error) { return "", nil }); !apperror.IsKind(err, apperror.KindInternal) {
+		t.Fatalf("nil reader err = %v, want KindInternal", err)
+	}
+	closeCheckReader := &failingReader{}
+	if _, err := File("source", "", status.WorkStatusRunning, closeCheckReader, nil); !apperror.IsKind(err, apperror.KindInternal) || closeCheckReader.closed != 1 {
+		t.Fatalf("nil state err = %v, closed = %d", err, closeCheckReader.closed)
+	}
+
+	// ErrLogTruncated maps to 409 KindConflict so client resets cursor.
+	truncSub, err := File("source", "", status.WorkStatusRunning, &failingReader{err: logport.ErrLogTruncated}, func(context.Context) (string, error) {
+		return status.WorkStatusRunning, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := truncSub.Run(t.Context(), func(logdto.Event) error { return nil }); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("truncated stream err = %v, want KindConflict", err)
+	}
+
+	// Read error when context is already canceled preserves ctx.Err() instead of 503.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancelReader := &cancelOnReadReader{cancel: cancel}
+	cancelSub, err := File("source", "", status.WorkStatusRunning, cancelReader, func(context.Context) (string, error) {
+		return status.WorkStatusRunning, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cancelSub.Run(ctx, func(logdto.Event) error { return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled read err = %v, want context.Canceled", err)
+	}
+
+	// First iteration skips redundant state(ctx) call.
+	stateCalls := 0
+	reader := &readerStub{data: []byte("hello"), exists: true}
+	runCtx, runCancel := context.WithCancel(t.Context())
+	sub, err := File("source", "", status.WorkStatusRunning, reader, func(context.Context) (string, error) {
+		stateCalls++
+		return status.WorkStatusRunning, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = sub.Run(runCtx, func(logdto.Event) error {
+		runCancel()
+		return nil
+	})
+	if stateCalls != 0 {
+		t.Fatalf("expected 0 redundant first-iteration state calls, got %d", stateCalls)
+	}
+}
+
+type cancelOnReadReader struct {
+	cancel context.CancelFunc
+}
+
+func (r *cancelOnReadReader) Read(context.Context, int64, int) ([]byte, bool, error) {
+	r.cancel()
+	return nil, true, errors.New("read interrupted")
+}
+func (*cancelOnReadReader) Close() error { return nil }

@@ -45,9 +45,13 @@ export const serviceApi = {
       application_id?: string;
       status?: string;
       search?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<ServicePaginatedResp> {
-    return request.get('/api/service', { params: { project_id: projectId, ...params } });
+    return request.get('/api/service', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   get(projectId: string, id: string): Promise<ServiceResp> {

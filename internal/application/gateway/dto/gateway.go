@@ -7,7 +7,6 @@ import (
 )
 
 type GatewayCreateInput struct {
-	ProjectId               string
 	Code                    string
 	Name                    string
 	RestApiUrl              string

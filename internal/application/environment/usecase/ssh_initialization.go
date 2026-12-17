@@ -29,29 +29,7 @@ func (s Service) PrepareSSHAccessForUser(ctx context.Context, userId string, pro
 	if err := validateEnvironmentAccess(access); err != nil {
 		return environmentdto.SSHCommandView{}, err
 	}
-	if !access.HasSSHCredentialBinding() {
-		access.SSH.HostKeyFingerprint = ""
-		access.Revision++
-		if err := s.environments.UpdateEnvironmentAccess(ctx, access); err != nil {
-			return environmentdto.SSHCommandView{}, apperror.Wrap(apperror.KindInternal, "Failed to update environment access", err)
-		}
-	}
-	credential, err := s.ensureAccessCredential(ctx, access)
-	if err != nil {
-		return environmentdto.SSHCommandView{}, err
-	}
-	view, err := s.viewWithTargetWarnings(ctx, environment)
-	if err != nil {
-		return environmentdto.SSHCommandView{}, err
-	}
-	accessView := findAccessView(view, access.Id)
-	return environmentdto.SSHCommandView{
-		Environment:  view,
-		Access:       accessView,
-		PublicKey:    strings.TrimSpace(credential.PublicKey),
-		KeyCreatedAt: credential.CreatedAt,
-		SourceHost:   s.localDisplay.Host,
-	}, nil
+	return s.prepareSSHCommandView(ctx, environment, access)
 }
 
 // PrepareSSHInitialization persists the submitted SSH initialization target and
@@ -67,6 +45,10 @@ func (s Service) PrepareSSHInitialization(ctx context.Context, userId string, pr
 	if err != nil {
 		return environmentdto.SSHCommandView{}, err
 	}
+	return s.prepareSSHCommandView(ctx, environment, access)
+}
+
+func (s Service) prepareSSHCommandView(ctx context.Context, environment model.Environment, access model.EnvironmentAccess) (environmentdto.SSHCommandView, error) {
 	if !access.HasSSHCredentialBinding() {
 		access.SSH.HostKeyFingerprint = ""
 		access.Revision++

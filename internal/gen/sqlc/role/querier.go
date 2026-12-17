@@ -11,18 +11,18 @@ import (
 type Querier interface {
 	CountRoles(ctx context.Context, arg CountRolesParams) (int64, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) error
-	DeleteRole(ctx context.Context, id string) error
+	DeleteRole(ctx context.Context, id string) (int64, error)
 	DeleteRolePermissions(ctx context.Context, roleID string) error
 	InsertRolePermission(ctx context.Context, arg InsertRolePermissionParams) error
 	ListPermissions(ctx context.Context) ([]Permission, error)
 	ListRoles(ctx context.Context, arg ListRolesParams) ([]Role, error)
 	PermissionCodesByCodes(ctx context.Context, codes []string) ([]string, error)
-	PermissionIdByCode(ctx context.Context, code string) (string, error)
+	PermissionsByCodes(ctx context.Context, codes []string) ([]PermissionsByCodesRow, error)
 	RoleByCode(ctx context.Context, code string) (Role, error)
 	RoleById(ctx context.Context, id string) (Role, error)
 	RoleByName(ctx context.Context, name string) (Role, error)
 	RolePermissionCodesByRoleIds(ctx context.Context, roleIds []string) ([]RolePermissionCodesByRoleIdsRow, error)
-	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
+	UpdateRole(ctx context.Context, arg UpdateRoleParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

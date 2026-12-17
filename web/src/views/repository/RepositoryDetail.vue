@@ -1,16 +1,17 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" :title="repository?.name ?? '仓库详情'" />
+      <DetailPageHeader :items="[]" :title="repository?.name ?? t('repository.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="repository"
+          type="button"
           class="app-button-primary"
           :disabled="operating"
           @click="openEditDialog"
         >
           <Pencil class="size-4" />
-          编辑
+          {{ t('common.edit') }}
         </button>
         <router-link
           v-if="repository"
@@ -18,70 +19,87 @@
           class="app-button"
         >
           <History class="size-4" />
-          运行记录
+          {{ t('repository.runHistory') }}
         </router-link>
         <button
           v-if="repository"
+          type="button"
           class="app-button-danger"
           :disabled="operating"
           @click="openDeleteDialog"
         >
           <Trash2 class="size-4" />
-          删除
+          {{ t('common.delete') }}
         </button>
-        <button class="app-button" @click="router.push('/repository')">
+        <button type="button" class="app-button" @click="router.push('/repository')">
           <ArrowLeft class="size-4" />
-          返回
+          {{ t('common.back') }}
         </button>
       </div>
     </div>
 
-    <AppLoadingState v-if="status === 'loading'" size="section" />
+    <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
+    <section v-else-if="loadStatus === 'error'" class="app-surface space-y-4 p-6 text-center">
+      <p class="text-sm text-destructive" role="alert">
+        {{ loadError || t('repository.loadDetailFailed') }}
+      </p>
+      <button type="button" class="app-button" @click="fetchRepository">
+        {{ t('common.retry') }}
+      </button>
+    </section>
 
     <template v-else-if="repository">
-      <DetailInfoCard title="基本信息">
+      <DetailInfoCard :title="t('repository.basicInfo')">
         <dl class="app-detail-info-grid">
           <div>
-            <dt>名称</dt>
+            <dt>{{ t('repository.name') }}</dt>
             <dd>{{ repository.name }}</dd>
           </div>
           <div>
-            <dt>编码</dt>
+            <dt>{{ t('repository.code') }}</dt>
             <dd>{{ repository.code }}</dd>
           </div>
           <div>
-            <dt>仓库类型</dt>
+            <dt>{{ t('repository.repositoryType') }}</dt>
             <dd>
-              {{ repository.repository_type === 'local_directory' ? '本地目录' : '远程 Git' }}
+              {{
+                repository.repository_type === 'local_directory'
+                  ? t('repository.localDirectory')
+                  : t('repository.remoteGit')
+              }}
             </dd>
           </div>
           <div>
-            <dt>创建时间</dt>
+            <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(repository.created_at) }}</dd>
           </div>
           <div>
-            <dt>更新时间</dt>
+            <dt>{{ t('common.updatedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(repository.updated_at) }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="连接配置">
+      <DetailInfoCard :title="t('repository.connectionConfig')">
         <dl class="app-detail-info-grid">
           <div class="sm:col-span-2">
             <dt>
-              {{ repository.repository_type === 'local_directory' ? '本地目录' : '仓库地址' }}
+              {{
+                repository.repository_type === 'local_directory'
+                  ? t('repository.localDirectory')
+                  : t('repository.repositoryUrl')
+              }}
             </dt>
             <dd class="break-all">
-              {{ repositoryLocation(repository) }}
+              {{ repository.repository_url }}
             </dd>
           </div>
           <div>
-            <dt>默认分支</dt>
-            <dd>{{ repository.default_branch || 'master' }}</dd>
+            <dt>{{ t('repository.defaultBranch') }}</dt>
+            <dd>{{ repository.default_branch || DEFAULT_REPOSITORY_BRANCH }}</dd>
           </div>
           <div v-if="repository.repository_type !== 'local_directory'">
-            <dt>Git 凭据</dt>
+            <dt>{{ t('repository.gitCredential') }}</dt>
             <dd>
               <router-link
                 v-if="repository.git_credential_id"
@@ -90,329 +108,154 @@
               >
                 {{ repository.git_credential_name }}
               </router-link>
-              <span v-else class="text-muted-foreground">未配置</span>
+              <span v-else class="text-muted-foreground">
+                {{ t('repository.credentialUnconfigured') }}
+              </span>
             </dd>
           </div>
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="变量配置">
+      <DetailInfoCard :title="t('repository.variablesConfig')">
         <template #actions>
-          <button class="app-button-primary" @click="openAddVariableDialog">
+          <button
+            type="button"
+            class="app-button-primary"
+            :disabled="operating"
+            @click="openAddVariableDialog"
+          >
             <Plus class="size-4" />
-            添加自定义变量
+            {{ t('repository.variables.add') }}
           </button>
         </template>
         <VariableDeclarationsTable
-          :variables="repositoryVariableRows"
+          :variables="repositoryVariables"
           :readonly="false"
+          :disabled="operating"
           @edit="openEditVariableDialog"
           @delete="deleteVariable"
         />
       </DetailInfoCard>
     </template>
 
-    <AppDialog :open="isEditDialogOpen" title="编辑仓库" @update:open="handleEditDialogOpenChange">
-      <div class="space-y-4">
-        <div class="space-y-1.5">
-          <label for="edit-repository-name" class="app-field-label block">
-            名称
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-repository-name"
-            v-model="editForm.name"
-            type="text"
-            :class="editErrors.name ? 'app-input-error' : ''"
-            :aria-invalid="editErrors.name ? 'true' : undefined"
-            :aria-describedby="editErrors.name ? 'edit-repository-name-error' : undefined"
-            @input="clearEditError('name')"
-          />
-          <p
-            v-if="editErrors.name"
-            id="edit-repository-name-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ editErrors.name }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">编码</label>
-          <AppInput :model-value="repository?.code" type="text" disabled />
-        </div>
-        <div v-if="editForm.repository_type === 'remote_git'" class="space-y-1.5">
-          <label for="edit-repository-url" class="app-field-label block">
-            仓库地址
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-repository-url"
-            v-model="editForm.repository_url"
-            type="text"
-            :class="editErrors.repository_url ? 'app-input-error' : ''"
-            :aria-invalid="editErrors.repository_url ? 'true' : undefined"
-            :aria-describedby="editErrors.repository_url ? 'edit-repository-url-error' : undefined"
-            @input="clearEditError('repository_url')"
-          />
-          <p
-            v-if="editErrors.repository_url"
-            id="edit-repository-url-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ editErrors.repository_url }}
-          </p>
-        </div>
-        <div v-else class="space-y-1.5">
-          <label for="edit-repository-url" class="app-field-label block">
-            本地目录
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="edit-repository-url"
-            v-model="editForm.repository_url"
-            type="text"
-            :class="editErrors.repository_url ? 'app-input-error' : ''"
-            :aria-invalid="editErrors.repository_url ? 'true' : undefined"
-            :aria-describedby="editErrors.repository_url ? 'edit-repository-url-error' : undefined"
-            @input="clearEditError('repository_url')"
-          />
-          <p
-            v-if="editErrors.repository_url"
-            id="edit-repository-url-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ editErrors.repository_url }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label for="edit-repository-type" class="app-field-label block">仓库类型</label>
-          <SelectControl
-            id="edit-repository-type"
-            :model-value="editForm.repository_type"
-            :options="repositoryTypeOptions"
-            @update:model-value="updateEditRepositoryType"
-          />
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">默认分支</label>
-          <AppInput v-model="editForm.default_branch" type="text" placeholder="master" />
-        </div>
-        <div v-if="editForm.repository_type === 'remote_git'" class="space-y-1.5">
-          <label class="app-field-label block">Git 凭据</label>
-          <RepositoryCredentialSelect
-            v-model="editForm.git_credential_id"
-            :project-id="projectStore.activeProjectId"
-            :selected-label="repository?.git_credential_name"
-            placeholder="不使用凭据"
-          />
-        </div>
-        <p v-if="editFormError" class="app-field-error" role="alert">
-          {{ editFormError }}
-        </p>
-      </div>
-      <template #footer>
-        <AppDialogActions :busy="operating" @cancel="closeEditDialog" @confirm="handleEditOk" />
-      </template>
-    </AppDialog>
+    <RepositoryFormDialog
+      :open="isEditDialogOpen"
+      :repository="repository"
+      :project-id="projectStore.activeProjectId"
+      :busy="operating"
+      :field-errors="editFieldErrors"
+      :submit-error="editFormError"
+      @update:open="handleEditDialogOpenChange"
+      @clear-submit-error="editFormError = ''"
+      @submit="handleEditOk"
+    />
 
-    <AppDialog
-      v-model:open="isDeleteDialogOpen"
-      title="删除仓库"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        确定要删除仓库「
-        <span>{{ repository?.name ?? '' }}</span>
-        」吗？此操作不可撤销。
-      </p>
-      <label class="mt-4 flex cursor-pointer items-center gap-2">
-        <input v-model="deleteWorkspace" type="checkbox" class="app-checkbox accent-destructive" />
-        <span class="text-sm text-foreground">
-          同时删除由 CI 工作区管理的源码目录（{{ repository?.code }}）
-        </span>
-      </label>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDeleteDialogOpen = false"
-          @confirm="handleDeleteOk"
-        />
-      </template>
-    </AppDialog>
+    <RepositoryDeleteDialog
+      :open="isDeleteDialogOpen"
+      :repository-name="repository?.name"
+      :busy="operating"
+      :submit-error="deleteSubmitError"
+      @update:open="handleDeleteDialogOpenChange"
+      @confirm="handleDeleteOk"
+    />
 
-    <AppDialog v-model:open="isAddVariableDialogOpen" title="添加自定义变量">
-      <div class="space-y-4">
-        <div class="space-y-1.5">
-          <label class="app-field-label block">
-            变量名
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            v-model="variableForm.name"
-            type="text"
-            placeholder="例如: DEPLOY_ENV"
-            :class="variableErrors.name ? 'app-input-error' : ''"
-            :aria-invalid="variableErrors.name ? 'true' : undefined"
-            @input="variableErrors.name = ''"
-          />
-          <p v-if="variableErrors.name" class="app-field-error">
-            {{ variableErrors.name }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">变量值</label>
-          <AppInput
-            v-model="variableForm.value"
-            :type="variableForm.secret ? 'password' : 'text'"
-          />
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">说明</label>
-          <AppInput v-model="variableForm.description" type="text" />
-        </div>
-        <label class="flex items-center gap-2 text-sm text-foreground">
-          <input v-model="variableForm.secret" type="checkbox" class="app-checkbox" />
-          敏感变量
-        </label>
-      </div>
-      <p v-if="addVariableSubmitError" class="app-field-error mt-3" role="alert">
-        {{ addVariableSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isAddVariableDialogOpen = false"
-          @confirm="handleAddVariableOk"
-        />
-      </template>
-    </AppDialog>
+    <RepositoryVariableDialog
+      :open="isAddVariableDialogOpen"
+      mode="add"
+      :existing-names="existingVariableNames"
+      :busy="operating"
+      :submit-error="addVariableSubmitError"
+      @update:open="handleAddVariableDialogOpenChange"
+      @submit="handleAddVariableOk"
+    />
 
-    <AppDialog v-model:open="isEditVariableDialogOpen" title="编辑自定义变量">
-      <div class="space-y-4">
-        <div class="space-y-1.5">
-          <label class="app-field-label block">
-            变量名
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput :model-value="editingVariableName" type="text" disabled />
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">变量值</label>
-          <AppInput
-            v-model="variableForm.value"
-            :type="variableForm.secret ? 'password' : 'text'"
-          />
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">说明</label>
-          <AppInput v-model="variableForm.description" type="text" />
-        </div>
-        <label class="flex items-center gap-2 text-sm text-foreground">
-          <input v-model="variableForm.secret" type="checkbox" class="app-checkbox" />
-          敏感变量
-        </label>
-      </div>
-      <p v-if="editVariableSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editVariableSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isEditVariableDialogOpen = false"
-          @confirm="handleEditVariableOk"
-        />
-      </template>
-    </AppDialog>
+    <RepositoryVariableDialog
+      :open="isEditVariableDialogOpen"
+      mode="edit"
+      :initial-variable="editingVariableDraft"
+      :busy="operating"
+      :submit-error="editVariableSubmitError"
+      @update:open="handleEditVariableDialogOpenChange"
+      @submit="handleEditVariableOk"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { ArrowLeft, History, Pencil, Plus, Trash2 } from '@lucide/vue';
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { repositoryApi } from '@/api/repository/repository';
-  import AppDialog from '@/components/ui/AppDialog.vue';
+  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
+  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
-  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
-  import RepositoryCredentialSelect from '@/components/repository/RepositoryCredentialSelect.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useProjectStore } from '@/stores/project';
-  import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
   import type { VariableDeclarationReq, VariableResp } from '@/gen/proto/orbit/v1/common/common';
+  import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
+  import { useProjectStore } from '@/stores/project';
   import { formatTime } from '@/utils/time';
   import {
     effectiveVariableValue,
     toVariableDeclarationRequest,
   } from '@/utils/variableDeclaration';
+  import RepositoryDeleteDialog from './components/RepositoryDeleteDialog.vue';
+  import RepositoryFormDialog, {
+    type RepositoryFormSubmitPayload,
+  } from './components/RepositoryFormDialog.vue';
+  import RepositoryVariableDialog, {
+    type RepositoryVariableDraft,
+  } from './components/RepositoryVariableDialog.vue';
   import {
+    DEFAULT_REPOSITORY_BRANCH,
     repositoryFormFeedback,
     type RepositoryFormErrors,
-    type RepositoryFormFields,
-    validateRepositoryForm,
-  } from '@/views/repository/repositoryForm';
-  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
+  } from './repositoryForm';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
-  const repositoryId = route.params.id as string;
   const toast = useToast();
   const projectStore = useProjectStore();
-
-  const { status, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
+  let active = true;
+  let fetchRequestSeq = 0;
+
+  onUnmounted(() => {
+    active = false;
+    fetchRequestSeq += 1;
+  });
+
+  const repositoryId = computed(() => {
+    const raw = route.params.id;
+    return String(Array.isArray(raw) ? (raw[0] ?? '') : (raw ?? ''));
+  });
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
   const repository = ref<RepositoryResp>();
 
   const isEditDialogOpen = ref(false);
+  const editFieldErrors = ref<RepositoryFormErrors>({});
   const editFormError = ref('');
+
   const isDeleteDialogOpen = ref(false);
   const deleteSubmitError = ref('');
+
   const isAddVariableDialogOpen = ref(false);
   const addVariableSubmitError = ref('');
+
   const isEditVariableDialogOpen = ref(false);
   const editVariableSubmitError = ref('');
-  const deleteWorkspace = ref(false);
+  const editingVariableDraft = ref<RepositoryVariableDraft | null>(null);
 
-  const editForm = reactive({
-    name: '',
-    repository_type: 'remote_git',
-    repository_url: '',
-    git_credential_id: '',
-    default_branch: 'master',
-  });
-  const editErrors = reactive<Record<RepositoryFormFields, string>>({
-    name: '',
-    code: '',
-    repository_url: '',
-  });
-  const variableForm = reactive({
-    name: '',
-    value: '',
-    description: '',
-    secret: false,
-  });
-  const variableErrors = reactive({
-    name: '',
-  });
-  const editingVariableName = ref('');
-
-  const repositoryTypeOptions = [
-    { value: 'remote_git', label: '远程 Git' },
-    { value: 'local_directory', label: '本地目录' },
-  ];
   const repositoryVariables = computed(() => repository.value?.variables ?? []);
+  const existingVariableNames = computed(() =>
+    repositoryVariables.value.map((variable) => variable.name)
+  );
   const repositoryCustomVariables = computed(() =>
     repositoryVariables.value
       .filter((variable) => variable.editable && variable.configuration)
@@ -429,79 +272,30 @@
         })
       )
   );
-  const repositoryVariableRows = computed(() => repositoryVariables.value);
 
-  function normalizeValue(value: unknown) {
+  function normalizeValue(value: unknown): string {
     return value == null ? '' : String(value);
   }
 
-  function resetEditForm() {
-    if (!repository.value) {
-      return;
-    }
-    Object.assign(editForm, {
-      name: repository.value.name,
-      repository_type: repository.value.repository_type || 'remote_git',
-      repository_url: repository.value.repository_url,
-      git_credential_id: repository.value.git_credential_id ?? '',
-      default_branch: repository.value.default_branch || 'master',
-    });
-    resetEditFormFeedback();
+  function isCurrentContext(projectId: string, targetRepoId: string): boolean {
+    return (
+      active && projectStore.activeProjectId === projectId && repositoryId.value === targetRepoId
+    );
   }
 
-  function validateEditForm() {
-    applyEditErrors(validateRepositoryForm(editForm, { requireCode: false }));
-    return !Object.values(editErrors).some(Boolean);
-  }
-
-  function applyEditErrors(next: RepositoryFormErrors) {
-    Object.assign(editErrors, { name: '', code: '', repository_url: '' }, next);
-  }
-
-  function resetEditFormFeedback() {
-    applyEditErrors({});
+  function resetAllState() {
+    repository.value = undefined;
+    loadError.value = '';
+    isEditDialogOpen.value = false;
+    editFieldErrors.value = {};
     editFormError.value = '';
-  }
-
-  function clearEditError(field: RepositoryFormFields) {
-    editErrors[field] = '';
-  }
-
-  function handleEditRepositoryTypeChange() {
-    clearEditError('repository_url');
-    editFormError.value = '';
-  }
-
-  function updateEditRepositoryType(value: string | number) {
-    if (value !== 'remote_git' && value !== 'local_directory') {
-      return;
-    }
-    editForm.repository_type = value;
-    handleEditRepositoryTypeChange();
-  }
-
-  function handleEditDialogOpenChange(open: boolean) {
-    isEditDialogOpen.value = open;
-    if (!open) {
-      resetEditFormFeedback();
-    }
-  }
-
-  function closeEditDialog() {
-    handleEditDialogOpenChange(false);
-  }
-
-  function applyEditFailure(error: unknown) {
-    const feedback = repositoryFormFeedback(error);
-    if (!feedback) {
-      return false;
-    }
-    if (feedback.kind === 'field') {
-      applyEditErrors(feedback.errors);
-    } else {
-      editFormError.value = feedback.message;
-    }
-    return true;
+    isDeleteDialogOpen.value = false;
+    deleteSubmitError.value = '';
+    isAddVariableDialogOpen.value = false;
+    addVariableSubmitError.value = '';
+    isEditVariableDialogOpen.value = false;
+    editVariableSubmitError.value = '';
+    editingVariableDraft.value = null;
   }
 
   function variableOverridesWith(nextVariable?: VariableDeclarationReq) {
@@ -514,225 +308,316 @@
 
   async function fetchRepository() {
     const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      router.push('/repository');
+    const targetRepoId = repositoryId.value;
+    const seq = ++fetchRequestSeq;
+    if (!projectId || !targetRepoId) {
+      loadStatus.value = 'idle';
+      loadError.value = '';
       return;
     }
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const result = await repositoryApi.get(projectId, repositoryId);
-        if (projectStore.activeProjectId === projectId) {
-          repository.value = result;
-          resetEditForm();
-        }
-      });
-    } catch {
-      if (projectStore.activeProjectId !== projectId) {
+      const result = await repositoryApi.get(projectId, targetRepoId);
+      if (!isCurrentContext(projectId, targetRepoId) || seq !== fetchRequestSeq) {
         return;
       }
-      toast.error('获取代码仓库信息失败');
-      router.push('/repository');
+      repository.value = result;
+      loadStatus.value = 'success';
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId) || seq !== fetchRequestSeq) {
+        return;
+      }
+      repository.value = undefined;
+      loadError.value = error instanceof Error ? error.message : t('repository.loadDetailFailed');
+      loadStatus.value = 'error';
     }
   }
 
-  async function openEditDialog() {
-    resetEditForm();
+  function openEditDialog() {
+    if (operating.value || !repository.value) {
+      return;
+    }
+    editFieldErrors.value = {};
+    editFormError.value = '';
     isEditDialogOpen.value = true;
   }
 
-  async function handleEditOk() {
-    editFormError.value = '';
-    if (!validateEditForm()) {
+  function handleEditDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
       return;
     }
+    isEditDialogOpen.value = open;
+    if (!open) {
+      editFieldErrors.value = {};
+      editFormError.value = '';
+    }
+  }
+
+  async function handleEditOk(payload: RepositoryFormSubmitPayload) {
+    if (operating.value) {
+      return;
+    }
+    editFieldErrors.value = {};
+    editFormError.value = '';
     const projectId = projectStore.activeProjectId;
+    const targetRepoId = repositoryId.value;
     if (!projectId) {
-      editFormError.value = '请先选择项目';
+      editFormError.value = t('repository.selectProjectFirst');
       return;
     }
     try {
       await executeOp(async () => {
-        const updated = await repositoryApi.update(projectId, repositoryId, {
-          name: editForm.name,
-          repository_type: editForm.repository_type,
-          repository_url: editForm.repository_url,
+        const updated = await repositoryApi.update(projectId, targetRepoId, {
+          name: payload.name,
+          repository_type: payload.repository_type,
+          repository_url: payload.repository_url,
           git_credential_id:
-            editForm.repository_type === 'remote_git' ? editForm.git_credential_id : '',
-          default_branch: editForm.default_branch || 'master',
+            payload.repository_type === 'remote_git' ? payload.git_credential_id : '',
+          default_branch: payload.default_branch,
         });
+        if (!isCurrentContext(projectId, targetRepoId)) {
+          return;
+        }
         repository.value = updated;
-        resetEditForm();
-        toast.success('更新成功');
+        toast.success(t('repository.updateSuccess'));
         isEditDialogOpen.value = false;
       });
-    } catch (error) {
-      if (!applyEditFailure(error)) {
-        editFormError.value = error instanceof Error ? error.message : '更新失败';
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId)) {
+        return;
+      }
+      const feedback = repositoryFormFeedback(error, t);
+      if (feedback?.kind === 'field') {
+        editFieldErrors.value = { ...feedback.errors };
+      } else if (feedback?.kind === 'form') {
+        editFormError.value = feedback.message;
+      } else {
+        editFormError.value = error instanceof Error ? error.message : t('repository.updateFailed');
       }
     }
   }
 
   function openDeleteDialog() {
-    deleteWorkspace.value = false;
+    if (operating.value || !repository.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
   }
 
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = open;
+    if (!open) {
+      deleteSubmitError.value = '';
+    }
+  }
+
   async function handleDeleteOk() {
+    if (operating.value) {
+      return;
+    }
     const projectId = projectStore.activeProjectId;
+    const targetRepoId = repositoryId.value;
     if (!projectId) {
-      deleteSubmitError.value = '请先选择项目';
+      deleteSubmitError.value = t('repository.selectProjectFirst');
       return;
     }
     deleteSubmitError.value = '';
     try {
       await executeOp(async () => {
-        await repositoryApi.delete(projectId, repositoryId, {
-          delete_workspace: deleteWorkspace.value,
-        });
-        toast.success('删除成功');
-        router.push('/repository');
+        await repositoryApi.delete(projectId, targetRepoId);
+        if (!isCurrentContext(projectId, targetRepoId)) {
+          return;
+        }
+        toast.success(t('repository.deleteSuccess'));
+        isDeleteDialogOpen.value = false;
+        await router.push('/repository');
       });
-    } catch (error) {
-      deleteSubmitError.value = error instanceof Error ? error.message : '删除失败';
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId)) {
+        return;
+      }
+      deleteSubmitError.value =
+        error instanceof Error ? error.message : t('repository.deleteFailed');
     }
   }
 
   function openAddVariableDialog() {
-    Object.assign(variableForm, { name: '', value: '', description: '', secret: false });
-    Object.assign(variableErrors, { name: '' });
+    if (operating.value) {
+      return;
+    }
     addVariableSubmitError.value = '';
     isAddVariableDialogOpen.value = true;
   }
 
-  function openEditVariableDialog(variable: VariableResp) {
-    if (!variable.editable || !variable.configuration) {
+  function handleAddVariableDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
       return;
     }
-    editingVariableName.value = variable.name;
-    Object.assign(variableForm, {
+    isAddVariableDialogOpen.value = open;
+    if (!open) {
+      addVariableSubmitError.value = '';
+    }
+  }
+
+  function openEditVariableDialog(variable: VariableResp) {
+    if (operating.value || !variable.editable || !variable.configuration) {
+      return;
+    }
+    editingVariableDraft.value = {
       name: variable.name,
       value: normalizeValue(effectiveVariableValue(variable.configuration)),
       description: variable.configuration.description,
       secret: variable.configuration.secret,
-    });
-    Object.assign(variableErrors, { name: '' });
+    };
     editVariableSubmitError.value = '';
     isEditVariableDialogOpen.value = true;
   }
 
-  async function handleAddVariableOk() {
+  function handleEditVariableDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isEditVariableDialogOpen.value = open;
+    if (!open) {
+      editVariableSubmitError.value = '';
+      editingVariableDraft.value = null;
+    }
+  }
+
+  async function handleAddVariableOk(payload: RepositoryVariableDraft) {
+    if (operating.value) {
+      return;
+    }
     addVariableSubmitError.value = '';
-    variableErrors.name = '';
-    if (!variableForm.name.trim()) {
-      variableErrors.name = '请输入变量名';
-      return;
-    }
-    if (repositoryVariables.value.some((variable) => variable.name === variableForm.name.trim())) {
-      variableErrors.name = '变量名已存在';
-      return;
-    }
     const projectId = projectStore.activeProjectId;
+    const targetRepoId = repositoryId.value;
     if (!projectId) {
-      addVariableSubmitError.value = '请先选择项目';
+      addVariableSubmitError.value = t('repository.selectProjectFirst');
       return;
     }
     try {
       await executeOp(async () => {
         const nextVariable: VariableDeclarationReq = {
-          name: variableForm.name.trim(),
-          description: variableForm.description.trim(),
+          name: payload.name,
+          description: payload.description,
           default: undefined,
-          value: variableForm.value,
-          secret: variableForm.secret,
+          value: payload.value,
+          secret: payload.secret,
           source: 'repository_custom',
           editable: true,
           stage_id: '',
         };
-        const updated = await repositoryApi.update(projectId, repositoryId, {
+        const updated = await repositoryApi.update(projectId, targetRepoId, {
           variable_overrides: { items: variableOverridesWith(nextVariable) },
         });
+        if (!isCurrentContext(projectId, targetRepoId)) {
+          return;
+        }
         repository.value = updated;
-        toast.success('变量已添加');
+        toast.success(t('repository.variables.addSuccess'));
         isAddVariableDialogOpen.value = false;
       });
-    } catch (error) {
-      addVariableSubmitError.value = error instanceof Error ? error.message : '添加失败';
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId)) {
+        return;
+      }
+      addVariableSubmitError.value =
+        error instanceof Error ? error.message : t('repository.variables.addFailed');
     }
   }
 
-  async function handleEditVariableOk() {
-    if (!editingVariableName.value) {
+  async function handleEditVariableOk(payload: RepositoryVariableDraft) {
+    if (operating.value) {
       return;
     }
     editVariableSubmitError.value = '';
     const projectId = projectStore.activeProjectId;
+    const targetRepoId = repositoryId.value;
     if (!projectId) {
-      editVariableSubmitError.value = '请先选择项目';
+      editVariableSubmitError.value = t('repository.selectProjectFirst');
+      return;
+    }
+    const current = repositoryCustomVariables.value.find(
+      (variable) => variable.name === payload.name
+    );
+    if (!current) {
+      editVariableSubmitError.value = t('repository.variables.targetMissing');
       return;
     }
     try {
       await executeOp(async () => {
-        const current = repositoryCustomVariables.value.find(
-          (variable) => variable.name === editingVariableName.value
-        );
-        if (!current) {
-          return;
-        }
-        const updated = await repositoryApi.update(projectId, repositoryId, {
+        const updated = await repositoryApi.update(projectId, targetRepoId, {
           variable_overrides: {
             items: variableOverridesWith(
               toVariableDeclarationRequest({
                 ...current,
-                value: variableForm.value,
-                description: variableForm.description.trim(),
-                secret: variableForm.secret,
+                value: payload.value,
+                description: payload.description,
+                secret: payload.secret,
               })
             ),
           },
         });
+        if (!isCurrentContext(projectId, targetRepoId)) {
+          return;
+        }
         repository.value = updated;
-        toast.success('变量已更新');
+        toast.success(t('repository.variables.updateSuccess'));
         isEditVariableDialogOpen.value = false;
+        editingVariableDraft.value = null;
       });
-    } catch (error) {
-      editVariableSubmitError.value = error instanceof Error ? error.message : '更新失败';
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId)) {
+        return;
+      }
+      editVariableSubmitError.value =
+        error instanceof Error ? error.message : t('repository.variables.updateFailed');
     }
   }
 
   async function deleteVariable(variable: VariableResp) {
+    if (operating.value) {
+      return;
+    }
     const projectId = projectStore.activeProjectId;
+    const targetRepoId = repositoryId.value;
     if (!projectId) {
-      toast.error('请先选择项目');
+      toast.error(t('repository.selectProjectFirst'));
       return;
     }
     try {
       await executeOp(async () => {
-        const updated = await repositoryApi.update(projectId, repositoryId, {
+        const updated = await repositoryApi.update(projectId, targetRepoId, {
           variable_overrides: {
             items: repositoryCustomVariables.value
               .filter((item) => item.name !== variable.name)
               .map(toVariableDeclarationRequest),
           },
         });
+        if (!isCurrentContext(projectId, targetRepoId)) {
+          return;
+        }
         repository.value = updated;
-        toast.success('变量已重置');
+        toast.success(t('repository.variables.resetSuccess'));
       });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '删除失败');
+    } catch (error: unknown) {
+      if (!isCurrentContext(projectId, targetRepoId)) {
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : t('repository.variables.resetFailed'));
     }
   }
 
-  function repositoryLocation(value: RepositoryResp) {
-    return value.repository_url;
-  }
-
   watch(
-    () => projectStore.activeProjectId,
+    [repositoryId, () => projectStore.activeProjectId],
     () => {
-      isEditDialogOpen.value = false;
-      isDeleteDialogOpen.value = false;
-      repository.value = undefined;
+      fetchRequestSeq += 1;
+      resetAllState();
       void fetchRepository();
     },
     { immediate: true }

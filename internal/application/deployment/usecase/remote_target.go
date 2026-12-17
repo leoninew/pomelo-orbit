@@ -7,15 +7,16 @@ import (
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 func resolveProjectTarget(ctx context.Context, resolver environmentport.TargetResolver, projectId string) (environmentport.Target, error) {
 	if projectId == "" {
-		return environmentport.Target{}, fmt.Errorf("project scope is required")
+		return environmentport.Target{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if resolver == nil {
-		return environmentport.Target{}, fmt.Errorf("deployment target resolver is not configured")
+		return environmentport.Target{}, apperror.New(apperror.KindInternal, "deployment target resolver is not configured")
 	}
 	return resolver.ResolveProjectTarget(ctx, projectId)
 }

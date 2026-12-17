@@ -1,9 +1,12 @@
 package dnshandler
 
 import (
+	"math"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -25,7 +28,7 @@ func (h Handler) ListZones(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.service.ListZones(c.Request.Context(), current.Id, c.Query("project_id"))
+	items, err := h.service.ListZones(c.Request.Context(), current.Id, projectId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -44,12 +47,18 @@ func (h Handler) ListRecords(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Query("page"), 1)
 	perPage := transport.QueryInt(c.Query("per_page"), 20)
-	items, err := h.service.ListRecords(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Query("type"), c.Query("search"), page, perPage)
+	items, err := h.service.ListRecords(c.Request.Context(), current.Id, projectId(c), zoneId(c), strings.TrimSpace(c.Query("type")), c.Query("search"), page, perPage)
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := &dnsv1.RecordPaginatedResp{Items: make([]*dnsv1.RecordResp, 0, len(items.Items)), Total: int32(items.Total), Page: int32(items.Page), PerPage: int32(items.PerPage), Pages: int32(transport.PageCount(items.Total, items.PerPage))}
+	resp := &dnsv1.RecordPaginatedResp{
+		Items:   make([]*dnsv1.RecordResp, 0, len(items.Items)),
+		Total:   clampInt32(items.Total),
+		Page:    clampInt32(items.Page),
+		PerPage: clampInt32(items.PerPage),
+		Pages:   clampInt32(transport.PageCount(items.Total, items.PerPage)),
+	}
 	for _, item := range items.Items {
 		resp.Items = append(resp.Items, recordResponse(item))
 	}
@@ -70,7 +79,15 @@ func (h Handler) CreateRecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.CreateRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), dnsdto.CreateRecordInput{Name: req.Name, Type: req.Type, UpdateRecordInput: dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied}})
+	item, err := h.service.CreateRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), dnsdto.CreateRecordInput{
+		Name: req.Name,
+		Type: req.Type,
+		UpdateRecordInput: dnsdto.UpdateRecordInput{
+			Content: req.Content,
+			TTL:     int(req.Ttl),
+			Proxied: *req.Proxied,
+		},
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -92,7 +109,11 @@ func (h Handler) UpdateRecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.UpdateRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id"), dnsdto.UpdateRecordInput{Content: req.Content, TTL: int(req.Ttl), Proxied: *req.Proxied})
+	item, err := h.service.UpdateRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordId(c), dnsdto.UpdateRecordInput{
+		Content: req.Content,
+		TTL:     int(req.Ttl),
+		Proxied: *req.Proxied,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -105,13 +126,43 @@ func (h Handler) DeleteRecord(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteRecord(c.Request.Context(), current.Id, c.Query("project_id"), c.Param("zone_id"), c.Param("record_id")); err != nil {
+	if err := h.service.DeleteRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordId(c)); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
+func projectId(c *gin.Context) string {
+	return strings.TrimSpace(c.Query("project_id"))
+}
+
+func zoneId(c *gin.Context) string {
+	return strings.TrimSpace(c.Param("zone_id"))
+}
+
+func recordId(c *gin.Context) string {
+	return strings.TrimSpace(c.Param("record_id"))
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
+}
+
 func recordResponse(item dnsdto.Record) *dnsv1.RecordResp {
-	return &dnsv1.RecordResp{Id: item.Id, Name: item.Name, Type: item.Type, Content: item.Content, Ttl: int32(item.TTL), Proxied: item.Proxied, Proxiable: item.Proxiable}
+	return &dnsv1.RecordResp{
+		Id:        item.Id,
+		Name:      item.Name,
+		Type:      item.Type,
+		Content:   item.Content,
+		Ttl:       clampInt32(item.TTL),
+		Proxied:   item.Proxied,
+		Proxiable: item.Proxiable,
+	}
 }

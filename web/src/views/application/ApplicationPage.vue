@@ -4,14 +4,14 @@
       <SearchControl
         v-model="searchText"
         :placeholder="t('application.searchPlaceholder')"
-        :loading="status === 'loading'"
+        :loading="loadStatus === 'loading'"
         class="shrink-0"
         @search="handleSearch"
       />
       <div class="flex items-center gap-3">
         <button
           class="app-button-primary"
-          :disabled="status === 'loading'"
+          :disabled="loadStatus === 'loading' || operating"
           @click="openCreateDialog"
         >
           <Plus class="size-4" />
@@ -20,13 +20,12 @@
       </div>
     </ToolbarRoot>
 
-    <!-- 加载 -->
-    <div v-if="status === 'loading'" class="app-list-surface">
+    <div v-if="loadStatus === 'loading'" class="app-list-surface">
       <AppLoadingState />
     </div>
-    <div v-else-if="status === 'error'" class="app-list-surface">
+    <div v-else-if="loadStatus === 'error'" class="app-list-surface">
       <div class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || t('application.toast.loadFailed') }}</p>
+        <p class="text-sm">{{ loadError || t('application.toast.loadFailed') }}</p>
       </div>
     </div>
 
@@ -63,7 +62,7 @@
               </td>
               <td class="text-foreground"><AppTruncatedText class="text-sm" :text="app.code" /></td>
               <td>
-                <AppBadge variant="pill">
+                <AppBadge variant="pill" :tone="applicationKindTone(app.kind)">
                   {{ app.kind }}
                 </AppBadge>
               </td>
@@ -103,15 +102,18 @@
     </div>
 
     <AppDialog v-model:open="isCreateDialogOpen" :title="t('application.createApplication')">
-      <ApplicationFormFields
-        :form="createForm"
-        :errors="createErrors"
-        @clear-error="clearCreateError"
-        @update:form="Object.assign(createForm, $event)"
-      />
-      <p v-if="createSubmitError" class="app-field-error mt-3" role="alert">
-        {{ createSubmitError }}
-      </p>
+      <form novalidate @submit.prevent="handleCreateOk">
+        <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
+        <ApplicationFormFields
+          :form="createForm"
+          :errors="createErrors"
+          @clear-error="clearCreateError"
+          @update:form="Object.assign(createForm, $event)"
+        />
+        <p v-if="createSubmitError" class="app-field-error mt-3" role="alert">
+          {{ createSubmitError }}
+        </p>
+      </form>
       <template #footer>
         <AppDialogActions
           :busy="operating"
@@ -122,40 +124,14 @@
       </template>
     </AppDialog>
 
-    <AppDialog
+    <ApplicationEditDialog
       v-model:open="isEditDialogOpen"
-      :title="t('application.detail.dialog.editApplication')"
-    >
-      <div>
-        <label class="app-field-label mb-1.5 block">
-          {{ t('common.name') }}
-          <span class="text-destructive">*</span>
-        </label>
-        <AppInput
-          v-model="editForm.name"
-          type="text"
-          :class="editErrors.name ? 'app-input-error' : ''"
-          :aria-invalid="editErrors.name ? 'true' : undefined"
-          @input="editErrors.name = ''"
-        />
-        <p v-if="editErrors.name" class="app-field-error mt-1">{{ editErrors.name }}</p>
-      </div>
-      <div>
-        <label class="app-field-label mb-1.5 block">{{ t('application.code') }}</label>
-        <AppInput v-model="editForm.code" type="text" disabled />
-      </div>
-      <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          :confirm-label="t('common.save')"
-          @cancel="isEditDialogOpen = false"
-          @confirm="handleEditOk"
-        />
-      </template>
-    </AppDialog>
+      :application="editingApplication"
+      :project-id="projectStore.activeProjectId"
+      :busy="operating"
+      @update:busy="editBusy = $event"
+      @saved="handleApplicationUpdated"
+    />
 
     <AppDialog
       v-model:open="isDeleteDialogOpen"
@@ -186,14 +162,13 @@
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { Plus } from '@lucide/vue';
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { ToolbarRoot } from 'reka-ui';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { applicationApi } from '@/api/application/application';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import ApplicationFormFields from '@/views/application/components/ApplicationFormFields.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
@@ -202,21 +177,29 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import type { AsyncStatus } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { useProjectStore } from '@/stores/project';
   import type {
     ApplicationCreateReq,
     ApplicationResp,
   } from '@/gen/proto/orbit/v1/application/application';
-  import { ToolbarRoot } from 'reka-ui';
+  import { useProjectStore } from '@/stores/project';
+  import { applicationKindTone } from '@/utils/status';
+  import ApplicationEditDialog from '@/views/application/components/ApplicationEditDialog.vue';
+  import ApplicationFormFields from '@/views/application/components/ApplicationFormFields.vue';
 
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { status, error, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+
+  const loadStatus = ref<AsyncStatus>('idle');
+  const loadError = ref('');
+  let loadRequestSeq = 0;
+
+  const localOperating = ref(false);
+  const editBusy = ref(false);
+  const operating = computed(() => localOperating.value || editBusy.value);
 
   const applications = ref<ApplicationResp[]>([]);
   const searchText = ref('');
@@ -234,49 +217,58 @@
   const createSubmitError = ref('');
   const editingApplication = ref<ApplicationResp>();
   const pendingDeleteApplication = ref<ApplicationResp>();
-  const editForm = reactive({ name: '', code: '' });
-  const editErrors = reactive({ name: '' });
-  const editSubmitError = ref('');
   const deleteSubmitError = ref('');
 
   async function fetchApplications() {
+    const requestSeq = ++loadRequestSeq;
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      toast.error(t('application.toast.selectProjectRequired'));
+      applications.value = [];
+      pagination.total = 0;
+      loadStatus.value = 'idle';
+      loadError.value = '';
       return;
     }
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const res = await applicationApi.list(projectId, {
-          page: pagination.current,
-          per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
-        });
-        if (projectStore.activeProjectId !== projectId) {
-          return;
-        }
-        applications.value = res.items;
-        pagination.total = res.total;
+      const res = await applicationApi.list(projectId, {
+        page: pagination.current,
+        per_page: pagination.pageSize,
+        search: searchText.value.trim() || undefined,
       });
-    } catch {
+      if (requestSeq !== loadRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      applications.value = res.items;
+      pagination.total = res.total;
+      loadStatus.value = 'loaded';
+    } catch (error) {
+      if (requestSeq !== loadRequestSeq || projectStore.activeProjectId !== projectId) {
+        return;
+      }
+      applications.value = [];
+      pagination.total = 0;
+      loadError.value = error instanceof Error ? error.message : t('application.toast.loadFailed');
+      loadStatus.value = 'error';
       toast.error(t('application.toast.loadFailed'));
     }
   }
 
   function handleSearch() {
     pagination.current = 1;
-    fetchApplications();
+    void fetchApplications();
   }
 
-  function goPage(p: number) {
-    pagination.current = p;
-    fetchApplications();
+  function goPage(page: number) {
+    pagination.current = page;
+    void fetchApplications();
   }
 
   function handlePageSizeChange(pageSize: number) {
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchApplications();
+    void fetchApplications();
   }
 
   function validateCreateForm(errors: { name: string; code: string }) {
@@ -300,10 +292,13 @@
 
   function openEditDialog(application: ApplicationResp) {
     editingApplication.value = application;
-    Object.assign(editForm, { name: application.name, code: application.code });
-    editErrors.name = '';
-    editSubmitError.value = '';
     isEditDialogOpen.value = true;
+  }
+
+  function handleApplicationUpdated(updated: ApplicationResp) {
+    applications.value = applications.value.map((item) =>
+      item.id === updated.id ? updated : item
+    );
   }
 
   function openDeleteDialog(application: ApplicationResp) {
@@ -312,34 +307,9 @@
     isDeleteDialogOpen.value = true;
   }
 
-  async function handleEditOk() {
-    editSubmitError.value = '';
-    editErrors.name = editForm.name.trim() ? '' : t('application.validation.nameRequired');
-    const applicationId = editingApplication.value?.id;
-    if (editErrors.name || !applicationId) {
-      return;
-    }
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      editSubmitError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    try {
-      await executeOp(async () => {
-        await applicationApi.update(projectId, applicationId, { name: editForm.name.trim() });
-        toast.success(t('application.toast.updateSuccess'));
-        isEditDialogOpen.value = false;
-        await fetchApplications();
-      });
-    } catch (error) {
-      editSubmitError.value =
-        error instanceof Error ? error.message : t('application.toast.updateFailed');
-    }
-  }
-
   async function handleDeleteOk() {
     const application = pendingDeleteApplication.value;
-    if (!application) {
+    if (!application || operating.value) {
       return;
     }
     const projectId = projectStore.activeProjectId;
@@ -348,20 +318,21 @@
       return;
     }
     deleteSubmitError.value = '';
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        await applicationApi.delete(projectId, application.id);
-        toast.success(t('application.toast.deleteSuccess'));
-        isDeleteDialogOpen.value = false;
-        pendingDeleteApplication.value = undefined;
-        if (applications.value.length === 1 && pagination.current > 1) {
-          pagination.current -= 1;
-        }
-        await fetchApplications();
-      });
+      await applicationApi.delete(projectId, application.id);
+      toast.success(t('application.toast.deleteSuccess'));
+      isDeleteDialogOpen.value = false;
+      pendingDeleteApplication.value = undefined;
+      if (applications.value.length === 1 && pagination.current > 1) {
+        pagination.current -= 1;
+      }
+      await fetchApplications();
     } catch (error) {
       deleteSubmitError.value =
         error instanceof Error ? error.message : t('application.toast.deleteFailed');
+    } finally {
+      localOperating.value = false;
     }
   }
 
@@ -370,6 +341,9 @@
   }
 
   async function handleCreateOk() {
+    if (operating.value) {
+      return;
+    }
     createSubmitError.value = '';
     if (!validateCreateForm(createErrors)) {
       return;
@@ -379,22 +353,40 @@
       createSubmitError.value = t('application.toast.selectProjectRequired');
       return;
     }
+    localOperating.value = true;
     try {
-      await executeOp(async () => {
-        const created = await applicationApi.create(projectId, {
-          name: createForm.name,
-          code: createForm.code,
-          kind: createForm.kind,
-        });
-        toast.success(t('application.toast.createSuccess'));
-        isCreateDialogOpen.value = false;
-        await router.push(`/application/${created.id}`);
+      const created = await applicationApi.create(projectId, {
+        name: createForm.name.trim(),
+        code: createForm.code,
+        kind: createForm.kind,
       });
+      toast.success(t('application.toast.createSuccess'));
+      isCreateDialogOpen.value = false;
+      await router.push(`/application/${created.id}`);
     } catch (error) {
       createSubmitError.value =
         error instanceof Error ? error.message : t('application.toast.createFailed');
+    } finally {
+      localOperating.value = false;
     }
   }
 
-  onMounted(fetchApplications);
+  watch(
+    () => projectStore.activeProjectId,
+    () => {
+      isCreateDialogOpen.value = false;
+      isEditDialogOpen.value = false;
+      isDeleteDialogOpen.value = false;
+      editingApplication.value = undefined;
+      pendingDeleteApplication.value = undefined;
+      searchText.value = '';
+      pagination.current = 1;
+      void fetchApplications();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    loadRequestSeq += 1;
+  });
 </script>

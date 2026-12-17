@@ -6,6 +6,7 @@ import (
 	"time"
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
+	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -13,7 +14,8 @@ import (
 
 type terminalProjectReader struct {
 	repository.ProjectReader
-	member bool
+	member       bool
+	memberChecks int
 }
 
 func (p *terminalProjectReader) Project(_ context.Context, id string) (model.Project, error) {
@@ -21,14 +23,15 @@ func (p *terminalProjectReader) Project(_ context.Context, id string) (model.Pro
 }
 
 func (p *terminalProjectReader) IsProjectMember(context.Context, string, string) (bool, error) {
+	p.memberChecks++
 	return p.member, nil
 }
 
-func newTestTerminalService(t *testing.T) (*TerminalService, *targetEnvironmentStore, *terminalProjectReader, *memoryEnvironmentCredentials) {
+func newTestTerminalService(t *testing.T) (*TerminalService, *memoryEnvironmentStore, *terminalProjectReader, *memoryEnvironmentCredentials) {
 	t.Helper()
 	env, access := readyTargetEnvironment()
 	env.Code = "project"
-	store := &targetEnvironmentStore{environment: env, access: access}
+	store := &memoryEnvironmentStore{environment: env, access: access}
 	projects := &terminalProjectReader{member: true}
 	credentials := credentialsForAccess(t, store.access, "managed-private-key")
 	environments := New(store, projects, credentials, testCredentialSecret, nil, nil).
@@ -190,5 +193,86 @@ func TestTerminalSessionRejectsRevokedMembershipTargetOrCredential(t *testing.T)
 				t.Fatal("continued terminal session after access or target changed")
 			}
 		})
+	}
+}
+
+func TestTerminalIssueTicketCapsPendingTicketsPerUser(t *testing.T) {
+	svc, store, _, _ := newTestTerminalService(t)
+	ctx := context.Background()
+
+	var actorATickets []string
+	for range maxUserTerminalTickets + 2 {
+		ticket, err := svc.IssueTicket(ctx, "actor-a", store.environment.ProjectId)
+		if err != nil {
+			t.Fatalf("IssueTicket(actor-a): %v", err)
+		}
+		actorATickets = append(actorATickets, ticket)
+		time.Sleep(time.Millisecond)
+	}
+
+	actorBTicket, err := svc.IssueTicket(ctx, "actor-b", store.environment.ProjectId)
+	if err != nil {
+		t.Fatalf("IssueTicket(actor-b): %v", err)
+	}
+
+	svc.mu.Lock()
+	totalPending := len(svc.tickets)
+	svc.mu.Unlock()
+	if totalPending != maxUserTerminalTickets+1 {
+		t.Fatalf("total pending tickets = %d, want %d", totalPending, maxUserTerminalTickets+1)
+	}
+
+	// The two oldest tickets for actor-a must have been evicted.
+	for i := range 2 {
+		if _, _, err := svc.RedeemTicket(ctx, store.environment.ProjectId, actorATickets[i]); !apperror.IsKind(err, apperror.KindUnauthorized) {
+			t.Fatalf("evicted ticket[%d] redeem err = %v, want unauthorized", i, err)
+		}
+	}
+
+	// Actor B's ticket remains untouched and redeemable.
+	_, releaseB, err := svc.RedeemTicket(ctx, store.environment.ProjectId, actorBTicket)
+	if err != nil {
+		t.Fatalf("actor-b ticket redeem err = %v", err)
+	}
+	releaseB()
+
+	// The newest ticket for actor-a remains redeemable.
+	_, releaseA, err := svc.RedeemTicket(ctx, store.environment.ProjectId, actorATickets[len(actorATickets)-1])
+	if err != nil {
+		t.Fatalf("newest actor-a ticket redeem err = %v", err)
+	}
+	releaseA()
+}
+
+func TestTerminalGuardsNilSSHConfig(t *testing.T) {
+	svc, store, _, _ := newTestTerminalService(t)
+	ctx := context.Background()
+
+	grant := TerminalGrant{
+		ActorId:   "actor",
+		ProjectId: store.environment.ProjectId,
+		Target:    testGrantTargetWithoutSSH(store),
+	}
+	if username := svc.RuntimeUsername(grant); username != "" {
+		t.Fatalf("RuntimeUsername with nil SSH = %q, want empty", username)
+	}
+	if err := svc.ValidateSession(ctx, grant); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("ValidateSession with nil SSH err = %v, want KindConflict", err)
+	}
+	if _, err := svc.ConfirmConnection(ctx, grant, "SHA256:abc"); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("ConfirmConnection with nil SSH err = %v, want KindConflict", err)
+	}
+}
+
+func testGrantTargetWithoutSSH(store *memoryEnvironmentStore) environmentport.Target {
+	return environmentport.Target{
+		Environment: store.environment,
+		Access: model.EnvironmentAccess{
+			Id:            store.access.Id,
+			EnvironmentId: store.environment.Id,
+			TargetType:    model.EnvironmentTargetTypeSSH,
+			Revision:      store.access.Revision,
+			SSH:           nil,
+		},
 	}
 }

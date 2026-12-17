@@ -4,18 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/mail"
-	"net/url"
 	"os"
-	"regexp"
 	"strings"
 
-	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
-	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewayport "github.com/leoninew/pomelo-orbit/internal/application/gateway/port"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
-	servicesvc "github.com/leoninew/pomelo-orbit/internal/application/service/usecase"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
@@ -24,15 +18,10 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-var gatewayCreateCodePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
 const (
 	// Product identity for the managed gateway — not process configuration.
 	managedGatewayCode = "traefik"
 	managedGatewayName = "Traefik"
-
-	entrypointWeb       = "web"
-	entrypointWebSecure = "websecure"
 )
 
 type Service struct {
@@ -40,28 +29,12 @@ type Service struct {
 	environment            gatewayport.EnvironmentStore
 	application            gatewayport.ApplicationStore
 	config                 gatewayport.ConfigStore
-	service                gatewayport.ServiceReader
-	deployment             repository.DeploymentStore
-	serviceCommands        servicesvc.Service
+	service                gatewayport.ServiceStore
+	deployment             gatewayport.DeploymentReader
+	serviceDomain          gatewayport.ServiceDomain
+	applicationDefinitions gatewayport.ApplicationDefinitions
 	transaction            gatewayport.TransactionRunner
-	applicationDefinitions applicationsvc.Service
-	serviceDefinitions     servicesvc.Service
-	definitionsConfigured  bool
 	staticConfigPath       string
-}
-
-func (s Service) WithStaticConfigPath(path string) Service {
-	s.staticConfigPath = path
-	return s
-}
-
-// WithDefinitionServices connects Gateway's complete business definition to
-// the Application and Service domains that own its children.
-func (s Service) WithDefinitionServices(application applicationsvc.Service, service servicesvc.Service) Service {
-	s.applicationDefinitions = application
-	s.serviceDefinitions = service
-	s.definitionsConfigured = true
-	return s
 }
 
 func New(
@@ -69,15 +42,34 @@ func New(
 	environment gatewayport.EnvironmentStore,
 	application gatewayport.ApplicationStore,
 	configStore gatewayport.ConfigStore,
-	service repository.ServiceStore,
-	deployment repository.DeploymentStore,
+	service gatewayport.ServiceStore,
+	deployment gatewayport.DeploymentReader,
+	serviceDomain gatewayport.ServiceDomain,
 	transaction gatewayport.TransactionRunner,
 ) Service {
 	return Service{
-		project: project, environment: environment, application: application, config: configStore, service: service,
-		deployment: deployment, serviceCommands: servicesvc.New(project, application, service, deployment),
-		transaction: transaction, staticConfigPath: config.DefaultTraefikConfigFile,
+		project:          project,
+		environment:      environment,
+		application:      application,
+		config:           configStore,
+		service:          service,
+		deployment:       deployment,
+		serviceDomain:    serviceDomain,
+		transaction:      transaction,
+		staticConfigPath: config.DefaultTraefikConfigFile,
 	}
+}
+
+func (s Service) WithStaticConfigPath(path string) Service {
+	s.staticConfigPath = path
+	return s
+}
+
+// WithApplicationDefinitions connects Gateway's complete business definition
+// lifecycle to the Application domain that owns its versions and components.
+func (s Service) WithApplicationDefinitions(application gatewayport.ApplicationDefinitions) Service {
+	s.applicationDefinitions = application
+	return s
 }
 
 func ManagedGatewayCode() string {
@@ -88,184 +80,11 @@ func ManagedGatewayName() string {
 	return managedGatewayName
 }
 
-// GatewayDefinitionForUser returns the complete managed Gateway definition.
-func (s Service) GatewayDefinitionForUser(ctx context.Context, userId, projectId, applicationId string) (gatewaydto.GatewayDefinition, error) {
-	if !s.definitionsConfigured {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindInternal, "gateway definition services are not configured")
-	}
-	view, err := s.GatewayForUser(ctx, userId, projectId, applicationId)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	application, err := s.applicationDefinitions.ApplicationDefinitionForUser(ctx, userId, projectId, view.Application.Id)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	service, err := s.serviceDefinitions.ServiceDefinitionForUser(ctx, userId, projectId, view.Service.Id)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	return gatewaydto.GatewayDefinition{Application: application, Config: view.Config, RuntimeService: service}, nil
-}
-
-// CreateGatewayFromDefinition restores a complete managed Gateway definition
-// without probing the Environment, deploying containers, or publishing
-// Traefik state.
-func (s Service) CreateGatewayFromDefinition(ctx context.Context, userId, projectId string, input gatewaydto.GatewayDefinition) (gatewaydto.GatewayDefinition, error) {
-	if !s.definitionsConfigured {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindInternal, "gateway definition services are not configured")
-	}
-	if projectId == "" {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if s.environment == nil {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindInternal, "gateway environment store is not configured")
-	}
-	if input.Application.Application.Id == "" {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindValidation, "Gateway Application definition id is required")
-	}
-	environment, err := s.environment.EnvironmentByProject(ctx, projectId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindValidation, "Project environment is required before registering a gateway")
-		}
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-	}
-	if environment.GatewayApplicationId != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindConflict, "Project environment already has a gateway")
-	}
-	createdApplication, err := s.applicationDefinitions.CreateApplicationFromDefinition(ctx, userId, projectId, input.Application)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	versionIds, componentIds, err := definitionIdMaps(input.Application, createdApplication)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	config, err := gatewayConfigFromDefinition(input.Config, createdApplication.Application.Id, versionIds)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if err := s.validateGatewayVersionBindings(ctx, projectId, createdApplication.Application.Id, config.VersionBindings); err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if err := s.config.UpsertGatewayConfig(ctx, config); err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create gateway config", err)
-	}
-	if err := s.config.ReplaceGatewayVersionBindings(ctx, createdApplication.Application.Id, config.VersionBindings); err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to bind gateway versions", err)
-	}
-	bound, err := s.environment.BindGatewayApplication(ctx, environment.Id, createdApplication.Application.Id)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to bind gateway to project environment", err)
-	}
-	if !bound {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindConflict, "Project environment already has a gateway")
-	}
-	serviceDefinition, err := targetGatewayServiceDefinition(input, createdApplication.Application.Id, versionIds, componentIds)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if _, err := s.serviceDefinitions.CreateServiceFromDefinition(ctx, userId, projectId, serviceDefinition); err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	return s.GatewayDefinitionForUser(ctx, userId, projectId, createdApplication.Application.Id)
-}
-
-// RemoveGateway removes the complete saved Gateway configuration without
-// operating containers or publishing Traefik state.
-func (s Service) RemoveGateway(ctx context.Context, userId, projectId, applicationId string) error {
-	if !s.definitionsConfigured {
-		return apperror.New(apperror.KindInternal, "gateway definition services are not configured")
-	}
-	definition, err := s.GatewayDefinitionForUser(ctx, userId, projectId, applicationId)
-	if err != nil {
-		return err
-	}
-	if s.environment == nil {
-		return apperror.New(apperror.KindInternal, "gateway environment store is not configured")
-	}
-	environment, err := s.environment.EnvironmentByProject(ctx, projectId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-	}
-	applicationId = definition.Application.Application.Id
-	if environment.GatewayApplicationId == nil || *environment.GatewayApplicationId != applicationId {
-		return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
-	}
-	if err := s.serviceDefinitions.RemoveService(ctx, userId, projectId, definition.RuntimeService.Service.Id); err != nil {
-		return err
-	}
-	unbound, err := s.environment.UnbindGatewayApplication(ctx, environment.Id, applicationId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to unbind gateway from project environment", err)
-	}
-	if !unbound {
-		return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
-	}
-	if err := s.config.DeleteGatewayConfig(ctx, applicationId); err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway config", err)
-	}
-	if err := s.applicationDefinitions.RemoveApplication(ctx, userId, projectId, applicationId); err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway application", err)
-	}
-	return nil
-}
-
-func definitionIdMaps(source, target applicationdto.ApplicationDefinition) (map[string]string, map[string]string, error) {
-	if len(source.Versions) != len(target.Versions) {
-		return nil, nil, apperror.New(apperror.KindValidation, "Gateway Version definition is incomplete")
-	}
-	versionIds := make(map[string]string, len(source.Versions))
-	componentIds := make(map[string]string)
-	for index, sourceVersion := range source.Versions {
-		sourceVersionId := sourceVersion.Version.Id
-		if sourceVersionId == "" || len(sourceVersion.Components) != len(target.Versions[index].Components) {
-			return nil, nil, apperror.New(apperror.KindValidation, "Gateway Version definition is incomplete")
-		}
-		if _, exists := versionIds[sourceVersionId]; exists {
-			return nil, nil, apperror.New(apperror.KindValidation, "Gateway Version definition has duplicate ids")
-		}
-		versionIds[sourceVersionId] = target.Versions[index].Version.Id
-		for componentIndex, sourceComponent := range sourceVersion.Components {
-			sourceComponentId := sourceComponent.Id
-			if sourceComponentId == "" {
-				return nil, nil, apperror.New(apperror.KindValidation, "Gateway Component definition id is required")
-			}
-			if _, exists := componentIds[sourceComponentId]; exists {
-				return nil, nil, apperror.New(apperror.KindValidation, "Gateway Component definition has duplicate ids")
-			}
-			componentIds[sourceComponentId] = target.Versions[index].Components[componentIndex].Id
-		}
-	}
-	return versionIds, componentIds, nil
-}
-
-func targetGatewayServiceDefinition(input gatewaydto.GatewayDefinition, applicationId string, versionIds, componentIds map[string]string) (servicedto.ServiceDefinition, error) {
-	definition := input.RuntimeService
-	if definition.Service.ApplicationId != input.Application.Application.Id {
-		return servicedto.ServiceDefinition{}, apperror.New(apperror.KindValidation, "Gateway Service does not belong to the Gateway Application")
-	}
-	versionId, exists := versionIds[definition.Service.VersionId]
-	if !exists {
-		return servicedto.ServiceDefinition{}, apperror.New(apperror.KindValidation, "Gateway Service Version is not part of the Gateway definition")
-	}
-	definition.Service.ApplicationId = applicationId
-	definition.Service.VersionId = versionId
-	for index := range definition.Components {
-		targetComponentId, exists := componentIds[definition.Components[index].SourceVersionComponentId]
-		if !exists {
-			return servicedto.ServiceDefinition{}, apperror.New(apperror.KindValidation, "Gateway Service Component is not part of the Gateway Version")
-		}
-		definition.Components[index].SourceVersionComponentId = targetComponentId
-	}
-	return definition, nil
-}
-
 func (s Service) ListGateways(ctx context.Context, userId string, projectId string, page int, perPage int, search string) (repository.Page[gatewaydto.GatewayView], error) {
+	return s.listGateways(ctx, userId, projectId, page, perPage, search, true)
+}
+
+func (s Service) listGateways(ctx context.Context, userId string, projectId string, page int, perPage int, search string, includeExposures bool) (repository.Page[gatewaydto.GatewayView], error) {
 	if projectId == "" {
 		return repository.Page[gatewaydto.GatewayView]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
@@ -275,15 +94,17 @@ func (s Service) ListGateways(ctx context.Context, userId string, projectId stri
 	if s.environment == nil {
 		return repository.Page[gatewaydto.GatewayView]{}, apperror.New(apperror.KindInternal, "gateway environment store is not configured")
 	}
+	page = max(page, 1)
+	perPage = max(perPage, 1)
 	environment, err := s.environment.EnvironmentByProject(ctx, projectId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: max(page, 1), PerPage: max(perPage, 1)}, nil
+			return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: page, PerPage: perPage}, nil
 		}
 		return repository.Page[gatewaydto.GatewayView]{}, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
 	}
 	if environment.GatewayApplicationId == nil {
-		return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: max(page, 1), PerPage: max(perPage, 1)}, nil
+		return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: page, PerPage: perPage}, nil
 	}
 	app, err := s.application.Application(ctx, projectId, *environment.GatewayApplicationId)
 	if err != nil {
@@ -291,20 +112,18 @@ func (s Service) ListGateways(ctx context.Context, userId string, projectId stri
 	}
 	search = strings.ToLower(strings.TrimSpace(search))
 	if search != "" && !strings.Contains(strings.ToLower(app.Name), search) && !strings.Contains(strings.ToLower(app.Code), search) {
-		return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: max(page, 1), PerPage: max(perPage, 1)}, nil
+		return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Page: page, PerPage: perPage}, nil
 	}
 	cfg, err := s.config.GatewayConfig(ctx, app.Id)
 	if err != nil {
 		return repository.Page[gatewaydto.GatewayView]{}, apperror.Wrap(apperror.KindInternal, "Failed to load gateway config", err)
 	}
-	view, err := s.gatewayView(ctx, projectId, app, cfg, true)
-	if err != nil {
-		return repository.Page[gatewaydto.GatewayView]{}, err
-	}
-	page = max(page, 1)
-	perPage = max(perPage, 1)
 	if page > 1 {
 		return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{}, Total: 1, Page: page, PerPage: perPage}, nil
+	}
+	view, err := s.gatewayView(ctx, projectId, app, cfg, includeExposures)
+	if err != nil {
+		return repository.Page[gatewaydto.GatewayView]{}, err
 	}
 	return repository.Page[gatewaydto.GatewayView]{Items: []gatewaydto.GatewayView{view}, Total: 1, Page: page, PerPage: perPage}, nil
 }
@@ -322,43 +141,33 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 
 	name := strings.TrimSpace(input.Name)
 	code := strings.TrimSpace(input.Code)
-	imagePullPolicy := model.GatewayInitialPullPolicy()
 	if name == "" || len(name) > 100 || code == "" || len(code) > 100 || !gatewayCreateCodePattern.MatchString(code) {
 		return gatewaydto.GatewayView{}, apperror.New(apperror.KindValidation, "Invalid gateway fields")
 	}
-	if !validImagePullPolicy(imagePullPolicy) {
-		return gatewaydto.GatewayView{}, apperror.New(apperror.KindValidation, "initial_component_pull_policy must be always, missing, or never")
-	}
-	restApiUrl, err := normalizeRestApiUrl(input.RestApiUrl)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	restApiHostUrl, err := normalizeRestApiHostUrl(input.RestApiHostUrl)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	internalDomain, err := normalizeInternalDomain(input.InternalDomain)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	externalDomain, err := normalizeExternalDomain(input.ExternalDomain)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	policy, err := parseGatewayIngressPolicy(input.DefaultEntrypoint, input.TLSMode)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	componentName := model.GatewayComponentName()
-	restReadyTimeoutSeconds, err := normalizeRestReadyTimeoutSeconds(input.RestReadyTimeoutSeconds)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	acmeProfile, acmeEmail, dnsApiToken, err := normalizeGatewayCertificateConfig(input.AcmeProfile, input.AcmeEmail, input.DNSApiToken, policy.TLSMode)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
 	image, err := requireGatewayImage(input.InitialComponentImage)
+	if err != nil {
+		return gatewaydto.GatewayView{}, err
+	}
+
+	app := model.Application{
+		Id: idutil.NewId(), ProjectId: &projectId, Name: name, Code: code, Kind: status.ApplicationKindGateway,
+	}
+	restReadyTimeoutSeconds := 0
+	if input.RestReadyTimeoutSeconds != nil {
+		restReadyTimeoutSeconds = *input.RestReadyTimeoutSeconds
+	}
+	cfg, err := normalizeGatewayConfig(model.GatewayConfig{
+		RestApiUrl:              input.RestApiUrl,
+		RestApiHostUrl:          input.RestApiHostUrl,
+		RestReadyTimeoutSeconds: restReadyTimeoutSeconds,
+		InternalDomain:          input.InternalDomain,
+		ExternalDomain:          input.ExternalDomain,
+		DefaultEntrypoint:       derefString(input.DefaultEntrypoint),
+		TLSMode:                 derefString(input.TLSMode),
+		AcmeProfile:             derefString(input.AcmeProfile),
+		AcmeEmail:               derefString(input.AcmeEmail),
+		DNSApiToken:             derefString(input.DNSApiToken),
+	}, app.Id)
 	if err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
@@ -368,49 +177,29 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 	if err := s.ensureApplicationCodeAvailable(ctx, projectId, code); err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
-
-	app := model.Application{
-		Id: idutil.NewId(), ProjectId: &projectId, Name: name, Code: code, Kind: status.ApplicationKindGateway,
+	environment, err := s.loadUnboundProjectEnvironment(ctx, projectId, "Project environment is required before provisioning a gateway")
+	if err != nil {
+		return gatewaydto.GatewayView{}, err
 	}
-	cfg := model.GatewayConfig{
-		ApplicationId:           app.Id,
-		RestApiUrl:              restApiUrl,
-		RestApiHostUrl:          restApiHostUrl,
-		RestReadyTimeoutSeconds: restReadyTimeoutSeconds,
-		InternalDomain:          internalDomain,
-		ExternalDomain:          externalDomain,
-		DefaultEntrypoint:       policy.DefaultEntrypoint,
-		TLSMode:                 policy.TLSMode,
-		AcmeProfile:             acmeProfile,
-		AcmeEmail:               acmeEmail,
-		DNSApiToken:             dnsApiToken,
+	template, err := os.ReadFile(s.staticConfigPath)
+	if err != nil {
+		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to read Traefik static config template", err)
+	}
+	versions, err := buildInitialGatewayVersions(app.Id, image, model.GatewayInitialPullPolicy(), model.GatewayComponentName(), model.GatewayNetworkName(), template)
+	if err != nil {
+		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, fmt.Sprintf("Failed to render Traefik static config template %q", s.staticConfigPath), err)
+	}
+	cfg.VersionBindings = make([]model.GatewayVersionBinding, 0, len(versions))
+	for _, item := range versions {
+		cfg.VersionBindings = append(cfg.VersionBindings, model.GatewayVersionBinding{Profile: item.Role, VersionId: item.Version.Id})
+	}
+	if s.serviceDomain == nil {
+		return gatewaydto.GatewayView{}, apperror.New(apperror.KindInternal, "gateway service domain is not configured")
 	}
 	if s.transaction == nil {
 		return gatewaydto.GatewayView{}, apperror.New(apperror.KindInternal, "gateway transaction runner is not configured")
 	}
 	if err := s.transaction.RunInTransaction(ctx, func(txCtx context.Context) error {
-		environment, err := s.environment.EnvironmentByProject(txCtx, projectId)
-		if err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				return apperror.New(apperror.KindValidation, "Project environment is required before provisioning a gateway")
-			}
-			return apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-		}
-		if environment.GatewayApplicationId != nil {
-			return apperror.New(apperror.KindConflict, "Project environment already has a gateway")
-		}
-		template, err := os.ReadFile(s.staticConfigPath)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to read Traefik static config template", err)
-		}
-		versions, err := buildInitialGatewayVersions(app.Id, *image, imagePullPolicy, componentName, model.GatewayNetworkName(), template)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, fmt.Sprintf("Failed to render Traefik static config template %q", s.staticConfigPath), err)
-		}
-		cfg.VersionBindings = make([]model.GatewayVersionBinding, 0, len(versions))
-		for _, item := range versions {
-			cfg.VersionBindings = append(cfg.VersionBindings, model.GatewayVersionBinding{Profile: item.Role, VersionId: item.Version.Id})
-		}
 		if err := s.application.CreateApplication(txCtx, app); err != nil {
 			return apperror.Wrap(apperror.KindInternal, "Failed to create gateway application", err)
 		}
@@ -428,7 +217,7 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 		if err := s.config.ReplaceGatewayVersionBindings(txCtx, app.Id, cfg.VersionBindings); err != nil {
 			return apperror.Wrap(apperror.KindInternal, "Failed to bind gateway versions", err)
 		}
-		if _, err := s.serviceCommands.CreateService(txCtx, userId, projectId, servicedto.ServiceCreateInput{
+		if _, err := s.serviceDomain.CreateService(txCtx, userId, projectId, servicedto.ServiceCreateInput{
 			ApplicationId: app.Id,
 			VersionId:     cfg.VersionIdForProfile(gatewayVersionRoleBase),
 			Code:          app.Code + "-default",
@@ -450,6 +239,10 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 }
 
 func (s Service) GatewayForUser(ctx context.Context, userId string, projectId string, applicationId string) (gatewaydto.GatewayView, error) {
+	return s.gatewayViewForUser(ctx, userId, projectId, applicationId, true)
+}
+
+func (s Service) gatewayViewForUser(ctx context.Context, userId string, projectId string, applicationId string, includeExposures bool) (gatewaydto.GatewayView, error) {
 	app, err := s.loadApplicationForUser(ctx, userId, projectId, applicationId)
 	if err != nil {
 		return gatewaydto.GatewayView{}, err
@@ -464,24 +257,7 @@ func (s Service) GatewayForUser(ctx context.Context, userId string, projectId st
 		}
 		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to load gateway config", err)
 	}
-	return s.gatewayView(ctx, projectId, app, cfg, true)
-}
-
-func (s Service) ensureGatewayEnvironmentBinding(ctx context.Context, projectId string, app model.Application) error {
-	if s.environment == nil {
-		return apperror.New(apperror.KindInternal, "gateway environment store is not configured")
-	}
-	environment, err := s.environment.EnvironmentByProject(ctx, projectId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Gateway environment binding not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-	}
-	if environment.GatewayApplicationId == nil || *environment.GatewayApplicationId != app.Id {
-		return apperror.New(apperror.KindNotFound, "Gateway environment binding not found")
-	}
-	return nil
+	return s.gatewayView(ctx, projectId, app, cfg, includeExposures)
 }
 
 func (s Service) gatewayView(ctx context.Context, projectId string, app model.Application, cfg model.GatewayConfig, includeExposures bool) (gatewaydto.GatewayView, error) {
@@ -517,7 +293,7 @@ func (s Service) gatewayView(ctx context.Context, projectId string, app model.Ap
 }
 
 func (s Service) UpdateGateway(ctx context.Context, userId string, projectId string, applicationId string, input gatewaydto.GatewayUpdateInput) (gatewaydto.GatewayView, error) {
-	view, err := s.GatewayForUser(ctx, userId, projectId, applicationId)
+	view, err := s.gatewayViewForUser(ctx, userId, projectId, applicationId, false)
 	if err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
@@ -537,60 +313,27 @@ func (s Service) UpdateGateway(ctx context.Context, userId string, projectId str
 			appDirty = true
 		}
 	}
-	if appDirty {
-		if err := s.application.UpdateApplication(ctx, projectId, app); err != nil {
-			return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to update gateway application", err)
-		}
-	}
 	if input.RestApiUrl != nil {
-		restApiUrl, err := normalizeRestApiUrl(*input.RestApiUrl)
-		if err != nil {
-			return gatewaydto.GatewayView{}, err
-		}
-		cfg.RestApiUrl = restApiUrl
+		cfg.RestApiUrl = *input.RestApiUrl
 	}
 	if input.RestApiHostUrl != nil {
-		restApiHostUrl, err := normalizeRestApiHostUrl(*input.RestApiHostUrl)
-		if err != nil {
-			return gatewaydto.GatewayView{}, err
-		}
-		cfg.RestApiHostUrl = restApiHostUrl
+		cfg.RestApiHostUrl = *input.RestApiHostUrl
 	}
 	if input.RestReadyTimeoutSeconds != nil {
-		timeout, err := normalizeRestReadyTimeoutSeconds(input.RestReadyTimeoutSeconds)
-		if err != nil {
-			return gatewaydto.GatewayView{}, err
-		}
-		cfg.RestReadyTimeoutSeconds = timeout
+		cfg.RestReadyTimeoutSeconds = *input.RestReadyTimeoutSeconds
 	}
 	if input.InternalDomain != nil {
-		internalDomain, err := normalizeInternalDomain(*input.InternalDomain)
-		if err != nil {
-			return gatewaydto.GatewayView{}, err
-		}
-		cfg.InternalDomain = internalDomain
+		cfg.InternalDomain = *input.InternalDomain
 	}
 	if input.ExternalDomain != nil {
-		externalDomain, err := normalizeExternalDomain(*input.ExternalDomain)
-		if err != nil {
-			return gatewaydto.GatewayView{}, err
-		}
-		cfg.ExternalDomain = externalDomain
+		cfg.ExternalDomain = *input.ExternalDomain
 	}
-	defaultEntrypoint := &cfg.DefaultEntrypoint
 	if input.DefaultEntrypoint != nil {
-		defaultEntrypoint = input.DefaultEntrypoint
+		cfg.DefaultEntrypoint = *input.DefaultEntrypoint
 	}
-	tlsMode := &cfg.TLSMode
 	if input.TLSMode != nil {
-		tlsMode = input.TLSMode
+		cfg.TLSMode = *input.TLSMode
 	}
-	policy, err := parseGatewayIngressPolicy(defaultEntrypoint, tlsMode)
-	if err != nil {
-		return gatewaydto.GatewayView{}, err
-	}
-	cfg.DefaultEntrypoint = policy.DefaultEntrypoint
-	cfg.TLSMode = policy.TLSMode
 	if input.AcmeProfile != nil {
 		cfg.AcmeProfile = *input.AcmeProfile
 	}
@@ -600,26 +343,55 @@ func (s Service) UpdateGateway(ctx context.Context, userId string, projectId str
 	if input.DNSApiToken != nil {
 		cfg.DNSApiToken = *input.DNSApiToken
 	}
-	acmeProfile, acmeEmail, dnsApiToken, err := normalizeGatewayCertificateConfig(
-		&cfg.AcmeProfile,
-		&cfg.AcmeEmail,
-		&cfg.DNSApiToken,
-		cfg.TLSMode,
-	)
+	cfg, err = normalizeGatewayConfig(cfg, app.Id)
 	if err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
-	cfg.AcmeProfile = acmeProfile
-	cfg.AcmeEmail = acmeEmail
-	cfg.DNSApiToken = dnsApiToken
+	if appDirty {
+		if err := s.application.UpdateApplication(ctx, projectId, app); err != nil {
+			return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to update gateway application", err)
+		}
+	}
 	if err := s.config.UpsertGatewayConfig(ctx, cfg); err != nil {
 		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to update gateway config", err)
 	}
 	return s.GatewayForUser(ctx, userId, projectId, applicationId)
 }
 
-func (s Service) DeleteGateway(ctx context.Context, userId string, projectId string, applicationId string) error {
-	return s.RemoveGateway(ctx, userId, projectId, applicationId)
+func (s Service) loadProjectEnvironment(ctx context.Context, projectId string, notFoundErr error) (model.Environment, error) {
+	if s.environment == nil {
+		return model.Environment{}, apperror.New(apperror.KindInternal, "gateway environment store is not configured")
+	}
+	environment, err := s.environment.EnvironmentByProject(ctx, projectId)
+	if err != nil {
+		if notFoundErr != nil && errors.Is(err, repository.ErrNotFound) {
+			return model.Environment{}, notFoundErr
+		}
+		return model.Environment{}, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
+	}
+	return environment, nil
+}
+
+func (s Service) loadUnboundProjectEnvironment(ctx context.Context, projectId string, missingMessage string) (model.Environment, error) {
+	environment, err := s.loadProjectEnvironment(ctx, projectId, apperror.New(apperror.KindValidation, missingMessage))
+	if err != nil {
+		return model.Environment{}, err
+	}
+	if environment.GatewayApplicationId != nil {
+		return model.Environment{}, apperror.New(apperror.KindConflict, "Project environment already has a gateway")
+	}
+	return environment, nil
+}
+
+func (s Service) ensureGatewayEnvironmentBinding(ctx context.Context, projectId string, app model.Application) error {
+	environment, err := s.loadProjectEnvironment(ctx, projectId, apperror.New(apperror.KindNotFound, "Gateway environment binding not found"))
+	if err != nil {
+		return err
+	}
+	if environment.GatewayApplicationId == nil || *environment.GatewayApplicationId != app.Id {
+		return apperror.New(apperror.KindNotFound, "Gateway environment binding not found")
+	}
+	return nil
 }
 
 func (s Service) loadApplicationForUser(ctx context.Context, userId string, projectId string, applicationId string) (model.Application, error) {
@@ -676,390 +448,4 @@ func (s Service) ensureApplicationCodeAvailable(ctx context.Context, projectId s
 		return apperror.Wrap(apperror.KindInternal, "Failed to check application code", err)
 	}
 	return nil
-}
-
-func normalizeRestApiUrl(raw string) (string, error) {
-	return normalizeGatewayRestApiUrl(raw, "rest_api_url")
-}
-
-func normalizeRestApiHostUrl(raw string) (string, error) {
-	return normalizeGatewayRestApiUrl(raw, "rest_api_host_url")
-}
-
-func normalizeGatewayRestApiUrl(raw string, field string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", apperror.New(apperror.KindValidation, field+" is required")
-	}
-	if len(raw) > 512 {
-		return "", apperror.New(apperror.KindValidation, field+" is too long")
-	}
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return "", apperror.New(apperror.KindValidation, field+" must be an absolute http(s) URL")
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return "", apperror.New(apperror.KindValidation, field+" must use http or https")
-	}
-	return strings.TrimRight(raw, "/"), nil
-}
-
-func normalizeInternalDomain(raw string) (string, error) {
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" {
-		return "", apperror.New(apperror.KindValidation, "internal_domain is required")
-	}
-	if len(raw) > 255 {
-		return "", apperror.New(apperror.KindValidation, "internal_domain is too long")
-	}
-	if strings.Contains(raw, "://") || strings.Contains(raw, "/") || strings.Contains(raw, " ") {
-		return "", apperror.New(apperror.KindValidation, "internal_domain must be a bare domain (e.g. example.com)")
-	}
-	return raw, nil
-}
-
-func normalizeExternalDomain(raw string) (string, error) {
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw != "" && !model.IsExternalDomainSuffix(raw) {
-		return "", apperror.New(apperror.KindValidation, "external_domain must be a valid domain suffix")
-	}
-	return raw, nil
-}
-
-func requireGatewayImage(image *string) (*string, error) {
-	if image == nil {
-		return nil, apperror.New(apperror.KindValidation, "image is required")
-	}
-	value := strings.TrimSpace(*image)
-	if value == "" {
-		return nil, apperror.New(apperror.KindValidation, "image is required")
-	}
-	if len(value) > 512 {
-		return nil, apperror.New(apperror.KindValidation, "image is too long")
-	}
-	return &value, nil
-}
-
-func validImagePullPolicy(value string) bool {
-	return value == "always" || value == "missing" || value == "never"
-}
-
-type gatewayIngressPolicyValues struct {
-	DefaultEntrypoint string
-	TLSMode           string
-}
-
-// parseGatewayIngressPolicy validates request/persisted GatewayConfig policy fields only.
-// Process-level Traefik defaults are not consulted here.
-func parseGatewayIngressPolicy(defaultEntrypoint *string, tlsMode *string) (gatewayIngressPolicyValues, error) {
-	out := gatewayIngressPolicyValues{}
-	if defaultEntrypoint != nil {
-		out.DefaultEntrypoint = strings.TrimSpace(*defaultEntrypoint)
-	}
-	if out.DefaultEntrypoint == "" {
-		return gatewayIngressPolicyValues{}, apperror.New(apperror.KindValidation, "default_entrypoint is required")
-	}
-	if !validGatewayEntrypoint(out.DefaultEntrypoint) {
-		return gatewayIngressPolicyValues{}, apperror.New(apperror.KindValidation, "default_entrypoint must be web or websecure")
-	}
-	if tlsMode != nil {
-		out.TLSMode = strings.ToLower(strings.TrimSpace(*tlsMode))
-	}
-	if out.TLSMode == "" {
-		return gatewayIngressPolicyValues{}, apperror.New(apperror.KindValidation, "tls_mode is required")
-	}
-	if out.TLSMode != "none" && out.TLSMode != "letsencrypt" && out.TLSMode != "tls" {
-		return gatewayIngressPolicyValues{}, apperror.New(apperror.KindValidation, "Invalid tls_mode")
-	}
-	return out, nil
-}
-
-func validGatewayEntrypoint(name string) bool {
-	switch strings.TrimSpace(name) {
-	case entrypointWeb, entrypointWebSecure:
-		return true
-	default:
-		return false
-	}
-}
-
-func normalizeRestReadyTimeoutSeconds(value *int) (int, error) {
-	if value == nil || *value < 1 || *value > 300 {
-		return 0, apperror.New(apperror.KindValidation, "rest_ready_timeout_seconds must be between 1 and 300")
-	}
-	return *value, nil
-}
-
-func normalizeGatewayCertificateConfig(profileValue, emailValue, tokenValue *string, tlsMode string) (string, string, string, error) {
-	profile := strings.ToLower(strings.TrimSpace(derefString(profileValue)))
-	if profile != "" && profile != "http" && profile != "dns" && profile != "http-dns" {
-		return "", "", "", apperror.New(apperror.KindValidation, "acme_profile must be http, dns, http-dns, or empty")
-	}
-	email := strings.TrimSpace(derefString(emailValue))
-	token := strings.TrimSpace(derefString(tokenValue))
-	if profile != "" {
-		parsed, err := mail.ParseAddress(email)
-		if err != nil || parsed.Address != email {
-			return "", "", "", apperror.New(apperror.KindValidation, "acme_email must be a valid email address when an ACME profile is selected")
-		}
-	}
-	if profile == "dns" || profile == "http-dns" {
-		if token == "" {
-			return "", "", "", apperror.New(apperror.KindValidation, "dns_api_token is required for the selected ACME profile")
-		}
-		if len(token) > 4096 || strings.ContainsAny(token, "\r\n") {
-			return "", "", "", apperror.New(apperror.KindValidation, "dns_api_token is invalid")
-		}
-	} else {
-		token = ""
-	}
-	if strings.EqualFold(strings.TrimSpace(tlsMode), "letsencrypt") && profile != "http" && profile != "http-dns" {
-		return "", "", "", apperror.New(apperror.KindValidation, "acme_profile must support HTTP-01 when tls_mode=letsencrypt")
-	}
-	return profile, email, token, nil
-}
-
-func normalizeGatewayConfig(input model.GatewayConfig, applicationId string) (model.GatewayConfig, error) {
-	restApiUrl, err := normalizeRestApiUrl(input.RestApiUrl)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	restApiHostUrl, err := normalizeRestApiHostUrl(input.RestApiHostUrl)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	timeout := input.RestReadyTimeoutSeconds
-	if _, err := normalizeRestReadyTimeoutSeconds(&timeout); err != nil {
-		return model.GatewayConfig{}, err
-	}
-	internalDomain, err := normalizeInternalDomain(input.InternalDomain)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	externalDomain, err := normalizeExternalDomain(input.ExternalDomain)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	defaultEntrypoint, tlsMode := strings.TrimSpace(input.DefaultEntrypoint), strings.TrimSpace(input.TLSMode)
-	policy, err := parseGatewayIngressPolicy(&defaultEntrypoint, &tlsMode)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	acmeProfile, acmeEmail, dnsToken, err := normalizeGatewayCertificateConfig(&input.AcmeProfile, &input.AcmeEmail, &input.DNSApiToken, policy.TLSMode)
-	if err != nil {
-		return model.GatewayConfig{}, err
-	}
-	return model.GatewayConfig{
-		ApplicationId:           applicationId,
-		RestApiUrl:              restApiUrl,
-		RestApiHostUrl:          restApiHostUrl,
-		RestReadyTimeoutSeconds: timeout,
-		InternalDomain:          internalDomain,
-		ExternalDomain:          externalDomain,
-		DefaultEntrypoint:       policy.DefaultEntrypoint,
-		TLSMode:                 policy.TLSMode,
-		AcmeProfile:             acmeProfile,
-		AcmeEmail:               acmeEmail,
-		DNSApiToken:             dnsToken,
-		VersionBindings:         append([]model.GatewayVersionBinding(nil), input.VersionBindings...),
-	}, nil
-}
-
-func gatewayConfigFromDefinition(input model.GatewayConfig, applicationId string, versionIds map[string]string) (model.GatewayConfig, error) {
-	configInput := input
-	configInput.VersionBindings = make([]model.GatewayVersionBinding, 0, len(input.VersionBindings))
-	for _, binding := range input.VersionBindings {
-		versionId, exists := versionIds[binding.VersionId]
-		if !exists {
-			return model.GatewayConfig{}, apperror.New(apperror.KindValidation, "Gateway Version binding is not part of the Gateway definition")
-		}
-		configInput.VersionBindings = append(configInput.VersionBindings, model.GatewayVersionBinding{Profile: binding.Profile, VersionId: versionId})
-	}
-	return normalizeGatewayConfig(configInput, applicationId)
-}
-
-func (s Service) validateGatewayVersionBindings(ctx context.Context, projectId string, applicationId string, bindings []model.GatewayVersionBinding) error {
-	required := map[string]struct{}{
-		gatewayVersionRoleBase: {}, gatewayVersionProfileHTTP: {}, gatewayVersionProfileDNS: {}, gatewayVersionProfileBoth: {},
-	}
-	if len(bindings) != len(required) {
-		return apperror.New(apperror.KindValidation, "Gateway requires base, http, dns, and http-dns Version bindings")
-	}
-	for _, binding := range bindings {
-		if _, known := required[binding.Profile]; !known || binding.VersionId == "" {
-			return apperror.New(apperror.KindValidation, "Gateway Version bindings are invalid")
-		}
-		if _, duplicate := required[binding.Profile]; !duplicate {
-			return apperror.New(apperror.KindValidation, "Gateway Version bindings are invalid")
-		}
-		delete(required, binding.Profile)
-		version, err := s.application.Version(ctx, projectId, binding.VersionId)
-		if err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				return apperror.New(apperror.KindValidation, "Gateway Version binding was not found")
-			}
-			return apperror.Wrap(apperror.KindInternal, "Failed to load gateway Version binding", err)
-		}
-		if version.ApplicationId != applicationId {
-			return apperror.New(apperror.KindValidation, "Gateway Version binding does not belong to the gateway application")
-		}
-	}
-	if len(required) != 0 {
-		return apperror.New(apperror.KindValidation, "Gateway Version bindings are invalid")
-	}
-	return nil
-}
-
-func buildGatewayExposureItem(app model.Application, service model.Service, component model.EffectiveServiceComponent, endpoint model.VersionComponentEndpoint, gateway *model.GatewayConfig) (gatewaydto.GatewayExposureItem, error) {
-	internal := strings.ToLower(strings.TrimSpace(app.Code) + "-" + strings.TrimSpace(component.Name))
-	listen := endpoint.ContainerPort
-	if endpoint.ListenPort != nil {
-		listen = *endpoint.ListenPort
-	}
-	access := "local"
-	if endpoint.Mode == "gateway" {
-		access = "public"
-	}
-	publicHost := ""
-	clientHint := ""
-	switch access {
-	case "local":
-		clientHint = fmt.Sprintf("127.0.0.1:%d", listen)
-	case "public":
-		if gateway != nil {
-			var err error
-			publicHost, err = model.DeriveServiceComponentHost(gateway, service, component.Name)
-			if err != nil {
-				return gatewaydto.GatewayExposureItem{}, err
-			}
-		}
-		switch endpoint.Protocol {
-		case "http":
-			if publicHost != "" {
-				scheme := "http"
-				if gateway != nil && (strings.EqualFold(strings.TrimSpace(gateway.TLSMode), "tls") || strings.EqualFold(strings.TrimSpace(gateway.TLSMode), "letsencrypt")) {
-					scheme = "https"
-				}
-				clientHint = scheme + "://" + publicHost
-			}
-		case "tcp":
-			if publicHost != "" {
-				clientHint = fmt.Sprintf("%s:%d", publicHost, listen)
-			} else {
-				clientHint = fmt.Sprintf(":%d", listen)
-			}
-		}
-	}
-	if clientHint == "" {
-		clientHint = fmt.Sprintf("%s:%d", internal, endpoint.ContainerPort)
-	}
-	return gatewaydto.GatewayExposureItem{
-		ApplicationId: app.Id, ApplicationCode: app.Code, ComponentName: component.Name,
-		Protocol: endpoint.Protocol, Access: access, ContainerPort: endpoint.ContainerPort,
-		ListenPort: listen, PublicHost: publicHost, InternalDns: internal, ClientHint: clientHint,
-	}, nil
-}
-
-func (s Service) listActiveGatewayExposures(ctx context.Context, projectId string, gateway *model.GatewayConfig) ([]gatewaydto.GatewayExposureItem, error) {
-	apps, err := s.application.ListApplications(ctx, projectId, 1, 10000, "", status.ApplicationKindStandard)
-	if err != nil {
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list applications for exposures", err)
-	}
-	var items []gatewaydto.GatewayExposureItem
-	for _, app := range apps.Items {
-		services, err := s.service.ListServicesByApplication(ctx, projectId, app.Id)
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to list services", err)
-		}
-		for _, service := range services {
-			if !isActiveServiceStatus(service.Status) {
-				continue
-			}
-			declarations, err := s.application.VersionComponentsByVersion(ctx, projectId, service.VersionId)
-			if err != nil {
-				return nil, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
-			}
-			overlays, err := s.service.ServiceComponentsByService(ctx, projectId, service.Id)
-			if err != nil {
-				return nil, apperror.Wrap(apperror.KindInternal, "Failed to list service components", err)
-			}
-			plan, _, err := buildGatewayEffectivePlan(app, service, declarations, overlays, gateway)
-			if err != nil {
-				return nil, apperror.Wrap(apperror.KindInternal, "Failed to resolve service endpoints", err)
-			}
-			for _, component := range plan.Components {
-				for _, endpoint := range component.Endpoints {
-					if endpoint.Mode == "internal" {
-						continue
-					}
-					item, err := buildGatewayExposureItem(app, service, component, endpoint, gateway)
-					if err != nil {
-						return nil, err
-					}
-					items = append(items, item)
-				}
-			}
-		}
-	}
-	return items, nil
-}
-
-func buildGatewayEffectivePlan(app model.Application, service model.Service, declarations []model.VersionComponent, overlays []model.ServiceComponent, gateway *model.GatewayConfig) (model.EffectiveServicePlan, string, error) {
-	// Kept local to avoid a dependency from Gateway to the deployment use case.
-	bySource := make(map[string]model.ServiceComponent, len(overlays))
-	for _, overlay := range overlays {
-		bySource[overlay.SourceVersionComponentId] = overlay
-	}
-	plan := model.EffectiveServicePlan{Application: app, Version: model.Version{Id: service.VersionId}, Service: service, Gateway: gateway}
-	for _, declaration := range declarations {
-		overlay, ok := bySource[declaration.Id]
-		if !ok {
-			return plan, "", fmt.Errorf("service component mapping missing for %s", declaration.Name)
-		}
-		component := model.EffectiveServiceComponent{Name: declaration.Name, Endpoints: append([]model.VersionComponentEndpoint(nil), declaration.Endpoints...)}
-		for index := range component.Endpoints {
-			for _, endpoint := range overlay.Endpoints {
-				if endpoint.Protocol != component.Endpoints[index].Protocol || endpoint.ContainerPort != component.Endpoints[index].ContainerPort {
-					continue
-				}
-				if endpoint.State == model.ServiceComponentOverlayDeleted {
-					component.Endpoints[index].Mode, component.Endpoints[index].BindAddress, component.Endpoints[index].ListenPort, component.Endpoints[index].Entrypoint, component.Endpoints[index].PathPrefix = "internal", nil, nil, nil, nil
-					continue
-				}
-				if endpoint.Mode != nil {
-					component.Endpoints[index].Mode = *endpoint.Mode
-				}
-				if endpoint.BindAddress != nil {
-					component.Endpoints[index].BindAddress = endpoint.BindAddress
-				}
-				if endpoint.ListenPort != nil {
-					component.Endpoints[index].ListenPort = endpoint.ListenPort
-				}
-				if endpoint.Entrypoint != nil {
-					component.Endpoints[index].Entrypoint = endpoint.Entrypoint
-				}
-				if endpoint.PathPrefix != nil {
-					component.Endpoints[index].PathPrefix = endpoint.PathPrefix
-				}
-			}
-		}
-		plan.Components = append(plan.Components, component)
-	}
-	return plan, "", nil
-}
-
-func isActiveServiceStatus(value string) bool {
-	switch strings.TrimSpace(value) {
-	case status.ServiceStatusRunning:
-		return true
-	default:
-		return false
-	}
-}
-
-func derefString(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }

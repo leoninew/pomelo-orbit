@@ -9,11 +9,9 @@ import (
 )
 
 type Querier interface {
-	ApplicationByCode(ctx context.Context, arg ApplicationByCodeParams) (ApplicationByCodeRow, error)
-	ApplicationById(ctx context.Context, arg ApplicationByIdParams) (ApplicationByIdRow, error)
-	ApplicationByName(ctx context.Context, arg ApplicationByNameParams) (ApplicationByNameRow, error)
-	ApplicationByProjectAndCode(ctx context.Context, arg ApplicationByProjectAndCodeParams) (ApplicationByProjectAndCodeRow, error)
-	ApplicationByProjectAndName(ctx context.Context, arg ApplicationByProjectAndNameParams) (ApplicationByProjectAndNameRow, error)
+	ApplicationById(ctx context.Context, arg ApplicationByIdParams) (Application, error)
+	ApplicationByProjectAndCode(ctx context.Context, arg ApplicationByProjectAndCodeParams) (Application, error)
+	ApplicationByProjectAndName(ctx context.Context, arg ApplicationByProjectAndNameParams) (Application, error)
 	ClearVersionForkRefs(ctx context.Context, arg ClearVersionForkRefsParams) error
 	CountApplications(ctx context.Context, arg CountApplicationsParams) (int64, error)
 	CountVersions(ctx context.Context, arg CountVersionsParams) (int64, error)
@@ -44,7 +42,7 @@ type Querier interface {
 	InsertVersionComponentTmpfs(ctx context.Context, arg InsertVersionComponentTmpfsParams) error
 	InsertVersionComponentUlimit(ctx context.Context, arg InsertVersionComponentUlimitParams) error
 	LatestVersionByApplication(ctx context.Context, arg LatestVersionByApplicationParams) (Version, error)
-	ListApplications(ctx context.Context, arg ListApplicationsParams) ([]ListApplicationsRow, error)
+	ListApplications(ctx context.Context, arg ListApplicationsParams) ([]Application, error)
 	ListVersions(ctx context.Context, arg ListVersionsParams) ([]Version, error)
 	ListVersionsPage(ctx context.Context, arg ListVersionsPageParams) ([]Version, error)
 	RenameVersionComponentDependencies(ctx context.Context, arg RenameVersionComponentDependenciesParams) error
@@ -52,12 +50,10 @@ type Querier interface {
 	UpdateApplication(ctx context.Context, arg UpdateApplicationParams) error
 	UpdateVersion(ctx context.Context, arg UpdateVersionParams) error
 	UpdateVersionComponentBasic(ctx context.Context, arg UpdateVersionComponentBasicParams) error
-	UpdateVersionComponentCommand(ctx context.Context, arg UpdateVersionComponentCommandParams) error
-	UpdateVersionComponentEntrypoint(ctx context.Context, arg UpdateVersionComponentEntrypointParams) error
 	UpdateVersionComponentIdentity(ctx context.Context, arg UpdateVersionComponentIdentityParams) error
 	UpdateVersionComponentSummary(ctx context.Context, arg UpdateVersionComponentSummaryParams) error
 	VersionById(ctx context.Context, arg VersionByIdParams) (Version, error)
-	VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponentByIdRow, error)
+	VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponent, error)
 	VersionComponentDependenciesByComponent(ctx context.Context, componentID string) ([]VersionComponentDependency, error)
 	VersionComponentDevicesByComponent(ctx context.Context, componentID string) ([]VersionComponentDevice, error)
 	VersionComponentEndpointsByComponent(ctx context.Context, componentID string) ([]VersionComponentEndpoint, error)
@@ -67,7 +63,7 @@ type Querier interface {
 	VersionComponentResourceByComponent(ctx context.Context, componentID string) (VersionComponentResource, error)
 	VersionComponentTmpfsByComponent(ctx context.Context, componentID string) ([]VersionComponentTmpf, error)
 	VersionComponentUlimitsByComponent(ctx context.Context, componentID string) ([]VersionComponentUlimit, error)
-	VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponentsByVersionRow, error)
+	VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponent, error)
 	VersionIdsByApplication(ctx context.Context, arg VersionIdsByApplicationParams) ([]string, error)
 }
 

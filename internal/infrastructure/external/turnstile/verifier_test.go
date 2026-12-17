@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
@@ -67,6 +68,18 @@ func TestVerifierRejectsInvalidJSON(t *testing.T) {
 	verifier := NewVerifier(config.TurnstileConfig{SecretKey: "secret", VerifyUrl: server.URL})
 	if err := verifier.Verify(t.Context(), "token", "127.0.0.1"); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestVerifierBoundsOversizedResponseBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"success":true,"pad":"` + strings.Repeat("a", maxTurnstileResponseBytes+1024) + `"}`))
+	}))
+	defer server.Close()
+
+	verifier := NewVerifier(config.TurnstileConfig{SecretKey: "secret", VerifyUrl: server.URL})
+	if err := verifier.Verify(t.Context(), "token", "127.0.0.1"); err == nil {
+		t.Fatal("expected oversized response body to be truncated and fail JSON decode")
 	}
 }
 

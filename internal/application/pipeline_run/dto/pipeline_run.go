@@ -14,7 +14,6 @@ type ExecutePipelineRunInput struct {
 	Attempt       int
 	PipelineRunId string
 	ProjectId     string
-	Variables     map[string]any
 }
 
 type PipelineRunListInput struct {
@@ -23,6 +22,7 @@ type PipelineRunListInput struct {
 	PipelineId   string
 	DateFrom     string
 	DateTo       string
+	Search       string
 	Page         int
 	PerPage      int
 }

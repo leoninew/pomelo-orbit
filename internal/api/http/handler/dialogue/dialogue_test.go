@@ -21,6 +21,7 @@ import (
 	dialoguedto "github.com/leoninew/pomelo-orbit/internal/application/dialogue/dto"
 	dialogueusecase "github.com/leoninew/pomelo-orbit/internal/application/dialogue/usecase"
 	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	assistantv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/assistant"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -136,10 +137,114 @@ func TestAssistantStreamErrorIncludesRequestId(t *testing.T) {
 	}
 }
 
+func TestAssistantListAndDeleteConversationTrimScope(t *testing.T) {
+	createdAt := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	var deletedScope string
+	service := assistantService{
+		list: func(_ context.Context, actor, project string) ([]dialoguedto.Conversation, error) {
+			if actor != "user" || project != "project" {
+				t.Fatalf("list scope = %q/%q", actor, project)
+			}
+			return []dialoguedto.Conversation{{Id: "conv-1", ProjectId: project, Title: "Deploy", CreatedAt: createdAt, UpdatedAt: createdAt}}, nil
+		},
+		delete: func(_ context.Context, actor, project, id string) error {
+			deletedScope = actor + "/" + project + "/" + id
+			if id == "missing" {
+				return apperror.New(apperror.KindNotFound, "Assistant conversation not found")
+			}
+			return nil
+		},
+	}
+
+	readRouter, readToken, _ := newAssistantHTTP(t, service, "dialogue:read")
+	resp := assistantRequest(t.Context(), readRouter, readToken, http.MethodGet, "/api/assistant/conversation?project_id=%20project%20", "")
+	var listResp assistantv1.AssistantConversationListResp
+	if resp.Code != http.StatusOK || transport.UnmarshalProtoJSON(resp.Body.Bytes(), &listResp) != nil || len(listResp.Items) != 1 || listResp.Items[0].Id != "conv-1" {
+		t.Fatalf("list response = %d, %s", resp.Code, resp.Body.String())
+	}
+
+	writeRouter, writeToken, _ := newAssistantHTTP(t, service, "dialogue:write")
+	resp = assistantRequest(t.Context(), writeRouter, writeToken, http.MethodDelete, "/api/assistant/conversation/%20conv-1%20?project_id=%20project%20", "")
+	if resp.Code != http.StatusNoContent || deletedScope != "user/project/conv-1" {
+		t.Fatalf("delete response = %d, scope = %q", resp.Code, deletedScope)
+	}
+
+	resp = assistantRequest(t.Context(), writeRouter, writeToken, http.MethodDelete, "/api/assistant/conversation/missing?project_id=project", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("delete missing status = %d, want 404", resp.Code)
+	}
+}
+
+func TestAssistantStreamValidationLimitsAndDeadlineQuietExit(t *testing.T) {
+	t.Run("invalid JSON returns 400", func(t *testing.T) {
+		router, token, _ := newAssistantHTTP(t, assistantService{}, "dialogue:write")
+		resp := assistantRequest(t.Context(), router, token, http.MethodPost, assistantStreamPath, "{invalid")
+		if resp.Code != http.StatusBadRequest {
+			t.Fatalf("invalid json status = %d, want 400", resp.Code)
+		}
+	})
+
+	t.Run("oversized body returns 413 payload_too_large", func(t *testing.T) {
+		router, token, _ := newAssistantHTTP(t, assistantService{}, "dialogue:write")
+		oversized := `{"messages":[{"role":"user","content":"` + strings.Repeat("a", (2<<20)+1024) + `"}]}`
+		resp := assistantRequest(t.Context(), router, token, http.MethodPost, assistantStreamPath, oversized)
+		var failure transport.ErrorResp
+		if resp.Code != http.StatusRequestEntityTooLarge || json.Unmarshal(resp.Body.Bytes(), &failure) != nil || failure.Code != "payload_too_large" || failure.RequestId == "" {
+			t.Fatalf("oversized response = %d, %s", resp.Code, resp.Body.String())
+		}
+	})
+
+	t.Run("whitespace project_id trimmed to empty and rejected with 400", func(t *testing.T) {
+		svc := dialogueusecase.New(assistantProject{}, nil, nil, 0, nil, nil)
+		router, token, _ := newAssistantHTTP(t, svc, "dialogue:write")
+		resp := assistantRequest(t.Context(), router, token, http.MethodPost, "/api/assistant/turn/stream?project_id=%20%20", assistantTurnBody)
+		if resp.Code != http.StatusBadRequest {
+			t.Fatalf("whitespace project_id status = %d, want 400, body = %s", resp.Code, resp.Body.String())
+		}
+	})
+
+	t.Run("partialTurnResult emits complete frame", func(t *testing.T) {
+		svc := assistantService{stream: func(_ context.Context, _, _ string, _ dialoguedto.TurnInput, emit func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
+			emit(dialoguedto.StreamEvent{Type: dialoguedto.StreamEventReady})
+			emit(dialoguedto.StreamEvent{Type: dialoguedto.StreamEventToolCallCompleted, ToolCall: &dialoguedto.ToolCall{Name: "orbit_deploy", ArgumentsJSON: `{}`, ResultJSON: `{"ok":true}`}})
+			return dialoguedto.TurnResult{Message: "The AI assistant stopped before a final model response: Service unavailable."}, nil
+		}}
+		router, token, _ := newAssistantHTTP(t, svc, "dialogue:write")
+		resp := assistantRequest(t.Context(), router, token, http.MethodPost, assistantStreamPath, assistantTurnBody)
+		events := assistantEvents(t, resp)
+		if len(events) != 3 || events[2].Type != "complete" || !strings.Contains(events[2].Message, "stopped before a final model response") {
+			t.Fatalf("partial result SSE events = %v", events)
+		}
+	})
+
+	t.Run("caller deadline exceeded stops quietly without error log", func(t *testing.T) {
+		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(time.Hour))
+		defer cancel()
+		deadlineCtx, deadlineCancel := context.WithTimeout(ctx, 10*time.Millisecond)
+		defer deadlineCancel()
+		svc := assistantService{stream: func(callCtx context.Context, _, _ string, _ dialoguedto.TurnInput, emit func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
+			emit(dialoguedto.StreamEvent{Type: dialoguedto.StreamEventReady})
+			<-callCtx.Done()
+			return dialoguedto.TurnResult{}, callCtx.Err()
+		}}
+		router, token, logs := newAssistantHTTP(t, svc, "dialogue:write")
+		resp := assistantRequest(deadlineCtx, router, token, http.MethodPost, assistantStreamPath, assistantTurnBody)
+		if events := assistantEvents(t, resp); len(events) != 1 || events[0].Type != "ready" || logs.Len() != 0 {
+			t.Fatalf("deadline stream events = %v, logs = %s", events, logs.String())
+		}
+	})
+}
+
 type assistantService struct {
 	dialogueusecase.Service
+	list   func(context.Context, string, string) ([]dialoguedto.Conversation, error)
 	stream func(context.Context, string, string, dialoguedto.TurnInput, func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error)
 	detail func(context.Context, string, string, string) (dialoguedto.ConversationDetail, error)
+	delete func(context.Context, string, string, string) error
+}
+
+func (s assistantService) ListConversations(ctx context.Context, actor, project string) ([]dialoguedto.Conversation, error) {
+	return s.list(ctx, actor, project)
 }
 
 func (s assistantService) CompleteTurnWithProgress(ctx context.Context, actor, project string, input dialoguedto.TurnInput, emit func(dialoguedto.StreamEvent)) (dialoguedto.TurnResult, error) {
@@ -148,6 +253,10 @@ func (s assistantService) CompleteTurnWithProgress(ctx context.Context, actor, p
 
 func (s assistantService) Conversation(ctx context.Context, actor, project, id string) (dialoguedto.ConversationDetail, error) {
 	return s.detail(ctx, actor, project, id)
+}
+
+func (s assistantService) DeleteConversation(ctx context.Context, actor, project, id string) error {
+	return s.delete(ctx, actor, project, id)
 }
 
 type assistantProject struct{ repository.ProjectReader }

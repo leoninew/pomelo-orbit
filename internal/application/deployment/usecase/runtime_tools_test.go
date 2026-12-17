@@ -125,3 +125,36 @@ func TestRuntimeStabilityRejectsIncreasingRestartCount(t *testing.T) {
 		}
 	})
 }
+
+func TestRuntimeNetworkInspectAvoidsNPlusOneAcrossMultipleContainers(t *testing.T) {
+	service, inspector, target := newRuntimeInspectionService()
+	workspace := &sessionCountingWorkspace{workspaceFake: &workspaceFake{hasServiceDir: true}}
+	service.runtime = workspace
+	inspector.observation = deploymentport.ContainerObservation{
+		Containers: []deploymentdto.RuntimeContainer{
+			{Id: "c1", Service: "web", State: "running"},
+			{Id: "c2", Service: "worker", State: "running"},
+		},
+	}
+	inspector.inspections = []deploymentport.ContainerInspection{
+		{Networks: []string{"demo-default_frontend"}, State: "running"},
+		{Networks: []string{"demo-default_backend"}, State: "running"},
+	}
+
+	network, err := service.RuntimeNetworkInspect(context.Background(), target, "backend")
+	if err != nil || network.Data != "network diagnostics" {
+		t.Fatalf("RuntimeNetworkInspect = %+v err=%v", network, err)
+	}
+	if workspace.sessionsOpened != 1 || workspace.sessionsClosed != 1 {
+		t.Fatalf("sessions = (%d, %d), want (1, 1)", workspace.sessionsOpened, workspace.sessionsClosed)
+	}
+	if workspace.dirChecks != 1 {
+		t.Fatalf("ServiceDirExists calls = %d, want 1", workspace.dirChecks)
+	}
+	if len(inspector.scopes) != 1 {
+		t.Fatalf("Containers calls = %d, want 1 (no N+1 compose ps)", len(inspector.scopes))
+	}
+	if len(inspector.inspected) != 2 {
+		t.Fatalf("inspected containers = %v, want 2", inspector.inspected)
+	}
+}

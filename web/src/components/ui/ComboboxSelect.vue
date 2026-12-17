@@ -13,14 +13,18 @@
         widthClass,
         disabled ? 'cursor-not-allowed opacity-60' : '',
         invalid ? 'app-input-error' : '',
+        $attrs.class as HTMLAttributes['class'],
       ]"
+      :style="$attrs.style as StyleValue"
     >
       <ComboboxInput
         ref="input"
         v-model="searchTerm"
+        v-bind="inputAttrs"
         :display-value="displayValue"
-        :placeholder="placeholder"
+        :placeholder="resolvedPlaceholder"
         :disabled="disabled"
+        :aria-invalid="invalid ? 'true' : undefined"
         class="min-w-0 grow bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
         @input="handleSearchInput"
         @compositionend="handleSearchCompositionEnd"
@@ -35,9 +39,10 @@
         <button
           type="button"
           class="text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed"
+          :aria-label="t('common.toggleOptions')"
           :disabled="disabled"
         >
-          <ChevronDown class="size-4" />
+          <ChevronDown class="size-4" aria-hidden="true" />
         </button>
       </ComboboxTrigger>
     </ComboboxAnchor>
@@ -49,7 +54,7 @@
         :side-offset="4"
       >
         <ComboboxEmpty v-if="!loading" class="px-3 py-2 text-sm text-muted-foreground">
-          {{ emptyText }}
+          {{ resolvedEmptyText }}
         </ComboboxEmpty>
         <ComboboxItem
           v-for="option in options"
@@ -73,10 +78,12 @@
             </AppTruncatedText>
           </span>
           <ComboboxItemIndicator>
-            <Check class="size-4 shrink-0 text-primary" />
+            <Check class="size-4 shrink-0 text-primary" aria-hidden="true" />
           </ComboboxItemIndicator>
         </ComboboxItem>
-        <div v-if="loading" class="px-3 py-2 text-sm text-muted-foreground">加载中...</div>
+        <div v-if="loading" class="px-3 py-2 text-sm text-muted-foreground">
+          {{ t('common.loading') }}
+        </div>
         <button
           v-if="hasMore && !loading"
           type="button"
@@ -84,7 +91,7 @@
           @pointerdown.prevent
           @click.stop="emit('load-more')"
         >
-          加载更多
+          {{ t('common.loadMore') }}
         </button>
       </ComboboxContent>
     </ComboboxPortal>
@@ -93,7 +100,7 @@
 
 <script setup lang="ts">
   import { Check, ChevronDown } from '@lucide/vue';
-  import { computed, ref, watch } from 'vue';
+  import { computed, ref, useAttrs, watch, type HTMLAttributes, type StyleValue } from 'vue';
   import { useI18n } from 'vue-i18n';
   import AppClearButton from '@/components/ui/AppClearButton.vue';
   import {
@@ -118,6 +125,8 @@
     disabled?: boolean;
   }
 
+  defineOptions({ inheritAttrs: false });
+
   const props = withDefaults(
     defineProps<{
       modelValue?: ComboboxOptionValue;
@@ -133,9 +142,7 @@
       hasMore?: boolean;
     }>(),
     {
-      placeholder: '请选择',
       disabled: false,
-      emptyText: '暂无数据',
       portal: true,
       widthClass: 'w-full',
       invalid: false,
@@ -151,10 +158,17 @@
     'load-more': [];
   }>();
 
+  const attrs = useAttrs();
   const { t } = useI18n();
   const input = ref<InstanceType<typeof ComboboxInput>>();
   const open = ref(false);
   const searchTerm = ref('');
+
+  const inputAttrs = computed(() =>
+    Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'class' && key !== 'style'))
+  );
+  const resolvedPlaceholder = computed(() => props.placeholder ?? t('common.pleaseSelect'));
+  const resolvedEmptyText = computed(() => props.emptyText ?? t('common.noData'));
 
   function displayValue(value: unknown) {
     const option = props.options.find((item) => item.value === value);
@@ -164,9 +178,9 @@
   const selectedLabel = computed(() => displayValue(props.modelValue));
 
   watch(
-    selectedLabel,
-    (label) => {
-      if (!open.value) {
+    [selectedLabel, open],
+    ([label, isOpen]) => {
+      if (!isOpen) {
         searchTerm.value = label;
       }
     },

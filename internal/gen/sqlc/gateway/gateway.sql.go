@@ -7,7 +7,6 @@ package gateway
 
 import (
 	"context"
-	"database/sql"
 	"time"
 )
 
@@ -76,7 +75,7 @@ func (q *Queries) GatewayConfigByApplication(ctx context.Context, applicationID 
 }
 
 const gatewayRuntimeServiceCode = `-- name: GatewayRuntimeServiceCode :one
-SELECT code, deployment_directory, directory_target_revision, runtime_directory, runtime_target_revision
+SELECT code, runtime_directory, runtime_target_revision
 FROM service
 WHERE application_id = ?
 ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END,
@@ -86,23 +85,15 @@ LIMIT 1
 `
 
 type GatewayRuntimeServiceCodeRow struct {
-	Code                    string `db:"code"`
-	DeploymentDirectory     string `db:"deployment_directory"`
-	DirectoryTargetRevision int64  `db:"directory_target_revision"`
-	RuntimeDirectory        string `db:"runtime_directory"`
-	RuntimeTargetRevision   int64  `db:"runtime_target_revision"`
+	Code                  string `db:"code"`
+	RuntimeDirectory      string `db:"runtime_directory"`
+	RuntimeTargetRevision int64  `db:"runtime_target_revision"`
 }
 
 func (q *Queries) GatewayRuntimeServiceCode(ctx context.Context, applicationID string) (GatewayRuntimeServiceCodeRow, error) {
 	row := q.db.QueryRowContext(ctx, gatewayRuntimeServiceCode, applicationID)
 	var i GatewayRuntimeServiceCodeRow
-	err := row.Scan(
-		&i.Code,
-		&i.DeploymentDirectory,
-		&i.DirectoryTargetRevision,
-		&i.RuntimeDirectory,
-		&i.RuntimeTargetRevision,
-	)
+	err := row.Scan(&i.Code, &i.RuntimeDirectory, &i.RuntimeTargetRevision)
 	return i, err
 }
 
@@ -202,56 +193,7 @@ func (q *Queries) InsertGatewayVersionBinding(ctx context.Context, arg InsertGat
 	return err
 }
 
-const listGatewayApplications = `-- name: ListGatewayApplications :many
-SELECT a.id, a.project_id, a.name, a.code, a.kind, a.created_at, a.updated_at
-FROM application a
-INNER JOIN gateway_config gc ON gc.application_id = a.id
-WHERE a.project_id = ?
-ORDER BY a.id DESC
-`
-
-type ListGatewayApplicationsRow struct {
-	Id        string         `db:"id"`
-	ProjectId sql.NullString `db:"project_id"`
-	Name      string         `db:"name"`
-	Code      string         `db:"code"`
-	Kind      string         `db:"kind"`
-	CreatedAt time.Time      `db:"created_at"`
-	UpdatedAt time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ListGatewayApplications(ctx context.Context, projectID sql.NullString) ([]ListGatewayApplicationsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGatewayApplications, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGatewayApplicationsRow
-	for rows.Next() {
-		var i ListGatewayApplicationsRow
-		if err := rows.Scan(
-			&i.Id,
-			&i.ProjectId,
-			&i.Name,
-			&i.Code,
-			&i.Kind,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const updateGatewayConfig = `-- name: UpdateGatewayConfig :exec
+const updateGatewayConfig = `-- name: UpdateGatewayConfig :execrows
 UPDATE gateway_config
 SET rest_api_url = ?, rest_api_host_url = ?, rest_ready_timeout_seconds = ?,
     internal_domain = ?, external_domain = ?, default_entrypoint = ?, tls_mode = ?, acme_profile = ?, acme_email = ?,
@@ -274,8 +216,8 @@ type UpdateGatewayConfigParams struct {
 	ApplicationId           string    `db:"application_id"`
 }
 
-func (q *Queries) UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConfigParams) error {
-	_, err := q.db.ExecContext(ctx, updateGatewayConfig,
+func (q *Queries) UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConfigParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateGatewayConfig,
 		arg.RestApiUrl,
 		arg.RestApiHostUrl,
 		arg.RestReadyTimeoutSeconds,
@@ -289,5 +231,8 @@ func (q *Queries) UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConf
 		arg.UpdatedAt,
 		arg.ApplicationId,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

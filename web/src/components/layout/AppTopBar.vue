@@ -9,7 +9,8 @@
     >
       <img
         src="/logo-128.png"
-        alt="Pomelo Orbit Logo"
+        alt=""
+        aria-hidden="true"
         class="app-brand-image size-7"
         width="28"
         height="28"
@@ -66,12 +67,13 @@
     >
       <ToolbarButton
         class="app-topbar-tool inline-flex size-9 items-center justify-center rounded-md outline-none transition-colors"
-        :aria-label="t('theme.' + theme)"
+        :aria-label="themeLabel"
+        :title="themeLabel"
         @click="cycleTheme"
       >
-        <Monitor v-if="theme === 'system'" class="size-4" />
-        <Sun v-else-if="theme === 'light'" class="size-4" />
-        <Moon v-else class="size-4" />
+        <Monitor v-if="theme === 'system'" class="size-4" aria-hidden="true" />
+        <Sun v-else-if="theme === 'light'" class="size-4" aria-hidden="true" />
+        <Moon v-else class="size-4" aria-hidden="true" />
       </ToolbarButton>
       <ToolbarButton
         class="app-topbar-tool inline-flex h-9 min-w-12 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none transition-colors"
@@ -79,18 +81,17 @@
         :title="switchLocaleLabel"
         @click="toggleLocale"
       >
-        <Languages class="size-4" />
+        <Languages class="size-4" aria-hidden="true" />
         <span>{{ nextLocaleShortName }}</span>
       </ToolbarButton>
     </ToolbarRoot>
 
     <span class="app-topbar-divider hidden md:block" aria-hidden="true" />
 
-    <DropdownMenuRoot>
+    <DropdownMenuRoot @update:open="handleProjectMenuOpenChange">
       <DropdownMenuTrigger
         class="app-project-switcher ml-1 flex max-w-44 cursor-pointer items-center gap-2 rounded-md outline-none transition-colors md:ml-0 md:max-w-56"
         :aria-label="t('app.projectMenuAria', { project: activeProjectLabel })"
-        @click="handleProjectMenuOpen"
       >
         <span
           class="app-project-switcher-badge inline-flex size-5 shrink-0 items-center justify-center rounded"
@@ -100,7 +101,7 @@
         <AppTruncatedText :text="activeProjectLabel" class="text-sm" as-child>
           <span>{{ activeProjectLabel }}</span>
         </AppTruncatedText>
-        <ChevronDown class="app-project-switcher-caret size-4 shrink-0" />
+        <ChevronDown class="app-project-switcher-caret size-4 shrink-0" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent
@@ -111,11 +112,22 @@
           <div v-if="projectStore.loading" class="px-3 py-2 text-sm text-muted-foreground">
             {{ t('common.loading') }}
           </div>
+          <div
+            v-else-if="projectLoadError"
+            class="flex flex-col items-start gap-2 px-3 py-2 text-sm text-destructive"
+            role="alert"
+          >
+            <span>{{ projectLoadError }}</span>
+            <button type="button" class="app-button" @click.stop="retryLoadProjects">
+              {{ t('common.retry') }}
+            </button>
+          </div>
           <template v-else>
             <DropdownMenuItem
               v-for="project in projectStore.activeProjects"
               :key="project.id"
               class="app-option-item justify-start gap-2"
+              :disabled="switchingProject"
               :data-selected="project.id === projectStore.activeProjectId ? '' : undefined"
               @select="handleSwitchProject(project.id)"
             >
@@ -126,6 +138,7 @@
               <Check
                 v-if="project.id === projectStore.activeProjectId"
                 class="size-4 shrink-0 text-primary"
+                aria-hidden="true"
               />
             </DropdownMenuItem>
             <div
@@ -155,7 +168,7 @@
     Sun,
     Workflow,
   } from '@lucide/vue';
-  import { computed, type Component } from 'vue';
+  import { computed, onBeforeUnmount, ref, type Component } from 'vue';
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
@@ -184,6 +197,7 @@
     ToolbarButton,
     ToolbarRoot,
   } from 'reka-ui';
+  import { isAbortError } from './passwordChangeForm';
 
   const props = defineProps<{
     currentModule: PrimaryNavigationKey | null;
@@ -196,9 +210,16 @@
   const { t, locale } = useI18n({ useScope: 'global' });
   const toast = useToast();
 
+  const projectLoadError = ref('');
+  const switchingProject = ref(false);
+  let active = true;
+  let projectsAbort: AbortController | undefined;
+
   const activeProjectLabel = computed(
     () => projectStore.activeProjectName ?? t('project.noProjects')
   );
+
+  const themeLabel = computed(() => t(`theme.${theme.value}`));
 
   const localizedPrimaryNavigation = computed(() =>
     resolvePrimaryNavigation({
@@ -233,20 +254,44 @@
     return props.currentModule === moduleKey;
   }
 
-  async function handleProjectMenuOpen() {
-    if (projectStore.projects.length === 0 && !projectStore.loading) {
-      try {
-        await projectStore.fetchProjects();
-      } catch (error: unknown) {
-        toast.error(error instanceof Error ? error.message : '加载项目列表失败');
+  async function loadProjects() {
+    if (projectStore.loading) {
+      return;
+    }
+    projectLoadError.value = '';
+    projectsAbort?.abort();
+    const controller = new AbortController();
+    projectsAbort = controller;
+    try {
+      await projectStore.fetchProjects(controller.signal);
+    } catch (error: unknown) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
+      projectLoadError.value =
+        error instanceof Error && error.message ? error.message : t('project.loadFailed');
+    } finally {
+      if (projectsAbort === controller) {
+        projectsAbort = undefined;
       }
     }
   }
 
+  function handleProjectMenuOpenChange(open: boolean) {
+    if (open && (projectStore.projects.length === 0 || projectLoadError.value)) {
+      void loadProjects();
+    }
+  }
+
+  function retryLoadProjects() {
+    void loadProjects();
+  }
+
   async function handleSwitchProject(projectId: string) {
-    if (projectId === projectStore.activeProjectId) {
+    if (switchingProject.value || projectId === projectStore.activeProjectId) {
       return;
     }
+    switchingProject.value = true;
     const current = router.currentRoute.value;
     try {
       if (isProjectInitializationPath(current.path)) {
@@ -262,7 +307,22 @@
       projectStore.setActiveProject(projectId);
       router.go(0);
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : t('project.loadFailed'));
+      if (!active) {
+        return;
+      }
+      toast.error(
+        error instanceof Error && error.message ? error.message : t('project.loadFailed')
+      );
+    } finally {
+      if (active) {
+        switchingProject.value = false;
+      }
     }
   }
+
+  onBeforeUnmount(() => {
+    active = false;
+    projectsAbort?.abort();
+    projectsAbort = undefined;
+  });
 </script>

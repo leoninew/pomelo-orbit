@@ -73,4 +73,9 @@ describe('MCPAccessTokenValue', () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(root.textContent?.trim()).toBe('orbi********mple');
   });
+
+  it('fully masks short token values without leaking plaintext characters', () => {
+    const root = mount('short');
+    expect(root.textContent?.trim()).toBe('********');
+  });
 });

@@ -15,6 +15,7 @@ import (
 
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewayport "github.com/leoninew/pomelo-orbit/internal/application/gateway/port"
+	servicesvc "github.com/leoninew/pomelo-orbit/internal/application/service/usecase"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
@@ -224,14 +225,18 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 	}
 	removeSeededGateway(t, database)
 	seedGatewayFactoryEnvironment(t, database)
+	projects := projectrepo.NewRepository(database)
 	applications := applicationrepo.NewRepository(database)
+	services := servicerepo.NewRepository(database)
+	deployments := deploymentrepo.NewRepository(database)
 	service := New(
-		projectrepo.NewRepository(database),
+		projects,
 		environmentrepo.NewRepository(database),
 		applications,
 		failingGatewayConfigStore{GatewayStore: gatewayrepo.NewRepository(database), err: errors.New("gateway config write failed")},
-		servicerepo.NewRepository(database),
-		deploymentrepo.NewRepository(database),
+		services,
+		deployments,
+		servicesvc.New(projects, applications, services, deployments),
 		databasetx.NewTransactionRunner(database),
 	).WithStaticConfigPath(testTraefikConfigPath)
 
@@ -239,7 +244,7 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected gateway creation failure")
 	}
-	if _, err := applications.ApplicationByCode(context.Background(), gatewayFactoryProjectId, managedGatewayCode); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := applications.ApplicationByProjectAndCode(context.Background(), gatewayFactoryProjectId, managedGatewayCode); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("gateway application survived failed factory: %v", err)
 	}
 }
@@ -300,18 +305,21 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 	}
 	removeSeededGateway(t, database)
 	seedGatewayFactoryEnvironment(t, database)
+	projects := projectrepo.NewRepository(database)
 	applications := applicationrepo.NewRepository(database)
 	services := servicerepo.NewRepository(database)
+	deployments := deploymentrepo.NewRepository(database)
 	if configStore == nil {
 		configStore = gatewayrepo.NewRepository(database)
 	}
 	return New(
-		projectrepo.NewRepository(database),
+		projects,
 		environmentrepo.NewRepository(database),
 		applications,
 		configStore,
 		services,
-		deploymentrepo.NewRepository(database),
+		deployments,
+		servicesvc.New(projects, applications, services, deployments),
 		databasetx.NewTransactionRunner(database),
 	).WithStaticConfigPath(testTraefikConfigPath), applications, services, database
 }
@@ -376,7 +384,6 @@ func managedGatewayCreateInput() gatewaydto.GatewayCreateInput {
 	tlsMode := "none"
 	timeout := 20
 	return gatewaydto.GatewayCreateInput{
-		ProjectId:               gatewayFactoryProjectId,
 		Code:                    ManagedGatewayCode(),
 		Name:                    ManagedGatewayName(),
 		RestApiUrl:              model.GatewayRestApiContainerUrl,

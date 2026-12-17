@@ -1,3 +1,4 @@
+import type { editor } from 'monaco-editor';
 import {
   computed,
   inject,
@@ -9,14 +10,13 @@ import {
   watch,
 } from 'vue';
 import type { InjectionKey, MaybeRefOrGetter } from 'vue';
-import type { editor } from 'monaco-editor';
 import { logResourceKey, readLogStream } from '@/api/log/log';
 import type { LogResource } from '@/api/log/log';
+import { useToast } from '@/composables/useToast';
 import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
 import { LogBuffer, LogReplayWindow } from '@/utils/log-buffer';
 import type { LogPatch } from '@/utils/log-buffer';
 import { ApiError } from '@/utils/request';
-import { useToast } from '@/composables/useToast';
 
 const BATCH_INTERVAL = 100;
 const CLOSED_CACHE_LIMIT = 4;
@@ -32,6 +32,7 @@ export interface LogState {
   viewState: editor.ICodeEditorViewState | null;
   version: number;
   patch: LogPatch | null;
+  removedLines: number;
   setFollow: (value: boolean) => void;
   saveViewState: (value: editor.ICodeEditorViewState | null) => void;
 }
@@ -47,6 +48,7 @@ class LogSession {
     viewState: null,
     version: 0,
     patch: null,
+    removedLines: 0,
     setFollow: (value) => {
       this.state.follow = value;
     },
@@ -79,14 +81,22 @@ class LogSession {
     this.state.patch = this.buffer.append(this.pending);
     this.pending = '';
     this.state.text = this.buffer.text;
+    this.state.removedLines = this.buffer.removedLines;
     this.state.truncated ||= this.state.patch.removedChars > 0;
-    this.state.version++;
+    this.state.version += 1;
   }
 
   append(text: string) {
+    if (!text) {
+      return;
+    }
     text = this.pendingCR + text;
     this.pendingCR = text.endsWith('\r') ? '\r' : '';
-    this.pending += (this.pendingCR ? text.slice(0, -1) : text).replace(/\r\n|\r/g, '\n');
+    const normalized = (this.pendingCR ? text.slice(0, -1) : text).replace(/\r\n|\r/g, '\n');
+    if (!normalized) {
+      return;
+    }
+    this.pending += normalized;
     if (!this.timer) {
       this.timer = setTimeout(() => this.flush(), BATCH_INTERVAL);
     }
@@ -96,6 +106,7 @@ class LogSession {
     this.controller?.abort();
     this.controller = undefined;
     clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
     this.flush();
     if (!this.complete && this.state.status !== 'error') {
       this.state.status = 'closed';
@@ -193,8 +204,9 @@ class LogSession {
         follow: true,
         viewState: null,
         patch: null,
+        removedLines: 0,
       });
-      this.state.version++;
+      this.state.version += 1;
     }
     if (this.complete) {
       return;
@@ -216,7 +228,11 @@ class LogSession {
             failureNotified = false;
           }
         });
-        if (this.complete || controller.signal.aborted) {
+        if (controller.signal.aborted || this.controller !== controller) {
+          return;
+        }
+        if (this.complete) {
+          this.controller = undefined;
           return;
         }
         throw new ApiError(
@@ -232,7 +248,8 @@ class LogSession {
         }
         this.flush();
         const apiError = error instanceof ApiError ? error : undefined;
-        this.invalidated = apiError?.status === 409;
+        this.invalidated =
+          apiError?.status === 409 || (apiError?.status === 400 && Boolean(this.cursor));
         if (!failureNotified) {
           this.toast.error(error instanceof Error ? error.message : 'Log read failed');
           failureNotified = true;
@@ -244,6 +261,7 @@ class LogSession {
           (!apiError.status || apiError.status === 429 || apiError.status >= 500);
         if (!retryable) {
           this.state.status = 'error';
+          this.controller = undefined;
           return;
         }
         this.state.status = 'reconnecting';
@@ -251,7 +269,13 @@ class LogSession {
           1000 * 2 ** attempts++ * (0.9 + Math.random() * 0.2),
           MAX_RETRY_DELAY
         );
-        this.retryTimer = setTimeout(() => void connect(), delay);
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = undefined;
+          if (controller.signal.aborted || this.controller !== controller) {
+            return;
+          }
+          void connect();
+        }, delay);
       }
     };
     void connect();

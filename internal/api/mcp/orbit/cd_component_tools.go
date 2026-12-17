@@ -16,7 +16,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.deps.Application.DeleteVersionComponent(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId); err != nil {
+		if err := c.deps.Application.DeleteVersionComponent(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId); err != nil {
 			return nil, err
 		}
 		return writeResult("delete_version_component", map[string]string{"version_id": input.VersionId, "component_id": input.ComponentId}, nil), nil
@@ -29,7 +29,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.CreateVersionComponent(ctx, c.deps.ActorUserId, projectId, input.VersionId, componentInput(input.Component))
+		component, err := c.deps.Application.CreateVersionComponent(ctx, c.actorUserId(), projectId, input.VersionId, componentInput(input.Component))
 		if err != nil {
 			return nil, err
 		}
@@ -51,7 +51,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 			return nil, err
 		}
 		restartPolicy := input.RestartPolicy
-		component, err := c.deps.Application.UpdateVersionComponentBasic(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentBasicUpdateInput{Name: input.Name, Image: input.Image, Entrypoint: input.Entrypoint, Command: input.Command, PullPolicy: input.PullPolicy, RestartPolicy: &restartPolicy})
+		component, err := c.deps.Application.UpdateVersionComponentBasic(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentBasicUpdateInput{Name: input.Name, Image: input.Image, Entrypoint: input.Entrypoint, Command: input.Command, PullPolicy: input.PullPolicy, RestartPolicy: &restartPolicy})
 		if err != nil {
 			return nil, err
 		}
@@ -68,7 +68,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentIdentity(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentIdentityUpdateInput{User: input.User, GroupAdd: input.GroupAdd})
+		component, err := c.deps.Application.UpdateVersionComponentIdentity(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentIdentityUpdateInput{User: input.User, GroupAdd: input.GroupAdd})
 		if err != nil {
 			return nil, err
 		}
@@ -84,7 +84,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentRuntime(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentRuntimeUpdateInput{Healthcheck: healthcheckInput(input.Healthcheck)})
+		component, err := c.deps.Application.UpdateVersionComponentRuntime(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentRuntimeUpdateInput{Healthcheck: healthcheckInput(input.Healthcheck)})
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +103,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentEndpoints(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentEndpointsUpdateInput{Endpoints: componentEndpointsInput(input.Endpoints)})
+		component, err := c.deps.Application.UpdateVersionComponentEndpoints(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentEndpointsUpdateInput{Endpoints: componentEndpointsInput(input.Endpoints)})
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +119,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentEnv(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentEnvUpdateInput{Env: componentEnvInput(input.Env)})
+		component, err := c.deps.Application.UpdateVersionComponentEnv(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentEnvUpdateInput{Env: componentEnvInput(input.Env)})
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +135,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentMounts(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentMountsUpdateInput{Mounts: componentMountsInput(input.Mounts)})
+		component, err := c.deps.Application.UpdateVersionComponentMounts(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentMountsUpdateInput{Mounts: componentMountsInput(input.Mounts)})
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +151,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentDependencies(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentDependenciesUpdateInput{Dependencies: componentDependenciesInput(input.Dependencies)})
+		component, err := c.deps.Application.UpdateVersionComponentDependencies(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentDependenciesUpdateInput{Dependencies: componentDependenciesInput(input.Dependencies)})
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +167,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentDevices(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentDevicesUpdateInput{Devices: devicesInput(input.Devices)})
+		component, err := c.deps.Application.UpdateVersionComponentDevices(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentDevicesUpdateInput{Devices: devicesInput(input.Devices)})
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +185,7 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		component, err := c.deps.Application.UpdateVersionComponentAdvanced(ctx, c.deps.ActorUserId, projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentAdvancedUpdateInput{Resources: resourcesInput(input.Resources), Tmpfs: tmpfsInput(input.Tmpfs), Ulimits: ulimitsInput(input.Ulimits)})
+		component, err := c.deps.Application.UpdateVersionComponentAdvanced(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentAdvancedUpdateInput{Resources: resourcesInput(input.Resources), Tmpfs: tmpfsInput(input.Tmpfs), Ulimits: ulimitsInput(input.Ulimits)})
 		if err != nil {
 			return nil, err
 		}

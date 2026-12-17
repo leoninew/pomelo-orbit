@@ -227,16 +227,3 @@ func TestResolveMountSpecsRejectsLogicalSourceWithoutComposePrefix(t *testing.T)
 		t.Fatal("controlled file source without ./ must be rejected")
 	}
 }
-
-func TestCountLogicalMountsIncludesControlledFiles(t *testing.T) {
-	items := []ResolvedMount{
-		{SourceType: mountSourceDirectory, ShouldMaterialize: true},
-		{SourceType: mountSourceFile, ShouldMaterialize: false},
-		{SourceType: mountSourceControlledFile, ShouldMaterialize: true},
-		{SourceType: mountSourceNamedVolume},
-	}
-
-	if got, want := countLogicalMounts(items), 2; got != want {
-		t.Fatalf("countLogicalMounts() = %d, want %d", got, want)
-	}
-}

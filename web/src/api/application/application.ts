@@ -38,9 +38,13 @@ export const applicationApi = {
       per_page?: number;
       search?: string;
       kind?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<ApplicationPaginatedResp> {
-    return request.get('/api/application', { params: { project_id: projectId, ...params } });
+    return request.get('/api/application', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   get(projectId: string, id: string): Promise<ApplicationResp> {

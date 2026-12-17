@@ -17,6 +17,7 @@
         :is="toastConfig[toast.type].icon"
         class="mt-0.5 size-5 shrink-0"
         :class="toastConfig[toast.type].iconClass"
+        aria-hidden="true"
       />
       <div class="min-w-0 flex-1">
         <ToastTitle class="text-sm font-normal">
@@ -32,7 +33,7 @@
           class="-mr-1 rounded p-1 opacity-70 transition-opacity hover:opacity-100"
           :aria-label="t('toast.close')"
         >
-          <X class="size-4" />
+          <X class="size-4" aria-hidden="true" />
         </button>
       </ToastClose>
     </ToastRoot>

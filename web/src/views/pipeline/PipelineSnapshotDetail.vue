@@ -9,7 +9,7 @@
         </button>
       </div>
     </div>
-    <AppLoadingState v-if="status === 'loading'" size="section" />
+    <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
     <template v-else-if="snapshot">
       <DetailInfoCard title="冻结的流水线配置">
         <dl class="app-detail-info-grid">
@@ -101,30 +101,36 @@
 
 <script setup lang="ts">
   import { ArrowLeft } from '@lucide/vue';
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { pipelineApi } from '@/api/pipeline/pipeline';
+  import StageDAGView from '@/components/pipeline/StageDAGView.vue';
+  import StageViewTabs from '@/components/pipeline/StageViewTabs.vue';
+  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
-  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
-  import StageViewTabs from '@/components/pipeline/StageViewTabs.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
+  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import { useToast } from '@/composables/useToast';
   import type { PipelineSnapshotResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import { useProjectStore } from '@/stores/project';
   import { formatTime } from '@/utils/time';
-  import StageDAGView from '@/components/pipeline/StageDAGView.vue';
-  import VariableDeclarationsTable from '@/components/pipeline/VariableDeclarationsTable.vue';
 
   const route = useRoute();
   const router = useRouter();
   const projectStore = useProjectStore();
   const toast = useToast();
-  const { status, execute } = useStatusAsync();
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
   const snapshot = ref<PipelineSnapshotResp>();
+  const stagesView = ref<'list' | 'dag'>('list');
+  const snapshotId = computed(() => String(route.params.id || ''));
+
+  let loadRequestSeq = 0;
+  let active = true;
+
   const breadcrumbs = computed(() => {
     const currentSnapshot = snapshot.value;
     if (!currentSnapshot) {
@@ -137,26 +143,59 @@
       },
     ];
   });
-  const stagesView = ref<'list' | 'dag'>('list');
-  const snapshotId = computed(() => String(route.params.id));
+
   function stageName(id: string) {
     return snapshot.value?.stages_snapshot.find((stage) => stage.id === id)?.name || id;
   }
+
   async function fetchSnapshot() {
+    const requestSeq = ++loadRequestSeq;
     const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      await router.push('/pipeline');
+    const currentSnapshotId = snapshotId.value;
+    if (!projectId || !currentSnapshotId) {
+      snapshot.value = undefined;
+      loadStatus.value = 'idle';
       return;
     }
+    loadStatus.value = 'loading';
     try {
-      await execute(async () => {
-        snapshot.value = await pipelineApi.getSnapshot(projectId, snapshotId.value);
-      });
+      const data = await pipelineApi.getSnapshot(projectId, currentSnapshotId);
+      if (
+        !active ||
+        requestSeq !== loadRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        snapshotId.value !== currentSnapshotId
+      ) {
+        return;
+      }
+      snapshot.value = data;
+      loadStatus.value = 'success';
     } catch (reason) {
+      if (
+        !active ||
+        requestSeq !== loadRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        snapshotId.value !== currentSnapshotId
+      ) {
+        return;
+      }
+      loadStatus.value = 'error';
       toast.error(reason instanceof Error ? reason.message : '加载快照失败');
       await router.push('/pipeline');
     }
   }
-  watch(snapshotId, fetchSnapshot);
-  onMounted(fetchSnapshot);
+
+  watch(
+    () => [snapshotId.value, projectStore.activeProjectId] as const,
+    () => {
+      snapshot.value = undefined;
+      void fetchSnapshot();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    active = false;
+    loadRequestSeq += 1;
+  });
 </script>

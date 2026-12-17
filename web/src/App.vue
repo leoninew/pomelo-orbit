@@ -10,32 +10,35 @@
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <!-- Sidebar -->
         <aside
+          :id="sidebarId"
           class="app-sidebar relative flex shrink-0 flex-col overflow-hidden bg-background transition-all duration-200 motion-reduce:transition-none"
-          :class="collapsed ? 'md:w-16' : 'md:w-60'"
-          :data-collapsed="collapsed ? '' : undefined"
+          :class="effectiveCollapsed ? 'md:w-16' : 'md:w-60'"
+          :data-collapsed="effectiveCollapsed ? '' : undefined"
         >
           <AppVerticalNav
             v-if="currentScope"
             :items="sidebarItems"
             :selected-key="selectedKey"
-            :collapsed="collapsed"
+            :collapsed="effectiveCollapsed"
           />
 
           <div
             class="app-sidebar-footer relative mt-auto hidden shrink-0 items-center gap-1 p-3 md:flex"
-            :class="collapsed ? 'flex-col' : ''"
+            :class="effectiveCollapsed ? 'flex-col' : ''"
           >
-            <AppUserMenu :collapsed="collapsed" />
+            <AppUserMenu :collapsed="effectiveCollapsed" />
             <button
               v-if="currentScope"
+              type="button"
               class="app-icon-button shrink-0"
-              :aria-label="t(collapsed ? 'app.expandSidebar' : 'app.collapseSidebar')"
-              :title="t(collapsed ? 'app.expandSidebar' : 'app.collapseSidebar')"
-              :aria-expanded="!collapsed"
+              :aria-label="t(effectiveCollapsed ? 'app.expandSidebar' : 'app.collapseSidebar')"
+              :title="t(effectiveCollapsed ? 'app.expandSidebar' : 'app.collapseSidebar')"
+              :aria-controls="sidebarId"
+              :aria-expanded="!effectiveCollapsed"
               @click="collapsed = !collapsed"
             >
-              <PanelLeftClose v-if="!collapsed" class="size-4" />
-              <PanelLeftOpen v-else class="size-4" />
+              <PanelLeftClose v-if="!effectiveCollapsed" class="size-4" aria-hidden="true" />
+              <PanelLeftOpen v-else class="size-4" aria-hidden="true" />
             </button>
           </div>
         </aside>
@@ -62,7 +65,7 @@
 <script setup lang="ts">
   import '@/styles/workspace.css';
   import { PanelLeftClose, PanelLeftOpen } from '@lucide/vue';
-  import { computed, ref } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';
   import AppToaster from '@/components/ui/AppToaster.vue';
@@ -77,12 +80,40 @@
   } from '@/navigation';
   import { useAuthStore } from '@/stores/auth';
 
+  const DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
+
   const route = useRoute();
   const authStore = useAuthStore();
   const { t } = useI18n({ useScope: 'global' });
   useTheme();
 
+  const sidebarId = useId();
   const collapsed = ref(false);
+  const isDesktop = ref(
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(DESKTOP_MEDIA_QUERY).matches
+      : true
+  );
+  const effectiveCollapsed = computed(() => isDesktop.value && collapsed.value);
+
+  let mediaQueryList: MediaQueryList | undefined;
+  function handleMediaChange(event: MediaQueryListEvent) {
+    isDesktop.value = event.matches;
+  }
+
+  onMounted(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      mediaQueryList = window.matchMedia(DESKTOP_MEDIA_QUERY);
+      isDesktop.value = mediaQueryList.matches;
+      mediaQueryList.addEventListener('change', handleMediaChange);
+    }
+  });
+
+  onBeforeUnmount(() => {
+    mediaQueryList?.removeEventListener('change', handleMediaChange);
+    mediaQueryList = undefined;
+  });
+
   const currentScope = computed(() => getNavigationScope(route.path));
   const selectedKey = computed(() => (route.meta.menuKey as string) ?? '');
   const currentPrimaryModule = computed(() => getPrimaryNavigationKey(route.path));

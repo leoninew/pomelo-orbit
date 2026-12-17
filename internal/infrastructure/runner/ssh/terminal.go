@@ -23,8 +23,12 @@ type terminalSession struct {
 	fingerprint string
 }
 
+func validTerminalSize(columns, rows int) bool {
+	return columns >= 1 && columns <= 500 && rows >= 1 && rows <= 200
+}
+
 func (r *Runtime) StartTerminal(ctx context.Context, target environmentport.Target, columns, rows int) (environmentport.TerminalSession, error) {
-	if columns < 1 || rows < 1 {
+	if !validTerminalSize(columns, rows) {
 		return nil, fmt.Errorf("terminal dimensions are invalid")
 	}
 	var fingerprint string
@@ -75,6 +79,9 @@ func (s *terminalSession) Input() io.WriteCloser { return s.stdin }
 func (s *terminalSession) Output() io.Reader     { return s.output }
 
 func (s *terminalSession) Resize(columns, rows int) error {
+	if !validTerminalSize(columns, rows) {
+		return fmt.Errorf("terminal dimensions are invalid")
+	}
 	return s.session.WindowChange(rows, columns)
 }
 

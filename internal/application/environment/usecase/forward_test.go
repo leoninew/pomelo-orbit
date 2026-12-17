@@ -42,13 +42,13 @@ func (r *forwardRunnerFake) Close() error {
 	return nil
 }
 
-func newForwardTest(t *testing.T) (*ForwardService, *probeEnvironmentStore, *terminalProjectReader, *forwardRunnerFake) {
+func newForwardTest(t *testing.T) (*ForwardService, *memoryEnvironmentStore, *terminalProjectReader, *forwardRunnerFake) {
 	t.Helper()
 	environment, access := readyTargetEnvironment()
 	environment.Code = "project"
 	access.SSH.HostKeyFingerprint = ""
 	access.LastProbeStatus = nil
-	store := &probeEnvironmentStore{environment: environment, access: access}
+	store := &memoryEnvironmentStore{environment: environment, access: access}
 	projects := &terminalProjectReader{member: true}
 	environments := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})

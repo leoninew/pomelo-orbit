@@ -52,8 +52,8 @@ func pipelineStageRunResponse(item model.PipelineStageRun) *pipelinerunv1.Pipeli
 	return &pipelinerunv1.PipelineStageRunResp{Id: item.Id, PipelineRunId: item.PipelineRunId, StageId: item.StageId, StageName: item.StageName, Status: item.Status, StartedAt: transport.FormatOptionalTime(item.StartedAt), FinishedAt: transport.FormatOptionalTime(item.FinishedAt), ExitCode: transport.OptionalInt32(item.ExitCode), ErrorMessage: item.ErrorMessage}
 }
 
-func artifactResponse(item model.RegistryArtifact) pipelinerunv1.ArtifactResp {
-	return pipelinerunv1.ArtifactResp{
+func artifactResponse(item model.RegistryArtifact) *pipelinerunv1.ArtifactResp {
+	return &pipelinerunv1.ArtifactResp{
 		Id:                    item.Id,
 		ProjectId:             item.ProjectId,
 		StorageType:           item.StorageType,
@@ -88,8 +88,8 @@ func artifactResponse(item model.RegistryArtifact) pipelinerunv1.ArtifactResp {
 	}
 }
 
-func pipelineRunOutputResponse(item model.PipelineRunOutput) pipelinerunv1.PipelineRunOutputResp {
-	return pipelinerunv1.PipelineRunOutputResp{
+func pipelineRunOutputResponse(item model.PipelineRunOutput) *pipelinerunv1.PipelineRunOutputResp {
+	return &pipelinerunv1.PipelineRunOutputResp{
 		Id:              item.Id,
 		PipelineRunId:   item.PipelineRunId,
 		RepositoryId:    item.RepositoryId,

@@ -9,7 +9,7 @@
 
     <AppLoadingState v-if="loading && !status" size="section" />
     <section v-else-if="loadError" class="app-surface space-y-4 p-6" aria-live="polite">
-      <p class="text-sm text-destructive">{{ loadError }}</p>
+      <p class="text-sm text-destructive" role="alert">{{ loadError }}</p>
       <button type="button" class="app-button" @click="reloadStatus">
         {{ t('common.retry') }}
       </button>
@@ -33,9 +33,7 @@
             :completed="
               item.key === 'probe' ? probeStatus === 'succeeded' : item.step < progressStep
             "
-            :disabled="
-              item.step > progressStep || (item.step === 3 && environmentHasUnsavedChanges)
-            "
+            :disabled="isStepDisabled(item.step)"
             class="group"
           >
             <div class="flex min-w-0 items-start gap-3">
@@ -47,9 +45,7 @@
                     : state === 'completed'
                       ? 'border-[var(--workspace-brand-border)] bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]'
                       : 'border-border bg-background text-muted-foreground',
-                  item.step > progressStep || (item.step === 3 && environmentHasUnsavedChanges)
-                    ? 'opacity-60'
-                    : 'hover:border-primary/60',
+                  isStepDisabled(item.step) ? 'opacity-60' : 'hover:border-primary/60',
                 ]"
               >
                 <StepperIndicator class="inline-flex size-4 items-center justify-center">
@@ -70,7 +66,7 @@
             </div>
             <StepperSeparator
               v-if="item.step < stepItems.length"
-              class="ml-[1.125rem] my-2 h-7 w-px"
+              class="my-2 ml-[1.125rem] h-7 w-px"
               :class="item.step < progressStep ? 'bg-primary' : 'bg-border'"
             />
           </StepperItem>
@@ -131,409 +127,37 @@
             </div>
           </form>
 
-          <section
+          <InitializationStepProbe
             v-else-if="currentStep === 'probe'"
-            class="space-y-5"
-            aria-labelledby="initialization-probe-checklist-heading"
-          >
-            <div class="space-y-3">
-              <h2 id="initialization-probe-checklist-heading" class="app-detail-section-title">
-                {{ t('project.initialization.probeChecklistTitle') }}
-              </h2>
-              <div class="overflow-hidden rounded-lg border border-border">
-                <ul class="divide-y divide-border">
-                  <li
-                    v-for="(item, index) in probeChecks"
-                    :key="item.key"
-                    class="flex items-center gap-3 px-4 py-3 sm:px-5"
-                  >
-                    <div
-                      class="flex size-7 shrink-0 items-center justify-center rounded-full"
-                      :class="probeCheckIconClass(index)"
-                    >
-                      <LoaderCircle
-                        v-if="probeCheckState(index) === 'checking'"
-                        class="size-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <CheckCircle2
-                        v-else-if="probeCheckState(index) === 'success'"
-                        class="size-4"
-                        aria-hidden="true"
-                      />
-                      <CircleDashed v-else class="size-4" aria-hidden="true" />
-                    </div>
-                    <span class="min-w-0 flex-1 text-sm text-foreground">
-                      {{ item.label }}
-                    </span>
-                    <span class="text-sm text-muted-foreground">
-                      {{ probeCheckStateLabel(index) }}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
+            :target-type="environmentForm.targetType"
+            :platform="environmentForm.platform"
+            :probe-status="probeStatus"
+            :probe-diagnostic="probeDiagnostic"
+            :probe-last-run="probeLastRun"
+            :environment-submit-error="environmentSubmitError"
+            :operating="operating"
+            :is-probing="activeOperation === 'probing'"
+            :ci-return-to="ciReturnTo"
+            :can-continue-to-gateway="canContinueToGateway"
+            @probe="probeEnvironment"
+            @continue-ci="navigateToCiReturn"
+            @next="selectStep(3)"
+          />
 
-            <hr class="border-border" />
-
-            <p
-              v-if="probeStatus === 'failed' && probeDiagnostic"
-              class="app-field-error"
-              role="alert"
-            >
-              {{ probeDiagnostic }}
-            </p>
-            <p v-else-if="probeStatus === 'succeeded'" class="text-sm text-muted-foreground">
-              {{ t('project.initialization.probeLastRun') }}:
-              <span class="text-foreground">{{ formatTime(probeLastRun) }}</span>
-            </p>
-            <p v-if="environmentSubmitError" class="app-field-error" role="alert">
-              {{ environmentSubmitError }}
-            </p>
-
-            <div class="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                class="app-button"
-                :disabled="operating"
-                :aria-busy="activeOperation === 'probing'"
-                @click="probeEnvironment"
-              >
-                <LoaderCircle
-                  v-if="activeOperation === 'probing'"
-                  class="size-4 animate-spin"
-                  aria-hidden="true"
-                />
-                {{
-                  activeOperation === 'probing'
-                    ? t('project.initialization.probing')
-                    : t('project.initialization.probe')
-                }}
-              </button>
-              <button
-                v-if="ciReturnTo && canContinueToGateway"
-                type="button"
-                class="app-button"
-                :disabled="operating"
-                @click="router.push(ciReturnTo)"
-              >
-                {{ t('project.initialization.continueCI') }}
-              </button>
-              <button
-                type="button"
-                class="app-button-primary"
-                :disabled="operating || !canContinueToGateway"
-                @click="selectStep(3)"
-              >
-                {{ t('project.initialization.next') }}
-                <ArrowRight class="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          </section>
-
-          <form v-else class="space-y-8" novalidate @submit.prevent="createGateway">
-            <section class="space-y-4" aria-labelledby="initialization-gateway-control-plane">
-              <h2 id="initialization-gateway-control-plane" class="app-detail-section-title">
-                {{ t('gateway.sections.controlPlane') }}
-              </h2>
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-image">
-                    {{ t('gateway.fields.image') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-image"
-                    :model-value="gatewayForm.initial_component_image"
-                    type="text"
-                    :class="gatewayErrors.initial_component_image ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.initial_component_image ? 'true' : undefined"
-                    @input="
-                      updateGatewayField(
-                        'initial_component_image',
-                        ($event.target as HTMLInputElement).value
-                      )
-                    "
-                  />
-                  <p
-                    v-if="gatewayErrors.initial_component_image"
-                    class="app-field-error"
-                    role="alert"
-                  >
-                    {{ gatewayValidationMessage('initial_component_image') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-rest-api-url">
-                    {{ t('gateway.fields.restApiUrl') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-rest-api-url"
-                    :model-value="gatewayForm.rest_api_url"
-                    type="url"
-                    :class="gatewayErrors.rest_api_url ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.rest_api_url ? 'true' : undefined"
-                    @input="
-                      updateGatewayField('rest_api_url', ($event.target as HTMLInputElement).value)
-                    "
-                  />
-                  <p v-if="gatewayErrors.rest_api_url" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('rest_api_url') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5">
-                  <label
-                    class="app-field-label block"
-                    for="initialization-gateway-rest-api-host-url"
-                  >
-                    {{ t('gateway.fields.restApiHostUrl') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-rest-api-host-url"
-                    :model-value="gatewayForm.rest_api_host_url"
-                    type="url"
-                    :class="gatewayErrors.rest_api_host_url ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.rest_api_host_url ? 'true' : undefined"
-                    @input="
-                      updateGatewayField(
-                        'rest_api_host_url',
-                        ($event.target as HTMLInputElement).value
-                      )
-                    "
-                  />
-                  <p v-if="gatewayErrors.rest_api_host_url" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('rest_api_host_url') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-timeout">
-                    {{ t('gateway.fields.restReadyTimeout') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-timeout"
-                    :model-value="gatewayForm.rest_ready_timeout_seconds"
-                    type="number"
-                    min="1"
-                    max="300"
-                    :class="gatewayErrors.rest_ready_timeout_seconds ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.rest_ready_timeout_seconds ? 'true' : undefined"
-                    @input="
-                      updateGatewayField(
-                        'rest_ready_timeout_seconds',
-                        ($event.target as HTMLInputElement).value
-                      )
-                    "
-                  />
-                  <p
-                    v-if="gatewayErrors.rest_ready_timeout_seconds"
-                    class="app-field-error"
-                    role="alert"
-                  >
-                    {{ gatewayValidationMessage('rest_ready_timeout_seconds') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5 md:col-span-2">
-                  <label class="app-field-label block" for="initialization-gateway-internal-domain">
-                    {{ t('gateway.fields.internalDomain') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-internal-domain"
-                    :model-value="gatewayForm.internal_domain"
-                    type="text"
-                    :class="gatewayErrors.internal_domain ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.internal_domain ? 'true' : undefined"
-                    @input="
-                      updateGatewayField(
-                        'internal_domain',
-                        ($event.target as HTMLInputElement).value
-                      )
-                    "
-                  />
-                  <p v-if="gatewayErrors.internal_domain" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('internal_domain') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5 md:col-span-2">
-                  <label class="app-field-label block" for="initialization-gateway-external-domain">
-                    {{ t('gateway.fields.externalDomain') }}
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-external-domain"
-                    :model-value="gatewayForm.external_domain"
-                    type="text"
-                    :class="gatewayErrors.external_domain ? 'app-input-error' : ''"
-                    :placeholder="t('gateway.placeholders.externalDomain')"
-                    :aria-invalid="gatewayErrors.external_domain ? 'true' : undefined"
-                    @input="
-                      updateGatewayField(
-                        'external_domain',
-                        ($event.target as HTMLInputElement).value
-                      )
-                    "
-                  />
-                  <p v-if="gatewayErrors.external_domain" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('external_domain') }}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <section class="space-y-4" aria-labelledby="initialization-gateway-ingress">
-              <h2 id="initialization-gateway-ingress" class="app-detail-section-title">
-                {{ t('gateway.sections.ingressDefaults') }}
-              </h2>
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-entrypoint">
-                    {{ t('gateway.fields.defaultEntrypoint') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <SelectControl
-                    id="initialization-gateway-entrypoint"
-                    :model-value="gatewayForm.default_entrypoint"
-                    :options="entrypointOptions"
-                    :invalid="Boolean(gatewayErrors.default_entrypoint)"
-                    @update:model-value="updateGatewayField('default_entrypoint', String($event))"
-                  />
-                  <p v-if="gatewayErrors.default_entrypoint" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('default_entrypoint') }}
-                  </p>
-                </div>
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-tls-mode">
-                    {{ t('gateway.fields.tlsMode') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <SelectControl
-                    id="initialization-gateway-tls-mode"
-                    :model-value="gatewayForm.tls_mode"
-                    :options="tlsModeOptions"
-                    :invalid="Boolean(gatewayErrors.tls_mode)"
-                    @update:model-value="updateGatewayField('tls_mode', String($event))"
-                  />
-                  <p v-if="gatewayErrors.tls_mode" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('tls_mode') }}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <section class="space-y-4" aria-labelledby="initialization-gateway-certificates">
-              <h2 id="initialization-gateway-certificates" class="app-detail-section-title">
-                {{ t('gateway.sections.routeCertificates') }}
-              </h2>
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-acme-profile">
-                    {{ t('gateway.fields.acmeProfile') }}
-                  </label>
-                  <SelectControl
-                    id="initialization-gateway-acme-profile"
-                    :model-value="acmeProfileValue"
-                    :options="acmeProfileOptions"
-                    :invalid="Boolean(gatewayErrors.acme_profile)"
-                    @update:model-value="handleAcmeProfileChange"
-                  />
-                  <p v-if="gatewayErrors.acme_profile" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('acme_profile') }}
-                  </p>
-                </div>
-                <div v-if="gatewayForm.acme_profile" class="space-y-1.5">
-                  <label class="app-field-label block" for="initialization-gateway-acme-email">
-                    {{ t('gateway.fields.acmeEmail') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-acme-email"
-                    :model-value="gatewayForm.acme_email"
-                    type="email"
-                    :class="gatewayErrors.acme_email ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.acme_email ? 'true' : undefined"
-                    @input="
-                      updateGatewayField('acme_email', ($event.target as HTMLInputElement).value)
-                    "
-                  />
-                  <p v-if="gatewayErrors.acme_email" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('acme_email') }}
-                  </p>
-                </div>
-                <div
-                  v-if="usesDNSProfile(gatewayForm.acme_profile)"
-                  class="space-y-1.5 md:col-span-2"
-                >
-                  <label class="app-field-label block" for="initialization-gateway-dns-token">
-                    {{ t('gateway.fields.dnsApiToken') }}
-                    <span class="text-destructive">*</span>
-                  </label>
-                  <AppInput
-                    id="initialization-gateway-dns-token"
-                    :model-value="gatewayForm.dns_api_token"
-                    type="password"
-                    :class="gatewayErrors.dns_api_token ? 'app-input-error' : ''"
-                    :aria-invalid="gatewayErrors.dns_api_token ? 'true' : undefined"
-                    @input="
-                      updateGatewayField('dns_api_token', ($event.target as HTMLInputElement).value)
-                    "
-                  />
-                  <p v-if="gatewayErrors.dns_api_token" class="app-field-error" role="alert">
-                    {{ gatewayValidationMessage('dns_api_token') }}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <hr class="border-border" />
-            <p v-if="gatewaySubmitError" class="app-field-error" role="alert">
-              {{ gatewaySubmitError }}
-            </p>
-
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                class="app-button"
-                :disabled="operating"
-                @click="selectStep(selectedStep - 1)"
-              >
-                <ChevronLeft class="size-4" aria-hidden="true" />
-                {{ t('common.back') }}
-              </button>
-              <button
-                v-if="ciReturnTo && status.status === 'needs_gateway'"
-                type="button"
-                class="app-button"
-                :disabled="operating"
-                @click="router.push(ciReturnTo)"
-              >
-                {{ t('project.initialization.continueCI') }}
-              </button>
-              <button
-                type="submit"
-                class="app-button-primary"
-                :disabled="operating"
-                :aria-busy="activeOperation === 'creating'"
-              >
-                <LoaderCircle
-                  v-if="activeOperation === 'creating'"
-                  class="size-4 animate-spin"
-                  aria-hidden="true"
-                />
-                {{
-                  activeOperation === 'creating'
-                    ? t('project.initialization.creating')
-                    : t('project.initialization.createGateway')
-                }}
-                <ArrowRight
-                  v-if="activeOperation !== 'creating'"
-                  class="size-4"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-          </form>
+          <InitializationStepGateway
+            v-else
+            :form="gatewayForm"
+            :errors="gatewayErrors"
+            :operating="operating"
+            :creating="activeOperation === 'creating'"
+            :submit-error="gatewaySubmitError"
+            :show-continue-ci="Boolean(ciReturnTo && status.status === 'needs_gateway')"
+            @update-field="updateGatewayField"
+            @acme-profile-change="handleAcmeProfileChange"
+            @back="selectStep(selectedStep - 1)"
+            @continue-ci="navigateToCiReturn"
+            @submit="createGateway"
+          />
         </div>
       </div>
     </section>
@@ -548,16 +172,8 @@
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
-  import {
-    ArrowRight,
-    Check,
-    CheckCircle2,
-    ChevronLeft,
-    CircleDashed,
-    LoaderCircle,
-  } from '@lucide/vue';
-  import { computed, onMounted, reactive, ref, watch } from 'vue';
+  import { ArrowRight, Check, LoaderCircle } from '@lucide/vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import {
@@ -569,45 +185,42 @@
     StepperTitle,
     StepperTrigger,
   } from 'reka-ui';
-  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
-  import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
-  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
-  import { useToast } from '@/composables/useToast';
-  import {
-    READY_INITIALIZATION_STATUS,
-    useProjectInitializationStore,
-  } from '@/stores/projectInitialization';
-  import { useProjectStore } from '@/stores/project';
-  import { resolveInitializationCompletionRedirect } from '@/router/projectReadiness';
-  import { ApiError } from '@/utils/request';
-  import { formatTime } from '@/utils/time';
-  import { buildLinuxSshInitializationCommand } from '@/utils/linuxSshCommand';
-  import { buildSshKeyComment } from '@/utils/sshKeyComment';
-  import { buildWindowsSshInitializationCommand } from '@/utils/windowsSshCommand';
+  import { projectApi } from '@/api/project/project';
   import EnvironmentTargetFields from '@/components/environment/EnvironmentTargetFields.vue';
+  import { findActiveEnvironmentAccess } from '@/components/environment/environmentAccessGuards';
   import {
-    assignEnvironmentFormErrors,
     emptyEnvironmentForm,
     emptyEnvironmentFormErrors,
     environmentFormDirty,
-    environmentFormHasErrors,
-    findActiveEnvironmentAccess,
+    hasFormErrors,
     hydrateEnvironmentForm,
     initializationEnvironmentRequestFromForm,
     validateEnvironmentForm,
   } from '@/components/environment/environmentForm';
+  import { buildSshInitializationCommand } from '@/components/environment/sshInitCommand';
   import {
     emptyGatewayConfigForm,
     gatewayConfigFormFromDefaults,
     gatewayInitializeRequestFromForm,
-    usesDNSProfile,
+    normalizeGatewayAcmeProfile,
     validateGatewayConfigForm,
-    type GatewayAcmeProfile,
     type GatewayConfigForm,
     type GatewayConfigFormErrors,
-  } from '@/views/gateway/gatewayConfigForm';
+  } from '@/components/gateway/gatewayConfigForm';
+  import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
+  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
+  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useToast } from '@/composables/useToast';
+  import { resolveInitializationCompletionRedirect } from '@/router/projectReadiness';
+  import { useProjectStore } from '@/stores/project';
+  import {
+    READY_INITIALIZATION_STATUS,
+    useProjectInitializationStore,
+  } from '@/stores/projectInitialization';
+  import { ApiError } from '@/utils/request';
+  import InitializationStepGateway from './components/InitializationStepGateway.vue';
+  import InitializationStepProbe from './components/InitializationStepProbe.vue';
 
   const { t } = useI18n();
   const route = useRoute();
@@ -617,11 +230,26 @@
   const initializationStore = useProjectInitializationStore();
   const { loading: operating, execute: executeOperation } = useStatusAsync();
 
+  let active = true;
+  let loadRequestSeq = 0;
+  let sshRequestSeq = 0;
+  let opRequestSeq = 0;
+  let projectNameRequestSeq = 0;
+
+  onUnmounted(() => {
+    active = false;
+    loadRequestSeq += 1;
+    sshRequestSeq += 1;
+    opRequestSeq += 1;
+    projectNameRequestSeq += 1;
+  });
+
   const activeOperation = ref<'idle' | 'saving' | 'probing' | 'creating'>('idle');
   const loadError = ref('');
   const environmentSubmitError = ref('');
   const gatewaySubmitError = ref('');
   const gatewayHydrated = ref(false);
+  const resolvedProjectName = ref<string | null>(null);
   const loadingSshCommand = ref(false);
   const showSshCommandDialog = ref(false);
   const sshCommand = ref('');
@@ -630,24 +258,14 @@
   const environmentErrors = reactive(emptyEnvironmentFormErrors());
   const gatewayForm = reactive<GatewayConfigForm>(emptyGatewayConfigForm());
   const gatewayErrors = reactive<GatewayConfigFormErrors>({});
-  const noAcmeProfileValue = '__acme_disabled__';
-  const entrypointOptions = [
-    { value: 'web', label: 'web' },
-    { value: 'websecure', label: 'websecure' },
-  ];
-  const tlsModeOptions = [
-    { value: 'none', label: 'none' },
-    { value: 'tls', label: 'tls' },
-    { value: 'letsencrypt', label: 'letsencrypt' },
-  ];
-  const acmeProfileOptions = computed(() => [
-    { value: noAcmeProfileValue, label: t('gateway.acmeProfiles.none') },
-    { value: 'http', label: t('gateway.acmeProfiles.http') },
-    { value: 'dns', label: t('gateway.acmeProfiles.dns') },
-    { value: 'http-dns', label: t('gateway.acmeProfiles.httpDns') },
-  ]);
 
-  const status = computed(() => initializationStore.statusFor(projectStore.activeProjectId ?? ''));
+  function routeProjectId(): string {
+    const value = route.params.id;
+    return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
+  }
+
+  const currentProjectId = computed(() => routeProjectId());
+  const status = computed(() => initializationStore.statusFor(currentProjectId.value));
   const ciReturnTo = computed(() => {
     if (route.query.purpose !== 'ci') {
       return '';
@@ -670,7 +288,6 @@
       username: defaults.local_username || '',
     };
   });
-  const acmeProfileValue = computed(() => gatewayForm.acme_profile || noAcmeProfileValue);
   const stepItems = computed(() => [
     {
       step: 1,
@@ -707,121 +324,22 @@
     }
     return access.last_probe_status || '';
   });
-  const isProbing = computed(() => activeOperation.value === 'probing');
   const probeDiagnostic = computed(() => activeAccess.value?.last_probe_diagnostic || '');
   const probeLastRun = computed(() => activeAccess.value?.last_probe_at);
-  const probeChecks = computed(() => {
-    const items = [
-      {
-        key: environmentForm.targetType === 'local' ? 'workspace' : 'target',
-        label: t(
-          environmentForm.targetType === 'local'
-            ? 'project.initialization.probeChecks.workspace'
-            : 'project.initialization.probeChecks.target'
-        ),
-      },
-      { key: 'docker', label: t('project.initialization.probeChecks.docker') },
-      { key: 'compose', label: t('project.initialization.probeChecks.compose') },
-    ];
-    if (environmentForm.targetType === 'ssh' && environmentForm.platform === 'windows') {
-      items.splice(1, 0, {
-        key: 'wsl',
-        label: t('project.initialization.probeChecks.wsl'),
-      });
-    }
-    return items;
-  });
-
-  type ProbeCheckState = 'pending' | 'checking' | 'success';
-
-  function probeCheckState(_index: number): ProbeCheckState {
-    if (isProbing.value) {
-      return 'checking';
-    }
-    if (probeStatus.value === 'succeeded') {
-      return 'success';
-    }
-    return 'pending';
-  }
-
-  function probeCheckIconClass(index: number) {
-    const state = probeCheckState(index);
-    if (state === 'success') {
-      return 'bg-[var(--orbit-signal-success-soft)] text-[var(--orbit-signal-success-ink)]';
-    }
-    if (state === 'checking') {
-      return 'bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]';
-    }
-    return 'bg-muted text-muted-foreground';
-  }
-
-  function probeCheckStateLabel(index: number) {
-    return t(`project.initialization.probeCheckStates.${probeCheckState(index)}`);
-  }
-
   const canContinueToGateway = computed(
     () => status.value?.status === 'needs_gateway' && !environmentHasUnsavedChanges.value
   );
 
-  async function openSshCommand() {
-    sshCommandError.value = '';
-    const projectId = projectStore.activeProjectId;
-    const projectName = projectStore.activeProjectName;
-    if (!projectId || !isRemoteSSH.value) {
-      return;
-    }
-    if (!validateEnvironment()) {
-      return;
-    }
-    showSshCommandDialog.value = true;
-    loadingSshCommand.value = true;
-    sshCommand.value = '';
-    try {
-      const result = await initializationStore.prepareSSHEnvironment(
-        projectId,
-        initializationEnvironmentRequestFromForm(environmentForm)
-      );
-      if (!result.status?.environment || !result.public_key) {
-        throw new Error(t('project.initialization.sshCommandFailed'));
-      }
-      hydrate(result.status);
-      if (findActiveEnvironmentAccess(result.status.environment)?.target_may_be_shared) {
-        toast.warning(t('project.environment.targetMayBeSharedWarning'), 8000);
-      }
-      selectedStep.value = 1;
-      const keyComment = buildSshKeyComment({
-        keyCreatedAt: result.key_created_at,
-        site: window.location.origin,
-        sourceHost: result.source_host,
-        projectName,
-        projectId,
-        environmentId: result.status.environment.id,
-      });
-      if (!keyComment) {
-        throw new Error(t('project.initialization.sshCommandMetadataMissing'));
-      }
-      sshCommand.value =
-        environmentForm.platform === 'windows'
-          ? buildWindowsSshInitializationCommand({
-              host: environmentForm.host,
-              port: environmentForm.port,
-              username: environmentForm.username,
-              workspaceRoot: environmentForm.workspaceRoot,
-              publicKey: result.public_key,
-              keyComment,
-            })
-          : buildLinuxSshInitializationCommand({
-              username: environmentForm.username,
-              workspaceRoot: environmentForm.workspaceRoot,
-              publicKey: result.public_key,
-              keyComment,
-            });
-    } catch (error: unknown) {
-      sshCommandError.value =
-        error instanceof Error ? error.message : t('project.initialization.sshCommandFailed');
-    } finally {
-      loadingSshCommand.value = false;
-    }
+  function isCurrentProject(projectId: string): boolean {
+    return active && currentProjectId.value === projectId;
+  }
+
+  function isStepDisabled(step: number): boolean {
+    return (
+      operating.value ||
+      step > progressStep.value ||
+      (step === 3 && environmentHasUnsavedChanges.value)
+    );
   }
 
   function stepFromStatus(value?: string): number {
@@ -831,21 +349,62 @@
     return 1;
   }
 
+  function replaceGatewayErrors(next: GatewayConfigFormErrors) {
+    for (const field of Object.keys(gatewayErrors)) {
+      delete gatewayErrors[field];
+    }
+    Object.assign(gatewayErrors, next);
+  }
+
   function resetWorkspace() {
+    loadRequestSeq += 1;
+    sshRequestSeq += 1;
+    opRequestSeq += 1;
+    projectNameRequestSeq += 1;
+    activeOperation.value = 'idle';
+    loadError.value = '';
+    environmentSubmitError.value = '';
+    gatewaySubmitError.value = '';
     gatewayHydrated.value = false;
+    resolvedProjectName.value = null;
     selectedStep.value = 1;
     Object.assign(environmentForm, emptyEnvironmentForm());
-    assignEnvironmentFormErrors(environmentErrors, emptyEnvironmentFormErrors());
+    Object.assign(environmentErrors, emptyEnvironmentFormErrors());
     Object.assign(gatewayForm, emptyGatewayConfigForm());
+    replaceGatewayErrors({});
     showSshCommandDialog.value = false;
     sshCommand.value = '';
     sshCommandError.value = '';
     loadingSshCommand.value = false;
   }
 
-  function routeProjectId(): string {
-    const value = route.params.id;
-    return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
+  function knownProjectName(projectId: string): string | null {
+    const matched = projectStore.projects.find((item) => item.id === projectId);
+    if (matched?.name) {
+      return matched.name;
+    }
+    if (projectStore.activeProjectId === projectId && projectStore.activeProjectName) {
+      return projectStore.activeProjectName;
+    }
+    return resolvedProjectName.value;
+  }
+
+  async function resolveProjectName(projectId: string): Promise<string | null> {
+    const existing = knownProjectName(projectId);
+    if (existing) {
+      return existing;
+    }
+    const seq = ++projectNameRequestSeq;
+    try {
+      const project = await projectApi.get(projectId);
+      if (!isCurrentProject(projectId) || seq !== projectNameRequestSeq) {
+        return null;
+      }
+      resolvedProjectName.value = project.name;
+      return project.name;
+    } catch {
+      return null;
+    }
   }
 
   function openProject(id: string) {
@@ -856,11 +415,14 @@
     }
     resetWorkspace();
     projectStore.setActiveProject(projectId);
+    if (!knownProjectName(projectId)) {
+      void resolveProjectName(projectId);
+    }
     void loadStatus(projectId);
   }
 
   function selectStep(step: number) {
-    if (step < 1 || step > progressStep.value) {
+    if (operating.value || step < 1 || isStepDisabled(step)) {
       return;
     }
     selectedStep.value = step;
@@ -872,13 +434,20 @@
     }
   }
 
+  function navigateToCiReturn() {
+    if (ciReturnTo.value) {
+      void router.push(ciReturnTo.value);
+    }
+  }
+
   async function loadStatus(id: string, force = false) {
+    const seq = ++loadRequestSeq;
     loadError.value = '';
     try {
       const view = force
         ? await initializationStore.fetchStatus(id)
         : await initializationStore.ensureStatus(id);
-      if (id !== routeProjectId()) {
+      if (!isCurrentProject(id) || seq !== loadRequestSeq) {
         return;
       }
       hydrate(view);
@@ -886,7 +455,7 @@
         await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
       }
     } catch (error: unknown) {
-      if (id !== routeProjectId()) {
+      if (!isCurrentProject(id) || seq !== loadRequestSeq) {
         return;
       }
       if (error instanceof ApiError && error.code === 'not_found') {
@@ -899,7 +468,7 @@
   }
 
   function reloadStatus() {
-    const projectId = routeProjectId();
+    const projectId = currentProjectId.value;
     if (projectId) {
       void loadStatus(projectId, true);
     }
@@ -931,8 +500,8 @@
     selectedStep.value = stepFromStatus(view.status);
   }
 
-  function validateEnvironment() {
-    assignEnvironmentFormErrors(
+  function validateEnvironment(): boolean {
+    Object.assign(
       environmentErrors,
       validateEnvironmentForm(environmentForm, {
         host: t('project.environment.validation.host'),
@@ -941,25 +510,99 @@
         workspaceRoot: t('project.environment.validation.workspaceRoot'),
       })
     );
-    return !environmentFormHasErrors(environmentErrors);
+    return !hasFormErrors(environmentErrors);
   }
 
-  async function saveEnvironment() {
-    environmentSubmitError.value = '';
+  async function openSshCommand() {
+    if (operating.value || loadingSshCommand.value) {
+      return;
+    }
+    sshCommandError.value = '';
+    const projectId = currentProjectId.value;
+    if (!projectId || !isRemoteSSH.value) {
+      return;
+    }
     if (!validateEnvironment()) {
       return;
     }
-    const id = projectStore.activeProjectId;
-    if (!id) {
-      return;
+    const seq = ++sshRequestSeq;
+    showSshCommandDialog.value = true;
+    loadingSshCommand.value = true;
+    sshCommand.value = '';
+    try {
+      const [result, projectName] = await Promise.all([
+        initializationStore.prepareSSHEnvironment(
+          projectId,
+          initializationEnvironmentRequestFromForm(environmentForm)
+        ),
+        resolveProjectName(projectId),
+      ]);
+      if (!isCurrentProject(projectId) || seq !== sshRequestSeq) {
+        return;
+      }
+      if (!result.status?.environment || !result.public_key) {
+        throw new Error(t('project.initialization.sshCommandFailed'));
+      }
+      hydrate(result.status);
+      if (findActiveEnvironmentAccess(result.status.environment)?.target_may_be_shared) {
+        toast.warning(t('project.environment.targetMayBeSharedWarning'), 8000);
+      }
+      selectedStep.value = 1;
+      const built = buildSshInitializationCommand({
+        platform: environmentForm.platform,
+        host: environmentForm.host,
+        port: environmentForm.port,
+        username: environmentForm.username,
+        workspaceRoot: environmentForm.workspaceRoot,
+        publicKey: result.public_key,
+        keyCreatedAt: result.key_created_at,
+        site: window.location.origin,
+        sourceHost: result.source_host,
+        projectName,
+        projectId,
+        environmentId: result.status.environment.id,
+      });
+      if (!built.ok) {
+        throw new Error(t('project.initialization.sshCommandMetadataMissing'));
+      }
+      sshCommand.value = built.command;
+    } catch (error: unknown) {
+      if (!isCurrentProject(projectId) || seq !== sshRequestSeq) {
+        return;
+      }
+      sshCommandError.value =
+        error instanceof Error ? error.message : t('project.initialization.sshCommandFailed');
+    } finally {
+      if (isCurrentProject(projectId) && seq === sshRequestSeq) {
+        loadingSshCommand.value = false;
+      }
     }
+  }
+
+  async function saveEnvironment(): Promise<boolean> {
+    if (operating.value) {
+      return false;
+    }
+    environmentSubmitError.value = '';
+    if (!validateEnvironment()) {
+      return false;
+    }
+    const id = currentProjectId.value;
+    if (!id) {
+      return false;
+    }
+    const seq = ++opRequestSeq;
     activeOperation.value = 'saving';
+    let saved = false;
     try {
       await executeOperation(async () => {
         const view = await initializationStore.saveEnvironment(
           id,
           initializationEnvironmentRequestFromForm(environmentForm)
         );
+        if (!isCurrentProject(id) || seq !== opRequestSeq) {
+          return;
+        }
         hydrate(view);
         selectedStep.value = 2;
         if (findActiveEnvironmentAccess(view.environment)?.target_may_be_shared) {
@@ -967,31 +610,44 @@
         } else {
           toast.success(t('project.initialization.saved'));
         }
+        saved = true;
       });
     } catch (error: unknown) {
-      environmentSubmitError.value =
-        error instanceof Error ? error.message : t('project.initialization.saveFailed');
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        environmentSubmitError.value =
+          error instanceof Error ? error.message : t('project.initialization.saveFailed');
+      }
     } finally {
-      activeOperation.value = 'idle';
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        activeOperation.value = 'idle';
+      }
     }
+    return saved;
   }
 
   async function probeEnvironment() {
+    if (operating.value) {
+      return;
+    }
     environmentSubmitError.value = '';
-    const id = projectStore.activeProjectId;
+    const id = currentProjectId.value;
     if (!id) {
       return;
     }
     if (environmentFormDirty(environmentForm, status.value?.environment)) {
-      await saveEnvironment();
-      if (environmentSubmitError.value) {
+      const saved = await saveEnvironment();
+      if (!saved || !isCurrentProject(id)) {
         return;
       }
     }
+    const seq = ++opRequestSeq;
     activeOperation.value = 'probing';
     try {
       await executeOperation(async () => {
         const view = await initializationStore.probeEnvironment(id);
+        if (!isCurrentProject(id) || seq !== opRequestSeq) {
+          return;
+        }
         hydrate(view);
         selectedStep.value = 2;
         const probed = findActiveEnvironmentAccess(view.environment);
@@ -1002,55 +658,56 @@
         }
       });
     } catch (error: unknown) {
-      environmentSubmitError.value =
-        error instanceof Error ? error.message : t('project.initialization.probeFailed');
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        environmentSubmitError.value =
+          error instanceof Error ? error.message : t('project.initialization.probeFailed');
+      }
     } finally {
-      activeOperation.value = 'idle';
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        activeOperation.value = 'idle';
+      }
     }
   }
 
-  function replaceGatewayErrors(next: GatewayConfigFormErrors) {
-    for (const field of Object.keys(gatewayErrors)) {
-      delete gatewayErrors[field];
+  function updateGatewayField(field: keyof GatewayConfigForm, value: string) {
+    if (field === 'acme_profile') {
+      gatewayForm.acme_profile = normalizeGatewayAcmeProfile(value);
+    } else {
+      gatewayForm[field] = value;
     }
-    Object.assign(gatewayErrors, next);
-  }
-
-  function updateGatewayField<K extends keyof GatewayConfigForm>(
-    field: K,
-    value: GatewayConfigForm[K]
-  ) {
-    gatewayForm[field] = value;
     delete gatewayErrors[String(field)];
   }
 
-  function handleAcmeProfileChange(value: string | number) {
-    const profile = String(value);
-    updateGatewayField(
-      'acme_profile',
-      profile === noAcmeProfileValue ? '' : (profile as GatewayAcmeProfile)
-    );
-  }
-
-  function gatewayValidationMessage(field: string) {
-    return t(`gateway.validation.${gatewayErrors[field]}`);
+  function handleAcmeProfileChange(value: string) {
+    gatewayForm.acme_profile = normalizeGatewayAcmeProfile(value);
+    delete gatewayErrors.acme_profile;
+    delete gatewayErrors.acme_email;
+    delete gatewayErrors.dns_api_token;
+    delete gatewayErrors.tls_mode;
   }
 
   async function createGateway() {
+    if (operating.value) {
+      return;
+    }
     gatewaySubmitError.value = '';
     const errors = validateGatewayConfigForm(gatewayForm, 'initialize');
     replaceGatewayErrors(errors);
     if (Object.keys(errors).length > 0) {
       return;
     }
-    const id = projectStore.activeProjectId;
+    const id = currentProjectId.value;
     if (!id) {
       return;
     }
+    const seq = ++opRequestSeq;
     activeOperation.value = 'creating';
     try {
       await executeOperation(async () => {
         const latest = await initializationStore.fetchStatus(id);
+        if (!isCurrentProject(id) || seq !== opRequestSeq) {
+          return;
+        }
         if (latest.status !== 'needs_gateway') {
           hydrate(latest);
           if (latest.status === READY_INITIALIZATION_STATUS) {
@@ -1062,24 +719,30 @@
           id,
           gatewayInitializeRequestFromForm(gatewayForm)
         );
+        if (!isCurrentProject(id) || seq !== opRequestSeq) {
+          return;
+        }
         hydrate(view);
         toast.success(t('project.initialization.created'));
         await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
       });
     } catch (error: unknown) {
-      gatewaySubmitError.value =
-        error instanceof Error ? error.message : t('project.initialization.createFailed');
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        gatewaySubmitError.value =
+          error instanceof Error ? error.message : t('project.initialization.createFailed');
+      }
     } finally {
-      activeOperation.value = 'idle';
+      if (isCurrentProject(id) && seq === opRequestSeq) {
+        activeOperation.value = 'idle';
+      }
     }
   }
 
-  onMounted(() => openProject(routeProjectId()));
-
   watch(
-    () => route.params.id,
-    () => {
-      openProject(routeProjectId());
-    }
+    currentProjectId,
+    (id) => {
+      openProject(id);
+    },
+    { immediate: true }
   );
 </script>

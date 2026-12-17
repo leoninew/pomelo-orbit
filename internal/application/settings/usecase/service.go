@@ -27,6 +27,9 @@ func New(runtime *config.Runtime, envStore settingsport.EnvStore) Service {
 }
 
 func (s Service) Config(ctx context.Context) (settingsdto.SystemConfig, error) {
+	if err := s.checkReady(); err != nil {
+		return settingsdto.SystemConfig{}, err
+	}
 	values, err := s.envStore.Load(ctx)
 	if err != nil {
 		return settingsdto.SystemConfig{}, storeError(err)
@@ -36,6 +39,9 @@ func (s Service) Config(ctx context.Context) (settingsdto.SystemConfig, error) {
 }
 
 func (s Service) Update(ctx context.Context, expectedRevision string, updates []settingsdto.Update, resetKeys []string) (settingsdto.SystemConfig, error) {
+	if err := s.checkReady(); err != nil {
+		return settingsdto.SystemConfig{}, err
+	}
 	if expectedRevision == "" || len(updates)+len(resetKeys) == 0 {
 		return settingsdto.SystemConfig{}, apperror.New(apperror.KindValidation, "revision and configuration changes are required")
 	}
@@ -79,6 +85,9 @@ func (s Service) Update(ctx context.Context, expectedRevision string, updates []
 		}
 		resolved, err := s.runtime.Resolve(values)
 		if err != nil {
+			if errors.Is(err, config.ErrConfigFileRead) {
+				return apperror.Wrap(apperror.KindInternal, "Failed to read configuration files", err)
+			}
 			return apperror.New(apperror.KindValidation, err.Error())
 		}
 		response = s.describe(values, resolved, nil)
@@ -146,9 +155,19 @@ func revision(values map[string]string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+func (s Service) checkReady() error {
+	if s.runtime == nil || s.envStore == nil {
+		return apperror.New(apperror.KindInternal, "Settings service is not configured")
+	}
+	return nil
+}
+
 func storeError(err error) error {
 	if _, ok := apperror.As(err); ok {
 		return err
+	}
+	if errors.Is(err, envfile.ErrEntryTooLarge) {
+		return apperror.New(apperror.KindValidation, "Configuration value exceeds maximum allowed size")
 	}
 	if errors.Is(err, envfile.ErrBusy) {
 		return apperror.WrapWithCode(apperror.KindUnavailable, "settings_store_busy", "Configuration file is busy", err)

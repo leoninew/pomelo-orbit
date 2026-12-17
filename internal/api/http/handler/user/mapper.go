@@ -20,14 +20,40 @@ func actor(current security.CurrentUserContext) userdto.Actor {
 	return userdto.Actor{UserId: current.User.Id, Permissions: current.Permissions}
 }
 
-func userDetailResponse(detail userdto.Detail) userv1.UserResp {
+func userDetailResponse(detail userdto.Detail) *userv1.UserResp {
 	user := detail.User
-	return userv1.UserResp{Id: user.Id, Username: user.Username, Email: user.Email, AuthSource: user.AuthSource, CreatedAt: transport.FormatTime(user.CreatedAt), LastLoginAt: transport.FormatOptionalTime(user.LastLoginAt), Roles: roleCodes(detail.Roles), Permissions: emptyStrings(detail.Permissions), Status: user.Status, UpdatedAt: transport.FormatTime(user.UpdatedAt), RoleItems: transport.Ptrs(roleResponses(detail.Roles, detail.PermissionsByRoleId))}
+	permissions := detail.Permissions
+	if permissions == nil {
+		permissions = []string{}
+	}
+	return &userv1.UserResp{
+		Id:          user.Id,
+		Username:    user.Username,
+		Email:       user.Email,
+		AuthSource:  user.AuthSource,
+		CreatedAt:   transport.FormatTime(user.CreatedAt),
+		LastLoginAt: transport.FormatOptionalTime(user.LastLoginAt),
+		Roles:       roleCodes(detail.Roles),
+		Permissions: permissions,
+		Status:      user.Status,
+		UpdatedAt:   transport.FormatTime(user.UpdatedAt),
+		RoleItems:   roleResponses(detail.Roles, detail.PermissionsByRoleId),
+	}
 }
 
-func userListResponse(item userdto.ListItem) userv1.UserListResp {
+func userListResponse(item userdto.ListItem) *userv1.UserListResp {
 	user := item.User
-	return userv1.UserListResp{Id: user.Id, Username: user.Username, Email: user.Email, AuthSource: user.AuthSource, CreatedAt: transport.FormatTime(user.CreatedAt), LastLoginAt: transport.FormatOptionalTime(user.LastLoginAt), Status: user.Status, UpdatedAt: transport.FormatTime(user.UpdatedAt), RoleItems: transport.Ptrs(roleResponses(item.Roles, nil))}
+	return &userv1.UserListResp{
+		Id:          user.Id,
+		Username:    user.Username,
+		Email:       user.Email,
+		AuthSource:  user.AuthSource,
+		CreatedAt:   transport.FormatTime(user.CreatedAt),
+		LastLoginAt: transport.FormatOptionalTime(user.LastLoginAt),
+		Status:      user.Status,
+		UpdatedAt:   transport.FormatTime(user.UpdatedAt),
+		RoleItems:   roleResponses(item.Roles, nil),
+	}
 }
 
 func roleCodes(roles []model.Role) []string {
@@ -38,21 +64,19 @@ func roleCodes(roles []model.Role) []string {
 	return codes
 }
 
-func roleResponses(roles []model.Role, permissionsByRoleId map[string][]string) []userv1.UserRoleResp {
-	items := make([]userv1.UserRoleResp, 0, len(roles))
+func roleResponses(roles []model.Role, permissionsByRoleId map[string][]string) []*userv1.UserRoleResp {
+	items := make([]*userv1.UserRoleResp, 0, len(roles))
 	for _, role := range roles {
 		permissionCodes := []string{}
 		if permissionsByRoleId != nil && permissionsByRoleId[role.Id] != nil {
 			permissionCodes = permissionsByRoleId[role.Id]
 		}
-		items = append(items, userv1.UserRoleResp{Id: role.Id, Code: role.Code, Name: role.Name, PermissionCodes: permissionCodes})
+		items = append(items, &userv1.UserRoleResp{
+			Id:              role.Id,
+			Code:            role.Code,
+			Name:            role.Name,
+			PermissionCodes: permissionCodes,
+		})
 	}
 	return items
-}
-
-func emptyStrings(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
 }

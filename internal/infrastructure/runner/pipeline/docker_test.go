@@ -231,6 +231,9 @@ func TestRunArgsUseBindMountSyntax(t *testing.T) {
 	if !containsArg(args, "--name", "pipeline-stage-1") {
 		t.Fatalf("expected container name in args %+v", args)
 	}
+	if !containsFlag(args, "--init") {
+		t.Fatalf("expected --init in args %+v", args)
+	}
 }
 
 func TestRunArgsRejectRelativeHostPath(t *testing.T) {
@@ -246,32 +249,199 @@ func TestRunArgsRejectRelativeHostPath(t *testing.T) {
 	}
 }
 
-func TestCommandArgsUseStageWorkspaceWithoutContainerName(t *testing.T) {
+func TestCommandArgsUseCollectorContainerName(t *testing.T) {
 	hostPath := filepath.Join(t.TempDir(), "workspace")
-	args, err := commandArgs(pipelinerunport.RunOptions{
+	opts := pipelinerunport.RunOptions{
 		ContainerName: "pipeline-stage-1",
 		Image:         "alpine/git",
 		Volumes: []pipelinerunport.VolumeMount{
 			{HostPath: hostPath, ContainerPath: "/workspace", Mode: "rw"},
 		},
-	}, "git rev-parse HEAD")
+	}
+	args, err := commandArgs(opts, collectorContainerName(opts.ContainerName), "git rev-parse HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if containsArg(args, "--name", "pipeline-stage-1") {
 		t.Fatalf("command collector must not reuse the stage container name: %+v", args)
 	}
+	if !containsArg(args, "--name", "pipeline-stage-1-collector") {
+		t.Fatalf("command collector must set dedicated --name for cancel cleanup: %+v", args)
+	}
 	if !containsArg(args, "--entrypoint", "sh") {
 		t.Fatalf("expected shell entrypoint in command collector args: %+v", args)
+	}
+	if !containsFlag(args, "--init") {
+		t.Fatalf("expected --init in command collector args: %+v", args)
 	}
 	if args[len(args)-2] != "-c" || args[len(args)-1] != "git rev-parse HEAD" {
 		t.Fatalf("unexpected command collector args: %+v", args)
 	}
 }
 
+func TestRunCommandCancelStopsAndRemovesCollectorContainer(t *testing.T) {
+	bin := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "docker-collector.log")
+	name := "docker"
+	script := `#!/bin/sh
+echo "$*" >> "$DOCKER_CALL_LOG"
+if [ "$1" = "run" ]; then
+  exit 1
+fi
+exit 0
+`
+	if runtime.GOOS == "windows" {
+		name = "docker.cmd"
+		script = `@echo off
+echo %*>>"%DOCKER_CALL_LOG%"
+if "%~1"=="run" exit /b 1
+exit /b 0
+`
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DOCKER_CALL_LOG", logFile)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := (DockerRunner{}).RunCommand(ctx, pipelinerunport.RunOptions{
+		ContainerName: "stage-cmd-1",
+		Image:         "alpine:latest",
+	}, "echo hello")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled RunCommand err = %v, want context.Canceled", err)
+	}
+	raw, readErr := os.ReadFile(logFile)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	calls := string(raw)
+	if !strings.Contains(calls, "stop --time 5 stage-cmd-1-collector") || !strings.Contains(calls, "rm --force stage-cmd-1-collector") {
+		t.Fatalf("expected stop + rm cleanup for collector container, got calls:\n%s", calls)
+	}
+}
+
+func TestStopAndRemoveContainerGracefulOrderAndTolerance(t *testing.T) {
+	bin := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "docker-calls.log")
+	name := "docker"
+	script := `#!/bin/sh
+echo "$*" >> "$DOCKER_CALL_LOG"
+if [ "$1" = "stop" ]; then
+  if [ -n "$STOP_MSG" ]; then echo "$STOP_MSG" >&2; fi
+  exit "${STOP_EXIT:-0}"
+fi
+if [ "$1" = "rm" ]; then
+  if [ -n "$RM_MSG" ]; then echo "$RM_MSG" >&2; fi
+  exit "${RM_EXIT:-0}"
+fi
+exit 0
+`
+	if runtime.GOOS == "windows" {
+		name = "docker.cmd"
+		script = `@echo off
+echo %*>>"%DOCKER_CALL_LOG%"
+if "%~1"=="stop" (
+  if not "%STOP_MSG%"=="" echo %STOP_MSG% 1>&2
+  exit /b %STOP_EXIT%
+)
+if "%~1"=="rm" (
+  if not "%RM_MSG%"=="" echo %RM_MSG% 1>&2
+  exit /b %RM_EXIT%
+)
+exit /b 0
+`
+	}
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("DOCKER_CALL_LOG", logFile)
+
+	readCalls := func(t *testing.T) []string {
+		t.Helper()
+		raw, err := os.ReadFile(logFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		out := make([]string, 0, len(lines))
+		for _, line := range lines {
+			if trimmed := strings.TrimSpace(line); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out
+	}
+
+	t.Run("stops gracefully before force remove fallback", func(t *testing.T) {
+		_ = os.Remove(logFile)
+		t.Setenv("STOP_EXIT", "0")
+		t.Setenv("STOP_MSG", "")
+		t.Setenv("RM_EXIT", "1")
+		t.Setenv("RM_MSG", "Error response from daemon: No such container: stage-1")
+		if err := stopAndRemoveContainer("stage-1"); err != nil {
+			t.Fatalf("unexpected cleanup error: %v", err)
+		}
+		calls := readCalls(t)
+		if len(calls) != 2 || calls[0] != "stop --time 5 stage-1" || calls[1] != "rm --force stage-1" {
+			t.Fatalf("unexpected docker calls: %+v", calls)
+		}
+	})
+
+	t.Run("skips force remove when stop reports missing container", func(t *testing.T) {
+		_ = os.Remove(logFile)
+		t.Setenv("STOP_EXIT", "1")
+		t.Setenv("STOP_MSG", "Error response from daemon: No such container: stage-2")
+		t.Setenv("RM_EXIT", "0")
+		t.Setenv("RM_MSG", "")
+		if err := stopAndRemoveContainer("stage-2"); err != nil {
+			t.Fatalf("unexpected cleanup error: %v", err)
+		}
+		calls := readCalls(t)
+		if len(calls) != 1 || calls[0] != "stop --time 5 stage-2" {
+			t.Fatalf("expected only stop call when container is gone, got: %+v", calls)
+		}
+	})
+
+	t.Run("ignores removal already in progress", func(t *testing.T) {
+		_ = os.Remove(logFile)
+		t.Setenv("STOP_EXIT", "0")
+		t.Setenv("STOP_MSG", "")
+		t.Setenv("RM_EXIT", "1")
+		t.Setenv("RM_MSG", "Error response from daemon: removal of container stage-3 is already in progress")
+		if err := stopAndRemoveContainer("stage-3"); err != nil {
+			t.Fatalf("unexpected cleanup error: %v", err)
+		}
+	})
+
+	t.Run("propagates unexpected force remove failure", func(t *testing.T) {
+		_ = os.Remove(logFile)
+		t.Setenv("STOP_EXIT", "1")
+		t.Setenv("STOP_MSG", "stop failed")
+		t.Setenv("RM_EXIT", "1")
+		t.Setenv("RM_MSG", "permission denied")
+		err := stopAndRemoveContainer("stage-4")
+		if err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Fatalf("expected rm error detail, got: %v", err)
+		}
+	})
+}
+
 func containsArg(args []string, flag string, value string) bool {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == flag && args[i+1] == value {
+			return true
+		}
+	}
+	return false
+}
+
+func containsFlag(args []string, flag string) bool {
+	for _, arg := range args {
+		if arg == flag {
 			return true
 		}
 	}

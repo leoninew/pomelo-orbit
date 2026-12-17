@@ -142,18 +142,19 @@ SET status = ?,
     error_message = NULLIF(?, '')
 WHERE deployment.id = ?
   AND deployment.project_id = ?
-  AND deployment.status = ?
+  AND deployment.status IN (?, ?)
   AND EXISTS (SELECT 1 FROM service s WHERE s.id = deployment.service_id AND s.project_id = deployment.project_id AND s.current_deployment_id = deployment.id)
 `
 
 type CompleteDeploymentParams struct {
-	Status        string         `db:"status"`
-	FinishedAt    sql.NullTime   `db:"finished_at"`
-	DurationMs    sql.NullInt64  `db:"duration_ms"`
-	ErrorMessage  interface{}    `db:"error_message"`
-	Id            string         `db:"id"`
-	ProjectId     sql.NullString `db:"project_id"`
-	CurrentStatus string         `db:"current_status"`
+	Status         string         `db:"status"`
+	FinishedAt     sql.NullTime   `db:"finished_at"`
+	DurationMs     sql.NullInt64  `db:"duration_ms"`
+	ErrorMessage   interface{}    `db:"error_message"`
+	Id             string         `db:"id"`
+	ProjectId      sql.NullString `db:"project_id"`
+	CurrentStatus  string         `db:"current_status"`
+	FallbackStatus string         `db:"fallback_status"`
 }
 
 func (q *Queries) CompleteDeployment(ctx context.Context, arg CompleteDeploymentParams) (int64, error) {
@@ -165,6 +166,7 @@ func (q *Queries) CompleteDeployment(ctx context.Context, arg CompleteDeployment
 		arg.Id,
 		arg.ProjectId,
 		arg.CurrentStatus,
+		arg.FallbackStatus,
 	)
 	if err != nil {
 		return 0, err
@@ -331,12 +333,7 @@ func (q *Queries) DeleteDeployment(ctx context.Context, arg DeleteDeploymentPara
 }
 
 const deploymentById = `-- name: DeploymentById :one
-SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
-       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
-       d.options_json, d.effective_plan_hash,
-       d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
-       d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.id = ?
   AND d.project_id = ?
@@ -347,46 +344,26 @@ type DeploymentByIdParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type DeploymentByIdRow struct {
-	WorkingDirectory          sql.NullString `db:"working_directory"`
-	Id                        string         `db:"id"`
-	ProjectId                 sql.NullString `db:"project_id"`
-	ApplicationId             sql.NullString `db:"application_id"`
-	ApplicationName           string         `db:"application_name"`
-	VersionId                 sql.NullString `db:"version_id"`
-	ServiceId                 sql.NullString `db:"service_id"`
-	EnvironmentId             sql.NullString `db:"environment_id"`
-	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
-	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
-	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
-	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
-	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
-	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
-	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
-	OptionsJson               sql.NullString `db:"options_json"`
-	EffectivePlanHash         sql.NullString `db:"effective_plan_hash"`
-	OperationType             string         `db:"operation_type"`
-	TriggerType               string         `db:"trigger_type"`
-	CommandText               string         `db:"command_text"`
-	Status                    string         `db:"status"`
-	StartedAt                 time.Time      `db:"started_at"`
-	FinishedAt                sql.NullTime   `db:"finished_at"`
-	DurationMs                sql.NullInt64  `db:"duration_ms"`
-	LogText                   sql.NullString `db:"log_text"`
-	ErrorMessage              sql.NullString `db:"error_message"`
-	IsRollback                int64          `db:"is_rollback"`
-	RollbackFromDeploymentId  sql.NullString `db:"rollback_from_deployment_id"`
-}
-
-func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) (DeploymentByIdRow, error) {
+func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) (Deployment, error) {
 	row := q.db.QueryRowContext(ctx, deploymentById, arg.Id, arg.ProjectId)
-	var i DeploymentByIdRow
+	var i Deployment
 	err := row.Scan(
 		&i.WorkingDirectory,
 		&i.Id,
-		&i.ProjectId,
 		&i.ApplicationId,
 		&i.ApplicationName,
+		&i.OperationType,
+		&i.TriggerType,
+		&i.EnvFile,
+		&i.Status,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.DurationMs,
+		&i.LogText,
+		&i.ErrorMessage,
+		&i.IsRollback,
+		&i.RollbackFromDeploymentId,
+		&i.ProjectId,
 		&i.VersionId,
 		&i.ServiceId,
 		&i.EnvironmentId,
@@ -399,17 +376,7 @@ func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) 
 		&i.GatewayApplicationId,
 		&i.OptionsJson,
 		&i.EffectivePlanHash,
-		&i.OperationType,
-		&i.TriggerType,
 		&i.CommandText,
-		&i.Status,
-		&i.StartedAt,
-		&i.FinishedAt,
-		&i.DurationMs,
-		&i.LogText,
-		&i.ErrorMessage,
-		&i.IsRollback,
-		&i.RollbackFromDeploymentId,
 	)
 	return i, err
 }
@@ -457,12 +424,7 @@ func (q *Queries) LatestSuccessfulDeploymentPlanHash(ctx context.Context, arg La
 }
 
 const listDeployments = `-- name: ListDeployments :many
-SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
-       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
-       d.options_json, d.effective_plan_hash,
-       d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
-       d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.project_id = ?
   AND (
@@ -494,38 +456,7 @@ type ListDeploymentsParams struct {
 	Offset                 int32          `db:"offset"`
 }
 
-type ListDeploymentsRow struct {
-	WorkingDirectory          sql.NullString `db:"working_directory"`
-	Id                        string         `db:"id"`
-	ProjectId                 sql.NullString `db:"project_id"`
-	ApplicationId             sql.NullString `db:"application_id"`
-	ApplicationName           string         `db:"application_name"`
-	VersionId                 sql.NullString `db:"version_id"`
-	ServiceId                 sql.NullString `db:"service_id"`
-	EnvironmentId             sql.NullString `db:"environment_id"`
-	EnvironmentTargetType     sql.NullString `db:"environment_target_type"`
-	EnvironmentTargetRevision sql.NullInt64  `db:"environment_target_revision"`
-	EnvironmentAccessId       sql.NullString `db:"environment_access_id"`
-	EnvironmentAccessRevision sql.NullInt64  `db:"environment_access_revision"`
-	SSHCredentialId           sql.NullString `db:"ssh_credential_id"`
-	SshCredentialRevision     sql.NullInt64  `db:"ssh_credential_revision"`
-	GatewayApplicationId      sql.NullString `db:"gateway_application_id"`
-	OptionsJson               sql.NullString `db:"options_json"`
-	EffectivePlanHash         sql.NullString `db:"effective_plan_hash"`
-	OperationType             string         `db:"operation_type"`
-	TriggerType               string         `db:"trigger_type"`
-	CommandText               string         `db:"command_text"`
-	Status                    string         `db:"status"`
-	StartedAt                 time.Time      `db:"started_at"`
-	FinishedAt                sql.NullTime   `db:"finished_at"`
-	DurationMs                sql.NullInt64  `db:"duration_ms"`
-	LogText                   sql.NullString `db:"log_text"`
-	ErrorMessage              sql.NullString `db:"error_message"`
-	IsRollback                int64          `db:"is_rollback"`
-	RollbackFromDeploymentId  sql.NullString `db:"rollback_from_deployment_id"`
-}
-
-func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]ListDeploymentsRow, error) {
+func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]Deployment, error) {
 	rows, err := q.db.QueryContext(ctx, listDeployments,
 		arg.ProjectId,
 		arg.ApplicationId,
@@ -545,15 +476,26 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListDeploymentsRow
+	var items []Deployment
 	for rows.Next() {
-		var i ListDeploymentsRow
+		var i Deployment
 		if err := rows.Scan(
 			&i.WorkingDirectory,
 			&i.Id,
-			&i.ProjectId,
 			&i.ApplicationId,
 			&i.ApplicationName,
+			&i.OperationType,
+			&i.TriggerType,
+			&i.EnvFile,
+			&i.Status,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.DurationMs,
+			&i.LogText,
+			&i.ErrorMessage,
+			&i.IsRollback,
+			&i.RollbackFromDeploymentId,
+			&i.ProjectId,
 			&i.VersionId,
 			&i.ServiceId,
 			&i.EnvironmentId,
@@ -566,17 +508,7 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 			&i.GatewayApplicationId,
 			&i.OptionsJson,
 			&i.EffectivePlanHash,
-			&i.OperationType,
-			&i.TriggerType,
 			&i.CommandText,
-			&i.Status,
-			&i.StartedAt,
-			&i.FinishedAt,
-			&i.DurationMs,
-			&i.LogText,
-			&i.ErrorMessage,
-			&i.IsRollback,
-			&i.RollbackFromDeploymentId,
 		); err != nil {
 			return nil, err
 		}
@@ -592,7 +524,7 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 }
 
 const supersededDeployments = `-- name: SupersededDeployments :many
-SELECT d.id FROM deployment d
+SELECT d.id, d.started_at FROM deployment d
 WHERE d.service_id = ? AND d.project_id = ?
   AND d.status IN ('waiting_to_run', 'running')
   AND d.id <> ?
@@ -605,7 +537,12 @@ type SupersededDeploymentsParams struct {
 	CurrentDeploymentId sql.NullString `db:"current_deployment_id"`
 }
 
-func (q *Queries) SupersededDeployments(ctx context.Context, arg SupersededDeploymentsParams) ([]string, error) {
+type SupersededDeploymentsRow struct {
+	Id        string    `db:"id"`
+	StartedAt time.Time `db:"started_at"`
+}
+
+func (q *Queries) SupersededDeployments(ctx context.Context, arg SupersededDeploymentsParams) ([]SupersededDeploymentsRow, error) {
 	rows, err := q.db.QueryContext(ctx, supersededDeployments,
 		arg.ServiceId,
 		arg.ProjectId,
@@ -616,13 +553,13 @@ func (q *Queries) SupersededDeployments(ctx context.Context, arg SupersededDeplo
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []SupersededDeploymentsRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i SupersededDeploymentsRow
+		if err := rows.Scan(&i.Id, &i.StartedAt); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

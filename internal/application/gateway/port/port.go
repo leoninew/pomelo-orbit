@@ -3,6 +3,8 @@ package port
 import (
 	"context"
 
+	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
+	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -38,21 +40,41 @@ type ApplicationStore interface {
 type ConfigStore interface {
 	GatewayConfig(ctx context.Context, applicationId string) (model.GatewayConfig, error)
 	GatewayConfigByProject(ctx context.Context, projectId string) (model.GatewayConfig, error)
-	ListGatewayApplications(ctx context.Context, projectId string) ([]model.Application, error)
 	UpsertGatewayConfig(ctx context.Context, cfg model.GatewayConfig) error
 	ReplaceGatewayVersionBindings(ctx context.Context, applicationId string, bindings []model.GatewayVersionBinding) error
 	DeleteGatewayConfig(ctx context.Context, applicationId string) error
 }
 
-// ServiceReader exposes only runtime bindings needed by gateway projections and conflict checks.
+// EnvironmentStore persists and loads the project's gateway environment binding.
 type EnvironmentStore interface {
 	EnvironmentByProject(ctx context.Context, projectId string) (model.Environment, error)
 	BindGatewayApplication(ctx context.Context, environmentId string, gatewayApplicationId string) (bool, error)
 	UnbindGatewayApplication(ctx context.Context, environmentId string, gatewayApplicationId string) (bool, error)
 }
 
-type ServiceReader interface {
+// ServiceStore reads and updates gateway-related service bindings and component overlays.
+type ServiceStore interface {
 	ListServicesByApplication(ctx context.Context, projectId string, applicationId string) ([]model.Service, error)
 	ServiceComponentsByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceComponent, error)
 	UpdateServiceConfiguration(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error
+}
+
+// DeploymentReader checks whether a managed gateway service has an active deployment.
+type DeploymentReader interface {
+	HasActiveDeployment(ctx context.Context, projectId string, serviceId string) (bool, error)
+}
+
+// ApplicationDefinitions manages Gateway Application definitions across handover and removal flows.
+type ApplicationDefinitions interface {
+	ApplicationDefinitionForUser(ctx context.Context, userId, projectId, applicationId string) (applicationdto.ApplicationDefinition, error)
+	CreateApplicationFromDefinition(ctx context.Context, userId, projectId string, input applicationdto.ApplicationDefinition) (applicationdto.ApplicationDefinition, error)
+	RemoveApplication(ctx context.Context, userId, projectId, applicationId string) error
+}
+
+// ServiceDomain manages Gateway runtime Service creation, definition transfer, and removal.
+type ServiceDomain interface {
+	CreateService(ctx context.Context, userId string, projectId string, input servicedto.ServiceCreateInput) (servicedto.ServiceView, error)
+	ServiceDefinitionForUser(ctx context.Context, userId, projectId, serviceId string) (servicedto.ServiceDefinition, error)
+	CreateServiceFromDefinition(ctx context.Context, userId, projectId string, input servicedto.ServiceDefinition) (servicedto.ServiceView, error)
+	RemoveService(ctx context.Context, userId, projectId, serviceId string) error
 }

@@ -1,53 +1,95 @@
 <template>
   <div class="space-y-6">
-    <div class="app-toolbar-simple" aria-label="制品仓库工具栏">
+    <div class="app-toolbar-simple" role="toolbar" :aria-label="t('artifactRegistry.toolbar')">
       <SearchControl
         v-model="searchText"
-        placeholder="搜索制品仓库"
-        :disabled="!projectId"
+        :placeholder="t('artifactRegistry.searchPlaceholder')"
+        :disabled="!projectId || deleting"
         :loading="listLoading"
         @search="search"
       />
-      <button type="button" class="app-button-primary" :disabled="!projectId" @click="openEditor()">
+      <button
+        type="button"
+        class="app-button-primary"
+        :disabled="!projectId || deleting"
+        @click="openEditor()"
+      >
         <Plus class="size-4" aria-hidden="true" />
-        创建
+        {{ t('common.create') }}
       </button>
     </div>
 
     <div class="app-list-surface">
-      <AppEmptyState v-if="!projectId" message="请先选择项目" />
+      <AppEmptyState v-if="!projectId" :message="t('artifactRegistry.selectProjectFirst')" />
       <AppLoadingState v-else-if="listLoading" />
-      <p v-else-if="listError" class="py-16 text-center text-sm text-destructive" role="alert">
-        {{ listError }}
-      </p>
-      <AppEmptyState v-else-if="registries.length === 0" message="没有匹配的制品仓库" />
+      <div v-else-if="listError" class="flex flex-col items-center gap-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ listError }}</p>
+        <button type="button" class="app-button" :disabled="listLoading" @click="loadRegistries">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <AppEmptyState v-else-if="registries.length === 0" :message="t('artifactRegistry.empty')" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table min-w-[720px]">
+        <table class="app-data-table table-fixed min-w-[760px]">
+          <colgroup>
+            <col class="w-[24%]" />
+            <col class="w-[26%]" />
+            <col class="w-[20%]" />
+            <col class="w-[18%]" />
+            <col class="w-[12%]" />
+          </colgroup>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>Registry 主机</th>
-              <th>默认命名空间</th>
-              <th>推送凭据</th>
-              <th>操作</th>
+              <th>{{ t('artifactRegistry.fields.name') }}</th>
+              <th>{{ t('artifactRegistry.fields.host') }}</th>
+              <th>{{ t('artifactRegistry.fields.namespace') }}</th>
+              <th>{{ t('artifactRegistry.fields.credential') }}</th>
+              <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="registry in registries" :key="registry.id">
-              <td>
-                <router-link :to="`/artifact-registry/${registry.id}`" class="app-link">
-                  {{ registry.name }}
-                </router-link>
+              <td class="overflow-hidden">
+                <AppTruncatedText :text="registry.name" as-child>
+                  <router-link
+                    :to="{ name: 'ArtifactRegistryDetail', params: { id: registry.id } }"
+                    class="app-link"
+                  >
+                    {{ registry.name }}
+                  </router-link>
+                </AppTruncatedText>
               </td>
-              <td>{{ registry.host }}</td>
-              <td>{{ registry.namespace || '无' }}</td>
-              <td>{{ registry.credential_name }}</td>
+              <td class="overflow-hidden">
+                <AppTruncatedText :text="registry.host" />
+              </td>
+              <td class="overflow-hidden">
+                <AppTruncatedText :text="registry.namespace || t('artifactRegistry.none')" />
+              </td>
+              <td class="overflow-hidden">
+                <AppTruncatedText
+                  :text="
+                    registry.credential_name ||
+                    registry.credential_id ||
+                    t('artifactRegistry.unconfigured')
+                  "
+                />
+              </td>
               <td class="app-table-actions whitespace-nowrap">
-                <button type="button" class="app-link mr-3" @click="openEditor(registry)">
-                  编辑
+                <button
+                  type="button"
+                  class="app-link mr-3"
+                  :disabled="deleting"
+                  @click="openEditor(registry)"
+                >
+                  {{ t('common.edit') }}
                 </button>
-                <button type="button" class="app-link-danger" @click="openDelete(registry)">
-                  删除
+                <button
+                  type="button"
+                  class="app-link-danger"
+                  :disabled="deleting"
+                  @click="openDelete(registry)"
+                >
+                  {{ t('common.delete') }}
                 </button>
               </td>
             </tr>
@@ -56,7 +98,7 @@
       </div>
 
       <ListPagination
-        v-if="!listLoading && !listError"
+        v-if="!listLoading && !listError && Boolean(projectId) && registries.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -74,39 +116,35 @@
     @saved="handleSaved"
   />
 
-  <AppDialog :open="!!pendingDelete" title="删除制品仓库" @update:open="closeDelete">
-    <p v-if="pendingDelete" class="break-words text-sm">
-      确定删除「{{ pendingDelete.name }}」？外部镜像和凭据不会被删除。
-    </p>
-    <p v-if="deleteError" class="app-field-error" role="alert">{{ deleteError }}</p>
-    <template #footer>
-      <AppDialogActions
-        :busy="deleting"
-        variant="destructive"
-        confirm-label="删除"
-        @cancel="closeDelete"
-        @confirm="deleteRegistry"
-      />
-    </template>
-  </AppDialog>
+  <ArtifactRegistryDeleteDialog
+    :open="Boolean(pendingDelete)"
+    :registry-name="pendingDelete?.name"
+    :busy="deleting"
+    :submit-error="deleteError"
+    @update:open="handleDeleteDialogOpenChange"
+    @confirm="deleteRegistry"
+  />
 </template>
 
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import { useToast } from '@/composables/useToast';
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import { useProjectStore } from '@/stores/project';
+  import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
+  import { isAbortError } from './artifactRegistryForm';
 
+  const { t } = useI18n();
   const router = useRouter();
   const projectStore = useProjectStore();
   const projectId = computed(() => projectStore.activeProjectId);
@@ -114,8 +152,9 @@
 
   const registries = ref<ArtifactRegistryResp[]>([]);
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
+  const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
   const searchText = ref('');
+  const appliedSearch = ref('');
   const listLoading = ref(false);
   const listError = ref('');
   const editorOpen = ref(false);
@@ -124,52 +163,91 @@
   const deleting = ref(false);
   const deleteError = ref('');
 
+  let active = true;
+  let listSeq = 0;
+  let deleteSeq = 0;
+  let listAbort: AbortController | undefined;
+  let deleteAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    listSeq += 1;
+    deleteSeq += 1;
+    listAbort?.abort();
+    deleteAbort?.abort();
+  });
+
   async function loadRegistries() {
     const currentProject = projectId.value;
+    const seq = ++listSeq;
+    listAbort?.abort();
+    listAbort = undefined;
     if (!currentProject) {
+      registries.value = [];
+      pagination.total = 0;
+      listLoading.value = false;
+      listError.value = '';
       return;
     }
+    const controller = new AbortController();
+    listAbort = controller;
     listLoading.value = true;
     listError.value = '';
     try {
-      const result = await artifactRegistryApi.list(currentProject, {
-        page: pagination.current,
-        per_page: pagination.pageSize,
-        search: searchText.value.trim(),
-      });
-      if (projectId.value !== currentProject) {
+      const result = await artifactRegistryApi.list(
+        currentProject,
+        {
+          page: pagination.current,
+          per_page: pagination.pageSize,
+          search: appliedSearch.value || undefined,
+        },
+        controller.signal
+      );
+      if (!active || seq !== listSeq || projectId.value !== currentProject) {
         return;
       }
       registries.value = result.items;
       pagination.total = result.total;
     } catch (error) {
-      if (projectId.value === currentProject) {
-        listError.value = error instanceof Error ? error.message : '获取制品仓库失败';
+      if (!active || seq !== listSeq || projectId.value !== currentProject || isAbortError(error)) {
+        return;
       }
+      listError.value = error instanceof Error ? error.message : t('artifactRegistry.loadFailed');
     } finally {
-      if (projectId.value === currentProject) {
+      if (listAbort === controller) {
+        listAbort = undefined;
+      }
+      if (active && seq === listSeq) {
         listLoading.value = false;
       }
     }
   }
 
   function search() {
+    appliedSearch.value = searchText.value.trim();
     pagination.current = 1;
     void loadRegistries();
   }
 
   function goPage(page: number) {
+    if (page < 1 || page > totalPages.value || page === pagination.current) {
+      return;
+    }
     pagination.current = page;
     void loadRegistries();
   }
 
   function changePageSize(pageSize: number) {
+    if (pageSize === pagination.pageSize) {
+      return;
+    }
     pagination.pageSize = pageSize;
-    search();
+    pagination.current = 1;
+    void loadRegistries();
   }
 
   function openEditor(registry?: ArtifactRegistryResp) {
-    if (!projectId.value) {
+    if (!projectId.value || deleting.value) {
       return;
     }
     editingRegistry.value = registry;
@@ -177,21 +255,35 @@
   }
 
   async function handleSaved(saved: ArtifactRegistryResp, isEdit: boolean) {
-    if (!isEdit) {
-      await router.push(`/artifact-registry/${saved.id}`);
+    if (!active) {
       return;
+    }
+    if (!isEdit) {
+      await router.push({ name: 'ArtifactRegistryDetail', params: { id: saved.id } });
+      return;
+    }
+    if (!appliedSearch.value) {
+      const exists = registries.value.some((item) => item.id === saved.id);
+      if (exists) {
+        registries.value = registries.value.map((item) => (item.id === saved.id ? saved : item));
+        return;
+      }
     }
     void loadRegistries();
   }
 
   function openDelete(registry: ArtifactRegistryResp) {
+    if (deleting.value) {
+      return;
+    }
     pendingDelete.value = registry;
     deleteError.value = '';
   }
 
-  function closeDelete() {
-    if (!deleting.value) {
+  function handleDeleteDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && !deleting.value) {
       pendingDelete.value = undefined;
+      deleteError.value = '';
     }
   }
 
@@ -201,38 +293,68 @@
     if (!currentProject || !registry || deleting.value) {
       return;
     }
+    const seq = ++deleteSeq;
+    deleteAbort?.abort();
+    const controller = new AbortController();
+    deleteAbort = controller;
     deleting.value = true;
     deleteError.value = '';
     try {
-      await artifactRegistryApi.delete(currentProject, registry.id);
-      if (pendingDelete.value !== registry) {
+      await artifactRegistryApi.delete(currentProject, registry.id, controller.signal);
+      if (
+        !active ||
+        seq !== deleteSeq ||
+        projectId.value !== currentProject ||
+        pendingDelete.value?.id !== registry.id
+      ) {
         return;
       }
       pendingDelete.value = undefined;
-      toast.success('已删除制品仓库');
+      deleteError.value = '';
+      toast.success(t('artifactRegistry.deleted'));
       if (registries.value.length === 1 && pagination.current > 1) {
         pagination.current -= 1;
       }
       void loadRegistries();
     } catch (error) {
-      if (pendingDelete.value === registry) {
-        deleteError.value = error instanceof Error ? error.message : '删除制品仓库失败';
+      if (
+        active &&
+        seq === deleteSeq &&
+        projectId.value === currentProject &&
+        pendingDelete.value?.id === registry.id &&
+        !isAbortError(error)
+      ) {
+        deleteError.value =
+          error instanceof Error ? error.message : t('artifactRegistry.deleteFailed');
       }
     } finally {
-      deleting.value = false;
+      if (deleteAbort === controller) {
+        deleteAbort = undefined;
+      }
+      if (active && seq === deleteSeq) {
+        deleting.value = false;
+      }
     }
   }
 
   watch(
     projectId,
     () => {
+      deleteSeq += 1;
+      deleteAbort?.abort();
+      deleteAbort = undefined;
+      deleting.value = false;
       editorOpen.value = false;
       editingRegistry.value = undefined;
       pendingDelete.value = undefined;
+      deleteError.value = '';
       searchText.value = '';
+      appliedSearch.value = '';
       registries.value = [];
+      listError.value = '';
+      pagination.current = 1;
       pagination.total = 0;
-      search();
+      void loadRegistries();
     },
     { immediate: true }
   );

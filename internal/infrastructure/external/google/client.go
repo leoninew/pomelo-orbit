@@ -47,7 +47,10 @@ func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (au
 			if response.ErrorCode == "invalid_grant" {
 				return authport.GoogleIdentity{}, apperror.New(apperror.KindValidation, "Google authorization is invalid or expired; please sign in again")
 			}
-			return authport.GoogleIdentity{}, apperror.Wrap(apperror.KindUnavailable, "Google authorization is unavailable; please try again", fmt.Errorf("token endpoint returned status %d", response.Response.StatusCode))
+			if response.Response != nil {
+				return authport.GoogleIdentity{}, apperror.Wrap(apperror.KindUnavailable, "Google authorization is unavailable; please try again", fmt.Errorf("token endpoint returned status %d", response.Response.StatusCode))
+			}
+			return authport.GoogleIdentity{}, apperror.Wrap(apperror.KindUnavailable, "Google authorization is unavailable; please try again", fmt.Errorf("token endpoint error: %s", response.ErrorCode))
 		}
 		return authport.GoogleIdentity{}, apperror.Wrap(apperror.KindUnavailable, "Google authorization request failed; please try again", err)
 	}

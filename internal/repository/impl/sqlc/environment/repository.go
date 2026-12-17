@@ -3,7 +3,6 @@ package environmentrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -74,13 +73,17 @@ func (r Repository) CreateEnvironment(ctx context.Context, environment model.Env
 }
 
 func (r Repository) UpdateEnvironment(ctx context.Context, environment model.Environment) error {
+	updatedAt := environment.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
 	if err := r.q(ctx).UpdateEnvironment(ctx, environmentsqlc.UpdateEnvironmentParams{
 		Code:                 environment.Code,
 		Platform:             environment.Platform,
 		WorkspaceRoot:        environmentWorkspaceRoot(environment),
 		TargetRevision:       environment.TargetRevision,
 		GatewayApplicationId: dbmodel.NullString(environment.GatewayApplicationId),
-		UpdatedAt:            time.Now().UTC(),
+		UpdatedAt:            updatedAt,
 		Id:                   environment.Id,
 	}); err != nil {
 		return fmt.Errorf("update environment %s: %w", environment.Id, sqlcommon.TranslateError(err))
@@ -306,23 +309,17 @@ func (r Repository) SetEnvironmentNodeAccess(ctx context.Context, binding model.
 		now = time.Now().UTC()
 	}
 	q := r.q(ctx)
-	_, err := q.EnvironmentNodeAccessByKey(ctx, environmentsqlc.EnvironmentNodeAccessByKeyParams{
+	rows, err := q.UpdateEnvironmentNodeAccess(ctx, environmentsqlc.UpdateEnvironmentNodeAccessParams{
+		AccessId:      binding.AccessId,
+		UpdatedAt:     now,
 		EnvironmentId: binding.EnvironmentId,
 		NodeId:        binding.NodeId,
 	})
-	if err == nil {
-		if err := q.UpdateEnvironmentNodeAccess(ctx, environmentsqlc.UpdateEnvironmentNodeAccessParams{
-			AccessId:      binding.AccessId,
-			UpdatedAt:     now,
-			EnvironmentId: binding.EnvironmentId,
-			NodeId:        binding.NodeId,
-		}); err != nil {
-			return fmt.Errorf("update environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
-		}
-		return nil
+	if err != nil {
+		return fmt.Errorf("update environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("check environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+	if rows > 0 {
+		return nil
 	}
 	if err := q.InsertEnvironmentNodeAccess(ctx, environmentsqlc.InsertEnvironmentNodeAccessParams{
 		EnvironmentId: binding.EnvironmentId,

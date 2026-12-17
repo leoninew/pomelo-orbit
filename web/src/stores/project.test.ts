@@ -204,4 +204,69 @@ describe('project store', () => {
     expect(store.projects.map((project) => project.id)).toEqual([defaultProject.id]);
     expect(store.activeProjectId).toBe(defaultProject.id);
   });
+
+  it('keeps deprecated projects in the list when the last active project is deprecated', async () => {
+    const onlyProject = {
+      id: 'only-project',
+      name: 'Only Project',
+      code: 'only',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    vi.mocked(projectApi.deprecate).mockResolvedValueOnce();
+    vi.mocked(projectApi.list).mockResolvedValueOnce({
+      items: [{ ...onlyProject, is_active: false }],
+    });
+    const store = useProjectStore();
+    store.setActiveProject(onlyProject.id);
+
+    await store.deprecateProject(onlyProject.id);
+
+    expect(store.projects).toHaveLength(1);
+    expect(store.projects[0]?.id).toBe('only-project');
+    expect(store.projects[0]?.is_active).toBe(false);
+    expect(store.activeProjects).toEqual([]);
+    expect(store.activeProjectId).toBeNull();
+    expect(store.activeProjectName).toBeNull();
+    expect(localStorage.getItem(ACTIVE_PROJECT_ID_KEY)).toBeNull();
+    expect(localStorage.getItem(ACTIVE_PROJECT_SUMMARY_KEY)).toBeNull();
+  });
+
+  it('discards stale fetchProjects responses when a newer fetch resolves first', async () => {
+    let resolveFirst!: (value: { items: Array<Record<string, unknown>> }) => void;
+    const firstPromise = new Promise<{ items: Array<Record<string, unknown>> }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondProject = {
+      id: 'fresh-project',
+      name: 'Fresh Project',
+      code: 'fresh',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    const staleProject = {
+      id: 'stale-project',
+      name: 'Stale Project',
+      code: 'stale',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    };
+    vi.mocked(projectApi.list)
+      .mockReturnValueOnce(firstPromise as never)
+      .mockResolvedValueOnce({ items: [secondProject] });
+
+    const store = useProjectStore();
+    const firstCall = store.fetchProjects();
+    const secondCall = store.fetchProjects();
+    await secondCall;
+
+    resolveFirst({ items: [staleProject] });
+    await firstCall;
+
+    expect(store.projects.map((project) => project.id)).toEqual(['fresh-project']);
+    expect(store.activeProjectId).toBe('fresh-project');
+  });
 });

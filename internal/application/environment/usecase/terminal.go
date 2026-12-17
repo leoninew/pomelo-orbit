@@ -23,6 +23,7 @@ const (
 	TerminalConnectLimit   = 15 * time.Second
 	terminalCheckInterval  = 2 * time.Second
 	maxTerminalTickets     = 1024
+	maxUserTerminalTickets = 8
 	maxTerminalSessions    = 16
 	maxUserTerminals       = 2
 )
@@ -82,6 +83,25 @@ func (s *TerminalService) IssueTicket(ctx context.Context, actorId, projectId st
 		if !now.Before(ticket.expiresAt) {
 			delete(s.tickets, key)
 		}
+	}
+	for {
+		userTickets := 0
+		var oldestKey [32]byte
+		var oldestExpires time.Time
+		for key, ticket := range s.tickets {
+			if ticket.actorId != actorId {
+				continue
+			}
+			userTickets++
+			if oldestExpires.IsZero() || ticket.expiresAt.Before(oldestExpires) {
+				oldestKey = key
+				oldestExpires = ticket.expiresAt
+			}
+		}
+		if userTickets < maxUserTerminalTickets {
+			break
+		}
+		delete(s.tickets, oldestKey)
 	}
 	if len(s.tickets) >= maxTerminalTickets {
 		return "", apperror.New(apperror.KindUnavailable, "Terminal ticket capacity reached")
@@ -196,6 +216,9 @@ func (s Service) validateConnection(ctx context.Context, grant TerminalGrant) er
 		}
 		return nil
 	}
+	if grant.Target.Access.SSH == nil || currentAccess.SSH == nil {
+		return apperror.New(apperror.KindConflict, "Project environment access changed during connection")
+	}
 	if expected := grant.Target.Access.SSH.HostKeyFingerprint; expected != "" && currentAccess.SSH.HostKeyFingerprint != expected {
 		return apperror.New(apperror.KindConflict, "Project SSH host key changed during connection")
 	}
@@ -213,7 +236,7 @@ func matchesTerminalTarget(ticket terminalTicket, env model.Environment, access 
 	if access.Id != ticket.accessId || access.TargetType != ticket.targetType || access.Revision != ticket.accessRevision {
 		return false
 	}
-	return access.IsLocal() || (access.IsSSH() && access.SSH.CredentialId == ticket.credentialId &&
+	return access.IsLocal() || (access.IsSSH() && access.SSH != nil && access.SSH.CredentialId == ticket.credentialId &&
 		access.SSH.CredentialRevision == ticket.credentialRevision)
 }
 
@@ -225,7 +248,7 @@ func terminalTargetIdentity(target environmentport.Target) terminalTicket {
 		targetRevision: target.Environment.TargetRevision,
 		accessRevision: target.Access.Revision,
 	}
-	if target.IsSSH() {
+	if target.IsSSH() && target.Access.SSH != nil {
 		ticket.credentialId, ticket.credentialRevision = target.Access.SSH.CredentialId, target.Access.SSH.CredentialRevision
 	}
 	return ticket
@@ -284,6 +307,9 @@ func (s Service) confirmConnection(ctx context.Context, grant TerminalGrant, fin
 	if grant.Target.IsLocal() {
 		return grant, nil
 	}
+	if grant.Target.Access.SSH == nil {
+		return TerminalGrant{}, apperror.New(apperror.KindConflict, "Project environment access changed during connection")
+	}
 	if err := s.recordAccessHostKey(ctx, grant.Target.Access, fingerprint); err != nil {
 		return TerminalGrant{}, err
 	}
@@ -299,6 +325,9 @@ func (s Service) confirmConnection(ctx context.Context, grant TerminalGrant, fin
 func (s *TerminalService) RuntimeUsername(grant TerminalGrant) string {
 	if grant.Target.IsLocal() {
 		return s.environments.localDisplay.Username
+	}
+	if grant.Target.Access.SSH == nil {
+		return ""
 	}
 	return grant.Target.Access.SSH.Username
 }

@@ -26,9 +26,9 @@ FROM repository
 WHERE project_id IS NULL
   AND (
     CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
-    OR name LIKE sqlc.narg(search_pattern)
-    OR code LIKE sqlc.narg(search_pattern)
-    OR repository_url LIKE sqlc.narg(search_pattern)
+    OR LOWER(name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(code) LIKE sqlc.narg(search_pattern)
+    OR LOWER(repository_url) LIKE sqlc.narg(search_pattern)
   );
 
 -- name: ListRepositories :many
@@ -42,9 +42,9 @@ LEFT JOIN repository_credential AS c
 WHERE r.project_id IS NULL
   AND (
     CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
-    OR r.name LIKE sqlc.narg(search_pattern)
-    OR r.code LIKE sqlc.narg(search_pattern)
-    OR r.repository_url LIKE sqlc.narg(search_pattern)
+    OR LOWER(r.name) LIKE sqlc.narg(search_pattern)
+    OR LOWER(r.code) LIKE sqlc.narg(search_pattern)
+    OR LOWER(r.repository_url) LIKE sqlc.narg(search_pattern)
   )
 ORDER BY r.id DESC
 LIMIT ? OFFSET ?;
@@ -53,7 +53,7 @@ LIMIT ? OFFSET ?;
 INSERT INTO repository (id, name, code, repository_type, repository_url, git_credential_id, variable_overrides, default_branch, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: UpdateRepository :exec
+-- name: UpdateRepository :execrows
 UPDATE repository
 SET name = sqlc.arg(name),
     repository_type = sqlc.arg(repository_type),
@@ -71,7 +71,7 @@ FROM pipeline
 WHERE kind = 'application'
   AND repository_id = sqlc.arg(repository_id);
 
--- name: DeleteRepository :exec
+-- name: DeleteRepository :execrows
 DELETE FROM repository
 WHERE id = sqlc.arg(id)
   AND project_id IS NULL;

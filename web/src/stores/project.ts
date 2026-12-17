@@ -2,12 +2,12 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { projectApi } from '@/api/project/project';
 import { ACTIVE_PROJECT_ID_KEY, ACTIVE_PROJECT_SUMMARY_KEY } from '@/constants/project';
-import { useStorageStore } from '@/stores/storage';
 import type {
   ProjectCreateReq,
   ProjectResp,
   ProjectSaveReq,
 } from '@/gen/proto/orbit/v1/project/project';
+import { useStorageStore } from '@/stores/storage';
 
 type ProjectSummary = Pick<ProjectResp, 'id' | 'name'>;
 
@@ -19,6 +19,7 @@ export const useProjectStore = defineStore('project', () => {
     storageStore.getItem<ProjectSummary>(ACTIVE_PROJECT_SUMMARY_KEY)
   );
   const loading = ref(false);
+  let fetchRequestSeq = 0;
 
   const activeProject = computed(() =>
     projects.value.find((project) => project.id === activeProjectId.value)
@@ -31,6 +32,13 @@ export const useProjectStore = defineStore('project', () => {
         : null)
   );
   const activeProjects = computed(() => projects.value.filter((project) => project.is_active));
+
+  function clearActiveProject() {
+    activeProjectId.value = null;
+    activeProjectSummary.value = null;
+    storageStore.removeItem(ACTIVE_PROJECT_ID_KEY);
+    storageStore.removeItem(ACTIVE_PROJECT_SUMMARY_KEY);
+  }
 
   function setActiveProject(project_id: string) {
     activeProjectId.value = project_id;
@@ -49,17 +57,16 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function clearProjects() {
+    fetchRequestSeq += 1;
+    loading.value = false;
     projects.value = [];
-    activeProjectId.value = null;
-    activeProjectSummary.value = null;
-    storageStore.removeItem(ACTIVE_PROJECT_ID_KEY);
-    storageStore.removeItem(ACTIVE_PROJECT_SUMMARY_KEY);
+    clearActiveProject();
   }
 
   function selectFallbackProject(items: ProjectResp[]) {
     const selectableProjects = items.filter((project) => project.is_active);
     if (selectableProjects.length === 0) {
-      clearProjects();
+      clearActiveProject();
       return;
     }
     if (
@@ -69,18 +76,27 @@ export const useProjectStore = defineStore('project', () => {
       setActiveProject(activeProjectId.value);
       return;
     }
-    setActiveProject(selectableProjects[0].id);
+    const firstActive = selectableProjects[0];
+    if (firstActive) {
+      setActiveProject(firstActive.id);
+    }
   }
 
-  async function fetchProjects() {
+  async function fetchProjects(signal?: AbortSignal) {
+    const requestSeq = ++fetchRequestSeq;
     loading.value = true;
     try {
-      const resp = await projectApi.list();
+      const resp = signal ? await projectApi.list(signal) : await projectApi.list();
+      if (requestSeq !== fetchRequestSeq) {
+        return projects.value;
+      }
       projects.value = resp.items;
       selectFallbackProject(resp.items);
       return resp.items;
     } finally {
-      loading.value = false;
+      if (requestSeq === fetchRequestSeq) {
+        loading.value = false;
+      }
     }
   }
 

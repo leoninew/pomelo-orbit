@@ -167,43 +167,11 @@
             </button>
           </div>
 
-          <div v-if="routeData.cert_summary" class="app-inset-panel space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-medium text-foreground">{{ t('route.certSummary.title') }}</span>
-              <div class="flex flex-wrap items-center gap-2">
-                <AppBadge v-if="routeData.cert_summary.expired" variant="default" tone="error">
-                  {{ t('route.certSummary.expired') }}
-                </AppBadge>
-                <AppBadge
-                  v-if="!routeData.cert_summary.matches_domain"
-                  variant="default"
-                  tone="warning"
-                >
-                  {{ t('route.certSummary.domainMismatch') }}
-                </AppBadge>
-              </div>
-            </div>
-            <dl class="app-detail-info-grid">
-              <div>
-                <dt>{{ t('route.certSummary.dnsNames') }}</dt>
-                <dd class="break-all">
-                  {{ routeData.cert_summary.dns_names.join(', ') || '-' }}
-                </dd>
-              </div>
-              <div>
-                <dt>{{ t('route.certSummary.notAfter') }}</dt>
-                <dd class="tabular-nums">
-                  {{ formatTime(routeData.cert_summary.not_after) }}
-                </dd>
-              </div>
-              <div v-if="routeData.cert_summary.issuer">
-                <dt>{{ t('route.certSummary.issuer') }}</dt>
-                <dd class="break-words text-muted-foreground">
-                  {{ routeData.cert_summary.issuer }}
-                </dd>
-              </div>
-            </dl>
-          </div>
+          <RouteCertificateSummaryCard
+            v-if="routeData.cert_summary"
+            :summary="routeData.cert_summary"
+            show-issuer
+          />
         </div>
       </DetailInfoCard>
     </template>
@@ -262,6 +230,7 @@
   import { useRoute, useRouter } from 'vue-router';
   import { gatewayApi } from '@/api/gateway/gateway';
   import { routeApi } from '@/api/route/route';
+  import RouteCertificateSummaryCard from '@/components/route/RouteCertificateSummaryCard.vue';
   import RouteFormDialog from '@/components/route/RouteFormDialog.vue';
   import RouteSyncDialog from '@/components/route/RouteSyncDialog.vue';
   import RouteTargetServiceLink from '@/components/route/RouteTargetServiceLink.vue';
@@ -415,9 +384,8 @@
     void router.push('/routes');
   }
 
-  async function handleFormSaved(updated: RouteResp, action: 'save' | 'saveAndSync') {
+  function handleFormSaved(updated: RouteResp, action: 'save' | 'saveAndSync') {
     routeData.value = updated;
-    await fetchRoute(false);
     if (action === 'saveAndSync') {
       isSyncDialogOpen.value = true;
     }

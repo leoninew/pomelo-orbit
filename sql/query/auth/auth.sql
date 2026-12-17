@@ -36,6 +36,7 @@ SELECT id, user_id, name, token_hash, encrypted_token, expires_at, created_at
 FROM mcp_access_token
 WHERE id = ? AND user_id = ?;
 
--- name: DeleteMCPAccessToken :exec
+-- name: DeleteMCPAccessToken :execrows
 DELETE FROM mcp_access_token
-WHERE id = ?;
+WHERE id = sqlc.arg(id)
+  AND user_id = sqlc.arg(user_id);

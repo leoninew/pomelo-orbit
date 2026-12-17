@@ -10,7 +10,7 @@ import (
 
 func (c *core) registerCoreTools(reg toolRegistry) {
 	addReadTool(reg, "orbit_list_projects", "List Projects visible to the configured Orbit user.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
-		projects, err := c.deps.Project.ListByMember(ctx, c.deps.ActorUserId)
+		projects, err := c.deps.Project.ListByMember(ctx, c.actorUserId())
 		if err != nil {
 			return nil, err
 		}
@@ -68,7 +68,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.UpdateEnvironmentForUser(ctx, c.deps.ActorUserId, projectId, environmentdto.UpdateEnvironmentInput{
+		environment, err := c.deps.Environment.UpdateEnvironmentForUser(ctx, c.actorUserId(), projectId, environmentdto.UpdateEnvironmentInput{
 			Platform:      input.Platform,
 			WorkspaceRoot: input.WorkspaceRoot,
 		})
@@ -88,7 +88,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.CreateAccessForUser(ctx, c.deps.ActorUserId, projectId, environmentdto.CreateAccessInput{
+		environment, err := c.deps.Environment.CreateAccessForUser(ctx, c.actorUserId(), projectId, environmentdto.CreateAccessInput{
 			Name:       input.Name,
 			TargetType: input.TargetType,
 			SSH:        input.SSH.toDTO(),
@@ -115,7 +115,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 			return nil, err
 		}
 		bindToNode := input.BindToNode != nil && *input.BindToNode
-		environment, err := c.deps.Environment.UpdateAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId, environmentdto.UpdateAccessInput{
+		environment, err := c.deps.Environment.UpdateAccessForUser(ctx, c.actorUserId(), projectId, accessId, environmentdto.UpdateAccessInput{
 			Name:       input.Name,
 			BindToNode: bindToNode,
 			SSH:        input.SSH.toDTO(),
@@ -137,7 +137,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.DeleteAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		environment, err := c.deps.Environment.DeleteAccessForUser(ctx, c.actorUserId(), projectId, accessId)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +155,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		environment, err := c.deps.Environment.ActivateAccessForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		environment, err := c.deps.Environment.ActivateAccessForUser(ctx, c.actorUserId(), projectId, accessId)
 		if err != nil {
 			return nil, err
 		}
@@ -173,7 +173,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		if input.AccessId != nil {
 			accessId = strings.TrimSpace(*input.AccessId)
 		}
-		environment, err := c.deps.Environment.ProbeForUser(ctx, c.deps.ActorUserId, projectId, accessId)
+		environment, err := c.deps.Environment.ProbeForUser(ctx, c.actorUserId(), projectId, accessId)
 		if err != nil {
 			return nil, err
 		}

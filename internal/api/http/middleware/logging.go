@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -29,7 +30,10 @@ const (
 	privateKeyMask      = "******"
 )
 
-var privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+var (
+	passwordJSONField   = regexp.MustCompile(`(?is)("(?:password|old_password|new_password|current_password)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+	privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase|dns_api_token|cert_key)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+)
 
 type LogRequestConfig struct {
 	Enabled           bool
@@ -78,7 +82,7 @@ func LogRequest(logger *slog.Logger, cfg LogRequestConfig) gin.HandlerFunc {
 		startedAt := time.Now()
 		requestAttrs := requestLogAttrs(c)
 		requestBodyLimit, responseBodyLimit := cfg.RequestBodyLimit, cfg.ResponseBodyLimit
-		if path := c.Request.URL.Path; path == "/api/repository-credential" || strings.HasPrefix(path, "/api/repository-credential/") {
+		if shouldSkipBodyLogging(c.Request.URL.Path) {
 			requestBodyLimit, responseBodyLimit = 0, 0
 		}
 		requestBody, bodyErr := readRequestBodyForLog(c.Request, requestBodyLimit)
@@ -97,16 +101,14 @@ func LogRequest(logger *slog.Logger, cfg LogRequestConfig) gin.HandlerFunc {
 		c.Next()
 
 		status := c.Writer.Status()
-		if status >= http.StatusBadRequest {
-			if lastError := c.Errors.Last(); lastError != nil {
-				failureAttrs := append([]any{}, requestAttrs...)
-				failureAttrs = append(failureAttrs, "status", status, "code", apperror.Classify(lastError.Err).Code, "error", lastError.Err)
-				level := slog.LevelWarn
-				if status >= http.StatusInternalServerError {
-					level = slog.LevelError
-				}
-				logger.Log(c.Request.Context(), level, "request failed", failureAttrs...)
+		if lastError := c.Errors.Last(); lastError != nil {
+			failureAttrs := append([]any{}, requestAttrs...)
+			failureAttrs = append(failureAttrs, "status", status, "code", apperror.Classify(lastError.Err).Code, "error", lastError.Err)
+			level := slog.LevelWarn
+			if status >= http.StatusInternalServerError || isServerError(lastError.Err) {
+				level = slog.LevelError
 			}
+			logger.Log(c.Request.Context(), level, "request failed", failureAttrs...)
 		}
 		completedAttrs := append([]any{}, requestAttrs...)
 		completedAttrs = append(completedAttrs,
@@ -137,11 +139,63 @@ func requestLogAttrs(c *gin.Context) []any {
 	return []any{
 		"method", r.Method,
 		"path", r.URL.Path,
-		"uri", r.URL.RequestURI(),
+		"uri", sanitizedRequestURI(r),
 		"request_id", RequestIdFromContext(c),
 		"remote_addr", r.RemoteAddr,
 		"user_agent", r.UserAgent(),
 	}
+}
+
+func shouldSkipBodyLogging(path string) bool {
+	switch path {
+	case "/api/repository-credential",
+		"/api/setting/config",
+		"/api/auth/login",
+		"/api/auth/csrf-token",
+		"/api/auth/google/callback",
+		"/api/auth/password",
+		"/api/auth/mcp-access-token",
+		"/api/environment/terminal/ticket",
+		"/api/environment/terminal":
+		return true
+	}
+	return strings.HasPrefix(path, "/api/repository-credential/") ||
+		strings.HasPrefix(path, "/api/auth/mcp-access-token/")
+}
+
+func sanitizedRequestURI(r *http.Request) string {
+	uri := r.URL.RequestURI()
+	if r.URL.RawQuery == "" {
+		return uri
+	}
+	isGoogleCallback := r.URL.Path == "/google/callback" || r.URL.Path == "/api/auth/google/callback"
+	isTerminalConnect := r.URL.Path == "/api/environment/terminal"
+	if !isGoogleCallback && !isTerminalConnect {
+		return uri
+	}
+	parts := strings.Split(r.URL.RawQuery, "&")
+	changed := false
+	for i, part := range parts {
+		key, _, hasVal := strings.Cut(part, "=")
+		decodedKey, err := url.QueryUnescape(key)
+		if err != nil {
+			decodedKey = key
+		}
+		shouldMask := (isGoogleCallback && (strings.EqualFold(decodedKey, "code") || strings.EqualFold(decodedKey, "state"))) ||
+			(isTerminalConnect && strings.EqualFold(decodedKey, "ticket"))
+		if shouldMask {
+			if hasVal {
+				parts[i] = key + "=" + privateKeyMask
+			} else {
+				parts[i] = key
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return uri
+	}
+	return r.URL.Path + "?" + strings.Join(parts, "&")
 }
 
 func readRequestBodyForLog(r *http.Request, limit int) (string, error) {
@@ -161,6 +215,10 @@ func readRequestBodyForLog(r *http.Request, limit int) (string, error) {
 }
 
 func maskPrivateKeyJSONLogBody(value string) string {
+	value = passwordJSONField.ReplaceAllStringFunc(value, func(field string) string {
+		matches := passwordJSONField.FindStringSubmatch(field)
+		return matches[1] + `"` + privateKeyMask + `"`
+	})
 	return privateKeyJSONField.ReplaceAllStringFunc(value, func(field string) string {
 		matches := privateKeyJSONField.FindStringSubmatch(field)
 		masked := privateKeyMask
@@ -214,10 +272,20 @@ func (r *prefixReadCloser) Close() error {
 	return r.closer.Close()
 }
 
+func isServerError(err error) bool {
+	appErr, ok := apperror.As(err)
+	if !ok {
+		return true
+	}
+	return appErr.Kind == apperror.KindInternal || appErr.Kind == apperror.KindUnavailable
+}
+
 type bodyLogWriter struct {
 	gin.ResponseWriter
 	responseBodyLimit int
 	body              bytes.Buffer
+	checked           bool
+	capture           bool
 }
 
 func (w *bodyLogWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -240,7 +308,17 @@ func (w *bodyLogWriter) Body() string {
 }
 
 func (w *bodyLogWriter) captureBody(data []byte) {
-	if w.responseBodyLimit <= 0 || !isJSONContentType(w.Header().Get("Content-Type")) || len(data) == 0 {
+	if w.responseBodyLimit <= 0 || len(data) == 0 {
+		return
+	}
+	if !w.checked {
+		w.checked = true
+		contentType := w.Header().Get("Content-Type")
+		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/event-stream") {
+			w.capture = isJSONContentType(contentType)
+		}
+	}
+	if !w.capture {
 		return
 	}
 	limit := w.responseBodyLimit + 1

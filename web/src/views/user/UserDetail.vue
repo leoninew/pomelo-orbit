@@ -1,10 +1,11 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" :title="user?.username ?? '用户详情'" />
+      <DetailPageHeader :items="[]" :title="user?.username ?? t('userManagement.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="user && canWriteUsers && user.status === 'enabled'"
+          type="button"
           class="app-button-danger"
           :disabled="operating"
           @click="openDisableModal"
@@ -14,6 +15,7 @@
         </button>
         <button
           v-if="user && canWriteUsers && user.status === 'disabled'"
+          type="button"
           class="app-button"
           :disabled="operating"
           @click="handleEnable"
@@ -23,6 +25,7 @@
         </button>
         <button
           v-if="user && canWriteUsers"
+          type="button"
           class="app-button-danger"
           :disabled="operating"
           @click="openDeleteModal"
@@ -30,7 +33,7 @@
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button" @click="$router.push('/users')">
+        <button type="button" class="app-button" @click="router.push('/users')">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -39,12 +42,20 @@
 
     <DetailInfoCard
       :title="t('userManagement.basicInfo')"
-      :loading="loading"
-      :editable="Boolean(canWriteUsers && user)"
+      :loading="loadStatus === 'loading'"
+      :editable="Boolean(canWriteUsers && user && loadStatus !== 'error')"
       :disabled="operating"
       @edit="openEditModal"
     >
-      <dl v-if="user" class="app-detail-info-grid">
+      <div v-if="loadStatus === 'error'" class="space-y-3 py-8 text-center">
+        <p class="text-sm text-destructive" role="alert">
+          {{ loadError || t('userManagement.loadFailed') }}
+        </p>
+        <button type="button" class="app-button" @click="fetchUser">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <dl v-else-if="user" class="app-detail-info-grid">
         <div>
           <dt>{{ t('userManagement.username') }}</dt>
           <dd>{{ user.username }}</dd>
@@ -57,7 +68,7 @@
           <dt>{{ t('common.status') }}</dt>
           <dd>
             <AppBadge variant="status" :tone="user.status === 'enabled' ? 'success' : 'default'">
-              {{ user.status }}
+              {{ t(userStatusLabelKey(user.status)) }}
             </AppBadge>
           </dd>
         </div>
@@ -73,9 +84,7 @@
         </div>
         <div>
           <dt>{{ t('userManagement.lastLoginAt') }}</dt>
-          <dd class="text-muted-foreground">
-            {{ user.last_login_at ? formatTime(user.last_login_at) : '-' }}
-          </dd>
+          <dd class="text-muted-foreground">{{ formatTime(user.last_login_at) }}</dd>
         </div>
         <div>
           <dt>{{ t('common.updatedAt') }}</dt>
@@ -83,407 +92,439 @@
         </div>
       </dl>
     </DetailInfoCard>
+
     <UserRolesCard
       :user="user"
+      :loading="loadStatus === 'loading'"
+      :error="loadStatus === 'error' ? loadError : ''"
       :editable="canAssignRoles"
       :disabled="operating"
       @edit="openRoleModal"
     />
 
-    <AppDialog
-      v-model:open="isEditModalOpen"
-      :title="t('userManagement.edit')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-5" novalidate @submit.prevent="handleEditOk">
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="username">
-            {{ t('userManagement.username') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="username"
-            v-model="form.username"
-            type="text"
-            :class="formErrors.username ? 'app-input-error' : ''"
-            maxlength="50"
-            required
-            :disabled="operating"
-            :aria-invalid="formErrors.username ? 'true' : undefined"
-            @input="formErrors.username = ''"
-          />
-          <p v-if="formErrors.username" class="app-field-error" role="alert">
-            {{ formErrors.username }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="email">
-            {{ t('userManagement.email') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="email"
-            v-model="form.email"
-            type="email"
-            :class="formErrors.email ? 'app-input-error' : ''"
-            maxlength="36"
-            required
-            :disabled="operating"
-            :aria-invalid="formErrors.email ? 'true' : undefined"
-            :aria-describedby="formErrors.email ? 'user-detail-email-error' : undefined"
-            @input="formErrors.email = ''"
-          />
-          <p
-            v-if="formErrors.email"
-            id="user-detail-email-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ formErrors.email }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block">
-            {{ t('common.status') }}
-            <span class="text-destructive">*</span>
-          </label>
-          <SelectControl
-            v-model="form.status"
-            :options="userStatusValues"
-            :disabled="operating"
-            :invalid="Boolean(formErrors.status)"
-            @update:model-value="formErrors.status = ''"
-          />
-          <p v-if="formErrors.status" class="app-field-error" role="alert">
-            {{ formErrors.status }}
-          </p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="app-field-label block" for="password">
-            {{ t('userManagement.password') }}
-          </label>
-          <AppInput
-            id="password"
-            v-model="form.password"
-            type="password"
-            :class="formErrors.password ? 'app-input-error' : ''"
-            minlength="6"
-            maxlength="255"
-            :disabled="operating"
-            :aria-invalid="formErrors.password ? 'true' : undefined"
-            @input="formErrors.password = ''"
-          />
-          <p v-if="formErrors.password" class="app-field-error" role="alert">
-            {{ formErrors.password }}
-          </p>
-          <p class="app-field-hint">
-            {{ t('common.emptyKeepUnchanged') }}
-          </p>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="editSubmitError" class="app-field-error mt-3" role="alert">
-        {{ editSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isEditModalOpen = false"
-          @confirm="handleEditOk"
-        />
-      </template>
-    </AppDialog>
+    <UserFormDialog
+      :open="isEditModalOpen"
+      :user="user"
+      :busy="operating"
+      :submit-error="editSubmitError"
+      @update:open="handleEditModalOpenChange"
+      @submit="handleEditOk"
+    />
 
-    <AppDialog
-      v-model:open="isRoleModalOpen"
-      :title="t('userManagement.roles')"
-      width-class="w-[min(600px,calc(100vw-32px))]"
-    >
-      <form class="space-y-4" novalidate @submit.prevent="handleRoleOk">
-        <div class="grid gap-2 sm:grid-cols-2">
-          <label v-for="role in roleOptions" :key="role.id" class="app-detail-list-item">
-            <input
-              v-model="roleForm.roleIds"
-              type="checkbox"
-              :value="role.id"
-              class="app-checkbox mt-0.5"
-              :disabled="operating"
-            />
-            <span>
-              <span class="block text-foreground">{{ role.name }}</span>
-              <span class="block text-sm text-muted-foreground">{{ role.code }}</span>
-            </span>
-          </label>
-        </div>
-        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-      </form>
-      <p v-if="roleSubmitError" class="app-field-error mt-3" role="alert">
-        {{ roleSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          @cancel="isRoleModalOpen = false"
-          @confirm="handleRoleOk"
-        />
-      </template>
-    </AppDialog>
+    <UserRolesDialog
+      :open="isRoleModalOpen"
+      :initial-role-ids="currentRoleIds"
+      :busy="operating"
+      :submit-error="roleSubmitError"
+      @update:open="handleRoleModalOpenChange"
+      @submit="handleRoleOk"
+    />
 
-    <AppDialog
-      v-model:open="isDisableModalOpen"
-      :title="t('userManagement.disable')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{ t('userManagement.disableConfirm') }}
-        <span>{{ user?.username }}</span>
-      </p>
-      <p v-if="disableSubmitError" class="app-field-error mt-3" role="alert">
-        {{ disableSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDisableModalOpen = false"
-          @confirm="handleDisable"
-        />
-      </template>
-    </AppDialog>
+    <UserConfirmDialog
+      :open="isDisableModalOpen"
+      mode="disable"
+      :username="user?.username"
+      :busy="operating"
+      :submit-error="disableSubmitError"
+      @update:open="handleDisableModalOpenChange"
+      @confirm="handleDisable"
+    />
 
-    <AppDialog
-      v-model:open="isDeleteModalOpen"
-      :title="t('common.delete')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{ t('userManagement.deleteConfirm') }}
-        <span>{{ user?.username }}</span>
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="operating"
-          variant="destructive"
-          @cancel="isDeleteModalOpen = false"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <UserConfirmDialog
+      :open="isDeleteModalOpen"
+      mode="delete"
+      :username="user?.username"
+      :busy="operating"
+      :submit-error="deleteSubmitError"
+      @update:open="handleDeleteModalOpenChange"
+      @confirm="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { ArrowLeft, Ban, CheckCircle, Trash2 } from '@lucide/vue';
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { roleApi } from '@/api/role/role';
   import { userApi } from '@/api/user/user';
   import AppBadge from '@/components/ui/AppBadge.vue';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { formatTime } from '@/utils/time';
-  import { useAuthStore } from '@/stores/auth';
   import { PERMISSIONS } from '@/constants/permissions';
-  import type { RoleResp } from '@/gen/proto/orbit/v1/role/role';
   import type { UserResp } from '@/gen/proto/orbit/v1/user/user';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
+  import { useAuthStore } from '@/stores/auth';
+  import { formatTime } from '@/utils/time';
+  import UserConfirmDialog from './components/UserConfirmDialog.vue';
+  import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
   import UserRolesCard from './components/UserRolesCard.vue';
+  import UserRolesDialog from './components/UserRolesDialog.vue';
+  import { isAbortError, userStatusLabelKey } from './userForm';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();
-  const $router = useRouter();
+  const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading, execute } = useStatusAsync();
   const { loading: operating, execute: executeOp } = useStatusAsync();
 
-  const user = ref<UserResp>();
-  const roleOptions = ref<RoleResp[]>([]);
-  const isEditModalOpen = ref(false);
-  const isRoleModalOpen = ref(false);
-  const isDisableModalOpen = ref(false);
-  const isDeleteModalOpen = ref(false);
-  const form = reactive({
-    username: '',
-    email: '',
-    password: '',
-    status: '',
+  let active = true;
+  let fetchSeq = 0;
+  let detailAbort: AbortController | undefined;
+  let opAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    fetchSeq += 1;
+    detailAbort?.abort();
+    opAbort?.abort();
   });
-  const formErrors = reactive({ username: '', email: '', password: '', status: '' });
-  const roleForm = reactive<{ roleIds: string[] }>({ roleIds: [] });
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const loadError = ref('');
+  const user = ref<UserResp>();
+
+  const isEditModalOpen = ref(false);
   const editSubmitError = ref('');
+  const isRoleModalOpen = ref(false);
   const roleSubmitError = ref('');
+  const isDisableModalOpen = ref(false);
   const disableSubmitError = ref('');
+  const isDeleteModalOpen = ref(false);
   const deleteSubmitError = ref('');
 
   const canWriteUsers = computed(() => authStore.hasPermission(PERMISSIONS.USER_WRITE));
   const canAssignRoles = computed(
     () =>
+      authStore.hasPermission(PERMISSIONS.USER_WRITE) &&
       authStore.hasPermission(PERMISSIONS.ROLE_READ) &&
       authStore.hasPermission(PERMISSIONS.ROLE_WRITE)
   );
-  const userStatusValues = ['enabled', 'disabled'];
+  const currentRoleIds = computed(() => user.value?.role_items.map((role) => role.id) ?? []);
 
-  async function fetchUser() {
+  function isCurrent(targetId: string): boolean {
+    return active && props.id === targetId;
+  }
+
+  function resetState() {
+    user.value = undefined;
+    loadError.value = '';
+    isEditModalOpen.value = false;
+    editSubmitError.value = '';
+    isRoleModalOpen.value = false;
+    roleSubmitError.value = '';
+    isDisableModalOpen.value = false;
+    disableSubmitError.value = '';
+    isDeleteModalOpen.value = false;
+    deleteSubmitError.value = '';
+  }
+
+  async function refreshCurrentUserSilently() {
     try {
-      await execute(async () => {
-        user.value = await userApi.get(props.id);
-      });
+      await authStore.fetchUser();
     } catch {
-      toast.error(t('userManagement.loadFailed'));
+      // Target user update already succeeded; ignore self-profile refresh error.
     }
   }
 
-  async function fetchRoleOptions() {
-    if (!canAssignRoles.value) {
+  async function fetchUser() {
+    detailAbort?.abort();
+    const targetId = props.id;
+    const seq = ++fetchSeq;
+    if (!targetId) {
+      loadStatus.value = 'idle';
       return;
     }
+    const controller = new AbortController();
+    detailAbort = controller;
+    loadStatus.value = 'loading';
+    loadError.value = '';
     try {
-      const res = await roleApi.list({ page: 1, per_page: 100 });
-      roleOptions.value = res.items;
-    } catch {
-      toast.error(t('userManagement.loadRolesFailed'));
+      const resp = await userApi.get(targetId, controller.signal);
+      if (!isCurrent(targetId) || seq !== fetchSeq) {
+        return;
+      }
+      user.value = resp;
+      loadStatus.value = 'success';
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || seq !== fetchSeq || isAbortError(error)) {
+        return;
+      }
+      user.value = undefined;
+      loadError.value = error instanceof Error ? error.message : t('userManagement.loadFailed');
+      loadStatus.value = 'error';
+    } finally {
+      if (detailAbort === controller) {
+        detailAbort = undefined;
+      }
     }
   }
 
   function openEditModal() {
-    form.username = user.value?.username ?? '';
-    form.email = user.value?.email ?? '';
-    form.password = '';
-    if (!user.value) {
-      throw new Error('User detail is not loaded');
+    if (operating.value || !user.value) {
+      return;
     }
-    form.status = user.value.status;
-    Object.assign(formErrors, { username: '', email: '', password: '', status: '' });
     editSubmitError.value = '';
     isEditModalOpen.value = true;
   }
 
-  function validateEditForm() {
-    formErrors.username = form.username.trim() ? '' : t('userManagement.usernameRequired');
-    formErrors.email = !form.email.trim()
-      ? t('userManagement.emailRequired')
-      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-        ? ''
-        : t('userManagement.emailInvalid');
-    formErrors.password =
-      !form.password || form.password.trim().length >= 6
-        ? ''
-        : t('userManagement.passwordTooShort');
-    formErrors.status = userStatusValues.includes(form.status)
-      ? ''
-      : t('userManagement.statusRequired');
-    return !formErrors.username && !formErrors.email && !formErrors.password && !formErrors.status;
+  function handleEditModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isEditModalOpen.value = open;
+    if (!open) {
+      editSubmitError.value = '';
+    }
   }
 
   function openRoleModal() {
-    roleForm.roleIds = user.value?.role_items.map((role) => role.id) ?? [];
+    if (operating.value || !user.value || !canAssignRoles.value) {
+      return;
+    }
     roleSubmitError.value = '';
     isRoleModalOpen.value = true;
   }
 
-  async function handleEditOk() {
-    editSubmitError.value = '';
-    if (!validateEditForm()) {
+  function handleRoleModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
       return;
     }
-    try {
-      await executeOp(async () => {
-        await userApi.update(props.id, {
-          username: form.username.trim(),
-          email: form.email.trim(),
-          password: form.password.trim() || undefined,
-          status: form.status,
-        });
-        if (props.id === authStore.user?.id) {
-          await authStore.fetchUser();
-        }
-        toast.success(t('userManagement.updated'));
-        isEditModalOpen.value = false;
-        await fetchUser();
-      });
-    } catch (e: unknown) {
-      editSubmitError.value = e instanceof Error ? e.message : t('userManagement.saveFailed');
-    }
-  }
-
-  async function handleRoleOk() {
-    roleSubmitError.value = '';
-    try {
-      await executeOp(async () => {
-        await userApi.updateRoles(props.id, { role_ids: roleForm.roleIds });
-        if (props.id === authStore.user?.id) {
-          await authStore.fetchUser();
-        }
-        toast.success(t('userManagement.updated'));
-        isRoleModalOpen.value = false;
-        await fetchUser();
-      });
-    } catch (e: unknown) {
-      roleSubmitError.value = e instanceof Error ? e.message : t('userManagement.saveFailed');
+    isRoleModalOpen.value = open;
+    if (!open) {
+      roleSubmitError.value = '';
     }
   }
 
   function openDisableModal() {
+    if (operating.value || !user.value) {
+      return;
+    }
     disableSubmitError.value = '';
     isDisableModalOpen.value = true;
   }
 
-  async function handleDisable() {
-    disableSubmitError.value = '';
-    try {
-      await executeOp(async () => {
-        await userApi.disable(props.id, {});
-        toast.success(t('userManagement.disabledToast'));
-        isDisableModalOpen.value = false;
-        await fetchUser();
-      });
-    } catch (e: unknown) {
-      disableSubmitError.value = e instanceof Error ? e.message : t('userManagement.disableFailed');
+  function handleDisableModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
     }
-  }
-
-  async function handleEnable() {
-    try {
-      await executeOp(async () => {
-        await userApi.enable(props.id, {});
-        toast.success(t('userManagement.enabledToast'));
-        await fetchUser();
-      });
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('userManagement.enableFailed'));
+    isDisableModalOpen.value = open;
+    if (!open) {
+      disableSubmitError.value = '';
     }
   }
 
   function openDeleteModal() {
+    if (operating.value || !user.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteModalOpen.value = true;
   }
 
-  async function handleDelete() {
-    deleteSubmitError.value = '';
-    try {
-      await executeOp(async () => {
-        await userApi.delete(props.id);
-        toast.success(t('userManagement.deleted'));
-        $router.push('/users');
-      });
-    } catch (e: unknown) {
-      deleteSubmitError.value = e instanceof Error ? e.message : t('userManagement.deleteFailed');
+  function handleDeleteModalOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isDeleteModalOpen.value = open;
+    if (!open) {
+      deleteSubmitError.value = '';
     }
   }
 
-  onMounted(() => {
-    fetchUser();
-    fetchRoleOptions();
-  });
+  async function handleEditOk(payload: UserFormSubmitPayload) {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    editSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        const updated = await userApi.update(
+          targetId,
+          {
+            username: payload.username,
+            email: payload.email,
+            password: payload.password,
+            status: payload.status,
+          },
+          controller.signal
+        );
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        user.value = updated;
+        if (targetId === authStore.user?.id) {
+          await refreshCurrentUserSilently();
+        }
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        toast.success(t('userManagement.updated'));
+        isEditModalOpen.value = false;
+      });
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || isAbortError(error)) {
+        return;
+      }
+      editSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.saveFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  async function handleRoleOk(roleIds: string[]) {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    roleSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        const updated = await userApi.updateRoles(
+          targetId,
+          { role_ids: roleIds },
+          controller.signal
+        );
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        user.value = updated;
+        if (targetId === authStore.user?.id) {
+          await refreshCurrentUserSilently();
+        }
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        toast.success(t('userManagement.updated'));
+        isRoleModalOpen.value = false;
+      });
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || isAbortError(error)) {
+        return;
+      }
+      roleSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.saveFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  async function handleDisable() {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    disableSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        await userApi.disable(targetId, {}, controller.signal);
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        toast.success(t('userManagement.disabledToast'));
+        isDisableModalOpen.value = false;
+        await fetchUser();
+      });
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || isAbortError(error)) {
+        return;
+      }
+      disableSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.disableFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  async function handleEnable() {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        await userApi.enable(targetId, {}, controller.signal);
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        toast.success(t('userManagement.enabledToast'));
+        await fetchUser();
+      });
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || isAbortError(error)) {
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : t('userManagement.enableFailed'));
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  async function handleDelete() {
+    if (operating.value) {
+      return;
+    }
+    const targetId = props.id;
+    deleteSubmitError.value = '';
+    opAbort?.abort();
+    const controller = new AbortController();
+    opAbort = controller;
+    try {
+      await executeOp(async () => {
+        await userApi.delete(targetId, controller.signal);
+        if (!isCurrent(targetId)) {
+          return;
+        }
+        toast.success(t('userManagement.deleted'));
+        isDeleteModalOpen.value = false;
+        await router.push('/users');
+      });
+    } catch (error: unknown) {
+      if (!isCurrent(targetId) || isAbortError(error)) {
+        return;
+      }
+      deleteSubmitError.value =
+        error instanceof Error ? error.message : t('userManagement.deleteFailed');
+    } finally {
+      if (opAbort === controller) {
+        opAbort = undefined;
+      }
+    }
+  }
+
+  watch(
+    () => props.id,
+    () => {
+      detailAbort?.abort();
+      opAbort?.abort();
+      fetchSeq += 1;
+      resetState();
+      void fetchUser();
+    },
+    { immediate: true }
+  );
 </script>

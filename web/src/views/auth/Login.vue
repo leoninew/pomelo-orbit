@@ -14,7 +14,7 @@
           <p class="text-sm text-muted-foreground">{{ t('login.subtitle') }}</p>
         </div>
 
-        <form class="space-y-4" @submit.prevent="handleLogin">
+        <form class="space-y-4" novalidate @submit.prevent="handleLogin">
           <div class="space-y-1.5">
             <label for="email" class="app-field-label block">{{ t('login.email') }}</label>
             <AppInput
@@ -26,7 +26,7 @@
               :clearable="false"
               :class="errors.email ? 'app-input-error' : ''"
               :placeholder="t('login.emailPlaceholder')"
-              :disabled="sessionExpired"
+              :disabled="sessionExpired || loading"
               :aria-invalid="errors.email ? 'true' : undefined"
               :aria-describedby="errors.email ? 'login-email-error' : undefined"
               @input="errors.email = ''"
@@ -48,7 +48,7 @@
               maxlength="36"
               :class="errors.password ? 'app-input-error' : ''"
               :placeholder="t('login.passwordPlaceholder')"
-              :disabled="sessionExpired"
+              :disabled="sessionExpired || loading"
               :aria-invalid="errors.password ? 'true' : undefined"
               :aria-describedby="errors.password ? 'login-password-error' : undefined"
               @input="errors.password = ''"
@@ -59,11 +59,11 @@
                   class="app-icon-button size-6 shrink-0"
                   :aria-label="t(showPassword ? 'login.hidePassword' : 'login.showPassword')"
                   :title="t(showPassword ? 'login.hidePassword' : 'login.showPassword')"
-                  :disabled="sessionExpired"
+                  :disabled="sessionExpired || loading"
                   @click="showPassword = !showPassword"
                 >
-                  <Eye v-if="!showPassword" class="size-4" />
-                  <EyeOff v-else class="size-4" />
+                  <Eye v-if="!showPassword" class="size-4" aria-hidden="true" />
+                  <EyeOff v-else class="size-4" aria-hidden="true" />
                 </button>
               </template>
             </AppInput>
@@ -78,9 +78,15 @@
           </div>
 
           <div v-if="turnstileEnabled" class="space-y-1.5">
-            <label class="app-field-label block">{{ t('login.verification') }}</label>
-            <div ref="turnstileContainer" class="flex justify-center"></div>
-            <p v-if="errors.verification" class="app-field-error">
+            <p id="login-verification-label" class="app-field-label block">
+              {{ t('login.verification') }}
+            </p>
+            <div
+              ref="turnstileContainer"
+              class="flex justify-center"
+              aria-labelledby="login-verification-label"
+            ></div>
+            <p v-if="errors.verification" class="app-field-error" role="alert">
               {{ errors.verification }}
             </p>
           </div>
@@ -93,10 +99,10 @@
             >
               {{ loginButtonLabel }}
             </button>
-            <p v-if="sessionExpired" class="app-field-error text-center">
+            <p v-if="sessionExpired" class="app-field-error text-center" role="alert">
               {{ t('login.sessionExpired') }}
             </p>
-            <p v-else-if="initError" class="app-field-error text-center">
+            <p v-else-if="initError" class="app-field-error text-center" role="alert">
               {{ t('login.initFailed') }}
             </p>
           </div>
@@ -113,7 +119,7 @@
           <button
             type="button"
             class="app-button w-full"
-            :disabled="sessionExpired"
+            :disabled="sessionExpired || loading"
             @click="handleGoogleLogin"
           >
             <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true">
@@ -143,18 +149,19 @@
 </template>
 
 <script setup lang="ts">
-  import AppInput from '@/components/ui/AppInput.vue';
   import { Eye, EyeOff } from '@lucide/vue';
   import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-  import { useRoute, useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
+  import { useRoute, useRouter } from 'vue-router';
   import { authApi } from '@/api/auth/auth';
-  import { buildApiUrl } from '@/config';
-  import { useAuthStore } from '@/stores/auth';
+  import AppInput from '@/components/ui/AppInput.vue';
   import { useToast } from '@/composables/useToast';
+  import { buildApiUrl } from '@/config';
+  import type { TurnstileConfigResp } from '@/gen/proto/orbit/v1/auth/auth';
+  import { useAuthStore } from '@/stores/auth';
   import { resolveLoginRedirect } from '@/utils/login-redirect';
   import { ApiError } from '@/utils/request';
-  import type { TurnstileConfigResp } from '@/gen/proto/orbit/v1/auth/auth';
+  import { isAbortError, isAuthStateChangedError } from './authErrors';
 
   const TURNSTILE_SCRIPT_ID = 'cloudflare-turnstile-script';
   const TURNSTILE_SCRIPT_SRC =
@@ -189,7 +196,11 @@
   const turnstileToken = ref('');
   const turnstileContainer = ref<HTMLElement>();
   const turnstileWidgetId = ref('');
+
+  let active = true;
   let sessionTimer: ReturnType<typeof setTimeout> | undefined;
+  let initAbort: AbortController | undefined;
+  let loginAbort: AbortController | undefined;
 
   const canSubmit = computed(() => ready.value && !sessionExpired.value && !initError.value);
   const loginButtonLabel = computed(() => {
@@ -201,36 +212,63 @@
   });
 
   onMounted(async () => {
+    const controller = new AbortController();
+    initAbort = controller;
     try {
       const [csrfResponse, turnstileConfig] = await Promise.all([
-        authApi.getCsrfToken(),
-        authApi.getTurnstileConfig(),
+        authApi.getCsrfToken(controller.signal),
+        authApi.getTurnstileConfig(controller.signal),
       ]);
+      if (!active) {
+        return;
+      }
       if (!csrfResponse.token) {
         throw new Error('empty csrf token');
       }
       csrfToken.value = csrfResponse.token;
       applyTurnstileConfig(turnstileConfig);
       await renderTurnstile();
+      if (!active) {
+        return;
+      }
       ready.value = true;
       startSessionTimer();
     } catch (err) {
-      console.error('Failed to initialize login:', err);
+      if (!active || isAbortError(err)) {
+        return;
+      }
       initError.value = true;
       toast.error(t('login.initFailed'));
+    } finally {
+      if (initAbort === controller) {
+        initAbort = undefined;
+      }
     }
   });
 
   onBeforeUnmount(() => {
+    active = false;
+    initAbort?.abort();
+    initAbort = undefined;
+    loginAbort?.abort();
+    loginAbort = undefined;
     clearSessionTimer();
     if (turnstileWidgetId.value && window.turnstile) {
       window.turnstile.remove(turnstileWidgetId.value);
+      turnstileWidgetId.value = '';
     }
   });
 
   function startSessionTimer() {
     clearSessionTimer();
+    if (!active) {
+      return;
+    }
     sessionTimer = setTimeout(() => {
+      sessionTimer = undefined;
+      if (!active) {
+        return;
+      }
       sessionExpired.value = true;
       csrfToken.value = '';
     }, CSRF_SESSION_MS);
@@ -254,20 +292,32 @@
     }
     await nextTick();
     await loadTurnstileScript();
+    if (!active) {
+      return;
+    }
     if (!window.turnstile || !turnstileContainer.value) {
       throw new Error('Turnstile failed to load');
     }
     turnstileWidgetId.value = window.turnstile.render(turnstileContainer.value, {
       sitekey: turnstileSiteKey.value,
       callback: (token: string) => {
+        if (!active) {
+          return;
+        }
         turnstileToken.value = token;
         errors.verification = '';
       },
       'expired-callback': () => {
+        if (!active) {
+          return;
+        }
         turnstileToken.value = '';
         errors.verification = t('login.verificationExpired');
       },
       'error-callback': () => {
+        if (!active) {
+          return;
+        }
         turnstileToken.value = '';
         errors.verification = t('login.verificationFailed');
       },
@@ -298,9 +348,14 @@
         return;
       }
       script.addEventListener('load', () => resolve(), { once: true });
-      script.addEventListener('error', () => reject(new Error('Turnstile script failed to load')), {
-        once: true,
-      });
+      script.addEventListener(
+        'error',
+        () => {
+          script.remove();
+          reject(new Error('Turnstile script failed to load'));
+        },
+        { once: true }
+      );
     });
   }
 
@@ -312,7 +367,7 @@
   }
 
   function handleGoogleLogin() {
-    if (sessionExpired.value) {
+    if (sessionExpired.value || loading.value) {
       return;
     }
     const destination = new URL(buildApiUrl('/api/auth/google'), window.location.origin);
@@ -332,6 +387,9 @@
   }
 
   async function handleLogin() {
+    if (loading.value) {
+      return;
+    }
     if (sessionExpired.value) {
       toast.error(t('login.sessionExpired'));
       return;
@@ -344,18 +402,32 @@
       return;
     }
 
+    const controller = new AbortController();
+    loginAbort?.abort();
+    loginAbort = controller;
     loading.value = true;
     try {
       await authStore.login(
         form.email.trim(),
         form.password,
         csrfToken.value,
-        turnstileToken.value
+        turnstileToken.value,
+        controller.signal
       );
+      if (!active) {
+        return;
+      }
       toast.success(t('login.loginSuccess'));
       await router.push(redirectTarget());
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('login.loginFailed');
+      if (!active || isAbortError(err)) {
+        return;
+      }
+      const message = isAuthStateChangedError(err)
+        ? t('login.authStateChanged')
+        : err instanceof Error
+          ? err.message
+          : t('login.loginFailed');
       toast.error(message);
       resetTurnstile();
 
@@ -368,14 +440,19 @@
       const isCsrfFailure =
         err instanceof ApiError &&
         err.status === 400 &&
-        /token is invalid or expired|refresh the page|令牌|刷新/i.test(message);
+        /token is invalid or expired|refresh the page/i.test(message);
       if (isCsrfFailure) {
         sessionExpired.value = true;
         csrfToken.value = '';
         clearSessionTimer();
       }
     } finally {
-      loading.value = false;
+      if (loginAbort === controller) {
+        loginAbort = undefined;
+      }
+      if (active) {
+        loading.value = false;
+      }
     }
   }
 

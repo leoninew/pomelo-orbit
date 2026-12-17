@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
   import { useTheme } from '@/composables/useTheme';
   import type { editor } from 'monaco-editor';
 
@@ -21,10 +21,7 @@
     language?: string;
     height?: string | number;
     readonly?: boolean;
-    /** 是否显示错误状态边框 */
     hasError?: boolean;
-    /** 占位符文本（仅在空值时显示） */
-    placeholder?: string;
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -32,7 +29,6 @@
     height: '400px',
     readonly: false,
     hasError: false,
-    placeholder: '',
   });
 
   const emit = defineEmits<{
@@ -41,7 +37,7 @@
   }>();
 
   const { effectiveTheme } = useTheme();
-  const editorInstance = ref<editor.IStandaloneCodeEditor>();
+  const editorInstance = shallowRef<editor.IStandaloneCodeEditor>();
 
   const content = computed({
     get: () => props.modelValue,
@@ -78,15 +74,19 @@
     overviewRulerLanes: 0,
   }));
 
-  function handleMount(editor: editor.IStandaloneCodeEditor) {
-    editorInstance.value = editor;
-    emit('mount', editor);
+  function handleMount(instance: editor.IStandaloneCodeEditor) {
+    editorInstance.value = instance;
+    emit('mount', instance);
   }
 
   watch(editorTheme, (newTheme) => {
     if (editorInstance.value) {
       editorInstance.value.updateOptions({ theme: newTheme });
     }
+  });
+
+  onBeforeUnmount(() => {
+    editorInstance.value = undefined;
   });
 </script>
 
@@ -107,7 +107,6 @@
     background: hsl(var(--muted) / 0.3);
   }
 
-  /* 确保编辑器填充容器 */
   .monaco-editor-wrapper :deep(.monaco-editor) {
     border-radius: inherit;
   }

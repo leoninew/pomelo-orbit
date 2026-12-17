@@ -38,6 +38,9 @@ func (*deploymentSupersededError) Unwrap() error { return errDeploymentSupersede
 
 func (s ExecutionService) executeDeployment(ctx context.Context, projectId, applicationId, deploymentId, operation string, body deploymentBody) error {
 	started := time.Now()
+	if s.executionStore == nil {
+		return errors.New("deployment execution store is not configured")
+	}
 	if s.executionTimeout <= 0 || s.cancelTimeout <= 0 {
 		return errors.New("deployment execution and cancellation timeouts must be configured")
 	}
@@ -94,9 +97,16 @@ func (s ExecutionService) executeDeployment(ctx context.Context, projectId, appl
 		}
 	case <-executionCtx.Done():
 		executionErr = context.Cause(executionCtx)
+		cancel(executionErr)
+		grace := min(s.cancelTimeout/4, 250*time.Millisecond)
+		if grace <= 0 {
+			grace = time.Millisecond
+		}
+		graceTimer := time.NewTimer(grace)
 		select {
 		case <-done:
-		default:
+			graceTimer.Stop()
+		case <-graceTimer.C:
 			serviceId := ""
 			select {
 			case serviceId = <-identity:

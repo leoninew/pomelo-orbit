@@ -80,7 +80,6 @@ func (s ExecutionService) executeUp(ctx context.Context, projectId string, app m
 	if err != nil {
 		return err
 	}
-	setPlanJoinTraefikNetwork(&plan, opts.JoinTraefikNetwork)
 	plan.Gateway = cloneGatewayConfig(opts.GatewayConfig)
 	setPlanJoinTraefikNetwork(&plan, opts.JoinTraefikNetwork)
 	if requiresGatewayConfig(plan) && plan.Gateway == nil {
@@ -130,6 +129,12 @@ func (s ExecutionService) executeStop(ctx context.Context, projectId string, app
 	if err != nil {
 		return err
 	}
+	if s.runtime == nil {
+		return fmt.Errorf("deployment runtime is not configured")
+	}
+	if s.logStore == nil {
+		return fmt.Errorf("deployment log store is not configured")
+	}
 	serviceDir, err := s.runtime.ResolveDirectory(ctx, target, plannedServiceLocation(svc))
 	if err != nil {
 		return err
@@ -157,10 +162,17 @@ func (s ExecutionService) executeStop(ctx context.Context, projectId string, app
 		return err
 	}
 	setDeploymentStage(ctx, "compose_stop")
+	if s.lifecycle == nil {
+		return fmt.Errorf("deployment lifecycle runner is not configured")
+	}
 	return s.lifecycle.Stop(ctx, deploymentport.RuntimeScope{Target: target, Location: deploymentport.ServiceLocation{Code: svc.Code, Directory: serviceDir}, Project: svc.Code}, removeVolumes, logWriter)
 }
 
 func (s ExecutionService) reconcileCanceledService(ctx context.Context, projectId, deploymentId string, target environmentport.Target, svc model.Service) {
+	if s.observer == nil {
+		s.warnExecution(projectId, svc.Id, deploymentId, "cancel_observation", errors.New("container observer is not configured"))
+		return
+	}
 	current, err := s.executionStore.Service(ctx, projectId, svc.Id)
 	if err != nil || current.CurrentDeploymentId == nil || *current.CurrentDeploymentId != deploymentId {
 		return
@@ -226,6 +238,9 @@ func (s ExecutionService) renderAndDeployWithOptions(ctx context.Context, target
 	version, svc := plan.Version, plan.Service
 	if s.runtime == nil {
 		return fmt.Errorf("deployment runtime is not configured")
+	}
+	if s.logStore == nil {
+		return fmt.Errorf("deployment log store is not configured")
 	}
 	if sessions, ok := s.runtime.(deploymentport.RuntimeSessions); ok {
 		var closeSession func()
@@ -307,6 +322,9 @@ func (s ExecutionService) renderAndDeployWithOptions(ctx context.Context, target
 		return err
 	}
 	setDeploymentStage(ctx, "compose_up")
+	if s.lifecycle == nil {
+		return fmt.Errorf("deployment lifecycle runner is not configured")
+	}
 	return s.lifecycle.Deploy(ctx, deploymentport.RuntimeScope{Target: target, Location: deploymentport.ServiceLocation{Code: svc.Code, Directory: serviceDir}, Project: svc.Code}, settings, logWriter)
 }
 
@@ -341,16 +359,6 @@ func verifyDeploymentPlanHash(deployment model.Deployment, plan model.EffectiveS
 		return fmt.Errorf("service configuration changed after deployment was queued; deploy again")
 	}
 	return nil
-}
-
-func countLogicalMounts(items []ResolvedMount) int {
-	n := 0
-	for _, item := range items {
-		if item.ShouldMaterialize {
-			n++
-		}
-	}
-	return n
 }
 
 func parseDeployOptions(raw *string) (deploymentdto.DeployOptionsJSON, error) {

@@ -13,52 +13,6 @@ import (
 
 const testNodeId = "node-a"
 
-type targetEnvironmentStore struct {
-	repository.EnvironmentStore
-	environment model.Environment
-	access      model.EnvironmentAccess
-	accesses    []model.EnvironmentAccess
-	noActive    bool
-	err         error
-}
-
-func (s *targetEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
-	return s.environment, s.err
-}
-
-func (s *targetEnvironmentStore) EnvironmentNodeAccess(_ context.Context, environmentId string, nodeId string) (model.EnvironmentNodeAccess, error) {
-	if s.noActive {
-		return model.EnvironmentNodeAccess{}, repository.ErrNotFound
-	}
-	return model.EnvironmentNodeAccess{
-		EnvironmentId: environmentId,
-		NodeId:        nodeId,
-		AccessId:      s.access.Id,
-	}, nil
-}
-
-func (s *targetEnvironmentStore) EnvironmentAccess(_ context.Context, accessId string) (model.EnvironmentAccess, error) {
-	if s.access.Id == accessId {
-		return s.access, nil
-	}
-	for _, item := range s.accesses {
-		if item.Id == accessId {
-			return item, nil
-		}
-	}
-	return model.EnvironmentAccess{}, repository.ErrNotFound
-}
-
-func (s *targetEnvironmentStore) ListEnvironmentAccesses(context.Context, string) ([]model.EnvironmentAccess, error) {
-	if len(s.accesses) > 0 {
-		return append([]model.EnvironmentAccess(nil), s.accesses...), nil
-	}
-	if s.access.Id != "" {
-		return []model.EnvironmentAccess{s.access}, nil
-	}
-	return nil, nil
-}
-
 func TestTargetResolverRejectsUnavailableTargets(t *testing.T) {
 	env, baseAccess := readyTargetEnvironment()
 	cases := []struct {
@@ -71,7 +25,7 @@ func TestTargetResolverRejectsUnavailableTargets(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			resolver := NewTargetResolver(&targetEnvironmentStore{environment: env, access: tt.access}, credentialsForAccess(t, baseAccess, "secret-key"), testCredentialSecret, testNodeId)
+			resolver := NewTargetResolver(&memoryEnvironmentStore{environment: env, access: tt.access}, credentialsForAccess(t, baseAccess, "secret-key"), testCredentialSecret, testNodeId)
 			_, err := resolver.ResolveProjectTarget(context.Background(), env.ProjectId)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("ResolveProjectTarget error = %v, want containing %q", err, tt.want)
@@ -82,7 +36,7 @@ func TestTargetResolverRejectsUnavailableTargets(t *testing.T) {
 
 func TestTargetResolverRejectsUnselectedNodeAccessWithoutLocalFallback(t *testing.T) {
 	env, localAccess := readyLocalTargetEnvironment()
-	resolver := NewTargetResolver(&targetEnvironmentStore{
+	resolver := NewTargetResolver(&memoryEnvironmentStore{
 		environment: env,
 		access:      localAccess,
 		noActive:    true,
@@ -97,7 +51,7 @@ func TestTargetResolverRejectsLocalAccessOwnedByAnotherNode(t *testing.T) {
 	env, localAccess := readyLocalTargetEnvironment()
 	otherNode := "node-other"
 	localAccess.LocalNodeId = &otherNode
-	resolver := NewTargetResolver(&targetEnvironmentStore{
+	resolver := NewTargetResolver(&memoryEnvironmentStore{
 		environment: env,
 		access:      localAccess,
 	}, nil, "", testNodeId)
@@ -109,7 +63,7 @@ func TestTargetResolverRejectsLocalAccessOwnedByAnotherNode(t *testing.T) {
 
 func TestTargetResolverReturnsLocalTargetWithoutCredential(t *testing.T) {
 	env, localAccess := readyLocalTargetEnvironment()
-	target, err := NewTargetResolver(&targetEnvironmentStore{environment: env, access: localAccess}, nil, "", testNodeId).ResolveProjectTarget(context.Background(), env.ProjectId)
+	target, err := NewTargetResolver(&memoryEnvironmentStore{environment: env, access: localAccess}, nil, "", testNodeId).ResolveProjectTarget(context.Background(), env.ProjectId)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,14 +75,14 @@ func TestTargetResolverReturnsLocalTargetWithoutCredential(t *testing.T) {
 func TestTargetResolverRejectsLocalTargetWithoutWorkspaceRoot(t *testing.T) {
 	env, localAccess := readyLocalTargetEnvironment()
 	env.WorkspaceRoot = ""
-	_, err := NewTargetResolver(&targetEnvironmentStore{environment: env, access: localAccess}, nil, "", testNodeId).ResolveProjectTarget(context.Background(), env.ProjectId)
+	_, err := NewTargetResolver(&memoryEnvironmentStore{environment: env, access: localAccess}, nil, "", testNodeId).ResolveProjectTarget(context.Background(), env.ProjectId)
 	if err == nil || !strings.Contains(err.Error(), "workspace_root must be configured") {
 		t.Fatalf("ResolveProjectTarget error = %v", err)
 	}
 }
 
 func TestTargetResolverMapsMissingEnvironmentToValidation(t *testing.T) {
-	resolver := NewTargetResolver(&targetEnvironmentStore{err: repository.ErrNotFound}, nil, "", testNodeId)
+	resolver := NewTargetResolver(&memoryEnvironmentStore{envErr: repository.ErrNotFound}, nil, "", testNodeId)
 	_, err := resolver.ResolveProjectTarget(context.Background(), "project-1")
 	if err == nil || !strings.Contains(err.Error(), "not configured") || errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("ResolveProjectTarget error = %v", err)
@@ -138,7 +92,7 @@ func TestTargetResolverMapsMissingEnvironmentToValidation(t *testing.T) {
 func TestTargetResolverResolvesExplicitAccessById(t *testing.T) {
 	env, sshAccess := readyTargetEnvironment()
 	_, localAccess := readyLocalTargetEnvironment()
-	resolver := NewTargetResolver(&targetEnvironmentStore{
+	resolver := NewTargetResolver(&memoryEnvironmentStore{
 		environment: env,
 		access:      localAccess,
 		accesses:    []model.EnvironmentAccess{localAccess, sshAccess},
@@ -176,7 +130,7 @@ func TestTargetResolverUsesCurrentEnvironmentRegardlessOfProbeHistory(t *testing
 				if test.status == nil {
 					access.LastProbeRevision = nil
 				}
-				resolver := NewTargetResolver(&targetEnvironmentStore{environment: env, access: access}, credentials, testCredentialSecret, testNodeId)
+				resolver := NewTargetResolver(&memoryEnvironmentStore{environment: env, access: access}, credentials, testCredentialSecret, testNodeId)
 				target, err := resolver.ResolveProjectTarget(context.Background(), env.ProjectId)
 				if err != nil {
 					t.Fatal(err)

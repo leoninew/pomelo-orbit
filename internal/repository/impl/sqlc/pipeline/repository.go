@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	pipelinesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/pipeline"
@@ -33,7 +34,8 @@ func (r Repository) PipelineByName(ctx context.Context, projectId, kind, name st
 }
 func (r Repository) ListPipelines(ctx context.Context, projectId, kind string, page, perPage int, search string) (repository.Page[model.Pipeline], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
-	searchPattern := sql.NullString{String: "%" + search + "%", Valid: search != ""}
+	rawSearch, pattern := dbmodel.SearchPattern(search)
+	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
 	kindValue := sql.NullString{String: kind, Valid: kind != ""}
 	projectIdArg := sql.NullString{String: projectId, Valid: true}
 	args := pipelinesqlc.ListPipelinesParams{ProjectId: projectIdArg, Kind: kindValue, SearchPattern: searchPattern, Limit: int32(perPage), Offset: int32((page - 1) * perPage)}
@@ -52,13 +54,13 @@ func (r Repository) ListPipelines(ctx context.Context, projectId, kind string, p
 	return repository.Page[model.Pipeline]{Items: items, Total: int(count), Page: page, PerPage: perPage}, nil
 }
 func (r Repository) CreatePipeline(ctx context.Context, item model.Pipeline) error {
-	return translate(r.q(ctx).CreatePipeline(ctx, pipelineParams(item)))
+	return translateWriteError(r.q(ctx).CreatePipeline(ctx, pipelineParams(item)))
 }
 func (r Repository) UpdatePipeline(ctx context.Context, projectId string, item model.Pipeline) error {
-	return translate(r.q(ctx).UpdatePipeline(ctx, pipelinesqlc.UpdatePipelineParams{Name: item.Name, Description: item.Description, VariableDeclarations: item.VariableDeclarations, Version: int64(item.Version), ApplicationId: nullString(item.ApplicationId), ApplicationName: nullString(item.ApplicationName), VersionForkStrategy: nullString(item.VersionForkStrategy), FixedVersionId: nullString(item.FixedVersionId), FixedVersionLabel: nullString(item.FixedVersionLabel), UpdatedAt: time.Now().UTC(), Id: item.Id, ProjectId: nullString(&projectId)}))
+	return translateWriteError(r.q(ctx).UpdatePipeline(ctx, pipelinesqlc.UpdatePipelineParams{Name: item.Name, Description: item.Description, VariableDeclarations: item.VariableDeclarations, Version: int64(item.Version), ApplicationId: nullString(item.ApplicationId), ApplicationName: nullString(item.ApplicationName), VersionForkStrategy: nullString(item.VersionForkStrategy), FixedVersionId: nullString(item.FixedVersionId), FixedVersionLabel: nullString(item.FixedVersionLabel), UpdatedAt: time.Now().UTC(), Id: item.Id, ProjectId: nullString(&projectId)}))
 }
 func (r Repository) DeletePipeline(ctx context.Context, projectId string, id string) error {
-	return translate(r.q(ctx).DeletePipeline(ctx, pipelinesqlc.DeletePipelineParams{Id: id, ProjectId: nullString(&projectId)}))
+	return translateDeleteError(r.q(ctx).DeletePipeline(ctx, pipelinesqlc.DeletePipelineParams{Id: id, ProjectId: nullString(&projectId)}))
 }
 func (r Repository) LockApplicationPipeline(ctx context.Context, projectId string, id string) error {
 	rows, err := r.q(ctx).LockApplicationPipeline(ctx, pipelinesqlc.LockApplicationPipelineParams{Id: id, ProjectId: nullString(&projectId)})
@@ -72,7 +74,8 @@ func (r Repository) LockApplicationPipeline(ctx context.Context, projectId strin
 }
 func (r Repository) ListPipelineStageTemplates(ctx context.Context, projectId string, page, perPage int, search string) (repository.Page[model.PipelineStage], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
-	searchPattern := sql.NullString{String: "%" + search + "%", Valid: search != ""}
+	rawSearch, pattern := dbmodel.SearchPattern(search)
+	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
 	args := pipelinesqlc.ListPipelineStageTemplatesParams{SearchPattern: searchPattern, Offset: int32((page - 1) * perPage), Limit: int32(perPage)}
 	count, err := r.q(ctx).CountPipelineStageTemplates(ctx, pipelinesqlc.CountPipelineStageTemplatesParams{SearchPattern: searchPattern})
 	if err != nil {
@@ -84,26 +87,26 @@ func (r Repository) ListPipelineStageTemplates(ctx context.Context, projectId st
 	}
 	items := make([]model.PipelineStage, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, stageTemplateListModel(row))
+		items = append(items, stageModel(row))
 	}
 	return repository.Page[model.PipelineStage]{Items: items, Total: int(count), Page: page, PerPage: perPage}, nil
 }
 func (r Repository) PipelineStageTemplate(ctx context.Context, projectId string, id string) (model.PipelineStage, error) {
 	row, err := r.q(ctx).PipelineStageTemplateById(ctx, id)
-	return stageTemplateByIdModel(row), translate(err)
+	return stageModel(row), translate(err)
 }
 func (r Repository) PipelineStageTemplateByName(ctx context.Context, projectId, name string) (model.PipelineStage, error) {
 	row, err := r.q(ctx).PipelineStageTemplateByName(ctx, name)
-	return stageTemplateByNameModel(row), translate(err)
+	return stageModel(row), translate(err)
 }
 func (r Repository) CreatePipelineStageTemplate(ctx context.Context, item model.PipelineStage) error {
-	return translate(r.q(ctx).InsertPipelineStageTemplate(ctx, templateStageParams(item)))
+	return translateWriteError(r.q(ctx).InsertPipelineStageTemplate(ctx, templateStageParams(item)))
 }
 func (r Repository) UpdatePipelineStageTemplate(ctx context.Context, projectId string, item model.PipelineStage) error {
-	return translate(r.q(ctx).UpdatePipelineStageTemplate(ctx, pipelinesqlc.UpdatePipelineStageTemplateParams{Name: item.Name, Image: item.Image, Script: item.Script, Description: item.Description, Artifacts: nullString(item.Artifacts), Version: nullInt(item.Version), UpdatedAt: time.Now().UTC(), Id: item.Id}))
+	return translateWriteError(r.q(ctx).UpdatePipelineStageTemplate(ctx, pipelinesqlc.UpdatePipelineStageTemplateParams{Name: item.Name, Image: item.Image, Script: item.Script, Description: item.Description, Artifacts: nullString(item.Artifacts), Version: nullInt(item.Version), UpdatedAt: time.Now().UTC(), Id: item.Id}))
 }
 func (r Repository) DeletePipelineStageTemplate(ctx context.Context, projectId string, id string) error {
-	return translate(r.q(ctx).DeletePipelineStageTemplate(ctx, id))
+	return translateDeleteError(r.q(ctx).DeletePipelineStageTemplate(ctx, id))
 }
 func (r Repository) TemplatePipelineStageReferences(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageReference, error) {
 	rows, err := r.q(ctx).TemplatePipelineStageReferences(ctx, pipelineId)
@@ -143,7 +146,7 @@ func (r Repository) UpdateApplicationPipelineWithStages(ctx context.Context, pro
 		return err
 	}
 	q := r.q(ctx)
-	if err := translate(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
+	if err := translateDeleteError(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
 		return err
 	}
 	for _, stage := range stages {
@@ -163,13 +166,13 @@ func (r Repository) UpdateApplicationPipelineWithStagesIfVersion(ctx context.Con
 		Id: pipeline.Id, ProjectId: nullString(&projectId), ExpectedVersion: int64(expectedVersion),
 	})
 	if err != nil {
-		return translate(err)
+		return translateWriteError(err)
 	}
 	if rows != 1 {
 		return repository.ErrStateConflict
 	}
 	q := r.q(ctx)
-	if err := translate(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
+	if err := translateDeleteError(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
 		return err
 	}
 	for _, stage := range stages {
@@ -183,7 +186,7 @@ func (r Repository) UpdateApplicationPipelineWithStagesIfVersion(ctx context.Con
 func (r Repository) insertApplicationStage(ctx context.Context, stage model.PipelineStage) error {
 	queries := r.q(ctx)
 	if err := queries.InsertApplicationPipelineStage(ctx, applicationStageParams(stage)); err != nil {
-		return translate(err)
+		return translateWriteError(err)
 	}
 	if stage.Artifacts == nil {
 		return nil
@@ -199,10 +202,7 @@ func (r Repository) insertApplicationStage(ctx context.Context, stage model.Pipe
 		}
 		seen[*artifact.RegistryId] = true
 		if err := queries.InsertStageRegistry(ctx, pipelinesqlc.InsertStageRegistryParams{StageId: stage.Id, RegistryId: *artifact.RegistryId}); err != nil {
-			if sqlcommon.IsForeignKeyViolation(err) {
-				return repository.ErrMissingReference
-			}
-			return translate(err)
+			return translateWriteError(err)
 		}
 	}
 	return nil
@@ -213,11 +213,11 @@ func (r Repository) UpdateTemplatePipelineWithReferences(ctx context.Context, pr
 		return err
 	}
 	q := r.q(ctx)
-	if err := translate(q.DeleteTemplatePipelineStageReferences(ctx, pipeline.Id)); err != nil {
+	if err := translateDeleteError(q.DeleteTemplatePipelineStageReferences(ctx, pipeline.Id)); err != nil {
 		return err
 	}
 	for _, reference := range references {
-		if err := translate(q.InsertTemplatePipelineStageReference(ctx, referenceParams(reference))); err != nil {
+		if err := translateWriteError(q.InsertTemplatePipelineStageReference(ctx, referenceParams(reference))); err != nil {
 			return err
 		}
 	}
@@ -236,7 +236,7 @@ func (r Repository) PipelineSnapshot(ctx context.Context, projectId string, id s
 	return snapshotModel(item), translate(err)
 }
 func (r Repository) CreatePipelineSnapshot(ctx context.Context, item model.PipelineSnapshot) error {
-	return translate(r.q(ctx).InsertPipelineSnapshot(ctx, pipelinesqlc.InsertPipelineSnapshotParams{Id: item.Id, ProjectId: nullString(item.ProjectId), PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int64(item.PipelineVersion), SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: int64(item.SourceTemplateVersion), ApplicationId: nullString(item.ApplicationId), ApplicationName: nullString(item.ApplicationName), RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: nullString(item.VersionForkStrategy), FixedVersionId: nullString(item.FixedVersionId), FixedVersionLabel: nullString(item.FixedVersionLabel), StagesSnapshot: item.StagesSnapshot, VariablesSnapshot: item.VariablesSnapshot, CreatedAt: timeOrNow(item.CreatedAt)}))
+	return translateWriteError(r.q(ctx).InsertPipelineSnapshot(ctx, pipelinesqlc.InsertPipelineSnapshotParams{Id: item.Id, ProjectId: nullString(item.ProjectId), PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int64(item.PipelineVersion), SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: int64(item.SourceTemplateVersion), ApplicationId: nullString(item.ApplicationId), ApplicationName: nullString(item.ApplicationName), RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: nullString(item.VersionForkStrategy), FixedVersionId: nullString(item.FixedVersionId), FixedVersionLabel: nullString(item.FixedVersionLabel), StagesSnapshot: item.StagesSnapshot, VariablesSnapshot: item.VariablesSnapshot, CreatedAt: timeOrNow(item.CreatedAt)}))
 }
 
 func (r Repository) HasCDConfigurationReferences(ctx context.Context, projectId string) (bool, error) {
@@ -264,20 +264,27 @@ func pipelineModel(item pipelinesqlc.Pipeline) model.Pipeline {
 	}
 	return result
 }
-func stageTemplateListModel(item pipelinesqlc.ListPipelineStageTemplatesRow) model.PipelineStage {
-	return stageModelFromValues(item.Id, item.ProjectId, item.Kind, item.PipelineId, item.Name, item.Image, item.Script, item.Description, item.Version, item.SourceTemplateStageId, item.SourceTemplateStageName, item.SourceTemplateStageVersion, item.SourceTemplateStageDescription, item.Artifacts, item.DependsOn, item.SortOrder, item.CreatedAt, item.UpdatedAt)
-}
-func stageTemplateByIdModel(item pipelinesqlc.PipelineStageTemplateByIdRow) model.PipelineStage {
-	return stageModelFromValues(item.Id, item.ProjectId, item.Kind, item.PipelineId, item.Name, item.Image, item.Script, item.Description, item.Version, item.SourceTemplateStageId, item.SourceTemplateStageName, item.SourceTemplateStageVersion, item.SourceTemplateStageDescription, item.Artifacts, item.DependsOn, item.SortOrder, item.CreatedAt, item.UpdatedAt)
-}
-func stageTemplateByNameModel(item pipelinesqlc.PipelineStageTemplateByNameRow) model.PipelineStage {
-	return stageModelFromValues(item.Id, item.ProjectId, item.Kind, item.PipelineId, item.Name, item.Image, item.Script, item.Description, item.Version, item.SourceTemplateStageId, item.SourceTemplateStageName, item.SourceTemplateStageVersion, item.SourceTemplateStageDescription, item.Artifacts, item.DependsOn, item.SortOrder, item.CreatedAt, item.UpdatedAt)
-}
 func stageModel(item pipelinesqlc.PipelineStage) model.PipelineStage {
-	return stageModelFromValues(item.Id, item.ProjectId.String, item.Kind, item.PipelineId, item.Name, item.Image, item.Script, item.Description, item.Version, item.SourceTemplateStageId, item.SourceTemplateStageName, item.SourceTemplateStageVersion, item.SourceTemplateStageDescription, item.Artifacts, item.DependsOn, item.SortOrder, item.CreatedAt, item.UpdatedAt)
-}
-func stageModelFromValues(id, projectId, kind string, pipelineId sql.NullString, name, image, script, description string, version sql.NullInt64, sourceTemplateStageId, sourceTemplateStageName sql.NullString, sourceTemplateStageVersion sql.NullInt64, sourceTemplateStageDescription, artifacts, dependsOn sql.NullString, sortOrder int64, createdAt, updatedAt time.Time) model.PipelineStage {
-	return model.PipelineStage{Id: id, ProjectId: projectId, Kind: kind, PipelineId: dbmodel.StringPtr(pipelineId), Name: name, Image: image, Script: script, Description: description, Version: dbmodel.IntPtrFromNullInt64(version), SourceTemplateStageId: dbmodel.StringPtr(sourceTemplateStageId), SourceTemplateStageName: dbmodel.StringPtr(sourceTemplateStageName), SourceTemplateStageVersion: dbmodel.IntPtrFromNullInt64(sourceTemplateStageVersion), SourceTemplateStageDescription: dbmodel.StringPtr(sourceTemplateStageDescription), Artifacts: dbmodel.StringPtr(artifacts), DependsOn: dbmodel.StringPtr(dependsOn), SortOrder: int(sortOrder), CreatedAt: createdAt, UpdatedAt: updatedAt}
+	return model.PipelineStage{
+		Id:                             item.Id,
+		ProjectId:                      item.ProjectId.String,
+		Kind:                           item.Kind,
+		PipelineId:                     dbmodel.StringPtr(item.PipelineId),
+		Name:                           item.Name,
+		Image:                          item.Image,
+		Script:                         item.Script,
+		Description:                    item.Description,
+		Version:                        dbmodel.IntPtrFromNullInt64(item.Version),
+		SourceTemplateStageId:          dbmodel.StringPtr(item.SourceTemplateStageId),
+		SourceTemplateStageName:        dbmodel.StringPtr(item.SourceTemplateStageName),
+		SourceTemplateStageVersion:     dbmodel.IntPtrFromNullInt64(item.SourceTemplateStageVersion),
+		SourceTemplateStageDescription: dbmodel.StringPtr(item.SourceTemplateStageDescription),
+		Artifacts:                      dbmodel.StringPtr(item.Artifacts),
+		DependsOn:                      dbmodel.StringPtr(item.DependsOn),
+		SortOrder:                      int(item.SortOrder),
+		CreatedAt:                      item.CreatedAt,
+		UpdatedAt:                      item.UpdatedAt,
+	}
 }
 func referenceModel(item pipelinesqlc.PipelineStageReference) model.PipelineStageReference {
 	return model.PipelineStageReference{Id: item.Id, PipelineId: item.PipelineId, SourceTemplateStageId: item.SourceTemplateStageId, SourceTemplateStageName: item.SourceTemplateStageName, SourceTemplateStageVersion: int(item.SourceTemplateStageVersion), SourceTemplateStageDescription: item.SourceTemplateStageDescription, Name: item.Name, Image: item.Image, Script: item.Script, Description: item.Description, Artifacts: item.Artifacts, DependsOn: item.DependsOn, SortOrder: int(item.SortOrder), CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt}
@@ -306,6 +313,29 @@ func timeOrNow(value time.Time) time.Time {
 func translate(err error) error {
 	if err == nil {
 		return nil
+	}
+	return sqlcommon.TranslateError(err)
+}
+
+func translateWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if sqlcommon.IsUniqueViolation(err) {
+		return errors.Join(repository.ErrDuplicate, err)
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrMissingReference, err)
+	}
+	return sqlcommon.TranslateError(err)
+}
+
+func translateDeleteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrReferenced, err)
 	}
 	return sqlcommon.TranslateError(err)
 }

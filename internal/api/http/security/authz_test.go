@@ -19,8 +19,12 @@ import (
 const testSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 type fakeAuthStore struct {
-	user model.User
-	err  error
+	user            model.User
+	err             error
+	roles           []string
+	permissions     []string
+	roleCalls       *int
+	permissionCalls *int
 }
 
 func (s fakeAuthStore) UserById(ctx context.Context, id string) (model.User, error) {
@@ -31,11 +35,17 @@ func (s fakeAuthStore) UserById(ctx context.Context, id string) (model.User, err
 }
 
 func (s fakeAuthStore) UserRoles(context.Context, string) ([]string, error) {
-	return nil, nil
+	if s.roleCalls != nil {
+		*s.roleCalls++
+	}
+	return s.roles, nil
 }
 
 func (s fakeAuthStore) UserPermissions(context.Context, string) ([]string, error) {
-	return nil, nil
+	if s.permissionCalls != nil {
+		*s.permissionCalls++
+	}
+	return s.permissions, nil
 }
 
 func (s fakeAuthStore) UserByUsername(context.Context, string) (model.User, error) {
@@ -102,7 +112,7 @@ func (s fakeAuthStore) MCPAccessTokenForUser(context.Context, string, string) (m
 	panic("unexpected call")
 }
 
-func (s fakeAuthStore) DeleteMCPAccessToken(context.Context, string) error {
+func (s fakeAuthStore) DeleteMCPAccessToken(context.Context, string, string) error {
 	panic("unexpected call")
 }
 
@@ -115,6 +125,10 @@ func (s fakeAuthStore) UserRoleDetails(context.Context, string) ([]model.Role, e
 }
 
 func (s fakeAuthStore) SetUserRoles(context.Context, string, []string) error {
+	panic("unexpected call")
+}
+
+func (s fakeAuthStore) CountEnabledUsersWithPermission(context.Context, string) (int64, error) {
 	panic("unexpected call")
 }
 
@@ -162,6 +176,62 @@ func TestCurrentUserReturnsUnauthorizedForInvalidToken(t *testing.T) {
 
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAuthorizationBearerParsingAndQueryDeduplication(t *testing.T) {
+	token := signedToken(t)
+
+	for _, badHeader := range []string{"", token, "Basic " + token, "Bearer ", "Bearer a b"} {
+		authenticator := testAuthenticator(fakeAuthStore{user: model.User{Id: "user-1", Status: "enabled"}})
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if badHeader != "" {
+			req.Header.Set("Authorization", badHeader)
+		}
+		if _, ok := authenticator.CurrentUser(testContext(recorder, req)); ok || recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("header %q: ok=%v status=%d, want 401", badHeader, ok, recorder.Code)
+		}
+	}
+
+	// Lowercase "bearer" is accepted and CurrentUser skips UserRoles/UserPermissions queries.
+	var roleCalls, permCalls int
+	authenticator := testAuthenticator(fakeAuthStore{
+		user:            model.User{Id: "user-1", Status: "enabled"},
+		roles:           []string{"admin"},
+		permissions:     []string{"user:read"},
+		roleCalls:       &roleCalls,
+		permissionCalls: &permCalls,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Authorization", "bearer "+token)
+	recorder := httptest.NewRecorder()
+	if user, ok := authenticator.CurrentUser(testContext(recorder, req)); !ok || user.Id != "user-1" {
+		t.Fatalf("lowercase bearer failed: user=%+v ok=%v status=%d", user, ok, recorder.Code)
+	}
+	if roleCalls != 0 || permCalls != 0 {
+		t.Fatalf("CurrentUser made redundant role/permission queries: roles=%d perms=%d", roleCalls, permCalls)
+	}
+
+	// RequirePermission performs a single Authenticate (1 permission lookup, not 2).
+	recorder = httptest.NewRecorder()
+	if current, ok := authenticator.RequirePermission(testContext(recorder, authedRequest(token)), "user:read"); !ok || current.User.Id != "user-1" {
+		t.Fatalf("RequirePermission allowed failed: ok=%v status=%d", ok, recorder.Code)
+	}
+	if roleCalls != 1 || permCalls != 1 {
+		t.Fatalf("RequirePermission expected 1 role + 1 perm call, got roles=%d perms=%d", roleCalls, permCalls)
+	}
+
+	// Missing permission returns 403.
+	recorder = httptest.NewRecorder()
+	if _, ok := authenticator.RequirePermission(testContext(recorder, authedRequest(token)), "user:write"); ok || recorder.Code != http.StatusForbidden {
+		t.Fatalf("RequirePermission denied: ok=%v status=%d, want 403", ok, recorder.Code)
+	}
+
+	// AuthenticatedUser returns roles & permissions in a single Authenticate pass.
+	recorder = httptest.NewRecorder()
+	if authed, ok := authenticator.AuthenticatedUser(testContext(recorder, authedRequest(token))); !ok || len(authed.Roles) != 1 || len(authed.Permissions) != 1 {
+		t.Fatalf("AuthenticatedUser = %+v, ok=%v", authed, ok)
 	}
 }
 

@@ -18,9 +18,13 @@ export const deploymentApi = {
       search?: string;
       date_from?: string;
       date_to?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<DeploymentPaginatedResp> {
-    return request.get('/api/deployment', { params: { project_id: projectId, ...params } });
+    return request.get('/api/deployment', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   // 获取部署记录详情

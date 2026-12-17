@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	projectdto "github.com/leoninew/pomelo-orbit/internal/application/project/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -15,7 +16,10 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
-var projectCodePattern = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
+var (
+	projectCodePattern      = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
+	errInvalidProjectFields = apperror.New(apperror.KindValidation, "Invalid project fields")
+)
 
 type Service struct {
 	repo  repository.ProjectStore
@@ -34,34 +38,29 @@ func (s Service) ListByMember(ctx context.Context, userId string) ([]model.Proje
 }
 
 func (s Service) Create(ctx context.Context, userId string, input projectdto.CreateInput) (model.Project, error) {
-	name, code, err := normalizeAndValidateCreate(input)
-	if err != nil {
-		return model.Project{}, err
-	}
-	if err := s.ensureCodeAvailable(ctx, code, ""); err != nil {
-		return model.Project{}, err
-	}
-	now := time.Now().UTC()
-	project := model.Project{Id: idutil.NewId(), Name: name, Code: code, IsActive: true, CreatedAt: now, UpdatedAt: now}
-	if err := s.repo.CreateProject(ctx, project, userId); err != nil {
-		return model.Project{}, err
-	}
-	return project, nil
+	return s.createProject(ctx, userId, input.Name, input.Code, true)
 }
 
 // CreateFromDefinition creates a Project and assigns the initiating user as
 // its initial member.
 func (s Service) CreateFromDefinition(ctx context.Context, userId string, input projectdto.ProjectDefinition) (model.Project, error) {
-	name, code, err := normalizeProjectDefinition(input)
+	return s.createProject(ctx, userId, input.Name, input.Code, input.IsActive)
+}
+
+func (s Service) createProject(ctx context.Context, userId string, rawName string, rawCode string, isActive bool) (model.Project, error) {
+	name, code, err := normalizeAndValidateCreate(projectdto.CreateInput{Name: rawName, Code: rawCode})
 	if err != nil {
 		return model.Project{}, err
 	}
-	if err := s.ensureCodeAvailable(ctx, code, ""); err != nil {
+	if err := s.ensureCodeAvailable(ctx, code); err != nil {
 		return model.Project{}, err
 	}
 	now := time.Now().UTC()
-	project := model.Project{Id: idutil.NewId(), Name: name, Code: code, IsActive: input.IsActive, CreatedAt: now, UpdatedAt: now}
+	project := model.Project{Id: idutil.NewId(), Name: name, Code: code, IsActive: isActive, CreatedAt: now, UpdatedAt: now}
 	if err := s.repo.CreateProject(ctx, project, userId); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return model.Project{}, apperror.New(apperror.KindConflict, "Project code "+code+" already exists")
+		}
 		return model.Project{}, err
 	}
 	return project, nil
@@ -92,10 +91,16 @@ func (s Service) Update(ctx context.Context, project model.Project, input projec
 	}
 	project.Name = name
 	if err := s.repo.UpdateProject(ctx, project); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return model.Project{}, apperror.New(apperror.KindNotFound, "Project "+project.Id+" not found")
+		}
 		return model.Project{}, err
 	}
 	updated, err := s.repo.Project(ctx, project.Id)
 	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return model.Project{}, apperror.New(apperror.KindNotFound, "Project "+project.Id+" not found")
+		}
 		return model.Project{}, err
 	}
 	return updated, nil
@@ -141,6 +146,7 @@ func (s Service) Members(ctx context.Context, projectId string) ([]model.User, e
 }
 
 func (s Service) AddMember(ctx context.Context, projectId string, userId string) ([]model.User, error) {
+	userId = strings.TrimSpace(userId)
 	if userId == "" {
 		return nil, apperror.New(apperror.KindValidation, "user_id is required")
 	}
@@ -157,6 +163,24 @@ func (s Service) AddMember(ctx context.Context, projectId string, userId string)
 }
 
 func (s Service) RemoveMember(ctx context.Context, projectId string, userId string) ([]model.User, error) {
+	userId = strings.TrimSpace(userId)
+	if userId == "" {
+		return nil, apperror.New(apperror.KindValidation, "user_id is required")
+	}
+	members, err := s.repo.ProjectMembers(ctx, projectId)
+	if err != nil {
+		return nil, err
+	}
+	isMember := false
+	for _, member := range members {
+		if member.Id == userId {
+			isMember = true
+			break
+		}
+	}
+	if isMember && len(members) <= 1 {
+		return nil, apperror.New(apperror.KindValidation, "Cannot remove the last project member")
+	}
 	if err := s.repo.RemoveProjectMember(ctx, projectId, userId); err != nil {
 		return nil, err
 	}
@@ -166,16 +190,26 @@ func (s Service) RemoveMember(ctx context.Context, projectId string, userId stri
 // RemoveUserFromAllProjects removes Project-owned memberships before the User
 // domain deletes the account itself.
 func (s Service) RemoveUserFromAllProjects(ctx context.Context, userId string) error {
+	projects, err := s.repo.ListProjectsByMember(ctx, userId)
+	if err != nil {
+		return err
+	}
+	for _, project := range projects {
+		members, err := s.repo.ProjectMembers(ctx, project.Id)
+		if err != nil {
+			return err
+		}
+		if len(members) <= 1 {
+			return apperror.New(apperror.KindConflict, "Cannot remove user who is the last member of a project")
+		}
+	}
 	return s.repo.RemoveUserFromAllProjects(ctx, userId)
 }
 
-func (s Service) ensureCodeAvailable(ctx context.Context, code string, currentProjectId string) error {
-	existing, err := s.repo.ProjectByCode(ctx, code)
+func (s Service) ensureCodeAvailable(ctx context.Context, code string) error {
+	_, err := s.repo.ProjectByCode(ctx, code)
 	if err == nil {
-		if existing.Id != currentProjectId {
-			return apperror.New(apperror.KindConflict, "Project code "+code+" already exists")
-		}
-		return nil
+		return apperror.New(apperror.KindConflict, "Project code "+code+" already exists")
 	}
 	if !errors.Is(err, repository.ErrNotFound) {
 		return fmt.Errorf("check project code %s: %w", code, err)
@@ -186,22 +220,16 @@ func (s Service) ensureCodeAvailable(ctx context.Context, code string, currentPr
 func normalizeAndValidateCreate(input projectdto.CreateInput) (string, string, error) {
 	name := strings.TrimSpace(input.Name)
 	code := strings.TrimSpace(input.Code)
-	if name == "" || len(name) > 100 || code == "" || len(code) > 32 || !projectCodePattern.MatchString(code) {
-		return "", "", ErrInvalidProjectFields
+	if name == "" || utf8.RuneCountInString(name) > 100 || code == "" || len(code) > 32 || !projectCodePattern.MatchString(code) {
+		return "", "", errInvalidProjectFields
 	}
 	return name, code, nil
 }
 
 func normalizeAndValidateUpdate(input projectdto.SaveInput) (string, error) {
 	name := strings.TrimSpace(input.Name)
-	if name == "" || len(name) > 100 {
-		return "", ErrInvalidProjectFields
+	if name == "" || utf8.RuneCountInString(name) > 100 {
+		return "", errInvalidProjectFields
 	}
 	return name, nil
 }
-
-func normalizeProjectDefinition(input projectdto.ProjectDefinition) (string, string, error) {
-	return normalizeAndValidateCreate(projectdto.CreateInput{Name: input.Name, Code: input.Code})
-}
-
-var ErrInvalidProjectFields = apperror.New(apperror.KindValidation, "Invalid project fields")

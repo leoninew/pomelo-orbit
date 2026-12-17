@@ -100,10 +100,7 @@ WHERE project_id IS NULL
   AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern));
 
 -- name: ListPipelineStageTemplates :many
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.*
 FROM pipeline_stage
 WHERE project_id IS NULL
   AND kind = 'template'
@@ -112,20 +109,14 @@ ORDER BY id DESC
 LIMIT ? OFFSET ?;
 
 -- name: PipelineStageTemplateById :one
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.*
 FROM pipeline_stage
 WHERE id = sqlc.arg(id)
   AND project_id IS NULL
   AND kind = 'template';
 
 -- name: PipelineStageTemplateByName :one
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.*
 FROM pipeline_stage
 WHERE project_id IS NULL
   AND name = sqlc.arg(name)

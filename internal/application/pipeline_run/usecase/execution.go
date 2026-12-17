@@ -29,12 +29,12 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 	// The worker lease exceeds this budget, including target and workspace setup.
 	ctx, stop := context.WithTimeout(ctx, s.executionTimeout)
 	defer stop()
-	begun, err := s.executionStore.BeginPipelineRun(ctx, projectId, runId)
+	begun, err := s.pipelineRuns.BeginPipelineRun(ctx, projectId, runId)
 	if err != nil {
 		return err
 	}
 	if !begun {
-		run, err := s.executionStore.PipelineRun(ctx, projectId, runId)
+		run, err := s.pipelineRuns.PipelineRun(ctx, projectId, runId)
 		if err != nil {
 			return err
 		}
@@ -47,69 +47,113 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 		}
 		return fmt.Errorf("pipeline run %s cannot begin with status %s", runId, run.Status)
 	}
+	completed := false
+	complete := func(statusValue, message string) error {
+		completed = true
+		return s.completeRun(ctx, projectId, runId, statusValue, message)
+	}
+	fail := func(message string) error {
+		return complete(status.WorkStatusFaulted, message)
+	}
 	defer func() {
-		if executionErr != nil {
+		if executionErr != nil && !completed {
 			executionErr = errors.Join(executionErr, s.failRun(ctx, projectId, runId, executionErr.Error()))
 		}
 	}()
-	run, err := s.executionStore.PipelineRun(ctx, projectId, runId)
+	run, err := s.pipelineRuns.PipelineRun(ctx, projectId, runId)
 	if err != nil {
 		return err
 	}
 	target, err := s.resolveQueuedTarget(ctx, projectId, run)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, err.Error())
+		return fail(err.Error())
 	}
-	repo, err := s.executionStore.Repository(ctx, run.RepositoryId)
+	repo, err := s.repositories.Repository(ctx, run.RepositoryId)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Load repository failed: %v", err))
+		return fail(fmt.Sprintf("Load repository failed: %v", err))
 	}
 	if target.IsSSH() {
 		if repo.RepositoryType == model.RepositoryTypeLocalDirectory {
-			return s.failRun(ctx, projectId, run.Id, "Local directory repositories cannot run on SSH environments; retry with an HTTPS Git repository")
+			return fail("Local directory repositories cannot run on SSH environments; retry with an HTTPS Git repository")
 		}
 		remoteURL, parseErr := url.Parse(repo.RepositoryUrl)
 		if repo.RepositoryType != model.RepositoryTypeRemoteGit || parseErr != nil || remoteURL.Scheme != "https" || remoteURL.Hostname() == "" {
-			return s.failRun(ctx, projectId, run.Id, "SSH pipeline runs require an HTTPS Git repository URL")
+			return fail("SSH pipeline runs require an HTTPS Git repository URL")
 		}
 	}
-	runtime, err := s.runtimeForTarget(ctx, target)
+	executionCtx, cancel := s.pipelineExecutionContext(ctx, projectId, run.Id)
+	defer cancel()
+	runtime, err := s.runtimeForTarget(executionCtx, target)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, err.Error())
+		if executionCtx.Err() != nil {
+			if current, readErr := s.readRunStatus(ctx, projectId, run.Id); readErr == nil && current.Status == status.WorkStatusCanceled {
+				return nil
+			}
+		}
+		return fail(err.Error())
 	}
-	snapshot, err := s.executionStore.PipelineSnapshot(ctx, projectId, run.SnapshotId)
+	snapshot, err := s.pipelines.PipelineSnapshot(ctx, projectId, run.SnapshotId)
 	if err != nil {
 		return err
 	}
 
 	var stages []model.StageDefinition
 	if err := json.Unmarshal([]byte(snapshot.StagesSnapshot), &stages); err != nil {
-		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Stage resolution failed: %v", err))
+		return fail(fmt.Sprintf("Stage resolution failed: %v", err))
 	}
 	variables, err := pipelineRunExecutionVariables(run)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Variable resolution failed: %v", err))
+		return fail(fmt.Sprintf("Variable resolution failed: %v", err))
 	}
 
 	archiveTargets := bindArchiveTargets(stages, run.ArchiveTargets)
 	stages, err = resolveStages(stages, variables)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Stage resolution failed: %v", err))
+		return fail(fmt.Sprintf("Stage resolution failed: %v", err))
+	}
+
+	if s.workspaceLocks != nil {
+		unlockWorkspace, err := s.workspaceLocks.Lock(executionCtx, workspaceLockKey(target.Environment.Id, repo.Code))
+		if err != nil {
+			current, readErr := s.readRunStatus(ctx, projectId, run.Id)
+			if readErr == nil && current.Status == status.WorkStatusCanceled {
+				return nil
+			}
+			return fail(fmt.Sprintf("Acquire workspace lock failed: %v", err))
+		}
+		defer unlockWorkspace()
 	}
 
 	if err := runtime.workspace.CreateRunDirectories(repo.Code, run.Id); err != nil {
-		return s.failRun(ctx, projectId, run.Id, err.Error())
+		if executionCtx.Err() != nil {
+			if current, readErr := s.readRunStatus(ctx, projectId, run.Id); readErr == nil && current.Status == status.WorkStatusCanceled {
+				return nil
+			}
+		}
+		return fail(err.Error())
 	}
-	stageRuns, err := s.executionStore.ListPipelineStageRuns(ctx, projectId, run.Id)
+	stageRuns, err := s.pipelineRuns.ListPipelineStageRuns(ctx, projectId, run.Id)
 	if err != nil {
-		return s.failRun(ctx, projectId, run.Id, fmt.Sprintf("Load stage runs failed: %v", err))
+		return fail(fmt.Sprintf("Load stage runs failed: %v", err))
 	}
 
-	executionCtx, cancel := s.pipelineExecutionContext(ctx, projectId, run.Id)
-	defer cancel()
-	stageExecutor := Executor{store: s.executionStore, versionForker: s.versionForker, transactionRunner: s.transactionRunner, workspace: runtime.workspace, logStore: runtime.writer, secretKey: s.secretKey, logger: s.logger, executionTimeout: s.executionTimeout, runner: runtime.runner, localSource: s.localSource, archiveTargets: archiveTargets}
+	stageExecutor := Executor{
+		credentials:       s.credentials,
+		pipelineRuns:      s.pipelineRuns,
+		registryArtifacts: s.registryArtifacts,
+		versionForker:     s.versionForker,
+		transactionRunner: s.transactionRunner,
+		workspace:         runtime.workspace,
+		logStore:          runtime.writer,
+		secretKey:         s.secretKey,
+		logger:            s.logger,
+		executionTimeout:  s.executionTimeout,
+		runner:            runtime.runner,
+		localSource:       s.localSource,
+		archiveTargets:    archiveTargets,
+	}
 	ok, message := stageExecutor.Execute(ctx, executionCtx, projectId, run, repo, variables, stages, stageRunByStageId(stageRuns))
-	current, err := s.executionStore.PipelineRun(ctx, projectId, run.Id)
+	current, err := s.readRunStatus(ctx, projectId, run.Id)
 	if err != nil {
 		return err
 	}
@@ -117,25 +161,30 @@ func (s ExecutionService) ExecutePipelineRun(ctx context.Context, input pipeline
 		return nil
 	}
 	if ok {
-		return s.completeRun(ctx, projectId, run.Id, status.WorkStatusRanToCompletion, "")
+		return complete(status.WorkStatusRanToCompletion, "")
 	}
-	return s.failRun(ctx, projectId, run.Id, message)
+	return fail(message)
+}
+
+func (s ExecutionService) readRunStatus(ctx context.Context, projectId, runId string) (model.PipelineRun, error) {
+	readCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), pipelineRunCompletionTimeout)
+	defer stop()
+	return s.pipelineRuns.PipelineRun(readCtx, projectId, runId)
 }
 
 func (s ExecutionService) failRun(ctx context.Context, projectId, runId string, message string) error {
-	return s.completeRun(ctx, projectId, runId, status.WorkStatusFaulted, message)
+	return s.completeRun(ctx, projectId, runId, status.WorkStatusFaulted, truncateUTF8(message, maxStageErrorMessageBytes))
 }
 
 func (s ExecutionService) completeRun(ctx context.Context, projectId, runId, statusValue, message string) error {
 	cleanupCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), pipelineRunCompletionTimeout)
 	defer stop()
-	_, err := s.executionStore.CompletePipelineRun(cleanupCtx, projectId, runId, statusValue, message)
+	_, err := s.pipelineRuns.CompletePipelineRun(cleanupCtx, projectId, runId, statusValue, message)
 	return err
 }
 
 func (s ExecutionService) pipelineExecutionContext(ctx context.Context, projectId string, runId string) (context.Context, context.CancelFunc) {
 	monitoredCtx, cancelMonitored := context.WithCancel(ctx)
-	done := make(chan struct{})
 	interval := s.pollInterval
 	if interval <= 0 || interval > time.Second {
 		interval = time.Second
@@ -145,12 +194,10 @@ func (s ExecutionService) pipelineExecutionContext(ctx context.Context, projectI
 		defer ticker.Stop()
 		for {
 			select {
-			case <-done:
-				return
-			case <-ctx.Done():
+			case <-monitoredCtx.Done():
 				return
 			case <-ticker.C:
-				run, err := s.executionStore.PipelineRun(ctx, projectId, runId)
+				run, err := s.pipelineRuns.PipelineRun(monitoredCtx, projectId, runId)
 				if err == nil && run.Status == status.WorkStatusCanceled {
 					cancelMonitored()
 					return
@@ -158,10 +205,7 @@ func (s ExecutionService) pipelineExecutionContext(ctx context.Context, projectI
 			}
 		}
 	}()
-	return monitoredCtx, func() {
-		close(done)
-		cancelMonitored()
-	}
+	return monitoredCtx, cancelMonitored
 }
 
 func stageRunByStageId(stageRuns []model.PipelineStageRun) map[string]model.PipelineStageRun {

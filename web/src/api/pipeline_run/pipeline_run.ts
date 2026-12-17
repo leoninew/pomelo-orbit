@@ -6,7 +6,7 @@ import type {
   PipelineRunRetryReq,
   PipelineRunTriggerReq,
 } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
-import request from '@/utils/request';
+import request, { type AxiosRequestConfig } from '@/utils/request';
 
 // PipelineRun API
 export const pipelineRunApi = {
@@ -17,15 +17,23 @@ export const pipelineRunApi = {
       per_page?: number;
       repository_id?: string;
       pipeline_id?: string;
+      search?: string;
       date_from?: string;
       date_to?: string;
-    }
+    },
+    config?: AxiosRequestConfig
   ): Promise<PipelineRunPaginatedResp> {
-    return request.get('/api/pipeline-run', { params: { project_id: projectId, ...params } });
+    return request.get('/api/pipeline-run', {
+      ...config,
+      params: { project_id: projectId, ...params, ...config?.params },
+    });
   },
 
-  get(projectId: string, id: string): Promise<PipelineRunResp> {
-    return request.get(`/api/pipeline-run/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, config?: AxiosRequestConfig): Promise<PipelineRunResp> {
+    return request.get(`/api/pipeline-run/${id}`, {
+      ...config,
+      params: { project_id: projectId, ...config?.params },
+    });
   },
 
   delete(projectId: string, id: string): Promise<void> {
@@ -48,9 +56,14 @@ export const pipelineRunApi = {
     });
   },
 
-  listOutputs(projectId: string, runId: string): Promise<PipelineRunOutputsResp> {
+  listOutputs(
+    projectId: string,
+    runId: string,
+    config?: AxiosRequestConfig
+  ): Promise<PipelineRunOutputsResp> {
     return request.get(`/api/pipeline-run/${runId}/output`, {
-      params: { project_id: projectId },
+      ...config,
+      params: { project_id: projectId, ...config?.params },
     });
   },
 };

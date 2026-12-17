@@ -35,12 +35,12 @@ func (h Handler) ListArtifacts(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := make([]pipelinerunv1.ArtifactResp, 0, len(items.Items))
+	resp := make([]*pipelinerunv1.ArtifactResp, 0, len(items.Items))
 	for _, item := range items.Items {
 		resp = append(resp, artifactResponse(item))
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &pipelinerunv1.ArtifactPaginatedResp{
-		Items:   transport.Ptrs(resp),
+		Items:   resp,
 		Total:   int32(items.Total),
 		Page:    int32(items.Page),
 		PerPage: int32(items.PerPage),
@@ -58,6 +58,5 @@ func (h Handler) GetArtifact(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := artifactResponse(item)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, artifactResponse(item))
 }

@@ -83,74 +83,40 @@
         </div>
       </div>
 
-      <template v-if="form.protocol === 'tcp'">
-        <RouteManagedTargetSelect
-          protocol="tcp"
-          :services="targetServices"
-          :service-id="form.service_id"
-          :component-name="form.component_name"
-          :endpoint-protocol="form.endpoint_protocol"
-          :endpoint-container-port="form.endpoint_container_port"
-          :listen-port="form.listen_port"
-          :service-error="errors.service_id"
-          :component-error="errors.component_name"
-          :endpoint-error="errors.endpoint_protocol || errors.endpoint_container_port"
-          :listen-port-error="errors.listen_port"
-          :disabled="saving"
-          @update:service-id="
-            form.service_id = $event;
-            clearManagedTargetErrors();
-          "
-          @update:component-name="
-            form.component_name = $event;
-            clearError('component_name');
-          "
-          @update:endpoint-protocol="
-            form.endpoint_protocol = $event;
-            clearError('endpoint_protocol');
-          "
-          @update:endpoint-container-port="
-            form.endpoint_container_port = $event;
-            clearError('endpoint_container_port');
-          "
-          @update:listen-port="
-            form.listen_port = $event;
-            clearError('listen_port');
-          "
-        />
-      </template>
+      <RouteManagedTargetSelect
+        v-if="form.protocol === 'tcp' || !form.custom_target"
+        :protocol="form.protocol"
+        :services="targetServices"
+        :service-id="form.service_id"
+        :component-name="form.component_name"
+        :endpoint-protocol="form.endpoint_protocol"
+        :endpoint-container-port="form.endpoint_container_port"
+        :listen-port="form.protocol === 'tcp' ? form.listen_port : undefined"
+        :service-error="errors.service_id"
+        :component-error="errors.component_name"
+        :endpoint-error="errors.endpoint_protocol || errors.endpoint_container_port"
+        :listen-port-error="form.protocol === 'tcp' ? errors.listen_port : ''"
+        :disabled="saving"
+        @update:service-id="
+          form.service_id = $event;
+          clearManagedTargetErrors();
+        "
+        @update:component-name="
+          form.component_name = $event;
+          clearError('component_name');
+        "
+        @update:endpoint-protocol="
+          form.endpoint_protocol = $event;
+          clearError('endpoint_protocol');
+        "
+        @update:endpoint-container-port="
+          form.endpoint_container_port = $event;
+          clearError('endpoint_container_port');
+        "
+        @update:listen-port="handleListenPortUpdate"
+      />
 
       <template v-if="form.protocol === 'http'">
-        <RouteManagedTargetSelect
-          v-if="!form.custom_target"
-          protocol="http"
-          :services="targetServices"
-          :service-id="form.service_id"
-          :component-name="form.component_name"
-          :endpoint-protocol="form.endpoint_protocol"
-          :endpoint-container-port="form.endpoint_container_port"
-          :service-error="errors.service_id"
-          :component-error="errors.component_name"
-          :endpoint-error="errors.endpoint_protocol || errors.endpoint_container_port"
-          :disabled="saving"
-          @update:service-id="
-            form.service_id = $event;
-            clearManagedTargetErrors();
-          "
-          @update:component-name="
-            form.component_name = $event;
-            clearError('component_name');
-          "
-          @update:endpoint-protocol="
-            form.endpoint_protocol = $event;
-            clearError('endpoint_protocol');
-          "
-          @update:endpoint-container-port="
-            form.endpoint_container_port = $event;
-            clearError('endpoint_container_port');
-          "
-        />
-
         <label class="flex cursor-pointer items-center gap-3">
           <SwitchRoot
             :model-value="form.custom_target"
@@ -260,33 +226,11 @@
             </label>
           </div>
 
-          <div v-if="showCertSummary && route?.cert_summary" class="app-inset-panel space-y-2 p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-medium text-foreground">{{ t('route.certSummary.title') }}</span>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <AppBadge v-if="route.cert_summary.expired" variant="default" tone="error">
-                  {{ t('route.certSummary.expired') }}
-                </AppBadge>
-                <AppBadge
-                  v-if="!route.cert_summary.matches_domain"
-                  variant="default"
-                  tone="warning"
-                >
-                  {{ t('route.certSummary.domainMismatch') }}
-                </AppBadge>
-              </div>
-            </div>
-            <dl class="grid gap-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-4">
-              <dt class="text-muted-foreground">{{ t('route.certSummary.dnsNames') }}</dt>
-              <dd class="break-all text-foreground">
-                {{ route.cert_summary.dns_names.join(', ') || '-' }}
-              </dd>
-              <dt class="text-muted-foreground">{{ t('route.certSummary.notAfter') }}</dt>
-              <dd class="tabular-nums text-foreground">
-                {{ formatTime(route.cert_summary.not_after) }}
-              </dd>
-            </dl>
-          </div>
+          <RouteCertificateSummaryCard
+            v-if="showCertSummary && route?.cert_summary"
+            :summary="route.cert_summary"
+            compact
+          />
         </div>
       </template>
 
@@ -352,7 +296,9 @@
   import { SwitchRoot, SwitchThumb } from 'reka-ui';
   import { routeApi } from '@/api/route/route';
   import { traefikRouteApi } from '@/api/route/traefik';
+  import RouteCertificateSummaryCard from '@/components/route/RouteCertificateSummaryCard.vue';
   import RouteManagedTargetSelect from '@/components/route/RouteManagedTargetSelect.vue';
+  import { domainAfterCodeChange, routeDomainSuffix } from '@/components/route/routeDomain';
   import {
     buildRouteCreatePayload,
     buildRouteUpdatePayload,
@@ -366,7 +312,6 @@
     type RouteHttpsMode,
     validateRouteFormState,
   } from '@/components/route/routeForm';
-  import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppInput from '@/components/ui/AppInput.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
@@ -375,8 +320,6 @@
   import { useToast } from '@/composables/useToast';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
-  import { formatTime } from '@/utils/time';
-  import { domainAfterCodeChange, routeDomainSuffix } from '@/views/route/routeDomain';
 
   const props = defineProps<{
     open: boolean;
@@ -565,6 +508,14 @@
     errors.component_name = '';
     errors.endpoint_protocol = '';
     errors.endpoint_container_port = '';
+  }
+
+  function handleListenPortUpdate(value: number | undefined) {
+    if (form.protocol !== 'tcp') {
+      return;
+    }
+    form.listen_port = value;
+    clearError('listen_port');
   }
 
   function handleCodeInput(code: string) {

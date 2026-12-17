@@ -4,7 +4,7 @@
 
     <AppLoadingState v-if="loading" size="section" />
     <AppEmptyState v-else-if="!projectStore.activeProjectId" />
-    <p v-else-if="loadError" class="py-4 text-sm text-destructive">{{ loadError }}</p>
+    <p v-else-if="loadError" class="py-4 text-sm text-destructive" role="alert">{{ loadError }}</p>
 
     <template v-else-if="environment">
       <DetailInfoCard
@@ -253,7 +253,7 @@
 
 <script setup lang="ts">
   import { KeyRound, Plus, RefreshCw, SquareTerminal } from '@lucide/vue';
-  import { computed, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { projectEnvironmentApi } from '@/api/project/environment';
@@ -263,7 +263,8 @@
   import {
     canProbeEnvironmentAccess,
     findActiveEnvironmentAccess,
-  } from '@/components/environment/environmentForm';
+  } from '@/components/environment/environmentAccessGuards';
+  import { buildSshInitializationCommand } from '@/components/environment/sshInitCommand';
   import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -283,11 +284,8 @@
     ProjectEnvironmentUpdateReq,
   } from '@/gen/proto/orbit/v1/environment/environment';
   import { useProjectStore } from '@/stores/project';
-  import { buildLinuxSshInitializationCommand } from '@/utils/linuxSshCommand';
-  import { ApiError } from '@/utils/request';
-  import { buildSshKeyComment } from '@/utils/sshKeyComment';
+  import { ApiError, isAbortError } from '@/utils/request';
   import { formatTime } from '@/utils/time';
-  import { buildWindowsSshInitializationCommand } from '@/utils/windowsSshCommand';
   import EnvironmentTerminalDrawer from '@/views/environment/components/EnvironmentTerminalDrawer.vue';
 
   const { t } = useI18n();
@@ -320,6 +318,34 @@
   const sshCommandError = ref('');
 
   const showTerminal = ref(false);
+
+  let active = true;
+  let fetchAbort: AbortController | undefined;
+  let sshCommandSeq = 0;
+
+  function isCurrentProject(projectId: string): boolean {
+    return active && projectStore.activeProjectId === projectId;
+  }
+
+  function resetPageTransientState() {
+    environment.value = undefined;
+    loadError.value = '';
+    showTerminal.value = false;
+    isBaseDialogOpen.value = false;
+    baseSubmitError.value = '';
+    isAccessDialogOpen.value = false;
+    editingAccess.value = undefined;
+    accessSubmitError.value = '';
+    isDeleteDialogOpen.value = false;
+    deletingAccess.value = undefined;
+    deleteSubmitError.value = '';
+    probingAccessId.value = '';
+    showSshCommandDialog.value = false;
+    loadingSshCommand.value = false;
+    sshCommand.value = '';
+    sshCommandError.value = '';
+    sshCommandSeq += 1;
+  }
 
   const activeAccess = computed(() => findActiveEnvironmentAccess(environment.value));
 
@@ -358,26 +384,24 @@
   });
 
   async function fetchEnvironment() {
-    showTerminal.value = false;
+    fetchAbort?.abort();
+    fetchAbort = undefined;
+    resetPageTransientState();
     const projectId = projectStore.activeProjectId;
-    showSshCommandDialog.value = false;
-    sshCommand.value = '';
-    sshCommandError.value = '';
     if (!projectId) {
-      environment.value = undefined;
-      loadError.value = '';
       return;
     }
-    loadError.value = '';
+    const controller = new AbortController();
+    fetchAbort = controller;
     try {
       await execute(async () => {
-        const result = await projectEnvironmentApi.get(projectId);
-        if (projectStore.activeProjectId === projectId) {
+        const result = await projectEnvironmentApi.get(projectId, controller.signal);
+        if (isCurrentProject(projectId)) {
           environment.value = result;
         }
       });
     } catch (error: unknown) {
-      if (projectStore.activeProjectId !== projectId) {
+      if (!isCurrentProject(projectId) || isAbortError(error)) {
         return;
       }
       if (error instanceof ApiError && error.code === 'not_found') {
@@ -390,6 +414,10 @@
       }
       loadError.value =
         error instanceof Error ? error.message : t('project.environment.loadFailed');
+    } finally {
+      if (fetchAbort === controller) {
+        fetchAbort = undefined;
+      }
     }
   }
 
@@ -406,7 +434,11 @@
     }
     try {
       await executeOperation(async () => {
-        environment.value = await projectEnvironmentApi.update(projectId, payload);
+        const updated = await projectEnvironmentApi.update(projectId, payload);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        environment.value = updated;
         showSshCommandDialog.value = false;
         sshCommand.value = '';
         sshCommandError.value = '';
@@ -414,6 +446,9 @@
         isBaseDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       baseSubmitError.value =
         error instanceof Error ? error.message : t('project.environment.saveFailed');
     }
@@ -440,6 +475,9 @@
     try {
       await executeOperation(async () => {
         const updated = await projectEnvironmentApi.createAccess(projectId, payload);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
         environment.value = updated;
         const created = updated.accesses.find((item) => item.name === payload.name);
         if (created?.target_may_be_shared) {
@@ -450,6 +488,9 @@
         isAccessDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       accessSubmitError.value =
         error instanceof Error ? error.message : t('project.environment.access.saveFailed');
     }
@@ -464,6 +505,9 @@
     try {
       await executeOperation(async () => {
         const updated = await projectEnvironmentApi.updateAccess(projectId, accessId, payload);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
         environment.value = updated;
         const target = updated.accesses.find((item) => item.id === accessId);
         if (target?.target_may_be_shared) {
@@ -474,6 +518,9 @@
         isAccessDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       accessSubmitError.value =
         error instanceof Error ? error.message : t('project.environment.access.saveFailed');
     }
@@ -494,11 +541,18 @@
     }
     try {
       await executeOperation(async () => {
-        environment.value = await projectEnvironmentApi.deleteAccess(projectId, target.id);
+        const updated = await projectEnvironmentApi.deleteAccess(projectId, target.id);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        environment.value = updated;
         toast.success(t('project.environment.access.deleted'));
         isDeleteDialogOpen.value = false;
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       deleteSubmitError.value =
         error instanceof Error ? error.message : t('project.environment.access.deleteFailed');
     }
@@ -511,10 +565,17 @@
     }
     try {
       await executeOperation(async () => {
-        environment.value = await projectEnvironmentApi.activateAccess(projectId, access.id);
+        const updated = await projectEnvironmentApi.activateAccess(projectId, access.id);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
+        environment.value = updated;
         toast.success(t('project.environment.access.activated'));
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       toast.error(
         error instanceof Error ? error.message : t('project.environment.access.activateFailed')
       );
@@ -530,6 +591,9 @@
     try {
       await executeOperation(async () => {
         const result = await projectEnvironmentApi.probeAccess(projectId, access.id);
+        if (!isCurrentProject(projectId)) {
+          return;
+        }
         environment.value = result;
         const probed = result.accesses.find((item) => item.id === access.id);
         if (probed?.last_probe_status === 'succeeded') {
@@ -539,9 +603,14 @@
         toast.error(probed?.last_probe_diagnostic || t('project.environment.probeFailed'));
       });
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId)) {
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('project.environment.probeFailed'));
     } finally {
-      probingAccessId.value = '';
+      if (active && probingAccessId.value === access.id) {
+        probingAccessId.value = '';
+      }
     }
   }
 
@@ -551,12 +620,16 @@
     if (!projectId || access.target_type !== 'ssh') {
       return;
     }
+    const seq = ++sshCommandSeq;
     showSshCommandDialog.value = true;
     loadingSshCommand.value = true;
     sshCommand.value = '';
     sshCommandError.value = '';
     try {
       const result = await projectEnvironmentApi.prepareSSHCommand(projectId, access.id);
+      if (!isCurrentProject(projectId) || seq !== sshCommandSeq) {
+        return;
+      }
       if (!result.environment || !result.public_key) {
         throw new Error(t('project.initialization.sshCommandFailed'));
       }
@@ -571,7 +644,13 @@
       if (!resolvedAccess.ssh) {
         throw new Error(t('project.initialization.sshCommandFailed'));
       }
-      const keyComment = buildSshKeyComment({
+      const built = buildSshInitializationCommand({
+        platform: result.environment.platform,
+        host: resolvedAccess.ssh.host,
+        port: resolvedAccess.ssh.port,
+        username: resolvedAccess.ssh.username,
+        workspaceRoot: result.environment.workspace_root,
+        publicKey: result.public_key,
         keyCreatedAt: result.key_created_at,
         site: window.location.origin,
         sourceHost: result.source_host,
@@ -579,30 +658,20 @@
         projectId,
         environmentId: result.environment.id,
       });
-      if (!keyComment) {
+      if (!built.ok) {
         throw new Error(t('project.initialization.sshCommandMetadataMissing'));
       }
-      sshCommand.value =
-        result.environment.platform === 'windows'
-          ? buildWindowsSshInitializationCommand({
-              host: resolvedAccess.ssh.host,
-              port: resolvedAccess.ssh.port,
-              username: resolvedAccess.ssh.username,
-              workspaceRoot: result.environment.workspace_root,
-              publicKey: result.public_key,
-              keyComment,
-            })
-          : buildLinuxSshInitializationCommand({
-              username: resolvedAccess.ssh.username,
-              workspaceRoot: result.environment.workspace_root,
-              publicKey: result.public_key,
-              keyComment,
-            });
+      sshCommand.value = built.command;
     } catch (error: unknown) {
+      if (!isCurrentProject(projectId) || seq !== sshCommandSeq) {
+        return;
+      }
       sshCommandError.value =
         error instanceof Error ? error.message : t('project.initialization.sshCommandFailed');
     } finally {
-      loadingSshCommand.value = false;
+      if (active && seq === sshCommandSeq) {
+        loadingSshCommand.value = false;
+      }
     }
   }
 
@@ -625,4 +694,11 @@
     },
     { immediate: true }
   );
+
+  onBeforeUnmount(() => {
+    active = false;
+    sshCommandSeq += 1;
+    fetchAbort?.abort();
+    fetchAbort = undefined;
+  });
 </script>

@@ -12,27 +12,72 @@ export type RepositoryFormInput = {
 export type RepositoryFormFeedback =
   { kind: 'field'; errors: RepositoryFormErrors } | { kind: 'form'; message: string };
 
+export const DEFAULT_REPOSITORY_BRANCH = 'master';
+
+export const PIPELINE_BUILTIN_VARIABLES = [
+  'repository_code',
+  'repository_url',
+  'repository_ref',
+  'runtime_datetime',
+] as const;
+
+const builtinVariableSet = new Set<string>(PIPELINE_BUILTIN_VARIABLES);
+
+export function isPipelineBuiltinVariable(name: string): boolean {
+  return builtinVariableSet.has(name.trim());
+}
+
+export function normalizeDefaultBranch(branch: string): string {
+  return branch.trim() || DEFAULT_REPOSITORY_BRANCH;
+}
+
 export function validateRepositoryForm(
   form: RepositoryFormInput,
-  options: { requireCode: boolean }
+  options: { requireCode: boolean; t?: (key: string) => string }
 ): RepositoryFormErrors {
+  const translate = options.t ?? ((key: string) => key);
   const errors: RepositoryFormErrors = {};
 
   if (!form.name.trim()) {
-    errors.name = '请输入名称';
+    errors.name = translate('repository.validation.nameRequired');
   }
   if (options.requireCode && (!form.code?.trim() || !/^[a-z0-9_-]+$/.test(form.code.trim()))) {
-    errors.code = '编码只能包含小写字母、数字、连字符或下划线';
+    errors.code = translate('repository.validation.codeInvalid');
   }
   if (!form.repository_url.trim()) {
     errors.repository_url =
-      form.repository_type === 'local_directory' ? '请输入本地目录' : '请输入仓库地址';
+      form.repository_type === 'local_directory'
+        ? translate('repository.validation.localDirectoryRequired')
+        : translate('repository.validation.repositoryUrlRequired');
   }
 
   return errors;
 }
 
-export function repositoryFormFeedback(error: unknown): RepositoryFormFeedback | undefined {
+export function validateRepositoryVariableName(
+  name: string,
+  existingNames: Iterable<string>,
+  t: (key: string) => string = (key) => key
+): string {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return t('repository.variables.nameRequired');
+  }
+  if (isPipelineBuiltinVariable(trimmed)) {
+    return t('repository.variables.nameBuiltin');
+  }
+  for (const existing of existingNames) {
+    if (existing === trimmed) {
+      return t('repository.variables.nameDuplicate');
+    }
+  }
+  return '';
+}
+
+export function repositoryFormFeedback(
+  error: unknown,
+  t: (key: string) => string = (key) => key
+): RepositoryFormFeedback | undefined {
   const apiError = error as { code?: unknown; kind?: unknown; message?: unknown } | undefined;
   if (
     !apiError ||
@@ -43,7 +88,7 @@ export function repositoryFormFeedback(error: unknown): RepositoryFormFeedback |
     return undefined;
   }
 
-  const message = apiError.message || '提交内容无效';
+  const message = apiError.message || t('repository.validation.invalidSubmission');
   if (
     /^Invalid local source path:|^local directory repositories?|^repository_url\b/i.test(message)
   ) {

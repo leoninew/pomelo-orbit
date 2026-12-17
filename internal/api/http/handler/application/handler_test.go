@@ -13,7 +13,6 @@ import (
 	transportmiddleware "github.com/leoninew/pomelo-orbit/internal/api/http/middleware"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/requestid"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
-	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 func TestWriteErrorMapsRuntimeCredentialReadFailureToSafeContract(t *testing.T) {
@@ -42,12 +41,5 @@ func TestWriteErrorMapsRuntimeCredentialReadFailureToSafeContract(t *testing.T) 
 	}
 	if got := recorder.Header().Get(requestid.HeaderName); got != requestId {
 		t.Fatalf("expected request id header %q, got %q", requestId, got)
-	}
-}
-
-func TestApplicationServiceResponseIncludesCode(t *testing.T) {
-	response := serviceResponse(model.Service{Id: "service-1", Code: "ragflow-default"})
-	if response.Code != "ragflow-default" {
-		t.Fatalf("service response code = %q", response.Code)
 	}
 }

@@ -23,6 +23,12 @@ type projectScope struct {
 	fixed bool
 }
 
+func (c *core) isScopeFixed() bool {
+	c.scope.mu.Lock()
+	defer c.scope.mu.Unlock()
+	return c.scope.fixed
+}
+
 func (c *core) currentProject(ctx context.Context) (model.Project, error) {
 	c.scope.mu.Lock()
 	id := c.scope.id
@@ -30,7 +36,7 @@ func (c *core) currentProject(ctx context.Context) (model.Project, error) {
 	if id == "" {
 		return model.Project{}, apperror.NewWithCode(apperror.KindValidation, codeProjectNotSelected, "No Project is selected for this MCP connection")
 	}
-	return c.deps.Project.LoadForUser(ctx, id, c.deps.ActorUserId)
+	return c.deps.Project.LoadForUser(ctx, id, c.actorUserId())
 }
 
 func (c *core) currentProjectId(ctx context.Context) (string, error) {
@@ -49,7 +55,7 @@ func (c *core) selectProject(ctx context.Context, id string) (map[string]any, er
 	if fixedElsewhere {
 		return nil, apperror.NewWithCode(apperror.KindForbidden, codeProjectScopeFixed, "Project scope cannot be changed for this MCP connection")
 	}
-	project, err := c.deps.Project.LoadForUser(ctx, id, c.deps.ActorUserId)
+	project, err := c.deps.Project.LoadForUser(ctx, id, c.actorUserId())
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +79,7 @@ func (c *core) currentProjectSummary(ctx context.Context) (map[string]any, error
 
 func (c *core) projectSummary(ctx context.Context, project model.Project) (map[string]any, error) {
 	summary := map[string]any{"project": projectOutput(project), "environment_ready": false, "gateway_ready": false}
-	environment, err := c.deps.Environment.EnvironmentForUser(ctx, c.deps.ActorUserId, project.Id)
+	environment, err := c.deps.Environment.EnvironmentForUser(ctx, c.actorUserId(), project.Id)
 	if apperror.IsKind(err, apperror.KindNotFound) {
 		return summary, nil
 	}
@@ -100,7 +106,7 @@ func (c *core) projectSummary(ctx context.Context, project model.Project) (map[s
 }
 
 func (c *core) projectGateway(ctx context.Context, projectId string) (*gatewaydto.GatewayView, error) {
-	page, err := c.deps.Gateway.ListGateways(ctx, c.deps.ActorUserId, projectId, 1, 1, "")
+	page, err := c.deps.Gateway.ListGateways(ctx, c.actorUserId(), projectId, 1, 1, "")
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +121,7 @@ func (c *core) requireReadyEnvironment(ctx context.Context) (string, environment
 	if err != nil {
 		return "", environmentdto.View{}, err
 	}
-	environment, err := c.deps.Environment.EnvironmentForUser(ctx, c.deps.ActorUserId, projectId)
+	environment, err := c.deps.Environment.EnvironmentForUser(ctx, c.actorUserId(), projectId)
 	if apperror.IsKind(err, apperror.KindNotFound) {
 		return "", environmentdto.View{}, apperror.NewWithCode(apperror.KindValidation, codeProjectNotReady, "Project environment is not ready")
 	}

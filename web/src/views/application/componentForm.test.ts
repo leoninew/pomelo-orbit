@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import type { VersionComponentResp } from '@/gen/proto/orbit/v1/application/version';
 import {
   componentBasicRequestFromForm,
-  componentIdentityRequestFromForm,
   componentCreateRequestFromForm,
   componentDependenciesRequestFromForm,
-  componentEnvRequestFromForm,
-  componentMountsRequestFromForm,
+  componentDevicesRequestFromForm,
   componentEndpointsRequestFromForm,
+  componentFormErrorMessage,
+  componentFormFromResponse,
+  componentIdentityRequestFromForm,
+  componentMountsRequestFromForm,
   componentResourcesRequestFromForm,
   componentRuntimeRequestFromForm,
   componentTmpfsRequestFromForm,
   componentUlimitsRequestFromForm,
   emptyComponentForm,
+  validateComponentBasicFields,
+  validateDeviceRow,
+  validateHealthcheckFields,
+  validateTmpfsRow,
+  validateUlimitRow,
 } from './componentForm';
 
 describe('componentForm', () => {
@@ -105,10 +113,6 @@ describe('componentForm', () => {
     expect(componentBasicRequestFromForm(form)).toMatchObject({
       valid: true,
       value: { entrypoint: '  /docker-entrypoint.sh  ', command: '  nginx  ' },
-    });
-    expect(componentEnvRequestFromForm(form)).toEqual({
-      valid: true,
-      value: { env: [{ key: ' TOKEN ', value: ' ${TOKEN} ' }] },
     });
     expect(componentMountsRequestFromForm(form)).toMatchObject({
       valid: true,
@@ -307,10 +311,6 @@ describe('componentForm', () => {
         endpoints: [{ protocol: 'tcp', container_port: 80, mode: 'host', listen_port: 8080 }],
       },
     });
-    expect(componentEnvRequestFromForm(form)).toEqual({
-      valid: true,
-      value: { env: [{ key: 'TOKEN', value: '${TOKEN}' }] },
-    });
     expect(componentMountsRequestFromForm(form)).toEqual({
       valid: true,
       value: {
@@ -407,5 +407,119 @@ describe('componentForm', () => {
       valid: true,
       value: [{ name: 'nofile', soft: 1024, hard: 2048 }],
     });
+  });
+
+  it('hydrates full form from component response and clears healthcheck when disabled', () => {
+    const response: VersionComponentResp = {
+      id: 'comp-1',
+      version_id: 'ver-1',
+      name: 'worker',
+      image: 'busybox:1.36',
+      entrypoint: '/bin/sh',
+      command: '-c "sleep 10"',
+      pull_policy: 'always',
+      restart_policy: 'on-failure',
+      user: '1000:1000',
+      group_add: ['100', '200'],
+      env: [{ key: 'MODE', value: 'prod' }],
+      endpoints: [
+        {
+          protocol: 'http',
+          container_port: 8080,
+          mode: 'gateway',
+          entrypoint: 'web',
+          path_prefix: '/worker',
+        },
+      ],
+      mounts: [],
+      dependencies: [{ name: 'db', condition: 'service_healthy' }],
+      healthcheck: {
+        test_mode: 'CMD-SHELL',
+        test: 'true',
+        interval: '10s',
+        timeout: '5s',
+        retries: 3,
+        start_period: '5s',
+        start_interval: '2s',
+        disabled: false,
+      },
+      resources: {
+        limit_cpus: '2',
+        limit_memory: '1g',
+      },
+      tmpfs: [{ target: '/tmp', size_bytes: 2097152, mode: '1777' }],
+      ulimits: [{ name: 'nofile', soft: 1024, hard: 2048 }],
+      devices: [{ driver: 'nvidia', count: 'all', capabilities: ['gpu', 'compute'] }],
+      created_at: '2026-12-16T00:00:00Z',
+      updated_at: '2026-12-16T00:00:00Z',
+    };
+
+    const form = componentFormFromResponse(response);
+    expect(form.name).toBe('worker');
+    expect(form.group_add).toBe('100, 200');
+    expect(form.healthcheck_enabled).toBe(true);
+    expect(form.healthcheck_retries).toBe('3');
+    expect(form.devices).toEqual([
+      { driver: 'nvidia', count: 'all', capabilities: ['gpu', 'compute'] },
+    ]);
+
+    form.healthcheck_enabled = false;
+    expect(componentRuntimeRequestFromForm(form)).toEqual({
+      valid: true,
+      value: { healthcheck: undefined },
+    });
+  });
+
+  it('validates devices, unsafe integers, and trimmed basic fields consistently', () => {
+    expect(
+      componentDevicesRequestFromForm([{ driver: 'nvidia', count: 'all', capabilities: ['gpu'] }])
+    ).toEqual({
+      valid: true,
+      value: { devices: [{ driver: 'nvidia', count: 'all', capabilities: ['gpu'] }] },
+    });
+    expect(
+      componentDevicesRequestFromForm([
+        { driver: 'nvidia', count: 'all', capabilities: ['compute'] },
+      ])
+    ).toEqual({ valid: false, error: 'devices' });
+
+    expect(validateDeviceRow('nvidia', '0', 'compute')).toEqual({
+      driver: '',
+      count: 'application.componentDetail.validation.invalidDevice',
+      capabilities: 'application.componentDetail.validation.invalidDevice',
+    });
+    expect(componentFormErrorMessage((key) => key, 'devices')).toBe(
+      'application.componentDetail.validation.invalidDevice'
+    );
+
+    expect(
+      validateComponentBasicFields({
+        name: '   ',
+        image: '   ',
+        pull_policy: '',
+        restart_policy: 'bad',
+      })
+    ).toEqual({
+      name: 'application.componentDetail.validation.componentNameRequired',
+      image: 'application.componentDetail.validation.imageRequired',
+      pullPolicy: 'application.componentDetail.validation.pullPolicy',
+      restartPolicy: 'application.componentDetail.validation.restartPolicy',
+    });
+
+    expect(
+      validateHealthcheckFields({
+        healthcheck_disabled: false,
+        healthcheck_test_mode: 'CMD',
+        healthcheck_test: 'true',
+        healthcheck_retries: '99999999999999999999',
+      }).retries
+    ).toBe('application.componentDetail.validation.healthcheckTest');
+
+    expect(validateTmpfsRow({ target: '   ', size_bytes: '1048576', mode: '1777' }).target).toBe(
+      'application.componentDetail.validation.invalidTmpfs'
+    );
+    expect(
+      validateUlimitRow({ name: 'nofile', soft: '99999999999999999999', hard: '1024' }).soft
+    ).toBe('application.componentDetail.validation.invalidUlimit');
   });
 });

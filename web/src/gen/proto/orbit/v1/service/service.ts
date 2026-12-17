@@ -246,9 +246,6 @@ export interface ServiceStopReq {
   remove_volumes: boolean;
 }
 
-export interface ServiceRestartReq {
-}
-
 export interface ServiceStatusCheckPreviewResp {
   token: string;
   observed_at: string;

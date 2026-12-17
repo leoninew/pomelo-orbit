@@ -7,8 +7,8 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func credentialResponse(item model.Credential) credentialv1.CredentialResp {
-	return credentialv1.CredentialResp{
+func credentialResponse(item model.Credential) *credentialv1.CredentialResp {
+	return &credentialv1.CredentialResp{
 		Id:        item.Id,
 		Name:      item.Name,
 		Type:      item.Type,
@@ -18,9 +18,9 @@ func credentialResponse(item model.Credential) credentialv1.CredentialResp {
 	}
 }
 
-func credentialDetailResponse(item credentialdto.CredentialDetail) credentialv1.CredentialDetailResp {
+func credentialDetailResponse(item credentialdto.CredentialDetail) *credentialv1.CredentialDetailResp {
 	credential := credentialResponse(item.Credential)
-	return credentialv1.CredentialDetailResp{
+	return &credentialv1.CredentialDetailResp{
 		Id:        credential.Id,
 		Name:      credential.Name,
 		Type:      credential.Type,

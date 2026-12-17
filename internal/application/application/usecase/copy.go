@@ -26,6 +26,9 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 	if err := s.ensureCopyCodeAvailable(ctx, targetProjectId, definition.Application.Code); err != nil {
 		return applicationdto.ApplicationCopyResult{}, err
 	}
+	if len(definition.Versions) == 0 {
+		return applicationdto.ApplicationCopyResult{}, apperror.New(apperror.KindValidation, "Application has no versions to copy")
+	}
 
 	if !copyAllVersions {
 		definition.Versions = definition.Versions[:1]
@@ -37,7 +40,10 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 	application.ProjectId = &projectId
 	application.CreatedAt = time.Time{}
 	application.UpdatedAt = time.Time{}
-	if err := s.store.CreateApplication(ctx, application); err != nil {
+	if err := s.application.CreateApplication(ctx, application); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return applicationdto.ApplicationCopyResult{}, apperror.New(apperror.KindConflict, "Application already exists in the target project")
+		}
 		return applicationdto.ApplicationCopyResult{}, apperror.Wrap(apperror.KindInternal, "Failed to copy application", err)
 	}
 
@@ -86,8 +92,8 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 			component.UpdatedAt = time.Time{}
 			components[index] = component
 		}
-		if err := s.store.CreateVersionWithVersionComponents(ctx, targetProjectId, version, components); err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to copy version", err)
+		if err := s.application.CreateVersionWithVersionComponents(ctx, targetProjectId, version, components); err != nil {
+			return versionWriteError("Failed to copy version", version.Label, err)
 		}
 		created[sourceId] = true
 		return nil
@@ -105,7 +111,7 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 }
 
 func (s Service) ensureCopyNameAvailable(ctx context.Context, projectId, name string) error {
-	if _, err := s.store.ApplicationByProjectAndName(ctx, projectId, name); err == nil {
+	if _, err := s.application.ApplicationByProjectAndName(ctx, projectId, name); err == nil {
 		return apperror.New(apperror.KindConflict, "Application name already exists in the target project")
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check target application name", err)
@@ -114,7 +120,7 @@ func (s Service) ensureCopyNameAvailable(ctx context.Context, projectId, name st
 }
 
 func (s Service) ensureCopyCodeAvailable(ctx context.Context, projectId, code string) error {
-	if _, err := s.store.ApplicationByProjectAndCode(ctx, projectId, code); err == nil {
+	if _, err := s.application.ApplicationByProjectAndCode(ctx, projectId, code); err == nil {
 		return apperror.New(apperror.KindConflict, "Application code already exists in the target project")
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check target application code", err)

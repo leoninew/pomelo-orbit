@@ -107,13 +107,13 @@ func TestCompleteTurnCreatesConversationWithClientConversationId(t *testing.T) {
 	)
 
 	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
-		ConversationId: "client-created-conversation",
+		ConversationId: "  client-created-conv-01  ",
 		Messages:       []dialoguedto.Message{{Role: "user", Content: "问题"}},
 	}, nil)
 	if err != nil {
 		t.Fatalf("turn error = %v", err)
 	}
-	if result.Conversation.Id != "client-created-conversation" {
+	if result.Conversation.Id != "client-created-conv-01" {
 		t.Fatalf("Conversation = %#v", result.Conversation)
 	}
 	if _, ok := store.conversations[result.Conversation.Id]; !ok {
@@ -391,14 +391,149 @@ func TestCompleteTurnRequiresPipelineAndDeploymentWaitsBeforeFinalReply(t *testi
 		t.Fatalf("LLM request count = %d, want 7", len(llm.requests))
 	}
 	bothWaits := llm.requests[3].Messages[len(llm.requests[3].Messages)-1]
+	prevAssistant := llm.requests[3].Messages[len(llm.requests[3].Messages)-2]
+	if prevAssistant.Role != "assistant" || prevAssistant.Content != "已提交构建和部署。" {
+		t.Fatalf("expected assistant message before wait reminder, got %#v", prevAssistant)
+	}
 	for _, expected := range []string{"orbit_wait_pipeline_run", "run-2", "current status", "orbit_wait_deployment", "deployment-1"} {
 		if !strings.Contains(bothWaits.Content, expected) {
 			t.Fatalf("wait reminder %q is missing %q", bothWaits.Content, expected)
 		}
 	}
 	deploymentWait := llm.requests[5].Messages[len(llm.requests[5].Messages)-1]
+	prevDeploymentAssistant := llm.requests[5].Messages[len(llm.requests[5].Messages)-2]
+	if prevDeploymentAssistant.Role != "assistant" || prevDeploymentAssistant.Content != "构建仍在运行。" {
+		t.Fatalf("expected assistant message before deployment wait reminder, got %#v", prevDeploymentAssistant)
+	}
 	if !strings.Contains(deploymentWait.Content, "orbit_wait_deployment") || strings.Contains(deploymentWait.Content, "orbit_wait_pipeline_run") {
 		t.Fatalf("reminder after CI wait timed out = %q", deploymentWait.Content)
+	}
+}
+
+func TestCompleteTurnValidatesConversationIdAndMapsDuplicateConflict(t *testing.T) {
+	for _, badId := range []string{
+		strings.Repeat("a", 27),
+		"bad/id",
+		"bad id",
+		"bad.id!",
+	} {
+		factory := &fakeMCPFactory{client: &fakeMCPClient{}}
+		service := newDialogueService(&fakeLLM{configured: true}, factory)
+		_, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
+			ConversationId: badId,
+			Messages:       []dialoguedto.Message{{Role: "user", Content: "列出应用"}},
+		}, nil)
+		if !apperror.IsKind(err, apperror.KindValidation) || factory.actorUserId != "" {
+			t.Fatalf("conversation_id %q returned err=%v actor=%q, want validation before MCP connect", badId, err, factory.actorUserId)
+		}
+	}
+
+	store := newFakeDialogueStore()
+	store.createConvErr = repository.ErrDuplicate
+	service := New(
+		fakeDialogueProject{},
+		store,
+		fakeDialogueTransaction{},
+		8,
+		&fakeLLM{configured: true, responses: []port.CompletionResponse{{Content: "ok"}}},
+		&fakeMCPFactory{client: &fakeMCPClient{}},
+	)
+	_, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
+		ConversationId: "conv-dup-1",
+		Messages:       []dialoguedto.Message{{Role: "user", Content: "hello"}},
+	}, nil)
+	if !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("duplicate conversation err = %v, want conflict", err)
+	}
+}
+
+func TestMembershipDeleteAndPersistenceErrorPaths(t *testing.T) {
+	t.Run("membership checks", func(t *testing.T) {
+		svc := New(fakeDialogueProject{}, newFakeDialogueStore(), fakeDialogueTransaction{}, 8, &fakeLLM{}, &fakeMCPFactory{})
+		if _, err := svc.ListConversations(t.Context(), "user-1", ""); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("empty project_id err = %v, want validation", err)
+		}
+
+		missingProject := New(configurableProjectReader{projectErr: repository.ErrNotFound}, newFakeDialogueStore(), fakeDialogueTransaction{}, 8, &fakeLLM{}, &fakeMCPFactory{})
+		if _, err := missingProject.ListConversations(t.Context(), "user-1", "project-404"); !apperror.IsKind(err, apperror.KindNotFound) {
+			t.Fatalf("missing project err = %v, want not found", err)
+		}
+
+		nonMember := New(configurableProjectReader{member: false}, newFakeDialogueStore(), fakeDialogueTransaction{}, 8, &fakeLLM{}, &fakeMCPFactory{})
+		if _, err := nonMember.ListConversations(t.Context(), "user-2", "project-1"); !apperror.IsKind(err, apperror.KindForbidden) {
+			t.Fatalf("non-member err = %v, want forbidden", err)
+		}
+	})
+
+	t.Run("delete skips preload and maps not found", func(t *testing.T) {
+		store := newFakeDialogueStore()
+		svc := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 8, &fakeLLM{}, &fakeMCPFactory{})
+		err := svc.DeleteConversation(t.Context(), "user-1", "project-1", "missing-conv")
+		if !apperror.IsKind(err, apperror.KindNotFound) {
+			t.Fatalf("delete missing err = %v, want not found", err)
+		}
+		if store.loadCalls != 0 {
+			t.Fatalf("DeleteConversation should not preload conversation, loadCalls = %d", store.loadCalls)
+		}
+	})
+
+	t.Run("corrupted tool calls JSON", func(t *testing.T) {
+		store := newFakeDialogueStore()
+		store.conversations["conv-1"] = model.DeploymentDialogueConversation{Id: "conv-1", ProjectId: "project-1"}
+		store.messages["conv-1"] = []model.DeploymentDialogueMessage{{Id: "m-1", ConversationId: "conv-1", Role: "assistant", Content: "hi", ToolCallsJSON: "{bad-json"}}
+		svc := New(fakeDialogueProject{}, store, fakeDialogueTransaction{}, 8, &fakeLLM{}, &fakeMCPFactory{})
+		if _, err := svc.Conversation(t.Context(), "user-1", "project-1", "conv-1"); !apperror.IsKind(err, apperror.KindInternal) {
+			t.Fatalf("corrupted tool calls err = %v, want internal", err)
+		}
+	})
+
+	t.Run("MCP connect, list tools, and persist transaction failures", func(t *testing.T) {
+		connectFail := New(fakeDialogueProject{}, newFakeDialogueStore(), fakeDialogueTransaction{}, 8, &fakeLLM{configured: true}, &fakeMCPFactory{connectErr: errors.New("boom")})
+		if _, err := connectFail.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "hi"}}}, nil); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("connect fail err = %v, want unavailable", err)
+		}
+
+		listFail := New(fakeDialogueProject{}, newFakeDialogueStore(), fakeDialogueTransaction{}, 8, &fakeLLM{configured: true}, &fakeMCPFactory{client: &fakeMCPClient{listErr: errors.New("boom")}})
+		if _, err := listFail.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "hi"}}}, nil); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("list tools fail err = %v, want unavailable", err)
+		}
+
+		txFail := New(fakeDialogueProject{}, newFakeDialogueStore(), failingTransaction{err: errors.New("tx failed")}, 8, &fakeLLM{configured: true, responses: []port.CompletionResponse{{Content: "ok"}}}, &fakeMCPFactory{client: &fakeMCPClient{}})
+		if _, err := txFail.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{Messages: []dialoguedto.Message{{Role: "user", Content: "hi"}}}, nil); !apperror.IsKind(err, apperror.KindInternal) {
+			t.Fatalf("tx fail err = %v, want internal", err)
+		}
+	})
+}
+
+func TestCompleteTurnSanitizesRawToolCallErrors(t *testing.T) {
+	mcp := &fakeMCPClient{
+		callErrs: map[string]error{
+			"orbit_raw_fail":    errors.New("dial tcp 10.0.0.5:3306: secret password rejected"),
+			"orbit_public_fail": apperror.New(apperror.KindValidation, "invalid version id"),
+		},
+	}
+	llm := &fakeLLM{configured: true, responses: []port.CompletionResponse{
+		{ToolCalls: []port.ToolCall{
+			{Id: "c1", Name: "orbit_raw_fail", Arguments: json.RawMessage(`{}`)},
+			{Id: "c2", Name: "orbit_public_fail", Arguments: json.RawMessage(`{}`)},
+		}},
+		{Content: "done"},
+	}}
+	service := newDialogueService(llm, &fakeMCPFactory{client: mcp})
+	result, err := service.CompleteTurnWithProgress(t.Context(), "user-1", "project-1", dialoguedto.TurnInput{
+		Messages: []dialoguedto.Message{{Role: "user", Content: "check"}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("turn error = %v", err)
+	}
+	if len(result.ToolCalls) != 2 {
+		t.Fatalf("tool calls = %#v", result.ToolCalls)
+	}
+	if strings.Contains(result.ToolCalls[0].ResultJSON, "secret password") || !strings.Contains(result.ToolCalls[0].ResultJSON, "Internal server error.") {
+		t.Fatalf("raw tool error leaked: %s", result.ToolCalls[0].ResultJSON)
+	}
+	if !strings.Contains(result.ToolCalls[1].ResultJSON, "invalid version id") {
+		t.Fatalf("public apperror message was not preserved: %s", result.ToolCalls[1].ResultJSON)
 	}
 }
 
@@ -454,18 +589,24 @@ type fakeMCPFactory struct {
 	actorUserId string
 	client      port.MCPClient
 	options     port.SessionOptions
+	connectErr  error
 }
 
 func (f *fakeMCPFactory) Connect(_ context.Context, actorUserId string, _ string, options port.SessionOptions) (port.MCPClient, error) {
 	f.actorUserId = actorUserId
 	f.options = options
+	if f.connectErr != nil {
+		return nil, f.connectErr
+	}
 	return f.client, nil
 }
 
 type fakeMCPClient struct {
-	tools   []port.ToolDefinition
-	calls   []fakeMCPCall
-	results map[string]json.RawMessage
+	tools    []port.ToolDefinition
+	calls    []fakeMCPCall
+	results  map[string]json.RawMessage
+	callErrs map[string]error
+	listErr  error
 }
 
 type fakeMCPCall struct {
@@ -473,11 +614,17 @@ type fakeMCPCall struct {
 }
 
 func (f *fakeMCPClient) ListTools(context.Context) ([]port.ToolDefinition, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	return f.tools, nil
 }
 
 func (f *fakeMCPClient) CallTool(_ context.Context, name string, _ json.RawMessage) (json.RawMessage, bool, error) {
 	f.calls = append(f.calls, fakeMCPCall{name: name})
+	if err, ok := f.callErrs[name]; ok {
+		return nil, true, err
+	}
 	if result, ok := f.results[name]; ok {
 		return result, false, nil
 	}
@@ -503,6 +650,8 @@ func (fakeDialogueProject) IsProjectMember(context.Context, string, string) (boo
 type fakeDialogueStore struct {
 	conversations map[string]model.DeploymentDialogueConversation
 	messages      map[string][]model.DeploymentDialogueMessage
+	loadCalls     int
+	createConvErr error
 }
 
 func newFakeDialogueStore() *fakeDialogueStore {
@@ -523,6 +672,7 @@ func (s *fakeDialogueStore) ListDeploymentDialogueConversations(_ context.Contex
 }
 
 func (s *fakeDialogueStore) DeploymentDialogueConversation(_ context.Context, projectId, id string) (model.DeploymentDialogueConversation, error) {
+	s.loadCalls++
 	conversation, ok := s.conversations[id]
 	if !ok || conversation.ProjectId != projectId {
 		return model.DeploymentDialogueConversation{}, repository.ErrNotFound
@@ -539,6 +689,9 @@ func (s *fakeDialogueStore) ListDeploymentDialogueMessages(_ context.Context, pr
 }
 
 func (s *fakeDialogueStore) CreateDeploymentDialogueConversation(_ context.Context, conversation model.DeploymentDialogueConversation) error {
+	if s.createConvErr != nil {
+		return s.createConvErr
+	}
 	s.conversations[conversation.Id] = conversation
 	return nil
 }
@@ -576,4 +729,28 @@ type fakeDialogueTransaction struct{}
 
 func (fakeDialogueTransaction) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
 	return fn(ctx)
+}
+
+type failingTransaction struct {
+	err error
+}
+
+func (f failingTransaction) RunInTransaction(context.Context, func(context.Context) error) error {
+	return f.err
+}
+
+type configurableProjectReader struct {
+	projectErr error
+	member     bool
+}
+
+func (r configurableProjectReader) Project(_ context.Context, id string) (model.Project, error) {
+	if r.projectErr != nil {
+		return model.Project{}, r.projectErr
+	}
+	return model.Project{Id: id}, nil
+}
+
+func (r configurableProjectReader) IsProjectMember(context.Context, string, string) (bool, error) {
+	return r.member, nil
 }

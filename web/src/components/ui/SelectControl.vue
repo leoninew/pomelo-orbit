@@ -5,20 +5,26 @@
     :disabled="disabled"
     @update:model-value="emit('update:modelValue', $event as SelectOptionValue)"
   >
-    <div ref="control" class="relative" :class="widthClass">
+    <div
+      ref="control"
+      class="relative"
+      :class="[widthClass, $attrs.class as HTMLAttributes['class']]"
+      :style="$attrs.style as StyleValue"
+    >
       <SelectTrigger
         :id="id"
-        v-bind="$attrs"
+        v-bind="triggerAttrs"
+        :aria-invalid="invalid ? 'true' : undefined"
         class="app-select-trigger w-full"
-        :class="[invalid ? 'app-input-error' : '', hasValue ? 'gap-10' : '']"
+        :class="[invalid ? 'app-input-error' : '', showClearButton ? 'gap-10' : '']"
       >
         <slot name="trigger">
-          <SelectValue class="min-w-0 truncate" :placeholder="placeholder" />
-          <ChevronDown class="size-4 shrink-0 text-muted-foreground" />
+          <SelectValue class="min-w-0 truncate" :placeholder="resolvedPlaceholder" />
+          <ChevronDown class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </slot>
       </SelectTrigger>
       <AppClearButton
-        v-if="hasValue && !disabled"
+        v-if="showClearButton"
         class="absolute right-8 top-1/2 -translate-y-1/2"
         :label="t(resetValue === undefined ? 'common.clearSelection' : 'common.reset')"
         @click="clear"
@@ -41,7 +47,7 @@
           >
             <SelectItemText>{{ option.label }}</SelectItemText>
             <SelectItemIndicator>
-              <Check class="size-4 text-primary" />
+              <Check class="size-4 text-primary" aria-hidden="true" />
             </SelectItemIndicator>
           </SelectItem>
         </SelectViewport>
@@ -52,7 +58,7 @@
 
 <script setup lang="ts">
   import { Check, ChevronDown } from '@lucide/vue';
-  import { computed, ref } from 'vue';
+  import { computed, ref, useAttrs, type HTMLAttributes, type StyleValue } from 'vue';
   import { useI18n } from 'vue-i18n';
   import AppClearButton from '@/components/ui/AppClearButton.vue';
   import {
@@ -88,7 +94,6 @@
       resetValue?: SelectOptionValue;
     }>(),
     {
-      placeholder: '请选择',
       disabled: false,
       invalid: false,
       widthClass: 'w-full',
@@ -98,10 +103,23 @@
   const emit = defineEmits<{
     'update:modelValue': [value: SelectOptionValue];
   }>();
+  const attrs = useAttrs();
   const { t } = useI18n();
   const control = ref<HTMLElement>();
   const open = ref(false);
-  const hasValue = computed(() => props.modelValue !== undefined && props.modelValue !== '');
+
+  const triggerAttrs = computed(() =>
+    Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'class' && key !== 'style'))
+  );
+  const resolvedPlaceholder = computed(() => props.placeholder ?? t('common.pleaseSelect'));
+  const showClearButton = computed(
+    () =>
+      !props.disabled &&
+      props.modelValue !== undefined &&
+      props.modelValue !== null &&
+      props.modelValue !== '' &&
+      (props.resetValue === undefined || props.modelValue !== props.resetValue)
+  );
   const selectOptions = computed(() =>
     props.options.map((option) =>
       typeof option === 'object' ? option : { value: option, label: String(option) }

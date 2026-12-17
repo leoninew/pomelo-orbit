@@ -2,6 +2,7 @@ package projectsvc
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	projectdto "github.com/leoninew/pomelo-orbit/internal/application/project/dto"
@@ -12,11 +13,81 @@ import (
 
 type stubProjectStore struct {
 	repository.ProjectStore
-	activeProjects []model.Project
-	deprecatedIds  []string
-	restoredIds    []string
-	hasResources   bool
-	deletedIds     []string
+	memberProjects   []model.Project
+	membersByProject map[string][]model.User
+	activeProjects   []model.Project
+	deprecatedIds    []string
+	restoredIds      []string
+	hasResources     bool
+	deletedIds       []string
+	members          []model.User
+	addedMembers     []string
+	removedMembers   []string
+	removedAllUsers  []string
+	createErr        error
+	updateErr        error
+	projectErr       error
+	projectByCode    map[string]model.Project
+}
+
+func (s *stubProjectStore) ProjectByCode(_ context.Context, code string) (model.Project, error) {
+	if p, ok := s.projectByCode[code]; ok {
+		return p, nil
+	}
+	return model.Project{}, repository.ErrNotFound
+}
+
+func (s *stubProjectStore) CreateProject(_ context.Context, _ model.Project, _ string) error {
+	return s.createErr
+}
+
+func (s *stubProjectStore) UpdateProject(_ context.Context, _ model.Project) error {
+	return s.updateErr
+}
+
+func (s *stubProjectStore) Project(_ context.Context, id string) (model.Project, error) {
+	if s.projectErr != nil {
+		return model.Project{}, s.projectErr
+	}
+	return model.Project{Id: id}, nil
+}
+
+func (s *stubProjectStore) ListProjectsByMember(_ context.Context, _ string) ([]model.Project, error) {
+	return s.memberProjects, nil
+}
+
+func (s *stubProjectStore) ProjectMembers(_ context.Context, projectId string) ([]model.User, error) {
+	if s.membersByProject != nil {
+		return s.membersByProject[projectId], nil
+	}
+	return s.members, nil
+}
+
+func (s *stubProjectStore) RemoveUserFromAllProjects(_ context.Context, userId string) error {
+	s.removedAllUsers = append(s.removedAllUsers, userId)
+	return nil
+}
+
+func (s *stubProjectStore) AddProjectMember(_ context.Context, _ string, userId string) error {
+	s.addedMembers = append(s.addedMembers, userId)
+	return nil
+}
+
+func (s *stubProjectStore) RemoveProjectMember(_ context.Context, _ string, userId string) error {
+	s.removedMembers = append(s.removedMembers, userId)
+	return nil
+}
+
+type stubUserStore struct {
+	repository.UserStore
+	users map[string]model.User
+}
+
+func (s stubUserStore) UserById(_ context.Context, id string) (model.User, error) {
+	if user, ok := s.users[id]; ok {
+		return user, nil
+	}
+	return model.User{}, repository.ErrNotFound
 }
 
 func (s *stubProjectStore) ListActiveProjectsByMember(_ context.Context, _ string) ([]model.Project, error) {
@@ -181,6 +252,100 @@ func TestDeleteProject(t *testing.T) {
 		}
 		if len(store.deletedIds) != 1 || store.deletedIds[0] != "project-2" {
 			t.Fatalf("deletedIds = %v, want [project-2]", store.deletedIds)
+		}
+	})
+}
+
+func TestProjectNameRuneLimitUpdateNotFoundDuplicateConflictAndMemberGuards(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Unicode rune count validation: 100 CJK chars allowed, 101 rejected.
+	if _, _, err := normalizeAndValidateCreate(projectdto.CreateInput{Name: strings.Repeat("项", 100), Code: "cjk-ok"}); err != nil {
+		t.Fatalf("100 CJK runes should be valid, got %v", err)
+	}
+	if _, _, err := normalizeAndValidateCreate(projectdto.CreateInput{Name: strings.Repeat("项", 101), Code: "cjk-long"}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("101 CJK runes err = %v, want KindValidation", err)
+	}
+	if _, err := normalizeAndValidateUpdate(projectdto.SaveInput{Name: strings.Repeat("项", 101)}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("update 101 CJK runes err = %v, want KindValidation", err)
+	}
+
+	// 2. Create translates repository.ErrDuplicate to KindConflict.
+	dupStore := &stubProjectStore{createErr: repository.ErrDuplicate}
+	if _, err := New(dupStore, nil).Create(ctx, "user-1", projectdto.CreateInput{Name: "Demo", Code: "demo"}); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("Create duplicate err = %v, want KindConflict", err)
+	}
+
+	// 3. Update translates repository.ErrNotFound to KindNotFound.
+	missingStore := &stubProjectStore{projectErr: repository.ErrNotFound}
+	if _, err := New(missingStore, nil).Update(ctx, model.Project{Id: "proj-missing"}, projectdto.SaveInput{Name: "New Name"}); !apperror.IsKind(err, apperror.KindNotFound) {
+		t.Fatalf("Update missing project err = %v, want KindNotFound", err)
+	}
+
+	// 4. AddMember trims userId and rejects whitespace-only userId.
+	memberStore := &stubProjectStore{members: []model.User{{Id: "user-1"}}}
+	svc := New(memberStore, stubUserStore{users: map[string]model.User{"user-2": {Id: "user-2"}}})
+	if _, err := svc.AddMember(ctx, "proj-1", "   "); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("AddMember blank userId err = %v, want KindValidation", err)
+	}
+	if _, err := svc.AddMember(ctx, "proj-1", "  user-2  "); err != nil {
+		t.Fatalf("AddMember trimmed userId err = %v", err)
+	}
+	if len(memberStore.addedMembers) != 1 || memberStore.addedMembers[0] != "user-2" {
+		t.Fatalf("addedMembers = %v, want [user-2]", memberStore.addedMembers)
+	}
+
+	// 5. RemoveMember forbids removing last project member and trims userId.
+	if _, err := svc.RemoveMember(ctx, "proj-1", "   "); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("RemoveMember blank userId err = %v, want KindValidation", err)
+	}
+	if _, err := svc.RemoveMember(ctx, "proj-1", " user-1 "); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("RemoveMember last member err = %v, want KindValidation", err)
+	}
+	if len(memberStore.removedMembers) != 0 {
+		t.Fatalf("last member must not be removed, got %v", memberStore.removedMembers)
+	}
+	memberStore.members = []model.User{{Id: "user-1"}, {Id: "user-2"}}
+	if _, err := svc.RemoveMember(ctx, "proj-1", " user-2 "); err != nil {
+		t.Fatalf("RemoveMember with 2 members err = %v", err)
+	}
+	if len(memberStore.removedMembers) != 1 || memberStore.removedMembers[0] != "user-2" {
+		t.Fatalf("removedMembers = %v, want [user-2]", memberStore.removedMembers)
+	}
+}
+
+func TestRemoveUserFromAllProjectsBlocksLastProjectMember(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("rejects when user is the only member of a project", func(t *testing.T) {
+		store := &stubProjectStore{
+			memberProjects: []model.Project{{Id: "proj-1"}, {Id: "proj-2"}},
+			membersByProject: map[string][]model.User{
+				"proj-1": {{Id: "user-1"}, {Id: "user-2"}},
+				"proj-2": {{Id: "user-1"}},
+			},
+		}
+		err := New(store, nil).RemoveUserFromAllProjects(ctx, "user-1")
+		if !apperror.IsKind(err, apperror.KindConflict) {
+			t.Fatalf("err = %v, want KindConflict", err)
+		}
+		if len(store.removedAllUsers) != 0 {
+			t.Fatalf("RemoveUserFromAllProjects must not delete memberships when user is sole member: %v", store.removedAllUsers)
+		}
+	})
+
+	t.Run("removes memberships when all projects have other members", func(t *testing.T) {
+		store := &stubProjectStore{
+			memberProjects: []model.Project{{Id: "proj-1"}},
+			membersByProject: map[string][]model.User{
+				"proj-1": {{Id: "user-1"}, {Id: "user-2"}},
+			},
+		}
+		if err := New(store, nil).RemoveUserFromAllProjects(ctx, "user-1"); err != nil {
+			t.Fatalf("RemoveUserFromAllProjects err = %v", err)
+		}
+		if len(store.removedAllUsers) != 1 || store.removedAllUsers[0] != "user-1" {
+			t.Fatalf("removedAllUsers = %v, want [user-1]", store.removedAllUsers)
 		}
 	})
 }

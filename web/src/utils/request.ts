@@ -27,6 +27,20 @@ export class ApiError extends Error {
   }
 }
 
+export function isAbortError(error: unknown): boolean {
+  if (axios.isCancel(error)) {
+    return true;
+  }
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return true;
+  }
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  return code === 'ERR_CANCELED' || code === 'request_aborted';
+}
+
 export function isHttpErrorResponse(value: unknown): value is HttpErrorResponse {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -83,6 +97,10 @@ request.interceptors.request.use(
 request.interceptors.response.use(
   (response) => response.data,
   (error: AxiosError<unknown>) => {
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
+      return Promise.reject(error);
+    }
+
     const status = error.response?.status;
 
     // 401 - token 失效，清除登录状态并跳转登录页

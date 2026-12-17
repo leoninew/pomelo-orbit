@@ -34,7 +34,7 @@
 
     <div class="space-y-1.5">
       <label class="app-field-label block">{{ t('application.kind') }}</label>
-      <AppInput model-value="standard" type="text" disabled />
+      <AppInput :model-value="form.kind" type="text" disabled />
     </div>
   </div>
 </template>

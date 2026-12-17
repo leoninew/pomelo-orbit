@@ -57,8 +57,8 @@ func stageLogTestService(target environmentport.Target, stageStatus string) Serv
 		stageRun:                      model.PipelineStageRun{Id: "stage-1", PipelineRunId: run.Id, Status: stageStatus},
 	}
 	return Service{
-		store:          stores{project: directTriggerProjectStore{}, pipelineRun: store},
-		environments:   &runTargetEnvironmentStore{target: target},
+		projects:       directTriggerProjectStore{},
+		pipelineRuns:   store,
 		workspace:      stageLogWorkspace{},
 		targetResolver: directTriggerTargetResolver{target: target},
 	}
@@ -142,8 +142,10 @@ func TestStageLogRejectsInvalidBounds(t *testing.T) {
 }
 
 func TestStageLogRejectsChangedEnvironmentAndAllowsCrossAccessRead(t *testing.T) {
+	changedTarget := readyLocalTarget()
+	changedTarget.Environment.TargetRevision++
 	local := stageLogTestService(readyLocalTarget(), status.WorkStatusRunning)
-	local.environments.(*runTargetEnvironmentStore).target.Environment.TargetRevision++
+	local.targetResolver = directTriggerTargetResolver{target: changedTarget}
 	if _, err := local.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0); !apperror.IsKind(err, apperror.KindConflict) {
 		t.Fatalf("StageLog after target_revision change = %v", err)
 	}
@@ -166,9 +168,9 @@ func TestStageLogRejectsChangedEnvironmentAndAllowsCrossAccessRead(t *testing.T)
 
 func TestStageLogRejectsStageFromAnotherRun(t *testing.T) {
 	service := stageLogTestService(readyLocalTarget(), status.WorkStatusRunning)
-	store := service.store.pipelineRun.(runTargetLogStore)
+	store := service.pipelineRuns.(runTargetLogStore)
 	store.stageRun.PipelineRunId = "another-run"
-	service.store.pipelineRun = store
+	service.pipelineRuns = store
 	_, err := service.StageLog(t.Context(), "user-1", "project-1", "run-1", "stage-1", 0, 0)
 	if !apperror.IsKind(err, apperror.KindNotFound) {
 		t.Fatalf("StageLog error = %v", err)

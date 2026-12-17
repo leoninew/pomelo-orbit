@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import i18n from '@/i18n';
+import i18n, { onLocaleChange } from '@/i18n';
 import { getNavigationScope, getSecondaryNavigationTitle } from '@/navigation';
 import { useAuthStore } from '@/stores/auth';
 import { PERMISSIONS } from '@/constants/permissions';
@@ -13,26 +13,25 @@ const router = createRouter({
       path: '/login',
       name: 'Login',
       component: () => import('@/views/auth/Login.vue'),
-      meta: { title: '登录', public: true, standalone: true },
+      meta: { titleKey: 'login.pageTitle', public: true, standalone: true },
     },
     {
       path: '/google/callback',
       name: 'GoogleCallback',
       component: () => import('@/views/auth/GoogleCallback.vue'),
-      meta: { title: 'Google 登录', public: true, standalone: true },
+      meta: { titleKey: 'login.googlePageTitle', public: true, standalone: true },
     },
-
     {
       path: '/403',
       name: 'Forbidden',
       component: () => import('@/views/auth/ForbiddenPage.vue'),
-      meta: { title: '无权访问' },
+      meta: { titleKey: 'forbidden.title' },
     },
     {
       path: '/',
       name: 'Home',
       component: () => import('@/views/home/Home.vue'),
-      meta: { title: '首页', menuKey: 'home' },
+      meta: { titleKey: 'home.pageTitle', menuKey: 'home' },
     },
     {
       path: '/home',
@@ -42,275 +41,290 @@ const router = createRouter({
       path: '/projects',
       name: 'Projects',
       component: () => import('@/views/project/ProjectPage.vue'),
-      meta: { title: '项目管理', menuKey: 'projects' },
+      meta: { menuKey: 'projects' },
     },
     {
       path: '/project/:id/initialization',
       name: 'ProjectInitialization',
       component: () => import('@/views/project/ProjectInitializationPage.vue'),
       props: true,
-      meta: { title: '项目初始化', menuKey: 'projects' },
+      meta: { menuKey: 'projects' },
     },
     {
       path: '/project/:id',
       name: 'ProjectDetail',
       component: () => import('@/views/project/ProjectDetail.vue'),
       props: true,
-      meta: { title: '项目详情', menuKey: 'projects' },
+      meta: { menuKey: 'projects' },
     },
     {
       path: '/users',
       name: 'Users',
       component: () => import('@/views/user/UserPage.vue'),
-      meta: { title: '用户管理', menuKey: 'users', permission: PERMISSIONS.USER_READ },
+      meta: { menuKey: 'users', permission: PERMISSIONS.USER_READ },
     },
     {
       path: '/user/:id',
       name: 'UserDetail',
       component: () => import('@/views/user/UserDetail.vue'),
       props: true,
-      meta: { title: '用户详情', menuKey: 'users', permission: PERMISSIONS.USER_READ },
+      meta: { menuKey: 'users', permission: PERMISSIONS.USER_READ },
     },
     {
       path: '/roles',
       name: 'Roles',
       component: () => import('@/views/role/RolePage.vue'),
-      meta: { title: '角色管理', menuKey: 'roles', permission: PERMISSIONS.ROLE_READ },
+      meta: { menuKey: 'roles', permission: PERMISSIONS.ROLE_READ },
     },
     {
       path: '/role/:id',
       name: 'RoleDetail',
       component: () => import('@/views/role/RoleDetail.vue'),
       props: true,
-      meta: { title: '角色详情', menuKey: 'roles', permission: PERMISSIONS.ROLE_READ },
+      meta: { menuKey: 'roles', permission: PERMISSIONS.ROLE_READ },
     },
     // application / service / deployment / gateway / route
     {
       path: '/applications',
       name: 'Applications',
       component: () => import('@/views/application/ApplicationPage.vue'),
-      meta: { title: '应用', menuKey: 'applications' },
+      meta: { menuKey: 'applications' },
     },
     {
       path: '/application/:id',
       name: 'ApplicationDetail',
       component: () => import('@/views/application/ApplicationDetail.vue'),
-      meta: { title: '应用详情', menuKey: 'applications' },
+      meta: { menuKey: 'applications' },
     },
     {
       path: '/versions',
       name: 'Versions',
       component: () => import('@/views/application/VersionsPage.vue'),
-      meta: { title: '版本', menuKey: 'applications' },
+      meta: { menuKey: 'applications' },
     },
     {
       path: '/version/:versionId/component/:componentId',
       name: 'VersionComponentDetail',
       component: () => import('@/views/application/VersionComponentDetail.vue'),
-      meta: { title: '组件详情', menuKey: 'applications' },
+      meta: { menuKey: 'applications' },
     },
     {
       path: '/version/:id',
       name: 'VersionDetail',
       component: () => import('@/views/application/VersionDetail.vue'),
-      meta: { title: '版本详情', menuKey: 'applications' },
+      meta: { menuKey: 'applications' },
     },
     {
       path: '/services',
       name: 'Services',
       component: () => import('@/views/service/ServicePage.vue'),
-      meta: { title: '服务', menuKey: 'services' },
+      meta: { menuKey: 'services' },
     },
     {
       path: '/service/:id',
       name: 'ServiceDetail',
       component: () => import('@/views/service/ServiceDetail.vue'),
-      meta: { title: '服务详情', menuKey: 'services' },
+      meta: { menuKey: 'services' },
     },
     {
       path: '/service/:id/component/:componentId',
       name: 'ServiceComponentDetail',
       component: () => import('@/views/service/ServiceComponentDetail.vue'),
-      meta: { title: '服务组件配置', menuKey: 'services' },
+      meta: { menuKey: 'services' },
     },
     {
       path: '/dns',
       name: 'DNS',
       component: () => import('@/views/dns/DNSPage.vue'),
-      meta: { title: 'DNS', menuKey: 'dns' },
+      meta: { menuKey: 'dns' },
     },
     {
       path: '/gateway',
       name: 'Gateway',
       component: () => import('@/views/gateway/GatewayDetail.vue'),
-      meta: { title: '网关详情', menuKey: 'gateway' },
+      meta: { menuKey: 'gateway' },
     },
     {
       path: '/deployments',
       name: 'Deployments',
       component: () => import('@/views/deployment/DeploymentPage.vue'),
-      meta: { title: '部署记录', menuKey: 'deployments' },
+      meta: { menuKey: 'deployments' },
     },
     {
       path: '/environment',
       name: 'Environment',
       component: () => import('@/views/environment/EnvironmentPage.vue'),
-      meta: { title: '项目环境', menuKey: 'environment' },
+      meta: { menuKey: 'environment' },
     },
     {
       path: '/assistant',
       name: 'Assistant',
       component: () => import('@/views/assistant/AssistantPage.vue'),
-      meta: { title: 'AI 助手', menuKey: 'assistant', permission: PERMISSIONS.DIALOGUE_READ },
+      meta: { menuKey: 'assistant', permission: PERMISSIONS.DIALOGUE_READ },
     },
     {
       path: '/deployment/:id',
       name: 'DeploymentDetail',
       component: () => import('@/views/deployment/DeploymentDetail.vue'),
-      meta: { title: '部署详情', menuKey: 'deployments' },
+      meta: { menuKey: 'deployments' },
     },
     {
       path: '/routes',
       name: 'Route',
       component: () => import('@/views/route/RoutePage.vue'),
-      meta: { title: '自定义路由', menuKey: 'route' },
+      meta: { menuKey: 'route' },
     },
     {
       path: '/route/traefik',
       name: 'TraefikRoutes',
       component: () => import('@/views/route/TraefikRoutePage.vue'),
-      meta: { title: 'Traefik 路由', menuKey: 'traefikroutes' },
+      meta: { menuKey: 'traefikroutes' },
     },
     {
       path: '/route/:id',
       name: 'RouteDetail',
       component: () => import('@/views/route/RouteDetail.vue'),
-      meta: { title: '路由详情', menuKey: 'route' },
+      meta: { menuKey: 'route' },
     },
     // credential / repository / pipeline / pipeline_run
     {
       path: '/repository-credential',
       name: 'Credentials',
       component: () => import('@/views/credential/CredentialPage.vue'),
-      meta: { title: '凭据管理', menuKey: 'credentials' },
+      meta: { menuKey: 'credentials' },
     },
     {
       path: '/repository-credential/:id',
       name: 'CredentialDetail',
       component: () => import('@/views/credential/CredentialDetail.vue'),
       props: true,
-      meta: { title: '凭据详情', menuKey: 'credentials' },
+      meta: { menuKey: 'credentials' },
     },
     {
       path: '/pipeline',
       name: 'Pipelines',
       component: () => import('@/views/pipeline/PipelinePage.vue'),
-      meta: { title: '流水线', menuKey: 'pipelines' },
+      meta: { menuKey: 'pipelines' },
     },
     {
       path: '/pipeline-stage',
       name: 'PipelineStages',
       component: () => import('@/views/pipeline/PipelineStagePage.vue'),
-      meta: { title: '阶段', menuKey: 'pipelinestages' },
+      meta: { menuKey: 'pipelinestages' },
     },
     {
       path: '/pipeline-stage/:id',
       name: 'PipelineStageDetail',
       component: () => import('@/views/pipeline/PipelineStageDetail.vue'),
-      meta: { title: '阶段详情', menuKey: 'pipelinestages' },
+      meta: { menuKey: 'pipelinestages' },
     },
     {
       path: '/pipeline/snapshot/:id',
       name: 'PipelineSnapshotDetail',
       component: () => import('@/views/pipeline/PipelineSnapshotDetail.vue'),
-      meta: { title: '快照详情', menuKey: 'pipelines' },
+      meta: { menuKey: 'pipelines' },
     },
     {
       path: '/pipeline/:id',
       name: 'PipelineDetail',
       component: () => import('@/views/pipeline/PipelineDetail.vue'),
-      meta: { title: '流水线详情', menuKey: 'pipelines' },
+      meta: { menuKey: 'pipelines' },
     },
     {
       path: '/repository',
       name: 'Repositories',
       component: () => import('@/views/repository/RepositoryPage.vue'),
-      meta: { title: '代码仓库', menuKey: 'repository' },
+      meta: { menuKey: 'repository' },
     },
     {
       path: '/repository/:id',
       name: 'RepositoryDetail',
       component: () => import('@/views/repository/RepositoryDetail.vue'),
-      meta: { title: '仓库详情', menuKey: 'repository' },
+      meta: { menuKey: 'repository' },
     },
     {
       path: '/artifact-registry',
       name: 'ArtifactRegistries',
       component: () => import('@/views/artifact_registry/ArtifactRegistryPage.vue'),
-      meta: { title: '制品仓库', menuKey: 'artifact-registries' },
+      meta: { menuKey: 'artifact-registries' },
     },
     {
       path: '/artifact-registry/:id',
       name: 'ArtifactRegistryDetail',
       component: () => import('@/views/artifact_registry/ArtifactRegistryDetail.vue'),
       props: true,
-      meta: { title: '制品仓库详情', menuKey: 'artifact-registries' },
+      meta: { menuKey: 'artifact-registries' },
     },
     {
       path: '/artifact',
       name: 'Artifacts',
       component: () => import('@/views/artifact/ArtifactPage.vue'),
-      meta: { title: '制品记录', menuKey: 'artifacts' },
+      meta: { menuKey: 'artifacts' },
     },
     {
       path: '/artifact/:id',
       name: 'ArtifactDetail',
       component: () => import('@/views/artifact/ArtifactDetail.vue'),
-      meta: { title: '制品详情', menuKey: 'artifacts' },
+      meta: { menuKey: 'artifacts' },
     },
     {
       path: '/pipeline-run',
       name: 'PipelineRuns',
       component: () => import('@/views/pipeline_run/PipelineRunPage.vue'),
-      meta: { title: '流水线记录', menuKey: 'pipelineruns' },
+      meta: { menuKey: 'pipelineruns' },
     },
     {
       path: '/pipeline-run/:id',
       name: 'PipelineRunDetail',
       component: () => import('@/views/pipeline_run/PipelineRunDetail.vue'),
-      meta: { title: 'Run 详情', menuKey: 'pipelineruns' },
+      meta: { menuKey: 'pipelineruns' },
     },
     // auth / settings
     {
       path: '/login-history',
       name: 'LoginHistory',
       component: () => import('@/views/auth/LoginHistoryPage.vue'),
-      meta: { title: '登录历史', menuKey: 'loginhistory', permission: PERMISSIONS.LOGIN_READ },
+      meta: { menuKey: 'loginhistory', permission: PERMISSIONS.LOGIN_READ },
     },
     {
       path: '/mcp-access-token',
       name: 'MCPAccessTokens',
       component: () => import('@/views/auth/MCPAccessTokensPage.vue'),
-      meta: { title: '访问令牌', menuKey: 'mcpAccessTokens' },
+      meta: { menuKey: 'mcpAccessTokens' },
     },
     {
       path: '/settings',
       name: 'Settings',
       component: () => import('@/views/settings/Settings.vue'),
-      meta: { title: '系统设置', menuKey: 'settings', permission: PERMISSIONS.SETTING_READ },
+      meta: { menuKey: 'settings', permission: PERMISSIONS.SETTING_READ },
     },
   ],
 });
 
-// 路由守卫 - 检查登录状态
-router.beforeEach(async (to, _from, next) => {
-  const scope = getNavigationScope(to.path);
-  const menuKey = typeof to.meta.menuKey === 'string' ? to.meta.menuKey : '';
+export function updateDocumentTitle(route: { path: string; meta: Record<string, unknown> }): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const scope = getNavigationScope(route.path);
+  const menuKey = typeof route.meta.menuKey === 'string' ? route.meta.menuKey : '';
   const navigationTitle =
     scope && scope !== 'home'
       ? getSecondaryNavigationTitle(scope, menuKey, (key) => i18n.global.t(key))
       : null;
-  document.title = `${navigationTitle || to.meta.title || 'Pomelo Orbit'} - Pomelo Orbit`;
+  const titleKey = typeof route.meta.titleKey === 'string' ? route.meta.titleKey : '';
+  const resolvedTitle = navigationTitle || (titleKey ? i18n.global.t(titleKey) : 'Pomelo Orbit');
+  document.title = `${resolvedTitle} - Pomelo Orbit`;
+}
+
+onLocaleChange(() => {
+  if (router.currentRoute.value.matched.length > 0) {
+    updateDocumentTitle(router.currentRoute.value);
+  }
+});
+
+// Route guard for authentication and permission checks.
+router.beforeEach(async (to, _from, next) => {
+  updateDocumentTitle(to);
 
   if (to.meta.public) {
     next();
@@ -330,14 +344,18 @@ router.beforeEach(async (to, _from, next) => {
       await authStore.fetchUser();
     } catch (error) {
       if (authStore.isAuthenticated) {
-        useToast().error(error instanceof Error ? error.message : '获取用户信息失败，请重试');
+        useToast().error(
+          error instanceof Error && error.message
+            ? error.message
+            : i18n.global.t('login.fetchUserFailed')
+        );
         next(false);
         return;
       }
     }
     if (!authStore.user) {
       if (authStore.isAuthenticated) {
-        useToast().error('登录状态已变更，请重试');
+        useToast().error(i18n.global.t('login.authStateChanged'));
         next(false);
         return;
       }

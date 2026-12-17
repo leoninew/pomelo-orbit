@@ -6,11 +6,15 @@
       :aria-label="t('app.userMenuAria')"
       :title="collapsed ? authStore.user?.username : undefined"
     >
-      <CircleUserRound class="size-5 shrink-0 text-muted-foreground" />
+      <CircleUserRound class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span v-if="!collapsed" class="min-w-0 flex-1 truncate text-left">
         {{ authStore.user?.username }}
       </span>
-      <ChevronUp v-if="!collapsed" class="size-4 shrink-0 text-muted-foreground" />
+      <ChevronUp
+        v-if="!collapsed"
+        class="size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
@@ -24,73 +28,125 @@
           class="app-option-item justify-start gap-2"
           @select="isAboutDialogOpen = true"
         >
-          <CircleHelp class="size-4" />
+          <CircleHelp class="size-4" aria-hidden="true" />
           {{ t('app.about') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator class="mx-2 my-1 h-px bg-border" />
-        <DropdownMenuItem
-          class="app-option-item justify-start gap-2"
-          @select="isPasswordDialogOpen = true"
-        >
-          <KeyRound class="size-4" />
+        <DropdownMenuItem class="app-option-item justify-start gap-2" @select="openPasswordDialog">
+          <KeyRound class="size-4" aria-hidden="true" />
           {{ t('user.changePassword') }}
         </DropdownMenuItem>
-        <DropdownMenuItem class="app-option-item justify-start gap-2" @select="handleLogout">
-          <LogOut class="size-4" />
+        <DropdownMenuItem
+          class="app-option-item justify-start gap-2"
+          :disabled="loggingOut"
+          @select="handleLogout"
+        >
+          <LogOut class="size-4" aria-hidden="true" />
           {{ t('user.logout') }}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
 
-  <AppDialog v-model:open="isPasswordDialogOpen" :title="t('settings.passwordDialog.title')">
-    <div class="space-y-4">
+  <AppDialog
+    :open="isPasswordDialogOpen"
+    :title="t('settings.passwordDialog.title')"
+    @update:open="handlePasswordDialogOpenChange"
+  >
+    <form class="space-y-4" novalidate @submit.prevent="handleChangePassword">
       <div class="space-y-1.5">
-        <label class="app-field-label block">{{ t('settings.passwordDialog.oldPassword') }}</label>
+        <label :for="oldPasswordId" class="app-field-label block">
+          {{ t('settings.passwordDialog.oldPassword') }}
+        </label>
         <AppInput
+          :id="oldPasswordId"
           v-model="passwordForm.old_password"
           type="password"
+          autocomplete="current-password"
+          :clearable="false"
+          :disabled="passwordLoading"
+          :aria-invalid="passwordErrors.old_password ? 'true' : undefined"
+          :aria-describedby="passwordErrors.old_password ? oldPasswordErrorId : undefined"
           :placeholder="t('settings.passwordDialog.oldPasswordPlaceholder')"
           :class="passwordErrors.old_password ? 'app-input-error' : ''"
+          @update:model-value="clearFieldError('old_password')"
         />
-        <p v-if="passwordErrors.old_password" class="app-field-error">
+        <p
+          v-if="passwordErrors.old_password"
+          :id="oldPasswordErrorId"
+          class="app-field-error"
+          role="alert"
+        >
           {{ passwordErrors.old_password }}
         </p>
       </div>
       <div class="space-y-1.5">
-        <label class="app-field-label block">{{ t('settings.passwordDialog.newPassword') }}</label>
+        <label :for="newPasswordId" class="app-field-label block">
+          {{ t('settings.passwordDialog.newPassword') }}
+        </label>
         <AppInput
+          :id="newPasswordId"
           v-model="passwordForm.new_password"
           type="password"
+          autocomplete="new-password"
+          :clearable="false"
+          :disabled="passwordLoading"
+          :aria-invalid="passwordErrors.new_password ? 'true' : undefined"
+          :aria-describedby="passwordErrors.new_password ? newPasswordErrorId : undefined"
           :placeholder="t('settings.passwordDialog.newPasswordPlaceholder')"
           :class="passwordErrors.new_password ? 'app-input-error' : ''"
+          @update:model-value="clearFieldError('new_password')"
         />
-        <p v-if="passwordErrors.new_password" class="app-field-error">
+        <p
+          v-if="passwordErrors.new_password"
+          :id="newPasswordErrorId"
+          class="app-field-error"
+          role="alert"
+        >
           {{ passwordErrors.new_password }}
         </p>
       </div>
       <div class="space-y-1.5">
-        <label class="app-field-label block">
+        <label :for="confirmPasswordId" class="app-field-label block">
           {{ t('settings.passwordDialog.confirmPassword') }}
         </label>
         <AppInput
+          :id="confirmPasswordId"
           v-model="passwordForm.confirm_password"
           type="password"
+          autocomplete="new-password"
+          :clearable="false"
+          :disabled="passwordLoading"
+          :aria-invalid="passwordErrors.confirm_password ? 'true' : undefined"
+          :aria-describedby="passwordErrors.confirm_password ? confirmPasswordErrorId : undefined"
           :placeholder="t('settings.passwordDialog.confirmPasswordPlaceholder')"
           :class="passwordErrors.confirm_password ? 'app-input-error' : ''"
+          @update:model-value="clearFieldError('confirm_password')"
         />
-        <p v-if="passwordErrors.confirm_password" class="app-field-error">
+        <p
+          v-if="passwordErrors.confirm_password"
+          :id="confirmPasswordErrorId"
+          class="app-field-error"
+          role="alert"
+        >
           {{ passwordErrors.confirm_password }}
         </p>
       </div>
-    </div>
-    <p v-if="passwordSubmitError" class="app-field-error mt-3" role="alert">
-      {{ passwordSubmitError }}
-    </p>
+      <button
+        type="submit"
+        class="sr-only"
+        tabindex="-1"
+        aria-hidden="true"
+        :disabled="passwordLoading"
+      />
+      <p v-if="passwordSubmitError" class="app-field-error" role="alert">
+        {{ passwordSubmitError }}
+      </p>
+    </form>
     <template #footer>
       <AppDialogActions
         :busy="passwordLoading"
-        @cancel="closePasswordDialog"
+        @cancel="handlePasswordDialogOpenChange(false)"
         @confirm="handleChangePassword"
       />
     </template>
@@ -102,7 +158,7 @@
     width-class="w-[min(400px,calc(100vw-32px))]"
   >
     <div class="flex items-center justify-center gap-4">
-      <img src="/logo-128.png" alt="Pomelo Orbit Logo" class="size-14" width="56" height="56" />
+      <img src="/logo-128.png" alt="" aria-hidden="true" class="size-14" width="56" height="56" />
       <div>
         <p class="text-base font-medium text-foreground">Pomelo Orbit</p>
         <p class="mt-1 text-sm text-muted-foreground">
@@ -163,7 +219,7 @@
     DropdownMenuSeparator,
     DropdownMenuTrigger,
   } from 'reka-ui';
-  import { reactive, ref } from 'vue';
+  import { onBeforeUnmount, reactive, ref, useId } from 'vue';
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -171,72 +227,140 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useToast } from '@/composables/useToast';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import runtimeConfig from '@/config';
+  import {
+    emptyPasswordChangeErrors,
+    emptyPasswordChangeInput,
+    hasPasswordChangeErrors,
+    isAbortError,
+    validatePasswordChangeForm,
+    type PasswordChangeField,
+  } from './passwordChangeForm';
 
   defineProps<{ collapsed?: boolean }>();
 
   const router = useRouter();
   const authStore = useAuthStore();
   const projectStore = useProjectStore();
+  const projectInitializationStore = useProjectInitializationStore();
   const { t } = useI18n({ useScope: 'global' });
   const toast = useToast();
-  const { loading: passwordLoading, execute: executeChangePassword } = useStatusAsync();
+
+  const fieldPrefix = useId();
+  const oldPasswordId = `${fieldPrefix}-old-password`;
+  const oldPasswordErrorId = `${oldPasswordId}-error`;
+  const newPasswordId = `${fieldPrefix}-new-password`;
+  const newPasswordErrorId = `${newPasswordId}-error`;
+  const confirmPasswordId = `${fieldPrefix}-confirm-password`;
+  const confirmPasswordErrorId = `${confirmPasswordId}-error`;
+
   const isPasswordDialogOpen = ref(false);
   const isAboutDialogOpen = ref(false);
-  const passwordForm = reactive({ old_password: '', new_password: '', confirm_password: '' });
-  const passwordErrors = reactive({ old_password: '', new_password: '', confirm_password: '' });
+  const passwordLoading = ref(false);
+  const loggingOut = ref(false);
+  const passwordForm = reactive(emptyPasswordChangeInput());
+  const passwordErrors = reactive(emptyPasswordChangeErrors());
   const passwordSubmitError = ref('');
 
+  let active = true;
+  let passwordAbort: AbortController | undefined;
+
   function resetPasswordForm() {
-    Object.assign(passwordForm, { old_password: '', new_password: '', confirm_password: '' });
-    Object.assign(passwordErrors, { old_password: '', new_password: '', confirm_password: '' });
+    Object.assign(passwordForm, emptyPasswordChangeInput());
+    Object.assign(passwordErrors, emptyPasswordChangeErrors());
     passwordSubmitError.value = '';
   }
 
-  function closePasswordDialog() {
-    isPasswordDialogOpen.value = false;
+  function openPasswordDialog() {
     resetPasswordForm();
+    isPasswordDialogOpen.value = true;
   }
 
-  function validatePassword() {
-    passwordErrors.old_password = passwordForm.old_password
-      ? ''
-      : t('settings.passwordDialog.oldPasswordRequired');
-    passwordErrors.new_password =
-      passwordForm.new_password.length >= 6 ? '' : t('settings.passwordDialog.newPasswordTooShort');
-    passwordErrors.confirm_password =
-      passwordForm.confirm_password === passwordForm.new_password
-        ? ''
-        : t('settings.passwordDialog.passwordMismatch');
-    return (
-      !passwordErrors.old_password &&
-      !passwordErrors.new_password &&
-      !passwordErrors.confirm_password
-    );
+  function handlePasswordDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      if (passwordLoading.value) {
+        return;
+      }
+      isPasswordDialogOpen.value = false;
+      resetPasswordForm();
+      return;
+    }
+    openPasswordDialog();
+  }
+
+  function clearFieldError(field: PasswordChangeField) {
+    passwordErrors[field] = '';
+    passwordSubmitError.value = '';
   }
 
   async function handleChangePassword() {
-    passwordSubmitError.value = '';
-    if (!validatePassword()) {
+    if (passwordLoading.value) {
       return;
     }
+    passwordSubmitError.value = '';
+    const errors = validatePasswordChangeForm(passwordForm, t);
+    Object.assign(passwordErrors, errors);
+    if (hasPasswordChangeErrors(errors)) {
+      return;
+    }
+
+    passwordLoading.value = true;
+    const controller = new AbortController();
+    passwordAbort = controller;
+
     try {
-      await executeChangePassword(async () => {
-        await authStore.changePassword(passwordForm.old_password, passwordForm.new_password);
-        toast.success(t('settings.passwordDialog.changeSuccess'));
-        closePasswordDialog();
-      });
+      await authStore.changePassword(
+        passwordForm.old_password,
+        passwordForm.new_password,
+        controller.signal
+      );
+      if (!active) {
+        return;
+      }
+      toast.success(t('settings.passwordDialog.changeSuccess'));
+      isPasswordDialogOpen.value = false;
+      resetPasswordForm();
     } catch (error) {
+      if (!active || isAbortError(error)) {
+        return;
+      }
       passwordSubmitError.value =
-        error instanceof Error ? error.message : t('settings.passwordDialog.changeFailed');
+        error instanceof Error && error.message
+          ? error.message
+          : t('settings.passwordDialog.changeFailed');
+    } finally {
+      if (passwordAbort === controller) {
+        passwordAbort = undefined;
+      }
+      if (active) {
+        passwordLoading.value = false;
+      }
     }
   }
 
   async function handleLogout() {
-    projectStore.clearProjects();
-    await authStore.logout();
-    router.push('/login');
+    if (loggingOut.value) {
+      return;
+    }
+    loggingOut.value = true;
+    try {
+      projectStore.clearProjects();
+      projectInitializationStore.clear();
+      await authStore.logout();
+      await router.replace('/login');
+    } finally {
+      if (active) {
+        loggingOut.value = false;
+      }
+    }
   }
+
+  onBeforeUnmount(() => {
+    active = false;
+    passwordAbort?.abort();
+    passwordAbort = undefined;
+    resetPasswordForm();
+  });
 </script>

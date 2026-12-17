@@ -7,12 +7,7 @@ INSERT INTO deployment (
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: DeploymentById :one
-SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
-       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
-       d.options_json, d.effective_plan_hash,
-       d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
-       d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
+SELECT d.*
 FROM deployment d
 WHERE d.id = sqlc.arg(id)
   AND d.project_id = sqlc.arg(project_id);
@@ -51,12 +46,7 @@ WHERE project_id = sqlc.arg(project_id)
   AND (CAST(sqlc.narg(date_to) AS DATE) IS NULL OR started_at < sqlc.narg(date_to));
 
 -- name: ListDeployments :many
-SELECT d.working_directory, d.id, d.project_id, d.application_id, d.application_name, d.version_id, d.service_id,
-       d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision,
-       d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id,
-       d.options_json, d.effective_plan_hash,
-       d.operation_type, d.trigger_type, d.command_text, d.status, d.started_at, d.finished_at, d.duration_ms,
-       d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id
+SELECT d.*
 FROM deployment d
 WHERE d.project_id = sqlc.arg(project_id)
   AND (
@@ -114,7 +104,7 @@ SET status = sqlc.arg(status),
     error_message = NULLIF(sqlc.arg(error_message), '')
 WHERE deployment.id = sqlc.arg(id)
   AND deployment.project_id = sqlc.arg(project_id)
-  AND deployment.status = sqlc.arg(current_status)
+  AND deployment.status IN (sqlc.arg(current_status), sqlc.arg(fallback_status))
   AND EXISTS (SELECT 1 FROM service s WHERE s.id = deployment.service_id AND s.project_id = deployment.project_id AND s.current_deployment_id = deployment.id);
 
 -- name: CountActiveDeploymentsByService :one
@@ -132,7 +122,7 @@ WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
 -- name: SupersededDeployments :many
-SELECT d.id FROM deployment d
+SELECT d.id, d.started_at FROM deployment d
 WHERE d.service_id = sqlc.arg(service_id) AND d.project_id = sqlc.arg(project_id)
   AND d.status IN ('waiting_to_run', 'running')
   AND d.id <> sqlc.narg(current_deployment_id)

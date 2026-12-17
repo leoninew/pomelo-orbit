@@ -30,11 +30,12 @@ func (s Service) Status(ctx context.Context, userId string, projectId string) (i
 	if _, err := s.projects.LoadForUser(ctx, projectId, userId); err != nil {
 		return initdto.StatusView{}, err
 	}
-	view := initdto.StatusView{Defaults: s.defaultValues()}
+	var view initdto.StatusView
 	environment, err := s.environments.EnvironmentForUser(ctx, userId, projectId)
 	if err != nil {
 		if apperror.IsKind(err, apperror.KindNotFound) {
 			view.Status = initdto.StatusNeedsEnvironment
+			view.Defaults = s.defaultValues()
 			return view, nil
 		}
 		return initdto.StatusView{}, err
@@ -46,6 +47,7 @@ func (s Service) Status(ctx context.Context, userId string, projectId string) (i
 	}
 	if gateways.Total == 0 || len(gateways.Items) == 0 || gateways.Items[0].Service == nil {
 		view.Status = initdto.StatusNeedsGateway
+		view.Defaults = s.defaultValues()
 		return view, nil
 	}
 	gateway := gateways.Items[0]
@@ -75,8 +77,12 @@ func (s Service) SaveEnvironment(ctx context.Context, userId string, projectId s
 }
 
 func (s Service) PrepareSSHEnvironment(ctx context.Context, userId string, projectId string, input initdto.SaveEnvironmentInput) (initdto.SSHCommandView, error) {
-	if _, err := s.projects.LoadForUser(ctx, projectId, userId); err != nil {
+	status, err := s.Status(ctx, userId, projectId)
+	if err != nil {
 		return initdto.SSHCommandView{}, err
+	}
+	if status.Status == initdto.StatusReady {
+		return initdto.SSHCommandView{}, apperror.New(apperror.KindConflict, "Project environment is already ready")
 	}
 	if strings.TrimSpace(input.TargetType) != model.EnvironmentTargetTypeSSH || input.SSH == nil {
 		return initdto.SSHCommandView{}, apperror.New(apperror.KindValidation, "SSH initialization command requires an SSH target")
@@ -91,7 +97,7 @@ func (s Service) PrepareSSHEnvironment(ctx context.Context, userId string, proje
 	if err != nil {
 		return initdto.SSHCommandView{}, err
 	}
-	status, err := s.Status(ctx, userId, projectId)
+	status, err = s.Status(ctx, userId, projectId)
 	if err != nil {
 		return initdto.SSHCommandView{}, err
 	}
@@ -116,12 +122,11 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 	if err != nil {
 		return initdto.StatusView{}, err
 	}
+	if status.Status == initdto.StatusReady {
+		return initdto.StatusView{}, apperror.New(apperror.KindConflict, "Project gateway is already configured")
+	}
 	if status.Status != initdto.StatusNeedsGateway {
 		return initdto.StatusView{}, apperror.New(apperror.KindValidation, "Project environment must be configured before creating a gateway")
-	}
-	_, err = s.projects.LoadForUser(ctx, projectId, userId)
-	if err != nil {
-		return initdto.StatusView{}, err
 	}
 	timeout := input.RestReadyTimeoutSeconds
 	image := strings.TrimSpace(input.Image)

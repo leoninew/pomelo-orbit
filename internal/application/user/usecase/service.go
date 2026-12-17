@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 
@@ -17,6 +19,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+var criticalAdminPermissions = []string{"role:write", "user:write"}
 
 type Service struct {
 	repo     repository.UserStore
@@ -61,10 +65,6 @@ func (s Service) Detail(ctx context.Context, userId string) (userdto.Detail, err
 	if err != nil {
 		return userdto.Detail{}, err
 	}
-	permissions, err := s.repo.UserPermissions(ctx, user.Id)
-	if err != nil {
-		return userdto.Detail{}, err
-	}
 	roleIds := make([]string, 0, len(roles))
 	for _, role := range roles {
 		roleIds = append(roleIds, role.Id)
@@ -73,14 +73,21 @@ func (s Service) Detail(ctx context.Context, userId string) (userdto.Detail, err
 	if err != nil {
 		return userdto.Detail{}, err
 	}
-	return userdto.Detail{User: user, Roles: emptyRoles(roles), Permissions: emptyStrings(permissions), PermissionsByRoleId: permissionsByRoleId}, nil
+	permissions := collectUniquePermissions(permissionsByRoleId)
+	return userdto.Detail{User: user, Roles: emptyRoles(roles), Permissions: permissions, PermissionsByRoleId: permissionsByRoleId}, nil
 }
 
 func (s Service) Create(ctx context.Context, input userdto.CreateInput) (model.User, error) {
-	username := strings.TrimSpace(input.Username)
+	username, err := normalizeUsername(input.Username)
+	if err != nil {
+		return model.User{}, err
+	}
 	email, err := normalizeEmail(input.Email)
-	if err != nil || username == "" || len(username) > 50 || len(input.Password) < 6 || len(input.Password) > 36 {
-		return model.User{}, ErrInvalidUserFields
+	if err != nil {
+		return model.User{}, err
+	}
+	if err := validatePassword(input.Password); err != nil {
+		return model.User{}, err
 	}
 	if _, err := s.repo.UserByUsername(ctx, username); err == nil {
 		return model.User{}, apperror.New(apperror.KindConflict, "Username "+username+" already exists")
@@ -99,7 +106,7 @@ func (s Service) Create(ctx context.Context, input userdto.CreateInput) (model.U
 	now := time.Now().UTC()
 	user := model.User{Id: idutil.NewId(), Username: username, PasswordHash: string(passwordHash), Status: "enabled", OAuthProvider: "", OAuthProviderId: "", Email: email, AuthSource: "password", CreatedAt: now, UpdatedAt: now}
 	if err := s.repo.CreateUser(ctx, user); err != nil {
-		return model.User{}, err
+		return model.User{}, mapWriteError(err, user.Id)
 	}
 	return user, nil
 }
@@ -112,10 +119,8 @@ func (s Service) UpdateByActor(ctx context.Context, actor userdto.Actor, userId 
 	if err != nil {
 		return userdto.Detail{}, err
 	}
-	if input.Password != nil && *input.Password != "" {
-		if err := s.canResetPassword(ctx, actor, user); err != nil {
-			return userdto.Detail{}, err
-		}
+	if err := s.canManageUser(ctx, actor, user); err != nil {
+		return userdto.Detail{}, err
 	}
 	if input.Status != nil && actor.UserId == user.Id && strings.TrimSpace(*input.Status) == "disabled" {
 		return userdto.Detail{}, ErrCannotDisableCurrentUser
@@ -124,8 +129,13 @@ func (s Service) UpdateByActor(ctx context.Context, actor userdto.Actor, userId 
 	if err != nil {
 		return userdto.Detail{}, err
 	}
+	if user.Status == "enabled" && updated.Status == "disabled" {
+		if err := s.ensureNotLastEnabledAdminUser(ctx, user); err != nil {
+			return userdto.Detail{}, err
+		}
+	}
 	if err := s.repo.UpdateUser(ctx, updated); err != nil {
-		return userdto.Detail{}, err
+		return userdto.Detail{}, mapWriteError(err, user.Id)
 	}
 	return s.Detail(ctx, user.Id)
 }
@@ -138,6 +148,9 @@ func (s Service) SetStatusByActor(ctx context.Context, actor userdto.Actor, user
 	if err != nil {
 		return err
 	}
+	if err := s.canManageUser(ctx, actor, user); err != nil {
+		return err
+	}
 	status = strings.TrimSpace(status)
 	if status != "enabled" && status != "disabled" {
 		return ErrInvalidUserStatus
@@ -148,7 +161,15 @@ func (s Service) SetStatusByActor(ctx context.Context, actor userdto.Actor, user
 	if user.Status == status {
 		return nil
 	}
-	return s.repo.SetUserStatus(ctx, user.Id, status)
+	if status == "disabled" && user.Status == "enabled" {
+		if err := s.ensureNotLastEnabledAdminUser(ctx, user); err != nil {
+			return err
+		}
+	}
+	if err := s.repo.SetUserStatus(ctx, user.Id, status); err != nil {
+		return mapWriteError(err, user.Id)
+	}
+	return nil
 }
 
 func (s Service) SetRoles(ctx context.Context, actor userdto.Actor, userId string, roleIds []string) (userdto.Detail, error) {
@@ -174,8 +195,33 @@ func (s Service) SetRoles(ctx context.Context, actor userdto.Actor, userId strin
 			return userdto.Detail{}, err
 		}
 	}
-	if err := s.repo.SetUserRoles(ctx, user.Id, normalizedRoleIds); err != nil {
+	newPermissionsByRole, err := s.roles.RolePermissionCodesByRoleIds(ctx, normalizedRoleIds)
+	if err != nil {
 		return userdto.Detail{}, err
+	}
+	newPermissions := collectUniquePermissions(newPermissionsByRole)
+	if actor.UserId == user.Id {
+		if !hasPermission(newPermissions, "user:write") || !hasPermission(newPermissions, "role:write") {
+			return userdto.Detail{}, ErrCannotDemoteCurrentUser
+		}
+	}
+	if user.Status == "enabled" {
+		currentPermissions, err := s.repo.UserPermissions(ctx, user.Id)
+		if err != nil {
+			return userdto.Detail{}, err
+		}
+		losing := make([]string, 0, len(criticalAdminPermissions))
+		for _, perm := range criticalAdminPermissions {
+			if hasPermission(currentPermissions, perm) && !hasPermission(newPermissions, perm) {
+				losing = append(losing, perm)
+			}
+		}
+		if err := s.ensureRemainingEnabledHolders(ctx, losing); err != nil {
+			return userdto.Detail{}, err
+		}
+	}
+	if err := s.repo.SetUserRoles(ctx, user.Id, normalizedRoleIds); err != nil {
+		return userdto.Detail{}, mapWriteError(err, user.Id)
 	}
 	return s.Detail(ctx, user.Id)
 }
@@ -191,20 +237,31 @@ func (s Service) DeleteByActor(ctx context.Context, actor userdto.Actor, userId 
 	if actor.UserId == user.Id {
 		return ErrCannotDeleteCurrentUser
 	}
-	if err := s.repo.DeleteUserRoles(ctx, user.Id); err != nil {
+	if err := s.canManageUser(ctx, actor, user); err != nil {
 		return err
+	}
+	if user.Status == "enabled" {
+		if err := s.ensureNotLastEnabledAdminUser(ctx, user); err != nil {
+			return err
+		}
 	}
 	if err := s.projects.RemoveUserFromAllProjects(ctx, user.Id); err != nil {
 		return err
 	}
-	return s.repo.DeleteUser(ctx, user.Id)
+	if err := s.repo.DeleteUserRoles(ctx, user.Id); err != nil {
+		return mapWriteError(err, user.Id)
+	}
+	if err := s.repo.DeleteUser(ctx, user.Id); err != nil {
+		return mapWriteError(err, user.Id)
+	}
+	return nil
 }
 
 func (s Service) update(ctx context.Context, user model.User, input userdto.UpdateInput) (model.User, error) {
 	if input.Username != nil {
-		username := strings.TrimSpace(*input.Username)
-		if username == "" || len(username) > 50 {
-			return model.User{}, ErrInvalidUserFields
+		username, err := normalizeUsername(*input.Username)
+		if err != nil {
+			return model.User{}, err
 		}
 		if username != user.Username {
 			existing, err := s.repo.UserByUsername(ctx, username)
@@ -217,21 +274,10 @@ func (s Service) update(ctx context.Context, user model.User, input userdto.Upda
 		}
 		user.Username = username
 	}
-	if input.Password != nil && *input.Password != "" {
-		password := *input.Password
-		if len(password) < 6 || len(password) > 36 {
-			return model.User{}, ErrInvalidUserFields
-		}
-		passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-		if err != nil {
-			return model.User{}, err
-		}
-		user.PasswordHash = string(passwordHash)
-	}
 	if input.Email != nil {
 		email, err := normalizeEmail(*input.Email)
 		if err != nil {
-			return model.User{}, ErrInvalidUserFields
+			return model.User{}, err
 		}
 		if email != user.Email {
 			existing, err := s.repo.UserByEmail(ctx, email)
@@ -251,6 +297,17 @@ func (s Service) update(ctx context.Context, user model.User, input userdto.Upda
 		}
 		user.Status = status
 	}
+	if input.Password != nil && *input.Password != "" {
+		password := *input.Password
+		if err := validatePassword(password); err != nil {
+			return model.User{}, err
+		}
+		passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return model.User{}, err
+		}
+		user.PasswordHash = string(passwordHash)
+	}
 	return user, nil
 }
 
@@ -265,7 +322,7 @@ func (s Service) find(ctx context.Context, userId string) (model.User, error) {
 	return user, nil
 }
 
-func (s Service) canResetPassword(ctx context.Context, actor userdto.Actor, target model.User) error {
+func (s Service) canManageUser(ctx context.Context, actor userdto.Actor, target model.User) error {
 	if actor.UserId == target.Id || hasPermission(actor.Permissions, "role:write") {
 		return nil
 	}
@@ -275,6 +332,81 @@ func (s Service) canResetPassword(ctx context.Context, actor userdto.Actor, targ
 	}
 	if hasPermission(permissions, "role:write") {
 		return ErrPermissionDenied
+	}
+	return nil
+}
+
+func (s Service) ensureNotLastEnabledAdminUser(ctx context.Context, user model.User) error {
+	permissions, err := s.repo.UserPermissions(ctx, user.Id)
+	if err != nil {
+		return err
+	}
+	held := make([]string, 0, len(criticalAdminPermissions))
+	for _, perm := range criticalAdminPermissions {
+		if hasPermission(permissions, perm) {
+			held = append(held, perm)
+		}
+	}
+	return s.ensureRemainingEnabledHolders(ctx, held)
+}
+
+func (s Service) ensureRemainingEnabledHolders(ctx context.Context, permissions []string) error {
+	for _, perm := range permissions {
+		count, err := s.repo.CountEnabledUsersWithPermission(ctx, perm)
+		if err != nil {
+			return err
+		}
+		if count <= 1 {
+			return apperror.New(apperror.KindConflict, "Cannot lock out the last enabled user with "+perm+" permission")
+		}
+	}
+	return nil
+}
+
+func mapWriteError(err error, userId string) error {
+	if errors.Is(err, repository.ErrDuplicate) {
+		return apperror.New(apperror.KindConflict, "User already exists")
+	}
+	if errors.Is(err, repository.ErrNotFound) {
+		return apperror.New(apperror.KindNotFound, "User "+userId+" not found")
+	}
+	if errors.Is(err, repository.ErrMissingReference) {
+		return apperror.New(apperror.KindNotFound, "Referenced resource not found")
+	}
+	return err
+}
+
+func collectUniquePermissions(permissionsByRoleId map[string][]string) []string {
+	seen := make(map[string]struct{})
+	for _, codes := range permissionsByRoleId {
+		for _, code := range codes {
+			seen[code] = struct{}{}
+		}
+	}
+	result := make([]string, 0, len(seen))
+	for code := range seen {
+		result = append(result, code)
+	}
+	slices.Sort(result)
+	return result
+}
+
+func normalizeUsername(value string) (string, error) {
+	username := strings.TrimSpace(value)
+	if username == "" || utf8.RuneCountInString(username) > 50 {
+		return "", ErrInvalidUserFields
+	}
+	for _, r := range username {
+		if unicode.IsControl(r) {
+			return "", ErrInvalidUserFields
+		}
+	}
+	return username, nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < 6 || len(password) > 36 || strings.TrimSpace(password) == "" {
+		return ErrInvalidUserFields
 	}
 	return nil
 }
@@ -314,13 +446,6 @@ func emptyRoles(roles []model.Role) []model.Role {
 	return roles
 }
 
-func emptyStrings(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
-}
-
 func normalizeEmail(value string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(value))
 	if email == "" || len(email) > 255 {
@@ -338,6 +463,7 @@ var (
 	ErrInvalidUserStatus        = apperror.New(apperror.KindValidation, "Invalid user status")
 	ErrCannotDisableCurrentUser = apperror.New(apperror.KindValidation, "Cannot disable current user")
 	ErrCannotDeleteCurrentUser  = apperror.New(apperror.KindValidation, "Cannot delete current user")
+	ErrCannotDemoteCurrentUser  = apperror.New(apperror.KindConflict, "Cannot remove management permissions from current user")
 	ErrInvalidRoleId            = apperror.New(apperror.KindValidation, "Invalid role id")
 	ErrDuplicateRoleIds         = apperror.New(apperror.KindValidation, "role_ids must be unique")
 	ErrPermissionDenied         = apperror.New(apperror.KindForbidden, "Permission denied")

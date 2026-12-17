@@ -3,8 +3,13 @@ package vcsrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"math"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	reposqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/repository"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -32,7 +37,7 @@ func (r Repository) q(ctx context.Context) *reposqlc.Queries {
 
 func (r Repository) ListRepositories(ctx context.Context, page int, perPage int, search string) (repository.Page[model.Repository], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
-	raw, pattern := dbmodel.SearchPattern(search)
+	raw, pattern := dbmodel.LowerSearchPattern(search)
 	searchPattern := sql.NullString{String: pattern, Valid: raw != ""}
 	q := r.q(ctx)
 	params := reposqlc.CountRepositoriesParams{
@@ -42,9 +47,20 @@ func (r Repository) ListRepositories(ctx context.Context, page int, perPage int,
 	if err != nil {
 		return repository.Page[model.Repository]{}, fmt.Errorf("count repositories: %w", err)
 	}
+	if total == 0 {
+		return repository.Page[model.Repository]{Items: []model.Repository{}, Total: 0, Page: page, PerPage: perPage}, nil
+	}
+	pageIndex := int64(page - 1)
+	if pageIndex > math.MaxInt32/int64(perPage) {
+		return repository.Page[model.Repository]{Items: []model.Repository{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
+	offset := pageIndex * int64(perPage)
+	if offset >= total {
+		return repository.Page[model.Repository]{Items: []model.Repository{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListRepositories(ctx, reposqlc.ListRepositoriesParams{
 		SearchPattern: searchPattern,
-		Offset:        int32((page - 1) * perPage),
+		Offset:        int32(offset),
 		Limit:         int32(perPage),
 	})
 	if err != nil {
@@ -95,31 +111,42 @@ func (r Repository) CreateRepository(ctx context.Context, repo model.Repository)
 		UpdatedAt:         updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create repository %s: %w", repo.Code, err)
+		return fmt.Errorf("create repository %s: %w", repo.Code, translateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) UpdateRepository(ctx context.Context, repo model.Repository) error {
-	err := r.q(ctx).UpdateRepository(ctx, reposqlc.UpdateRepositoryParams{
+	updatedAt := repo.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	affected, err := r.q(ctx).UpdateRepository(ctx, reposqlc.UpdateRepositoryParams{
 		Name:              repo.Name,
 		RepositoryType:    repo.RepositoryType,
 		RepositoryUrl:     repo.RepositoryUrl,
 		GitCredentialId:   dbmodel.NullString(repo.GitCredentialId),
 		VariableOverrides: repo.VariableOverrides,
 		DefaultBranch:     repo.DefaultBranch,
-		UpdatedAt:         time.Now().UTC(),
+		UpdatedAt:         updatedAt,
 		Id:                repo.Id,
 	})
 	if err != nil {
-		return fmt.Errorf("update repository %s: %w", repo.Id, err)
+		return fmt.Errorf("update repository %s: %w", repo.Id, translateWriteError(err))
+	}
+	if affected == 0 {
+		return fmt.Errorf("update repository %s: %w", repo.Id, repository.ErrNotFound)
 	}
 	return nil
 }
 
 func (r Repository) DeleteRepository(ctx context.Context, id string) error {
-	if err := r.q(ctx).DeleteRepository(ctx, id); err != nil {
-		return fmt.Errorf("delete repository %s: %w", id, err)
+	affected, err := r.q(ctx).DeleteRepository(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete repository %s: %w", id, translateDeleteError(err))
+	}
+	if affected == 0 {
+		return fmt.Errorf("delete repository %s: %w", id, repository.ErrNotFound)
 	}
 	return nil
 }
@@ -152,4 +179,29 @@ func repositoryFrom(
 		CreatedAt:         createdAt,
 		UpdatedAt:         updatedAt,
 	}
+}
+
+func isUniqueOrPrimaryKeyViolation(err error) bool {
+	if sqlcommon.IsUniqueViolation(err) {
+		return true
+	}
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+}
+
+func translateWriteError(err error) error {
+	if isUniqueOrPrimaryKeyViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrDuplicate, err)
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrMissingReference, err)
+	}
+	return sqlcommon.TranslateError(err)
+}
+
+func translateDeleteError(err error) error {
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return fmt.Errorf("%w: %w", repository.ErrReferenced, err)
+	}
+	return sqlcommon.TranslateError(err)
 }

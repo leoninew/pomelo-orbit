@@ -57,14 +57,23 @@ func (q *Queries) CreateMCPAccessToken(ctx context.Context, arg CreateMCPAccessT
 	return err
 }
 
-const deleteMCPAccessToken = `-- name: DeleteMCPAccessToken :exec
+const deleteMCPAccessToken = `-- name: DeleteMCPAccessToken :execrows
 DELETE FROM mcp_access_token
 WHERE id = ?
+  AND user_id = ?
 `
 
-func (q *Queries) DeleteMCPAccessToken(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteMCPAccessToken, id)
-	return err
+type DeleteMCPAccessTokenParams struct {
+	Id     string `db:"id"`
+	UserId string `db:"user_id"`
+}
+
+func (q *Queries) DeleteMCPAccessToken(ctx context.Context, arg DeleteMCPAccessTokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteMCPAccessToken, arg.Id, arg.UserId)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listLoginHistory = `-- name: ListLoginHistory :many

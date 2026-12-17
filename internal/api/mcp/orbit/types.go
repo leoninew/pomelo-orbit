@@ -13,6 +13,7 @@ import (
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
+	dnssvc "github.com/leoninew/pomelo-orbit/internal/application/dns/usecase"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
@@ -241,9 +242,12 @@ var (
 	_ PipelineRunService      = pipelinerunsvc.Service{}
 	_ ApplicationService      = applicationsvc.Service{}
 	_ ServiceService          = servicesvc.Service{}
+	_ ServiceCopyService      = servicesvc.CopyService{}
+	_ ServiceStatusCheck      = (*deploymentsvc.StatusCheckService)(nil)
 	_ DeploymentService       = deploymentsvc.Service{}
 	_ EnvironmentService      = environmentsvc.Service{}
 	_ GatewayService          = gatewaysvc.Service{}
+	_ DNSService              = dnssvc.Service{}
 	_ RouteService            = routesvc.Service{}
 )
 

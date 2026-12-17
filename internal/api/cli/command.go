@@ -353,6 +353,9 @@ func forwardCommand(deps Dependencies) *cobra.Command {
 		if !paired || localErr != nil || remoteErr != nil {
 			return failure(command, &ExitError{Code: 2, Err: errors.New("port must use LOCAL:REMOTE, e.g. 15432:5432")}, false)
 		}
+		if localPort < 1 || localPort > 65535 || remotePort < 1 || remotePort > 65535 {
+			return failure(command, &ExitError{Code: 2, Err: errors.New("ports must be 1–65535")}, false)
+		}
 		input.LocalPort, input.RemotePort = localPort, remotePort
 		services, closeServices, err := deps.Open(command.Context())
 		if err != nil {

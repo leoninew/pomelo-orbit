@@ -38,9 +38,11 @@
   onUpdated(updateTruncation);
 
   onMounted(() => {
-    observer = new ResizeObserver(updateTruncation);
-    if (container.value) {
-      observer.observe(container.value);
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateTruncation);
+      if (container.value) {
+        observer.observe(container.value);
+      }
     }
     updateTruncation();
   });

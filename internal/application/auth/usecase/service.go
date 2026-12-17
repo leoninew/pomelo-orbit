@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	authdto "github.com/leoninew/pomelo-orbit/internal/application/auth/dto"
 	"github.com/leoninew/pomelo-orbit/internal/auth/csrf"
@@ -24,6 +26,14 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+var dummyPasswordHash = func() []byte {
+	hash, err := bcrypt.GenerateFromPassword([]byte("orbit-dummy-password-for-timing-equalization"), bcrypt.DefaultCost)
+	if err != nil {
+		panic("generate dummy bcrypt hash: " + err.Error())
+	}
+	return hash
+}()
 
 type Service struct {
 	repo      repository.UserStore
@@ -48,21 +58,47 @@ func (s Service) Login(ctx context.Context, input authdto.LoginInput) (string, e
 	if err := ValidateLoginInput(input); err != nil {
 		return "", err
 	}
-	if err := csrf.Verify(s.secretKey, input.CSRFToken); err != nil {
-		return "", ErrInvalidCSRFToken
+	if err := s.VerifyCSRFToken(input.CSRFToken); err != nil {
+		return "", err
 	}
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	user, err := s.repo.UserByEmail(ctx, email)
-	if err != nil || user.Status != "enabled" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
+			return "", ErrInvalidCredentials
+		}
+		return "", err
+	}
+	if user.Status != "enabled" || user.PasswordHash == "" {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
 		return "", ErrInvalidCredentials
 	}
-	if err := s.repo.MarkUserLoggedIn(ctx, user.Id); err != nil {
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
+		return "", ErrInvalidCredentials
+	}
+	if err := s.repo.MarkUserLoggedIn(ctx, user.Id); err != nil && s.logger != nil {
 		s.logger.Warn("mark user login time failed", "user_id", user.Id, "error", err)
 	}
-	if err := s.auth.SaveLoginHistory(ctx, model.LoginHistory{Id: idutil.NewId(), UserId: user.Id, Username: user.Username, IpAddress: optionalString(input.IP), UserAgent: optionalString(input.UserAgent), LoginAt: time.Now().UTC(), Success: true}); err != nil {
+	if err := s.auth.SaveLoginHistory(ctx, model.LoginHistory{Id: idutil.NewId(), UserId: user.Id, Username: user.Username, IpAddress: optionalString(input.IP), UserAgent: optionalString(input.UserAgent), LoginAt: time.Now().UTC(), Success: true}); err != nil && s.logger != nil {
 		s.logger.Warn("save login history failed", "user_id", user.Id, "error", err)
 	}
 	return s.tokens.Sign(user.Id, user.Username)
+}
+
+func (s Service) VerifyCSRFToken(token string) error {
+	if err := csrf.Verify(s.secretKey, token); err != nil {
+		return ErrInvalidCSRFToken
+	}
+	return nil
+}
+
+func (s Service) AuthenticateUser(ctx context.Context, rawJwt string) (model.User, error) {
+	claims, err := s.tokens.Verify(strings.TrimSpace(rawJwt))
+	if err != nil {
+		return model.User{}, apperror.New(apperror.KindUnauthorized, "Invalid token")
+	}
+	return s.loadEnabledUser(ctx, claims.Sub)
 }
 
 func (s Service) Authenticate(ctx context.Context, rawJwt string) (authdto.AuthenticatedUser, error) {
@@ -94,11 +130,12 @@ func (s Service) AuthenticateMCPAccessToken(ctx context.Context, rawToken string
 }
 
 func (s Service) CreateMCPAccessToken(ctx context.Context, userId string, input authdto.MCPAccessTokenCreateInput) (authdto.MCPAccessTokenDetail, error) {
+	userId = strings.TrimSpace(userId)
 	name := strings.TrimSpace(input.Name)
-	if userId == "" || name == "" || len(name) > maxMCPAccessTokenNameLen || input.ExpiresInDays < 0 || input.ExpiresInDays > maxMCPAccessTokenLifetime {
+	if userId == "" || !validMCPAccessTokenName(name) || input.ExpiresInDays < 0 || input.ExpiresInDays > maxMCPAccessTokenLifetime {
 		return authdto.MCPAccessTokenDetail{}, apperror.New(apperror.KindValidation, "Invalid MCP access token fields")
 	}
-	if _, err := s.authenticateUser(ctx, userId); err != nil {
+	if _, err := s.loadEnabledUser(ctx, userId); err != nil {
 		return authdto.MCPAccessTokenDetail{}, err
 	}
 
@@ -144,29 +181,38 @@ func (s Service) ListMCPAccessTokens(ctx context.Context, userId string) ([]auth
 }
 
 func (s Service) RevokeMCPAccessToken(ctx context.Context, userId string, tokenId string) error {
-	_, err := s.auth.MCPAccessTokenForUser(ctx, userId, tokenId)
-	if err != nil {
+	userId = strings.TrimSpace(userId)
+	tokenId = strings.TrimSpace(tokenId)
+	if userId == "" || tokenId == "" {
+		return apperror.New(apperror.KindValidation, "Invalid MCP access token id")
+	}
+	if err := s.auth.DeleteMCPAccessToken(ctx, userId, tokenId); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return apperror.New(apperror.KindNotFound, "MCP access token "+tokenId+" not found")
 		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load MCP access token", err)
-	}
-	if err := s.auth.DeleteMCPAccessToken(ctx, tokenId); err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to revoke MCP access token", err)
 	}
 	return nil
 }
 
-func (s Service) authenticateUser(ctx context.Context, userId string) (authdto.AuthenticatedUser, error) {
+func (s Service) loadEnabledUser(ctx context.Context, userId string) (model.User, error) {
 	user, err := s.repo.UserById(ctx, userId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return authdto.AuthenticatedUser{}, apperror.New(apperror.KindUnauthorized, "Invalid token")
+			return model.User{}, apperror.New(apperror.KindUnauthorized, "Invalid token")
 		}
-		return authdto.AuthenticatedUser{}, err
+		return model.User{}, err
 	}
 	if user.Status != "enabled" {
-		return authdto.AuthenticatedUser{}, apperror.New(apperror.KindUnauthorized, "Invalid token")
+		return model.User{}, apperror.New(apperror.KindUnauthorized, "Invalid token")
+	}
+	return user, nil
+}
+
+func (s Service) authenticateUser(ctx context.Context, userId string) (authdto.AuthenticatedUser, error) {
+	user, err := s.loadEnabledUser(ctx, userId)
+	if err != nil {
+		return authdto.AuthenticatedUser{}, err
 	}
 	roles, err := s.repo.UserRoles(ctx, user.Id)
 	if err != nil {
@@ -177,6 +223,18 @@ func (s Service) authenticateUser(ctx context.Context, userId string) (authdto.A
 		return authdto.AuthenticatedUser{}, err
 	}
 	return authdto.AuthenticatedUser{User: user, Roles: emptyStrings(roles), Permissions: emptyStrings(permissions)}, nil
+}
+
+func validMCPAccessTokenName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxMCPAccessTokenNameLen {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 func newMCPAccessToken() (string, error) {
@@ -205,7 +263,7 @@ func (s Service) UserPermissions(ctx context.Context, userId string) ([]string, 
 }
 
 func (s Service) ChangePassword(ctx context.Context, input authdto.ChangePasswordInput) error {
-	if input.OldPassword == "" || len(input.NewPassword) < 6 || len(input.NewPassword) > 36 {
+	if input.OldPassword == "" || len(input.NewPassword) < 6 || len(input.NewPassword) > 36 || strings.TrimSpace(input.NewPassword) == "" {
 		return ErrInvalidPasswordFields
 	}
 	if bcrypt.CompareHashAndPassword([]byte(input.User.PasswordHash), []byte(input.OldPassword)) != nil {

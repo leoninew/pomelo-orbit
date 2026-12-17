@@ -4,9 +4,8 @@ package rolesvc
 
 import (
 	"context"
-	"testing"
-
 	"database/sql"
+	"testing"
 
 	_ "modernc.org/sqlite"
 
@@ -24,14 +23,17 @@ func TestRoleServiceCreateUpdateAndDelete(t *testing.T) {
 	ctx := context.Background()
 	description := "Audit users"
 
-	created, err := service.Create(ctx, roledto.SaveInput{Code: "auditor", Name: "Auditor", Description: &description, PermissionCodes: []string{"user:read"}})
+	created, err := service.Create(ctx, roledto.SaveInput{Code: "auditor", Name: "Auditor", Description: &description, PermissionCodes: []string{" user:read ", "role:read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Id == "" || created.Code != "auditor" || created.Name != "Auditor" || created.Description == nil || *created.Description != description {
+	if created.Role.Id == "" || created.Role.Code != "auditor" || created.Role.Name != "Auditor" || created.Role.Description == nil || *created.Role.Description != description {
 		t.Fatalf("unexpected created role: %+v", created)
 	}
-	updated, err := service.UpdateById(ctx, created.Id, roledto.SaveInput{Code: "auditor", Name: "Auditor Updated", PermissionCodes: []string{"role:read", "user:read"}})
+	if len(created.PermissionCodes) != 2 || created.PermissionCodes[0] != "role:read" || created.PermissionCodes[1] != "user:read" {
+		t.Fatalf("expected normalized sorted created permissions, got %+v", created.PermissionCodes)
+	}
+	updated, err := service.UpdateByActor(ctx, roledto.Actor{}, created.Role.Id, roledto.SaveInput{Code: "auditor", Name: "Auditor Updated", PermissionCodes: []string{"role:read", "user:read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +67,40 @@ func TestRoleServiceCreateUpdateAndDelete(t *testing.T) {
 	}
 }
 
+func TestRoleServiceIntegrationPreventsSelfDemotionAndLastAdminLockout(t *testing.T) {
+	service, database := newRoleIntegrationService(t)
+	defer func() { _ = database.Close() }()
+	ctx := t.Context()
+
+	var adminRoleId, adminUserId string
+	if err := database.QueryRowContext(ctx, `SELECT id FROM role WHERE code = 'admin'`).Scan(&adminRoleId); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT user_id FROM user_role WHERE role_id = ? LIMIT 1`, adminRoleId).Scan(&adminUserId); err != nil {
+		t.Fatal(err)
+	}
+
+	// Self-demotion: seeded admin tries to drop role:write from their only admin role -> 400.
+	_, err := service.UpdateByActor(ctx, roledto.Actor{UserId: adminUserId, Permissions: []string{"role:write", "user:write"}}, adminRoleId, roledto.SaveInput{
+		Code:            "admin",
+		Name:            "Administrator",
+		PermissionCodes: []string{"role:read", "user:write"},
+	})
+	if !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("self-demotion err = %v, want KindValidation", err)
+	}
+
+	// Last enabled admin lockout: another actor (not holding adminRoleId) tries to drop role:write -> 409.
+	_, err = service.UpdateByActor(ctx, roledto.Actor{UserId: "external-actor", Permissions: []string{"role:write"}}, adminRoleId, roledto.SaveInput{
+		Code:            "admin",
+		Name:            "Administrator",
+		PermissionCodes: []string{"role:read", "user:write"},
+	})
+	if !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("last enabled admin lockout err = %v, want KindConflict", err)
+	}
+}
+
 func newRoleIntegrationService(t *testing.T) (Service, *sql.DB) {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")
@@ -73,6 +109,9 @@ func newRoleIntegrationService(t *testing.T) (Service, *sql.DB) {
 	}
 	database.SetMaxOpenConns(1)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
 	return New(rolerepo.NewRepository(database), userrepo.NewRepository(database)), database

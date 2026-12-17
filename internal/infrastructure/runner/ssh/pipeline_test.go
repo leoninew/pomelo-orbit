@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
@@ -14,7 +15,22 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-type failureAtEndReader struct{ *bytes.Reader }
+func TestSSHPipelineWorkspaceHonorsCanceledContext(t *testing.T) {
+	target, _ := startSessionServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	workspace := &pipelineWorkspace{runtime: NewRuntime(), target: target, ctx: ctx, root: "workspace/pipeline"}
+	if err := workspace.CreateRunDirectories("repo", "run-1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("CreateRunDirectories with canceled ctx = %v, want context.Canceled", err)
+	}
+	if _, err := workspace.ArtifactExists("run-1", "report.txt"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ArtifactExists with canceled ctx = %v, want context.Canceled", err)
+	}
+	logs := &pipelineLogs{workspace: workspace}
+	if _, err := logs.Writer(workspace.StageLogPath("run-1", "stage-1")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Writer with canceled ctx = %v, want context.Canceled", err)
+	}
+}
 
 func TestSSHPublishLoginKeepsCredentialOnStdin(t *testing.T) {
 	input := pipelinerunport.PublishImageInput{RegistryHost: "reg.example", Username: "tester", Password: "private-input"}
@@ -69,27 +85,6 @@ func TestSSHPublishImageRemovesTemporaryConfig(t *testing.T) {
 	}
 	if entries, err := client.ReadDir(runPath); err != nil || len(entries) != 0 {
 		t.Fatalf("temporary configs after push: %v, %v", entries, err)
-	}
-}
-
-func (reader failureAtEndReader) Read(content []byte) (int, error) {
-	count, err := reader.Reader.Read(content)
-	if errors.Is(err, io.EOF) {
-		return count, errors.New("sftp: Failure")
-	}
-	return count, err
-}
-
-func TestRemoteStageLogStopsAtSnapshotEnd(t *testing.T) {
-	content := []byte("remote-stage-ready\n")
-	reader := failureAtEndReader{bytes.NewReader(content)}
-	logs, next, err := readRemoteStageLog(reader, int64(len(content)), 0)
-	if err != nil || !bytes.Equal(logs, content) || next != len(content) {
-		t.Fatalf("read remote log: logs=%q offset=%d err=%v", logs, next, err)
-	}
-	logs, next, err = readRemoteStageLog(reader, int64(len(content)), next)
-	if err != nil || len(logs) != 0 || next != len(content) {
-		t.Fatalf("read completed remote log: logs=%q offset=%d err=%v", logs, next, err)
 	}
 }
 
@@ -152,7 +147,7 @@ func TestWindowsPipelineDockerArgsKeepScriptOutOfShellCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := decodePowerShellEncodedCommand(t, command)
-	for _, expected := range []string{"docker.exe", "'-i'", "'-s'", "D:/Orbit Workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
+	for _, expected := range []string{"docker.exe", "'--init'", "'-i'", "'-s'", "D:/Orbit Workspace/pipeline/repository/workspace", "/var/run/docker.sock"} {
 		if !strings.Contains(script, expected) {
 			t.Fatalf("Windows command missing %q: %q", expected, script)
 		}
@@ -183,5 +178,57 @@ func TestFormatRemoteCommandErrorFallsBackWithoutTrailingColon(t *testing.T) {
 	}
 	if err := formatRemoteCommandError("inspect remote image", baseErr, "", ""); !errors.Is(err, baseErr) || err.Error() != "inspect remote image: Process exited with status 1" {
 		t.Fatalf("unexpected empty detail error: %v", err)
+	}
+}
+
+func TestSSHPipelineRunCancelStopsContainerBeforeForceRemove(t *testing.T) {
+	target, server := startSessionServer(t)
+	runner := &pipelineDockerRunner{target: target, root: "workspace", runtime: NewRuntime()}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var logs bytes.Buffer
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.Run(ctx, pipelinerunport.RunOptions{
+			ContainerName: "pomelo-orbit-stage-cancel-1",
+			Image:         "block-image:latest",
+			Script:        "git checkout main",
+			LogWriter:     &logs,
+		})
+		done <- err
+	}()
+
+	select {
+	case <-server.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for SSH stage container command to start")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled Run returned %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for canceled SSH stage Run to return")
+	}
+
+	var commands []string
+	for len(server.commands) > 0 {
+		commands = append(commands, <-server.commands)
+	}
+	if len(commands) != 3 {
+		t.Fatalf("expected run + stop + rm commands, got %d: %+v", len(commands), commands)
+	}
+	if !strings.Contains(commands[0], "'--init'") || !strings.Contains(commands[0], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("first command missing --init or container name: %s", commands[0])
+	}
+	if !strings.Contains(commands[1], "'stop'") || !strings.Contains(commands[1], "'--time'") || !strings.Contains(commands[1], "'5'") || !strings.Contains(commands[1], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("second command must gracefully stop container: %s", commands[1])
+	}
+	if !strings.Contains(commands[2], "'rm'") || !strings.Contains(commands[2], "'--force'") || !strings.Contains(commands[2], "pomelo-orbit-stage-cancel-1") {
+		t.Fatalf("third command must force remove fallback: %s", commands[2])
 	}
 }

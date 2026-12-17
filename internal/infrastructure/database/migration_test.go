@@ -598,11 +598,11 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 2},
+		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 3},
 		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 4},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H34VBMJJR'", 13},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H38DXEN8Q'", 2},
-		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 2},
+		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 3},
 		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 4},
 		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 1},
 		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 2},
@@ -769,5 +769,64 @@ func TestMigrateEnvironmentMultiAccessSQLite(t *testing.T) {
 	}
 	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatalf("re-migrate up to 67: %v", err)
+	}
+}
+
+func TestGitCloneLockCleanupMigrationUpdatesDefaultAndPreservesCustomScripts(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 68); err != nil {
+		t.Fatalf("migrate to 68: %v", err)
+	}
+	const customScript = "set -e\necho custom-clone"
+	if _, err := database.Exec(`INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description, source_template_stage_id, source_template_stage_name, source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order)
+		VALUES ('custom-clone-stage', '01KRRKK0K3T519ZQZES3M4QA9Z', 'application', '01M391Y93NTCXQ6J8H38DXEN8Q', 'git clone custom', 'alpine/git', ?, 'Custom clone', '01M38WMQDCY38G5B09PD7JG1YW', 'git clone', 2, 'Clone source repository', '[]', '[]', 9)`, customScript); err != nil {
+		t.Fatalf("insert custom stage: %v", err)
+	}
+
+	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("migrate up to 69: %v", err)
+	}
+
+	const lockCleanupSnippet = "find /workspace/.git -type f -name '*.lock' -exec rm -f {} +"
+	for _, query := range []string{
+		`SELECT script FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'`,
+		`SELECT script FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PQ7QYWMA'`,
+		`SELECT script FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'`,
+		`SELECT script FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PX20TZ25'`,
+	} {
+		var script string
+		if err := database.QueryRow(query).Scan(&script); err != nil {
+			t.Fatalf("query %s: %v", query, err)
+		}
+		if !strings.Contains(script, lockCleanupSnippet) {
+			t.Fatalf("migrated script missing lock cleanup (%s): %q", query, script)
+		}
+	}
+
+	var gotCustom string
+	var gotCustomVersion int
+	if err := database.QueryRow(`SELECT script, source_template_stage_version FROM pipeline_stage WHERE id = 'custom-clone-stage'`).Scan(&gotCustom, &gotCustomVersion); err != nil {
+		t.Fatalf("query custom stage: %v", err)
+	}
+	if gotCustom != customScript || gotCustomVersion != 2 {
+		t.Fatalf("custom stage was modified: script=%q version=%d", gotCustom, gotCustomVersion)
+	}
+
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 68); err != nil {
+		t.Fatalf("migrate down to 68: %v", err)
+	}
+	var rolledBackScript string
+	var rolledBackVersion int
+	if err := database.QueryRow(`SELECT script, version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'`).Scan(&rolledBackScript, &rolledBackVersion); err != nil {
+		t.Fatalf("query rolled back template: %v", err)
+	}
+	if strings.Contains(rolledBackScript, lockCleanupSnippet) || rolledBackVersion != 2 {
+		t.Fatalf("rollback did not restore template: version=%d script=%q", rolledBackVersion, rolledBackScript)
 	}
 }

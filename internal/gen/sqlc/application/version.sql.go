@@ -782,7 +782,13 @@ func (q *Queries) UpdateVersion(ctx context.Context, arg UpdateVersionParams) er
 
 const updateVersionComponentBasic = `-- name: UpdateVersionComponentBasic :exec
 UPDATE version_component
-SET name = ?, image = ?, pull_policy = ?, restart_policy = ?, updated_at = ?
+SET name = ?,
+    image = ?,
+    entrypoint_json = ?,
+    command_json = ?,
+    pull_policy = ?,
+    restart_policy = ?,
+    updated_at = ?
 WHERE version_component.id = ?
   AND EXISTS (
     SELECT 1 FROM version
@@ -793,79 +799,25 @@ WHERE version_component.id = ?
 `
 
 type UpdateVersionComponentBasicParams struct {
-	Name          string         `db:"name"`
-	Image         string         `db:"image"`
-	PullPolicy    string         `db:"pull_policy"`
-	RestartPolicy sql.NullString `db:"restart_policy"`
-	UpdatedAt     time.Time      `db:"updated_at"`
-	Id            string         `db:"id"`
-	ProjectId     sql.NullString `db:"project_id"`
+	Name           string         `db:"name"`
+	Image          string         `db:"image"`
+	EntrypointJson string         `db:"entrypoint_json"`
+	CommandJson    string         `db:"command_json"`
+	PullPolicy     string         `db:"pull_policy"`
+	RestartPolicy  sql.NullString `db:"restart_policy"`
+	UpdatedAt      time.Time      `db:"updated_at"`
+	Id             string         `db:"id"`
+	ProjectId      sql.NullString `db:"project_id"`
 }
 
 func (q *Queries) UpdateVersionComponentBasic(ctx context.Context, arg UpdateVersionComponentBasicParams) error {
 	_, err := q.db.ExecContext(ctx, updateVersionComponentBasic,
 		arg.Name,
 		arg.Image,
+		arg.EntrypointJson,
+		arg.CommandJson,
 		arg.PullPolicy,
 		arg.RestartPolicy,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}
-
-const updateVersionComponentCommand = `-- name: UpdateVersionComponentCommand :exec
-UPDATE version_component
-SET command_json = ?, updated_at = ?
-WHERE version_component.id = ?
-  AND EXISTS (
-    SELECT 1 FROM version
-    JOIN application ON application.id = version.application_id
-    WHERE version.id = version_component.version_id
-      AND application.project_id = ?
-  )
-`
-
-type UpdateVersionComponentCommandParams struct {
-	CommandJson string         `db:"command_json"`
-	UpdatedAt   time.Time      `db:"updated_at"`
-	Id          string         `db:"id"`
-	ProjectId   sql.NullString `db:"project_id"`
-}
-
-func (q *Queries) UpdateVersionComponentCommand(ctx context.Context, arg UpdateVersionComponentCommandParams) error {
-	_, err := q.db.ExecContext(ctx, updateVersionComponentCommand,
-		arg.CommandJson,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}
-
-const updateVersionComponentEntrypoint = `-- name: UpdateVersionComponentEntrypoint :exec
-UPDATE version_component
-SET entrypoint_json = ?, updated_at = ?
-WHERE version_component.id = ?
-  AND EXISTS (
-    SELECT 1 FROM version
-    JOIN application ON application.id = version.application_id
-    WHERE version.id = version_component.version_id
-      AND application.project_id = ?
-  )
-`
-
-type UpdateVersionComponentEntrypointParams struct {
-	EntrypointJson string         `db:"entrypoint_json"`
-	UpdatedAt      time.Time      `db:"updated_at"`
-	Id             string         `db:"id"`
-	ProjectId      sql.NullString `db:"project_id"`
-}
-
-func (q *Queries) UpdateVersionComponentEntrypoint(ctx context.Context, arg UpdateVersionComponentEntrypointParams) error {
-	_, err := q.db.ExecContext(ctx, updateVersionComponentEntrypoint,
-		arg.EntrypointJson,
 		arg.UpdatedAt,
 		arg.Id,
 		arg.ProjectId,
@@ -966,7 +918,7 @@ func (q *Queries) VersionById(ctx context.Context, arg VersionByIdParams) (Versi
 }
 
 const versionComponentById = `-- name: VersionComponentById :one
-SELECT id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
 FROM version_component
 WHERE version_component.id = ?
   AND EXISTS (
@@ -982,40 +934,15 @@ type VersionComponentByIdParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type VersionComponentByIdRow struct {
-	Id                       string         `db:"id"`
-	VersionId                string         `db:"version_id"`
-	Name                     string         `db:"name"`
-	Image                    string         `db:"image"`
-	ArtifactId               sql.NullString `db:"artifact_id"`
-	ArtifactName             sql.NullString `db:"artifact_name"`
-	ArtifactImageRef         sql.NullString `db:"artifact_image_ref"`
-	ArtifactLocalImageSha256 sql.NullString `db:"artifact_local_image_sha256"`
-	ArtifactSourceCommitSha  sql.NullString `db:"artifact_source_commit_sha"`
-	EntrypointJson           string         `db:"entrypoint_json"`
-	CommandJson              string         `db:"command_json"`
-	PullPolicy               string         `db:"pull_policy"`
-	RestartPolicy            sql.NullString `db:"restart_policy"`
-	ContainerUser            sql.NullString `db:"container_user"`
-	GroupAddJson             sql.NullString `db:"group_add_json"`
-	CreatedAt                time.Time      `db:"created_at"`
-	UpdatedAt                time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponentByIdRow, error) {
+func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponent, error) {
 	row := q.db.QueryRowContext(ctx, versionComponentById, arg.Id, arg.ProjectId)
-	var i VersionComponentByIdRow
+	var i VersionComponent
 	err := row.Scan(
 		&i.Id,
 		&i.VersionId,
 		&i.Name,
 		&i.Image,
 		&i.ArtifactId,
-		&i.ArtifactName,
-		&i.ArtifactImageRef,
-		&i.ArtifactLocalImageSha256,
-		&i.ArtifactSourceCommitSha,
-		&i.EntrypointJson,
 		&i.CommandJson,
 		&i.PullPolicy,
 		&i.RestartPolicy,
@@ -1023,6 +950,11 @@ func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponent
 		&i.GroupAddJson,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EntrypointJson,
+		&i.ArtifactName,
+		&i.ArtifactImageRef,
+		&i.ArtifactLocalImageSha256,
+		&i.ArtifactSourceCommitSha,
 	)
 	return i, err
 }
@@ -1344,7 +1276,7 @@ func (q *Queries) VersionComponentUlimitsByComponent(ctx context.Context, compon
 }
 
 const versionComponentsByVersion = `-- name: VersionComponentsByVersion :many
-SELECT id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
 FROM version_component
 WHERE version_id = ?
   AND EXISTS (
@@ -1361,46 +1293,21 @@ type VersionComponentsByVersionParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type VersionComponentsByVersionRow struct {
-	Id                       string         `db:"id"`
-	VersionId                string         `db:"version_id"`
-	Name                     string         `db:"name"`
-	Image                    string         `db:"image"`
-	ArtifactId               sql.NullString `db:"artifact_id"`
-	ArtifactName             sql.NullString `db:"artifact_name"`
-	ArtifactImageRef         sql.NullString `db:"artifact_image_ref"`
-	ArtifactLocalImageSha256 sql.NullString `db:"artifact_local_image_sha256"`
-	ArtifactSourceCommitSha  sql.NullString `db:"artifact_source_commit_sha"`
-	EntrypointJson           string         `db:"entrypoint_json"`
-	CommandJson              string         `db:"command_json"`
-	PullPolicy               string         `db:"pull_policy"`
-	RestartPolicy            sql.NullString `db:"restart_policy"`
-	ContainerUser            sql.NullString `db:"container_user"`
-	GroupAddJson             sql.NullString `db:"group_add_json"`
-	CreatedAt                time.Time      `db:"created_at"`
-	UpdatedAt                time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponentsByVersionRow, error) {
+func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponent, error) {
 	rows, err := q.db.QueryContext(ctx, versionComponentsByVersion, arg.VersionId, arg.ProjectId)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []VersionComponentsByVersionRow
+	var items []VersionComponent
 	for rows.Next() {
-		var i VersionComponentsByVersionRow
+		var i VersionComponent
 		if err := rows.Scan(
 			&i.Id,
 			&i.VersionId,
 			&i.Name,
 			&i.Image,
 			&i.ArtifactId,
-			&i.ArtifactName,
-			&i.ArtifactImageRef,
-			&i.ArtifactLocalImageSha256,
-			&i.ArtifactSourceCommitSha,
-			&i.EntrypointJson,
 			&i.CommandJson,
 			&i.PullPolicy,
 			&i.RestartPolicy,
@@ -1408,6 +1315,11 @@ func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionCom
 			&i.GroupAddJson,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.EntrypointJson,
+			&i.ArtifactName,
+			&i.ArtifactImageRef,
+			&i.ArtifactLocalImageSha256,
+			&i.ArtifactSourceCommitSha,
 		); err != nil {
 			return nil, err
 		}

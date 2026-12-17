@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -24,6 +25,9 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close() })
 	database.SetMaxOpenConns(1)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO repository_credential (id, name, type, subtype, encrypted_data) VALUES
@@ -103,6 +107,9 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close() })
 	database.SetMaxOpenConns(1)
 	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{
@@ -306,5 +313,104 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 	visibleInTopList, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, 1, 10)
 	if err != nil || visibleInTopList.Total != 3 {
 		t.Fatalf("top list after registry delete = %+v, err=%v", visibleInTopList, err)
+	}
+}
+
+func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
+	ctx := context.Background()
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project One', 'proj-1')`,
+		`INSERT INTO repository_credential (id, name, type, encrypted_data) VALUES ('cred-1', 'RegCred', 'registry', 'ciphertext')`,
+		`INSERT INTO pipeline (id, project_id, kind, name) VALUES ('pipe-1', 'proj-1', 'application', 'Build')`,
+		`INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script) VALUES ('stage-1', 'proj-1', 'application', 'pipe-1', 'Push', 'alpine', 'echo ok')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+
+	store := NewRepository(database)
+	cst := time.FixedZone("CST", 8*3600)
+	localTime := time.Date(2026, 12, 17, 12, 0, 0, 0, cst)
+	reg := model.ArtifactRegistry{
+		Id: "reg-1", Name: "MixedCase", Host: "Registry.Example.Test:5000", Namespace: "TeamAlpha/App", CredentialId: "cred-1",
+		CreatedAt: localTime, UpdatedAt: localTime,
+	}
+	if err := store.CreateArtifactRegistry(ctx, reg); err != nil {
+		t.Fatal(err)
+	}
+
+	// Duplicate primary key id translates to ErrDuplicate.
+	if err := store.CreateArtifactRegistry(ctx, model.ArtifactRegistry{
+		Id: "reg-1", Name: "OtherName", Host: "ghcr.io", CredentialId: "cred-1",
+	}); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate PK err = %v, want ErrDuplicate", err)
+	}
+
+	// Case-insensitive namespace search.
+	for _, q := range []string{"teamalpha/app", "TEAMALPHA", "TeamAlpha"} {
+		page, err := store.ListArtifactRegistries(ctx, 1, 20, q)
+		if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != "reg-1" {
+			t.Fatalf("namespace search %q = %+v, err=%v", q, page, err)
+		}
+		if page.Items[0].CreatedAt.Location() != time.UTC || !page.Items[0].CreatedAt.Equal(localTime.UTC()) {
+			t.Fatalf("expected UTC timestamp, got %v", page.Items[0].CreatedAt)
+		}
+	}
+
+	// Pagination overflow & out-of-range short-circuit.
+	overflow, err := store.ListArtifactRegistries(ctx, math.MaxInt32, 20, "")
+	if err != nil || overflow.Total != 1 || len(overflow.Items) != 0 {
+		t.Fatalf("registry overflow page = %+v, err=%v", overflow, err)
+	}
+	artifactOverflow, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-1"}, math.MaxInt32, 20)
+	if err != nil || artifactOverflow.Total != 0 || len(artifactOverflow.Items) != 0 {
+		t.Fatalf("artifact overflow page = %+v, err=%v", artifactOverflow, err)
+	}
+
+	// UpdateArtifactRegistry ErrNotFound & ErrMissingReference.
+	if err := store.UpdateArtifactRegistry(ctx, model.ArtifactRegistry{
+		Id: "missing", Name: "Missing", Host: "ghcr.io", CredentialId: "cred-1",
+	}); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("update missing err = %v, want ErrNotFound", err)
+	}
+	if err := store.UpdateArtifactRegistry(ctx, model.ArtifactRegistry{
+		Id: "reg-1", Name: "MixedCase", Host: "ghcr.io", CredentialId: "missing-cred",
+	}); !errors.Is(err, repository.ErrMissingReference) {
+		t.Fatalf("update missing cred err = %v, want ErrMissingReference", err)
+	}
+
+	// Pipeline binding -> ArtifactRegistriesByPipeline & DeleteArtifactRegistry ErrReferenced.
+	if _, err := database.ExecContext(ctx, `INSERT INTO pipeline_stage_registry (stage_id, registry_id) VALUES ('stage-1', 'reg-1')`); err != nil {
+		t.Fatal(err)
+	}
+	byPipe, err := store.ArtifactRegistriesByPipeline(ctx, "pipe-1")
+	if err != nil || len(byPipe) != 1 || byPipe["reg-1"].Name != "MixedCase" {
+		t.Fatalf("ArtifactRegistriesByPipeline = %+v, err=%v", byPipe, err)
+	}
+	if err := store.DeleteArtifactRegistry(ctx, "reg-1"); !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("delete referenced registry err = %v, want ErrReferenced", err)
+	}
+
+	// optionalStringPtr trims whitespace.
+	padded := "  sha256:trimmed  "
+	blank := "   "
+	if got := optionalStringPtr(&padded); !got.Valid || got.String != "sha256:trimmed" {
+		t.Fatalf("optionalStringPtr(padded) = %+v", got)
+	}
+	if got := optionalStringPtr(&blank); got.Valid {
+		t.Fatalf("optionalStringPtr(blank) = %+v, want invalid", got)
 	}
 }

@@ -79,8 +79,6 @@ message EnvironmentAccessUpdateReq {
   optional EnvironmentSSHAccessReq ssh = 3;
 }
 
-message EnvironmentAccessActivateReq {}
-
 message EnvironmentAccessSSHCommandResp {
   EnvironmentResp environment = 1;
   EnvironmentAccessResp access = 2;

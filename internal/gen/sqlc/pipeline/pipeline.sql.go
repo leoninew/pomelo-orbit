@@ -481,10 +481,7 @@ func (q *Queries) LatestPipelineSnapshot(ctx context.Context, arg LatestPipeline
 }
 
 const listPipelineStageTemplates = `-- name: ListPipelineStageTemplates :many
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
 FROM pipeline_stage
 WHERE project_id IS NULL
   AND kind = 'template'
@@ -499,28 +496,7 @@ type ListPipelineStageTemplatesParams struct {
 	Offset        int32          `db:"offset"`
 }
 
-type ListPipelineStageTemplatesRow struct {
-	Id                             string         `db:"id"`
-	ProjectId                      string         `db:"project_id"`
-	Kind                           string         `db:"kind"`
-	PipelineId                     sql.NullString `db:"pipeline_id"`
-	Name                           string         `db:"name"`
-	Image                          string         `db:"image"`
-	Script                         string         `db:"script"`
-	Description                    string         `db:"description"`
-	Version                        sql.NullInt64  `db:"version"`
-	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
-	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
-	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
-	Artifacts                      sql.NullString `db:"artifacts"`
-	DependsOn                      sql.NullString `db:"depends_on"`
-	SortOrder                      int64          `db:"sort_order"`
-	CreatedAt                      time.Time      `db:"created_at"`
-	UpdatedAt                      time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]ListPipelineStageTemplatesRow, error) {
+func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStage, error) {
 	rows, err := q.db.QueryContext(ctx, listPipelineStageTemplates,
 		arg.SearchPattern,
 		arg.SearchPattern,
@@ -531,9 +507,9 @@ func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipeli
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPipelineStageTemplatesRow
+	var items []PipelineStage
 	for rows.Next() {
-		var i ListPipelineStageTemplatesRow
+		var i PipelineStage
 		if err := rows.Scan(
 			&i.Id,
 			&i.ProjectId,
@@ -824,40 +800,16 @@ func (q *Queries) PipelineSnapshotById(ctx context.Context, arg PipelineSnapshot
 }
 
 const pipelineStageTemplateById = `-- name: PipelineStageTemplateById :one
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
 FROM pipeline_stage
 WHERE id = ?
   AND project_id IS NULL
   AND kind = 'template'
 `
 
-type PipelineStageTemplateByIdRow struct {
-	Id                             string         `db:"id"`
-	ProjectId                      string         `db:"project_id"`
-	Kind                           string         `db:"kind"`
-	PipelineId                     sql.NullString `db:"pipeline_id"`
-	Name                           string         `db:"name"`
-	Image                          string         `db:"image"`
-	Script                         string         `db:"script"`
-	Description                    string         `db:"description"`
-	Version                        sql.NullInt64  `db:"version"`
-	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
-	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
-	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
-	Artifacts                      sql.NullString `db:"artifacts"`
-	DependsOn                      sql.NullString `db:"depends_on"`
-	SortOrder                      int64          `db:"sort_order"`
-	CreatedAt                      time.Time      `db:"created_at"`
-	UpdatedAt                      time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) PipelineStageTemplateById(ctx context.Context, id string) (PipelineStageTemplateByIdRow, error) {
+func (q *Queries) PipelineStageTemplateById(ctx context.Context, id string) (PipelineStage, error) {
 	row := q.db.QueryRowContext(ctx, pipelineStageTemplateById, id)
-	var i PipelineStageTemplateByIdRow
+	var i PipelineStage
 	err := row.Scan(
 		&i.Id,
 		&i.ProjectId,
@@ -882,40 +834,16 @@ func (q *Queries) PipelineStageTemplateById(ctx context.Context, id string) (Pip
 }
 
 const pipelineStageTemplateByName = `-- name: PipelineStageTemplateByName :one
-SELECT id, COALESCE(project_id, '') AS project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
+SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
 FROM pipeline_stage
 WHERE project_id IS NULL
   AND name = ?
   AND kind = 'template'
 `
 
-type PipelineStageTemplateByNameRow struct {
-	Id                             string         `db:"id"`
-	ProjectId                      string         `db:"project_id"`
-	Kind                           string         `db:"kind"`
-	PipelineId                     sql.NullString `db:"pipeline_id"`
-	Name                           string         `db:"name"`
-	Image                          string         `db:"image"`
-	Script                         string         `db:"script"`
-	Description                    string         `db:"description"`
-	Version                        sql.NullInt64  `db:"version"`
-	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
-	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
-	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
-	Artifacts                      sql.NullString `db:"artifacts"`
-	DependsOn                      sql.NullString `db:"depends_on"`
-	SortOrder                      int64          `db:"sort_order"`
-	CreatedAt                      time.Time      `db:"created_at"`
-	UpdatedAt                      time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStageTemplateByNameRow, error) {
+func (q *Queries) PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStage, error) {
 	row := q.db.QueryRowContext(ctx, pipelineStageTemplateByName, name)
-	var i PipelineStageTemplateByNameRow
+	var i PipelineStage
 	err := row.Scan(
 		&i.Id,
 		&i.ProjectId,

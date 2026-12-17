@@ -23,7 +23,7 @@ type unixTerminalProcess struct {
 func startTerminalProcess(terminal pty.Pty, directory string) (terminalProcess, error) {
 	command := terminal.Command("/bin/sh", "-i")
 	command.Dir = directory
-	for _, value := range os.Environ() {
+	for _, value := range sanitizedTerminalEnv(os.Environ()) {
 		if !strings.HasPrefix(value, "TERM=") {
 			command.Env = append(command.Env, value)
 		}

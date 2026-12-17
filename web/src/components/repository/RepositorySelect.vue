@@ -2,12 +2,13 @@
   <ComboboxSelect
     :model-value="modelValue"
     :options="options"
-    :placeholder="placeholder"
+    :placeholder="resolvedPlaceholder"
     :width-class="widthClass"
+    :disabled="disabled"
     :invalid="invalid"
     :loading="loading"
     :has-more="hasMore"
-    :empty-text="loadError || '暂无数据'"
+    :empty-text="loadError || t('repository.noData')"
     :filter-options="false"
     @update:model-value="selectValue"
     @search="search"
@@ -17,6 +18,7 @@
 
 <script setup lang="ts">
   import { computed, onBeforeUnmount, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { repositoryApi } from '@/api/repository/repository';
   import ComboboxSelect, { type ComboboxOption } from '@/components/ui/ComboboxSelect.vue';
 
@@ -27,11 +29,18 @@
       selectedLabel?: string;
       placeholder?: string;
       widthClass?: string;
+      disabled?: boolean;
       invalid?: boolean;
     }>(),
-    { placeholder: '请选择', widthClass: 'w-full', invalid: false }
+    { widthClass: 'w-full', disabled: false, invalid: false }
   );
   const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+
+  const { t } = useI18n();
+  const resolvedPlaceholder = computed(
+    () => props.placeholder || t('repository.selectPlaceholder')
+  );
+
   const rows = ref<ComboboxOption[]>([]);
   const selected = ref<ComboboxOption>();
   const loading = ref(false);
@@ -39,7 +48,9 @@
   const loadError = ref('');
   const query = ref('');
   const page = ref(0);
+  let active = true;
   let generation = 0;
+  let selectionSeq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const options = computed(() => {
@@ -49,9 +60,24 @@
     return [selected.value, ...rows.value];
   });
 
+  function syncSelectedFromRows() {
+    if (!props.modelValue) {
+      return;
+    }
+    const matched = rows.value.find((row) => row.value === props.modelValue);
+    if (matched) {
+      selected.value = matched;
+    }
+  }
+
   async function load(nextPage: number) {
     const projectId = props.projectId;
-    if (!projectId || loading.value) {
+    if (!projectId) {
+      loadError.value = '';
+      loading.value = false;
+      return;
+    }
+    if (loading.value) {
       return;
     }
     const requestGeneration = generation;
@@ -60,7 +86,7 @@
     try {
       const params = { page: nextPage, per_page: 100, search: query.value || undefined };
       const result = await repositoryApi.list(projectId, params);
-      if (requestGeneration !== generation || props.projectId !== projectId) {
+      if (!active || requestGeneration !== generation || props.projectId !== projectId) {
         return;
       }
       const items: ComboboxOption[] = result.items.map((item) => ({
@@ -71,12 +97,13 @@
       rows.value = nextPage === 1 ? items : [...rows.value, ...items];
       page.value = nextPage;
       hasMore.value = nextPage * 100 < result.total;
+      syncSelectedFromRows();
     } catch (reason) {
-      if (requestGeneration === generation) {
-        loadError.value = reason instanceof Error ? reason.message : '加载失败';
+      if (active && requestGeneration === generation && props.projectId === projectId) {
+        loadError.value = reason instanceof Error ? reason.message : t('repository.loadFailed');
       }
     } finally {
-      if (requestGeneration === generation) {
+      if (active && requestGeneration === generation) {
         loading.value = false;
       }
     }
@@ -85,10 +112,13 @@
   function refresh() {
     generation += 1;
     loading.value = false;
+    loadError.value = '';
     rows.value = [];
     page.value = 0;
     hasMore.value = false;
-    void load(1);
+    if (props.projectId) {
+      void load(1);
+    }
   }
 
   function search(value: string) {
@@ -112,63 +142,86 @@
 
   function selectValue(value: string | number) {
     const id = String(value);
+    selectionSeq += 1;
     selected.value = options.value.find((row) => row.value === id);
     emit('update:modelValue', id);
   }
 
-  watch(
-    () => props.projectId,
-    (projectId, previous) => {
-      if (timer) {
-        clearTimeout(timer);
-      }
-      query.value = '';
+  async function resolveSelection(id: string, label: string | undefined, projectId: string | null) {
+    const seq = ++selectionSeq;
+    if (!id || !projectId) {
       selected.value = undefined;
-      if (previous && previous !== projectId) {
-        emit('update:modelValue', '');
+      return;
+    }
+    const known = rows.value.find((row) => row.value === id);
+    if (known) {
+      selected.value = known;
+      return;
+    }
+    if (label) {
+      selected.value = { value: id, label };
+      return;
+    }
+    try {
+      const item = await repositoryApi.get(projectId, id);
+      if (
+        !active ||
+        seq !== selectionSeq ||
+        props.projectId !== projectId ||
+        props.modelValue !== id
+      ) {
+        return;
       }
-      refresh();
-    },
-    { immediate: true }
-  );
+      selected.value = {
+        value: id,
+        label: item.name,
+        description: item.code,
+      };
+    } catch {
+      if (
+        active &&
+        seq === selectionSeq &&
+        props.projectId === projectId &&
+        props.modelValue === id
+      ) {
+        selected.value = undefined;
+      }
+    }
+  }
 
   watch(
-    () => [props.modelValue, props.selectedLabel, props.projectId] as const,
-    async ([id, label, projectId]) => {
-      if (!id || !projectId) {
+    () => [props.projectId, props.modelValue, props.selectedLabel] as const,
+    ([projectId, id, label], previous) => {
+      const prevProjectId = previous?.[0];
+      const prevId = previous?.[1];
+      const projectChanged = previous === undefined || prevProjectId !== projectId;
+
+      if (projectChanged) {
+        if (timer) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        query.value = '';
         selected.value = undefined;
-        return;
-      }
-      const known = rows.value.find((row) => row.value === id);
-      if (known) {
-        selected.value = known;
-        return;
-      }
-      if (label) {
-        selected.value = { value: id, label };
-        return;
-      }
-      const requestGeneration = generation;
-      try {
-        const item = await repositoryApi.get(projectId, id);
-        if (requestGeneration === generation && props.modelValue === id) {
-          selected.value = {
-            value: id,
-            label: item.name,
-            description: item.code,
-          };
+        selectionSeq += 1;
+        refresh();
+        if (prevProjectId && prevProjectId !== projectId && id && id === prevId) {
+          emit('update:modelValue', '');
+          return;
         }
-      } catch {
-        if (requestGeneration === generation && props.modelValue === id) {
-          selected.value = undefined;
-        }
+      }
+
+      if (projectChanged || id !== prevId || label !== previous?.[2]) {
+        void resolveSelection(id, label, projectId);
       }
     },
     { immediate: true }
   );
 
   onBeforeUnmount(() => {
+    active = false;
     generation += 1;
+    selectionSeq += 1;
     if (timer) {
       clearTimeout(timer);
     }

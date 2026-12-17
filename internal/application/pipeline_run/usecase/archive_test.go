@@ -80,8 +80,8 @@ func TestTriggerPipelineFreezesArchiveTargetTagFromRuntimeDatetime(t *testing.T)
 	environment := &runTargetEnvironmentStore{target: readyLocalTarget()}
 	repo := model.Repository{Id: "repo-1", Code: "repo", RepositoryType: model.RepositoryTypeLocalDirectory, RepositoryUrl: "/srv/source", DefaultBranch: "main"}
 	service, _ := targetTestService(environment, repo)
-	baseStore := service.store.pipeline.(*runTargetPipelineStore)
-	service.store.pipeline = &archiveTriggerPipelineStore{
+	baseStore := service.pipelines.(*runTargetPipelineStore)
+	service.pipelines = &archiveTriggerPipelineStore{
 		runTargetPipelineStore: *baseStore,
 		stages:                 []model.PipelineStage{{Id: "stage-1", Name: "build", Script: "echo build", Artifacts: &artifacts}},
 	}

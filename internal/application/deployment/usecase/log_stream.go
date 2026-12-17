@@ -13,12 +13,12 @@ func (s Service) OpenDeploymentLogStream(ctx context.Context, userId, projectId,
 	if err != nil {
 		return logstream.Subscription{}, err
 	}
-	if deployment.ApplicationId == nil {
-		return logstream.Subscription{}, apperror.New(apperror.KindNotFound, "Deployment application not found")
+	if s.logStore == nil {
+		return logstream.Subscription{}, apperror.New(apperror.KindInternal, "deployment log store is not configured")
 	}
-	service, err := resolveServiceFromDeployment(ctx, s.commandStore, projectId, *deployment.ApplicationId, deployment)
+	service, err := s.deploymentLogService(ctx, projectId, deployment)
 	if err != nil {
-		return logstream.Subscription{}, apperror.New(apperror.KindNotFound, "Deployment service not found")
+		return logstream.Subscription{}, err
 	}
 	source := logstream.SourceId(fmt.Sprintf("cd:%s:%s:%s", projectId, deployment.Id, service.Code))
 	reader, err := s.logStore.OpenReader(ctx, service.Code, deployment.Id)

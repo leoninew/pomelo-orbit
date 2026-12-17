@@ -3,12 +3,16 @@ package vcsrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"math"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 func openRepositoryTestDatabase(t *testing.T) *sql.DB {
@@ -78,25 +82,136 @@ func TestListRepositoriesUsesNamedSQLiteParameters(t *testing.T) {
 	}
 }
 
-func TestRepositoryCodeIsGloballyUnique(t *testing.T) {
+func TestListRepositoriesCaseInsensitiveSearchAndPaginationBounds(t *testing.T) {
 	database := openRepositoryTestDatabase(t)
 	defer func() { _ = database.Close() }()
 
 	ctx := context.Background()
 	repo := NewRepository(database)
-	if err := repo.CreateRepository(ctx, model.Repository{Id: "repository-1", Name: "First", Code: "shared-code", RepositoryUrl: "https://example.test/first.git", VariableOverrides: "[]", DefaultBranch: "main"}); err != nil {
+	baseline, err := repo.ListRepositories(ctx, 1, 20, "")
+	if err != nil {
+		t.Fatalf("baseline list: %v", err)
+	}
+	if err := repo.CreateRepository(ctx, model.Repository{
+		Id: "repository-1", Name: "Frontend Portal", Code: "frontend-portal",
+		RepositoryUrl: "https://Example.Test/Org/Portal.git", VariableOverrides: "[]", DefaultBranch: "main",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wantTotal := baseline.Total + 1
+
+	for _, query := range []string{"portal", "PORTAL", "PoRtAl", "EXAMPLE.TEST"} {
+		page, err := repo.ListRepositories(ctx, 1, 20, query)
+		if err != nil {
+			t.Fatalf("search %q: %v", query, err)
+		}
+		if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != "repository-1" {
+			t.Fatalf("search %q = %+v, want 1 match", query, page)
+		}
+	}
+
+	overflow, err := repo.ListRepositories(ctx, math.MaxInt32, 20, "")
+	if err != nil {
+		t.Fatalf("overflow page: %v", err)
+	}
+	if overflow.Total != wantTotal || len(overflow.Items) != 0 {
+		t.Fatalf("overflow page = %+v, want total=%d empty items", overflow, wantTotal)
+	}
+
+	beyond, err := repo.ListRepositories(ctx, 5, 20, "")
+	if err != nil {
+		t.Fatalf("out-of-range page: %v", err)
+	}
+	if beyond.Total != wantTotal || len(beyond.Items) != 0 {
+		t.Fatalf("out-of-range page = %+v, want total=%d empty items", beyond, wantTotal)
+	}
+}
+
+func TestRepositoryCodeIsGloballyUniqueAndErrorTranslation(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	defer func() { _ = database.Close() }()
+
+	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(database)
+	if err := repo.CreateRepository(ctx, model.Repository{
+		Id: "repository-1", Name: "First", Code: "shared-code",
+		RepositoryUrl: "https://example.test/first.git", VariableOverrides: "[]", DefaultBranch: "main",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	item, err := repo.RepositoryByCode(ctx, "shared-code")
 	if err != nil || item.Id != "repository-1" {
 		t.Fatalf("repository by code = %+v, %v", item, err)
 	}
+
 	err = repo.CreateRepository(ctx, model.Repository{
-		Id: "repository-2", Name: "Duplicate", Code: "shared-code",
+		Id: "repository-2", Name: "Duplicate Code", Code: "shared-code",
 		RepositoryUrl: "https://example.test/duplicate.git", VariableOverrides: "[]", DefaultBranch: "main",
 	})
-	if err == nil {
-		t.Fatal("duplicate code must be rejected globally")
+	if !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate code err = %v, want repository.ErrDuplicate", err)
+	}
+
+	err = repo.CreateRepository(ctx, model.Repository{
+		Id: "repository-1", Name: "Duplicate Id", Code: "other-code",
+		RepositoryUrl: "https://example.test/other.git", VariableOverrides: "[]", DefaultBranch: "main",
+	})
+	if !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate id err = %v, want repository.ErrDuplicate", err)
+	}
+
+	missingCred := "missing-cred"
+	err = repo.CreateRepository(ctx, model.Repository{
+		Id: "repository-3", Name: "Bad Cred", Code: "bad-cred",
+		RepositoryUrl: "https://example.test/bad.git", GitCredentialId: &missingCred, VariableOverrides: "[]", DefaultBranch: "main",
+	})
+	if !errors.Is(err, repository.ErrMissingReference) {
+		t.Fatalf("missing credential FK err = %v, want repository.ErrMissingReference", err)
+	}
+}
+
+func TestUpdateAndDeleteRepositoryErrorTranslationAndTimestamps(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	defer func() { _ = database.Close() }()
+
+	ctx := context.Background()
+	repo := NewRepository(database)
+	createdAt := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	if err := repo.CreateRepository(ctx, model.Repository{
+		Id: "repository-1", Name: "Initial", Code: "initial",
+		RepositoryType: model.RepositoryTypeRemoteGit, RepositoryUrl: "https://example.test/init.git",
+		VariableOverrides: "[]", DefaultBranch: "main", CreatedAt: createdAt, UpdatedAt: createdAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	updatedAt := createdAt.Add(5 * time.Minute)
+	if err := repo.UpdateRepository(ctx, model.Repository{
+		Id: "repository-1", Name: "Renamed", Code: "initial",
+		RepositoryType: model.RepositoryTypeRemoteGit, RepositoryUrl: "https://example.test/renamed.git",
+		VariableOverrides: "[]", DefaultBranch: "develop", UpdatedAt: updatedAt,
+	}); err != nil {
+		t.Fatalf("update repository: %v", err)
+	}
+	loaded, err := repo.Repository(ctx, "repository-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.UpdatedAt.Equal(updatedAt) {
+		t.Fatalf("updated_at = %v, want %v", loaded.UpdatedAt, updatedAt)
+	}
+
+	if err := repo.UpdateRepository(ctx, model.Repository{Id: "missing-id", Name: "Missing"}); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("update missing err = %v, want repository.ErrNotFound", err)
+	}
+	if err := repo.DeleteRepository(ctx, "missing-id"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("delete missing err = %v, want repository.ErrNotFound", err)
+	}
+	if err := repo.DeleteRepository(ctx, "repository-1"); err != nil {
+		t.Fatalf("delete existing repository: %v", err)
 	}
 }
 

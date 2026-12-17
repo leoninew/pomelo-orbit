@@ -1,64 +1,55 @@
-import dayjs, { extend, type Dayjs } from 'dayjs';
+import dayjs, { extend, locale as setDayjsLocale, type Dayjs } from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
+import i18n, { getLocale, onLocaleChange, type Locale } from '@/i18n';
 
 extend(utc);
 extend(timezone);
 extend(relativeTime);
 
-/**
- * 格式化时间 - 将 UTC 时间转换为本地时间显示
- */
+function syncDayjsLocale(locale: Locale) {
+  setDayjsLocale(locale === 'zh-CN' ? 'zh-cn' : 'en');
+}
+
+syncDayjsLocale(getLocale());
+onLocaleChange(syncDayjsLocale);
+
 export function formatTime(time?: string | null, format = 'YYYY-MM-DD HH:mm:ss'): string {
   if (!time) {
     return '-';
   }
-  return dayjs.utc(time).local().format(format);
+  const parsed = dayjs.utc(time);
+  if (!parsed.isValid()) {
+    return '-';
+  }
+  return parsed.local().format(format);
 }
 
-/**
- * 格式化相对时间 (如 "3分钟前")
- */
 export function formatRelativeTime(time?: string | null): string {
   if (!time) {
     return '-';
   }
-  return dayjs.utc(time).local().fromNow();
+  const parsed = dayjs.utc(time);
+  if (!parsed.isValid()) {
+    return '-';
+  }
+  return parsed.local().fromNow();
 }
 
-/**
- * 将本地时间转换为 UTC ISO 8601 格式
- * 用于提交数据到后端
- */
-export function toUTC(localTime: string | Date): string {
-  return dayjs(localTime).utc().toISOString();
-}
-
-/**
- * 获取当前时间的 UTC ISO 8601 格式
- */
 export function nowUTC(): string {
   return dayjs().utc().toISOString();
 }
 
-/**
- * 获取当前时间的 Unix 秒级时间戳
- */
 export function nowUnixTimestamp(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/**
- * 获取今天开始时间 (本地时区的 00:00:00)
- */
 export function getTodayStart(): Dayjs {
   return dayjs().startOf('day');
 }
 
-/**
- * 延迟指定毫秒数
- */
 export function delayAsync(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -76,12 +67,6 @@ export function delayAsync(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * 计算耗时 - 返回人类可读的耗时字符串
- * @param startTime 开始时间 (UTC ISO 8601)
- * @param endTime 结束时间 (UTC ISO 8601)
- * @returns 耗时字符串，如 "2分30秒"、"1小时5分"；无有效时间范围时返回空字符串
- */
 export function formatDuration(startTime?: string | null, endTime?: string | null): string {
   if (!startTime || !endTime) {
     return '';
@@ -89,9 +74,12 @@ export function formatDuration(startTime?: string | null, endTime?: string | nul
 
   const start = dayjs.utc(startTime);
   const end = dayjs.utc(endTime);
-  const diffMs = end.diff(start);
+  if (!start.isValid() || !end.isValid()) {
+    return '';
+  }
 
-  if (diffMs < 0) {
+  const diffMs = end.diff(start);
+  if (!Number.isFinite(diffMs) || diffMs < 0) {
     return '';
   }
 
@@ -99,21 +87,28 @@ export function formatDuration(startTime?: string | null, endTime?: string | nul
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
+  const t = i18n.global.t;
 
   if (days > 0) {
     const remainHours = hours % 24;
-    return remainHours > 0 ? `${days}天${remainHours}小时` : `${days}天`;
+    return remainHours > 0
+      ? t('common.durationDaysHours', { days, hours: remainHours })
+      : t('common.durationDays', { days });
   }
 
   if (hours > 0) {
     const remainMinutes = minutes % 60;
-    return remainMinutes > 0 ? `${hours}小时${remainMinutes}分` : `${hours}小时`;
+    return remainMinutes > 0
+      ? t('common.durationHoursMinutes', { hours, minutes: remainMinutes })
+      : t('common.durationHours', { hours });
   }
 
   if (minutes > 0) {
     const remainSeconds = seconds % 60;
-    return remainSeconds > 0 ? `${minutes}分${remainSeconds}秒` : `${minutes}分`;
+    return remainSeconds > 0
+      ? t('common.durationMinutesSeconds', { minutes, seconds: remainSeconds })
+      : t('common.durationMinutes', { minutes });
   }
 
-  return `${seconds}秒`;
+  return t('common.durationSeconds', { seconds });
 }

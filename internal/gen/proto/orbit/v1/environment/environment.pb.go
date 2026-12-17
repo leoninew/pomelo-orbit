@@ -733,42 +733,6 @@ func (x *EnvironmentAccessUpdateReq) GetSsh() *EnvironmentSSHAccessReq {
 	return nil
 }
 
-type EnvironmentAccessActivateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *EnvironmentAccessActivateReq) Reset() {
-	*x = EnvironmentAccessActivateReq{}
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *EnvironmentAccessActivateReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*EnvironmentAccessActivateReq) ProtoMessage() {}
-
-func (x *EnvironmentAccessActivateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use EnvironmentAccessActivateReq.ProtoReflect.Descriptor instead.
-func (*EnvironmentAccessActivateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_environment_environment_proto_rawDescGZIP(), []int{8}
-}
-
 type EnvironmentAccessSSHCommandResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Environment   *EnvironmentResp       `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
@@ -782,7 +746,7 @@ type EnvironmentAccessSSHCommandResp struct {
 
 func (x *EnvironmentAccessSSHCommandResp) Reset() {
 	*x = EnvironmentAccessSSHCommandResp{}
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[9]
+	mi := &file_orbit_v1_environment_environment_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +758,7 @@ func (x *EnvironmentAccessSSHCommandResp) String() string {
 func (*EnvironmentAccessSSHCommandResp) ProtoMessage() {}
 
 func (x *EnvironmentAccessSSHCommandResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[9]
+	mi := &file_orbit_v1_environment_environment_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +771,7 @@ func (x *EnvironmentAccessSSHCommandResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvironmentAccessSSHCommandResp.ProtoReflect.Descriptor instead.
 func (*EnvironmentAccessSSHCommandResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_environment_environment_proto_rawDescGZIP(), []int{9}
+	return file_orbit_v1_environment_environment_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EnvironmentAccessSSHCommandResp) GetEnvironment() *EnvironmentResp {
@@ -854,7 +818,7 @@ type EnvironmentTerminalTicketResp struct {
 
 func (x *EnvironmentTerminalTicketResp) Reset() {
 	*x = EnvironmentTerminalTicketResp{}
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[10]
+	mi := &file_orbit_v1_environment_environment_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +830,7 @@ func (x *EnvironmentTerminalTicketResp) String() string {
 func (*EnvironmentTerminalTicketResp) ProtoMessage() {}
 
 func (x *EnvironmentTerminalTicketResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_environment_environment_proto_msgTypes[10]
+	mi := &file_orbit_v1_environment_environment_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -879,7 +843,7 @@ func (x *EnvironmentTerminalTicketResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvironmentTerminalTicketResp.ProtoReflect.Descriptor instead.
 func (*EnvironmentTerminalTicketResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_environment_environment_proto_rawDescGZIP(), []int{10}
+	return file_orbit_v1_environment_environment_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EnvironmentTerminalTicketResp) GetTicket() string {
@@ -975,8 +939,7 @@ const file_orbit_v1_environment_environment_proto_rawDesc = "" +
 	"\fbind_to_node\x18\x02 \x01(\bR\n" +
 	"bindToNode\x12D\n" +
 	"\x03ssh\x18\x03 \x01(\v2-.orbit.v1.environment.EnvironmentSSHAccessReqH\x00R\x03ssh\x88\x01\x01B\x06\n" +
-	"\x04_ssh\"\x1e\n" +
-	"\x1cEnvironmentAccessActivateReq\"\x95\x02\n" +
+	"\x04_ssh\"\x95\x02\n" +
 	"\x1fEnvironmentAccessSSHCommandResp\x12G\n" +
 	"\venvironment\x18\x01 \x01(\v2%.orbit.v1.environment.EnvironmentRespR\venvironment\x12C\n" +
 	"\x06access\x18\x02 \x01(\v2+.orbit.v1.environment.EnvironmentAccessRespR\x06access\x12\x1d\n" +
@@ -1001,7 +964,7 @@ func file_orbit_v1_environment_environment_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_environment_environment_proto_rawDescData
 }
 
-var file_orbit_v1_environment_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_orbit_v1_environment_environment_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_orbit_v1_environment_environment_proto_goTypes = []any{
 	(*EnvironmentLocalDisplayResp)(nil),     // 0: orbit.v1.environment.EnvironmentLocalDisplayResp
 	(*EnvironmentSSHAccessResp)(nil),        // 1: orbit.v1.environment.EnvironmentSSHAccessResp
@@ -1011,9 +974,8 @@ var file_orbit_v1_environment_environment_proto_goTypes = []any{
 	(*ProjectEnvironmentUpdateReq)(nil),     // 5: orbit.v1.environment.ProjectEnvironmentUpdateReq
 	(*EnvironmentAccessCreateReq)(nil),      // 6: orbit.v1.environment.EnvironmentAccessCreateReq
 	(*EnvironmentAccessUpdateReq)(nil),      // 7: orbit.v1.environment.EnvironmentAccessUpdateReq
-	(*EnvironmentAccessActivateReq)(nil),    // 8: orbit.v1.environment.EnvironmentAccessActivateReq
-	(*EnvironmentAccessSSHCommandResp)(nil), // 9: orbit.v1.environment.EnvironmentAccessSSHCommandResp
-	(*EnvironmentTerminalTicketResp)(nil),   // 10: orbit.v1.environment.EnvironmentTerminalTicketResp
+	(*EnvironmentAccessSSHCommandResp)(nil), // 8: orbit.v1.environment.EnvironmentAccessSSHCommandResp
+	(*EnvironmentTerminalTicketResp)(nil),   // 9: orbit.v1.environment.EnvironmentTerminalTicketResp
 }
 var file_orbit_v1_environment_environment_proto_depIdxs = []int32{
 	1, // 0: orbit.v1.environment.EnvironmentAccessResp.ssh:type_name -> orbit.v1.environment.EnvironmentSSHAccessResp
@@ -1046,7 +1008,7 @@ func file_orbit_v1_environment_environment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_environment_environment_proto_rawDesc), len(file_orbit_v1_environment_environment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

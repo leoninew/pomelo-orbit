@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	orbitmcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/orbit"
 	"github.com/leoninew/pomelo-orbit/internal/config"
@@ -132,7 +133,11 @@ func (a App) Serve(ctx context.Context) error {
 
 	taskRepo := taskrepo.NewRepository(database)
 	server := NewHTTPServer(a.cfg, a.logger, database, taskRepo, nodeId)
-	httpServer := &http.Server{Addr: server.Addr(), Handler: server.Handler()}
+	httpServer := &http.Server{
+		Addr:              server.Addr(),
+		Handler:           server.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
 		WorkerId:      a.cfg.Worker.Id,

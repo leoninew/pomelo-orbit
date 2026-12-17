@@ -3,6 +3,7 @@ package projectrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dbmodel"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var _ repository.ProjectStore = Repository{}
@@ -35,14 +38,7 @@ func (r Repository) Project(ctx context.Context, id string) (model.Project, erro
 	if err != nil {
 		return model.Project{}, fmt.Errorf("load project %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return model.Project{
-		Id:        project.Id,
-		Name:      project.Name,
-		Code:      project.Code,
-		IsActive:  project.IsActive,
-		CreatedAt: project.CreatedAt,
-		UpdatedAt: project.UpdatedAt,
-	}, nil
+	return projectModel(project.Id, project.Name, project.Code, project.IsActive, project.CreatedAt, project.UpdatedAt), nil
 }
 
 func (r Repository) ListProjectsByMember(ctx context.Context, userId string) ([]model.Project, error) {
@@ -52,14 +48,7 @@ func (r Repository) ListProjectsByMember(ctx context.Context, userId string) ([]
 	}
 	projects := make([]model.Project, 0, len(rows))
 	for _, row := range rows {
-		projects = append(projects, model.Project{
-			Id:        row.Id,
-			Name:      row.Name,
-			Code:      row.Code,
-			IsActive:  row.IsActive,
-			CreatedAt: row.CreatedAt,
-			UpdatedAt: row.UpdatedAt,
-		})
+		projects = append(projects, projectModel(row.Id, row.Name, row.Code, row.IsActive, row.CreatedAt, row.UpdatedAt))
 	}
 	return projects, nil
 }
@@ -71,14 +60,7 @@ func (r Repository) ListActiveProjectsByMember(ctx context.Context, userId strin
 	}
 	projects := make([]model.Project, 0, len(rows))
 	for _, row := range rows {
-		projects = append(projects, model.Project{
-			Id:        row.Id,
-			Name:      row.Name,
-			Code:      row.Code,
-			IsActive:  row.IsActive,
-			CreatedAt: row.CreatedAt,
-			UpdatedAt: row.UpdatedAt,
-		})
+		projects = append(projects, projectModel(row.Id, row.Name, row.Code, row.IsActive, row.CreatedAt, row.UpdatedAt))
 	}
 	return projects, nil
 }
@@ -88,14 +70,7 @@ func (r Repository) ProjectByCode(ctx context.Context, code string) (model.Proje
 	if err != nil {
 		return model.Project{}, fmt.Errorf("load project by code %s: %w", code, sqlcommon.TranslateError(err))
 	}
-	return model.Project{
-		Id:        project.Id,
-		Name:      project.Name,
-		Code:      project.Code,
-		IsActive:  project.IsActive,
-		CreatedAt: project.CreatedAt,
-		UpdatedAt: project.UpdatedAt,
-	}, nil
+	return projectModel(project.Id, project.Name, project.Code, project.IsActive, project.CreatedAt, project.UpdatedAt), nil
 }
 
 func (r Repository) IsProjectMember(ctx context.Context, projectId string, userId string) (bool, error) {
@@ -110,37 +85,37 @@ func (r Repository) IsProjectMember(ctx context.Context, projectId string, userI
 }
 
 func (r Repository) CreateProject(ctx context.Context, project model.Project, userId string) error {
-	q := r.q(ctx)
-	if err := q.CreateProject(ctx, projectsqlc.CreateProjectParams{
-		Id:        project.Id,
-		Name:      project.Name,
-		Code:      project.Code,
-		IsActive:  project.IsActive,
-		CreatedAt: project.CreatedAt,
-		UpdatedAt: project.UpdatedAt,
-	}); err != nil {
-		return fmt.Errorf("create project %s: %w", project.Code, err)
-	}
-	if err := q.AddProjectMember(ctx, projectsqlc.AddProjectMemberParams{
-		ProjectId: project.Id,
-		UserId:    userId,
-		CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		return fmt.Errorf("add project creator %s/%s: %w", project.Id, userId, err)
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.CreateProject(txCtx, projectsqlc.CreateProjectParams{
+			Id:        project.Id,
+			Name:      project.Name,
+			Code:      project.Code,
+			IsActive:  project.IsActive,
+			CreatedAt: project.CreatedAt,
+			UpdatedAt: project.UpdatedAt,
+		}); err != nil {
+			return fmt.Errorf("create project %s: %w", project.Code, translateWriteError(err))
+		}
+		if err := q.AddProjectMember(txCtx, projectsqlc.AddProjectMemberParams{
+			ProjectId: project.Id,
+			UserId:    userId,
+			CreatedAt: time.Now().UTC(),
+		}); err != nil {
+			return fmt.Errorf("add project creator %s/%s: %w", project.Id, userId, translateWriteError(err))
+		}
+		return nil
+	})
 }
 
 func (r Repository) UpdateProject(ctx context.Context, project model.Project) error {
 	err := r.q(ctx).UpdateProject(ctx, projectsqlc.UpdateProjectParams{
 		Name:      project.Name,
-		Code:      project.Code,
-		IsActive:  project.IsActive,
 		UpdatedAt: time.Now().UTC(),
 		Id:        project.Id,
 	})
 	if err != nil {
-		return fmt.Errorf("update project %s: %w", project.Id, err)
+		return fmt.Errorf("update project %s: %w", project.Id, translateWriteError(err))
 	}
 	return nil
 }
@@ -244,21 +219,30 @@ func (r Repository) ProjectMembers(ctx context.Context, projectId string) ([]mod
 }
 
 func (r Repository) AddProjectMember(ctx context.Context, projectId string, userId string) error {
-	member, err := r.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return err
-	}
-	if member {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		count, err := q.IsProjectMember(txCtx, projectsqlc.IsProjectMemberParams{
+			ProjectId: projectId,
+			UserId:    userId,
+		})
+		if err != nil {
+			return fmt.Errorf("check project member %s/%s: %w", projectId, userId, err)
+		}
+		if count > 0 {
+			return nil
+		}
+		if err := q.AddProjectMember(txCtx, projectsqlc.AddProjectMemberParams{
+			ProjectId: projectId,
+			UserId:    userId,
+			CreatedAt: time.Now().UTC(),
+		}); err != nil {
+			if isDuplicateViolation(err) {
+				return nil
+			}
+			return fmt.Errorf("add project member %s/%s: %w", projectId, userId, translateWriteError(err))
+		}
 		return nil
-	}
-	if err := r.q(ctx).AddProjectMember(ctx, projectsqlc.AddProjectMemberParams{
-		ProjectId: projectId,
-		UserId:    userId,
-		CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		return fmt.Errorf("add project member %s/%s: %w", projectId, userId, err)
-	}
-	return nil
+	})
 }
 
 func (r Repository) RemoveProjectMember(ctx context.Context, projectId string, userId string) error {
@@ -277,4 +261,36 @@ func (r Repository) RemoveUserFromAllProjects(ctx context.Context, userId string
 		return fmt.Errorf("remove user %s from all projects: %w", userId, err)
 	}
 	return nil
+}
+
+func projectModel(id, name, code string, isActive bool, createdAt, updatedAt time.Time) model.Project {
+	return model.Project{
+		Id:        id,
+		Name:      name,
+		Code:      code,
+		IsActive:  isActive,
+		CreatedAt: createdAt,
+		UpdatedAt: updatedAt,
+	}
+}
+
+func translateWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if isDuplicateViolation(err) {
+		return errors.Join(repository.ErrDuplicate, err)
+	}
+	if sqlcommon.IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrMissingReference, err)
+	}
+	return sqlcommon.TranslateError(err)
+}
+
+func isDuplicateViolation(err error) bool {
+	if sqlcommon.IsUniqueViolation(err) {
+		return true
+	}
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
 }

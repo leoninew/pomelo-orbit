@@ -81,16 +81,6 @@ func (logs *remoteLogStub) Writer(path string) (io.WriteCloser, error) {
 	logs.content[path] = &bytes.Buffer{}
 	return logWriteCloser{logs.content[path]}, nil
 }
-func (logs *remoteLogStub) Read(path string, offset int) ([]byte, int, error) {
-	if logs.content[path] == nil {
-		return nil, offset, nil
-	}
-	content := logs.content[path].Bytes()
-	if offset > len(content) {
-		return nil, offset, nil
-	}
-	return content[offset:], len(content), nil
-}
 
 type remoteRunnerStub struct {
 	stages      []string
@@ -98,11 +88,11 @@ type remoteRunnerStub struct {
 	exitCode    int
 }
 
-func (runner *remoteRunnerStub) Run(_ context.Context, options pipelinerunport.RunOptions) (int, string, error) {
+func (runner *remoteRunnerStub) Run(_ context.Context, options pipelinerunport.RunOptions) (int, error) {
 	runner.stages = append(runner.stages, options.ContainerName)
 	runner.environment = append(runner.environment, options.Environment...)
 	_, _ = io.WriteString(options.LogWriter, "remote stage log\n")
-	return runner.exitCode, "", nil
+	return runner.exitCode, nil
 }
 func (*remoteRunnerStub) RunCommand(context.Context, pipelinerunport.RunOptions, string) (string, error) {
 	return "collected", nil
@@ -130,7 +120,9 @@ func (resources remoteResourcesStub) RuntimeForTarget(_ context.Context, target 
 }
 
 type remoteExecutionStore struct {
-	pipelineExecutionStore
+	repository.CredentialStore
+	repository.PipelineRunStore
+	repository.RegistryArtifactStore
 	outputs           []model.PipelineRunOutput
 	registryArtifacts []model.RegistryArtifact
 	statuses          map[string]string
@@ -178,7 +170,7 @@ func TestWindowsRuntimeExecutesDAGAndStoresRemoteArtifacts(t *testing.T) {
 		"stage-1": {Id: "stage-run-1", StageId: "stage-1", StageName: "build", PipelineRunId: run.Id},
 		"stage-2": {Id: "stage-run-2", StageId: "stage-2", StageName: "check", PipelineRunId: run.Id},
 	}
-	executor := Executor{store: store, workspace: workspace, logStore: logs, runner: runner, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	executor := Executor{credentials: store, pipelineRuns: store, registryArtifacts: store, workspace: workspace, logStore: logs, runner: runner, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	ok, message := executor.Execute(context.Background(), context.Background(), projectId, run,
 		model.Repository{Id: "repo-1", Code: "repository", RepositoryType: model.RepositoryTypeRemoteGit},
 		pipelinevariable.RuntimeVariables{Global: map[string]any{}}, stages, stageRuns)
@@ -201,15 +193,15 @@ func TestWindowsRuntimeExecutesDAGAndStoresRemoteArtifacts(t *testing.T) {
 	if store.statuses["stage-1"] != status.WorkStatusRanToCompletion || store.statuses["stage-2"] != status.WorkStatusRanToCompletion {
 		t.Fatalf("remote stages = %v", store.statuses)
 	}
-	if content, _, _ := logs.Read(workspace.StageLogPath(run.Id, "stage-run-1"), 0); !strings.Contains(string(content), "remote stage log") {
-		t.Fatalf("remote stage log = %q", content)
+	if got := logs.content[workspace.StageLogPath(run.Id, "stage-run-1")]; got == nil || !strings.Contains(got.String(), "remote stage log") {
+		t.Fatalf("remote stage log = %v", got)
 	}
 }
 
 func TestWindowsRuntimeStageFailureStopsDependentStage(t *testing.T) {
 	workspace, logs, runner := &remoteWorkspaceStub{}, &remoteLogStub{}, &remoteRunnerStub{exitCode: 17}
 	store := &remoteExecutionStore{}
-	executor := Executor{store: store, workspace: workspace, logStore: logs, runner: runner, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	executor := Executor{credentials: store, pipelineRuns: store, registryArtifacts: store, workspace: workspace, logStore: logs, runner: runner, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	stages := []model.StageDefinition{{Id: "stage-1", Name: "build", Image: "demo", Script: "false"},
 		{Id: "stage-2", Name: "deploy", Image: "demo", DependsOn: []string{"stage-1"}}}
 	stageRuns := map[string]model.PipelineStageRun{
@@ -229,7 +221,7 @@ func TestWindowsRuntimeSelectionAndSafeRemoteCleanup(t *testing.T) {
 	workspace := &remoteWorkspaceStub{removeError: errors.New("SFTP unavailable")}
 	resources := remoteResourcesStub{workspace: workspace, runner: &remoteRunnerStub{}, logs: &remoteLogStub{}}
 	service := Service{remoteRuntime: resources, targetResolver: directTriggerTargetResolver{target: target},
-		environments: &runTargetEnvironmentStore{target: target}, workspace: directTriggerWorkspace{}}
+		workspace: directTriggerWorkspace{}}
 	runtime, err := (ExecutionService{remoteRuntime: resources}).runtimeForTarget(context.Background(), target)
 	if err != nil || runtime.workspace != workspace || runtime.runner != resources.runner || runtime.writer != resources.logs {
 		t.Fatalf("selected remote runtime=%+v err=%v", runtime, err)
@@ -238,7 +230,8 @@ func TestWindowsRuntimeSelectionAndSafeRemoteCleanup(t *testing.T) {
 	run := model.PipelineRun{Id: "run-1", ProjectId: &projectId, Status: status.WorkStatusRanToCompletion, CreatedAt: time.Now()}
 	applyRunTargetSnapshot(&run, target)
 	record := &pipelineRunDeletionStore{run: run}
-	service.store = stores{project: pipelineRunDeletionProjectStore{}, pipelineRun: record}
+	service.projects = pipelineRunDeletionProjectStore{}
+	service.pipelineRuns = record
 	if err := service.DeletePipelineRun(context.Background(), "user-1", projectId, run.Id); err == nil || !strings.Contains(err.Error(), "SFTP unavailable") {
 		t.Fatalf("cleanup failure error = %v", err)
 	}
@@ -290,7 +283,7 @@ func TestWindowsSSHTriggerRetryAndIncrementalLog(t *testing.T) {
 	logs.content[workspace.StageLogPath(second.Run.Id, "stage-run-1")].WriteString("remote output")
 	logStore := runTargetLogStore{directTriggerPipelineRunStore: &directTriggerPipelineRunStore{run: second.Run},
 		stageRun: model.PipelineStageRun{Id: "stage-run-1", PipelineRunId: second.Run.Id}}
-	service.store.pipelineRun = logStore
+	service.pipelineRuns = logStore
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	initial, err := service.OpenStageLogStream(ctx, "user-1", "project-1", second.Run.Id, "stage-run-1", "")

@@ -28,12 +28,6 @@ WHERE project_id = sqlc.arg(project_id)
 INSERT INTO service (id, project_id, application_id, code, version_id, status, created_at, updated_at)
 VALUES (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(application_id), sqlc.arg(code), sqlc.arg(version_id), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(updated_at));
 
--- name: UpdateService :exec
-UPDATE service
-SET version_id = sqlc.arg(version_id), status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)
-WHERE service.id = sqlc.arg(id)
-  AND project_id = sqlc.arg(project_id);
-
 -- name: UpdateServiceConfiguration :exec
 UPDATE service
 SET version_id = sqlc.arg(version_id), updated_at = sqlc.arg(updated_at)
@@ -43,12 +37,6 @@ WHERE service.id = sqlc.arg(id)
 -- name: UpdateServiceStatus :exec
 UPDATE service
 SET status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id)
-  AND project_id = sqlc.arg(project_id);
-
--- name: UpdateServiceAfterDeploy :exec
-UPDATE service
-SET status = sqlc.arg(status), version_id = sqlc.arg(version_id), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
@@ -137,17 +125,6 @@ WHERE EXISTS (
 UPDATE service_component
 SET entrypoint_json = sqlc.arg(entrypoint_json), command_json = sqlc.arg(command_json), pull_policy = sqlc.arg(pull_policy), restart_policy = sqlc.arg(restart_policy), container_user = sqlc.arg(container_user), group_add_json = sqlc.arg(group_add_json), updated_at = sqlc.arg(updated_at)
 WHERE service_component.id = sqlc.arg(id)
-  AND EXISTS (
-    SELECT 1 FROM service
-    WHERE service.id = service_component.service_id
-      AND service.project_id = sqlc.arg(project_id)
-  );
-
--- name: UpdateServiceComponentSource :exec
-UPDATE service_component
-SET source_version_component_id = sqlc.arg(source_version_component_id), component_name = sqlc.arg(component_name), updated_at = sqlc.arg(updated_at)
-WHERE service_component.id = sqlc.arg(id)
-  AND service_id = sqlc.arg(service_id)
   AND EXISTS (
     SELECT 1 FROM service
     WHERE service.id = service_component.service_id
@@ -306,7 +283,7 @@ WHERE s.project_id = sqlc.arg(project_id)
   );
 
 -- name: ListServicesByProject :many
-SELECT s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.current_deployment_id,
+SELECT sqlc.embed(s),
        a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
        v.label AS version_label
 FROM service s
@@ -330,7 +307,7 @@ ORDER BY s.id DESC
 LIMIT ? OFFSET ?;
 
 -- name: ServiceListItemById :one
-SELECT s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.current_deployment_id,
+SELECT sqlc.embed(s),
        a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
        v.label AS version_label
 FROM service s
@@ -377,7 +354,7 @@ UPDATE service
 SET status = sqlc.arg(status), version_id = COALESCE(sqlc.narg(version_id), version_id), updated_at = sqlc.arg(updated_at)
 WHERE service.id = sqlc.arg(id) AND service.project_id = sqlc.arg(project_id)
   AND service.current_deployment_id = CAST(sqlc.arg(deployment_id) AS CHAR(26))
-  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = sqlc.arg(deployment_id) AND d.service_id = service.id AND d.project_id = service.project_id AND d.status = 'running');
+  AND EXISTS (SELECT 1 FROM deployment d WHERE d.id = sqlc.arg(deployment_id) AND d.service_id = service.id AND d.project_id = service.project_id AND d.status IN (sqlc.arg(running_status), sqlc.arg(fallback_status)));
 
 -- name: ReconcileServiceAfterCancellation :execrows
 UPDATE service SET status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)

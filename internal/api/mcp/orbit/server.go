@@ -22,7 +22,8 @@ func NewServer(deps Dependencies, options SessionOptions) (*mcp.Server, error) {
 	if err := options.validate(); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(deps.ActorUserId) == "" && deps.ActorAuthenticator == nil {
+	deps.ActorUserId = strings.TrimSpace(deps.ActorUserId)
+	if deps.ActorUserId == "" && deps.ActorAuthenticator == nil {
 		return nil, errors.New("mcp actor_user_id or actor authenticator is required")
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "pomelo-orbit-mcp", Version: implementationVersion}, &mcp.ServerOptions{Instructions: orbitInstructions})
@@ -72,6 +73,12 @@ func (c *core) ensureActor(ctx context.Context) error {
 	return nil
 }
 
+func (c *core) actorUserId() string {
+	c.authorizationMu.Lock()
+	defer c.authorizationMu.Unlock()
+	return c.deps.ActorUserId
+}
+
 func authenticationToolError(err error) *mcp.CallToolResult {
 	message := "internal_error: MCP authentication is unavailable"
 	if apperror.IsKind(err, apperror.KindUnauthorized) {
@@ -81,9 +88,6 @@ func authenticationToolError(err error) *mcp.CallToolResult {
 }
 
 func toolError(err error) error {
-	if appErr, ok := apperror.As(err); ok {
-		classification := apperror.Classify(appErr)
-		return fmt.Errorf("%s: %s", classification.Code, classification.Message)
-	}
-	return fmt.Errorf("internal_error: %s", err)
+	classification := apperror.Classify(err)
+	return fmt.Errorf("%s: %s", classification.Code, classification.Message)
 }

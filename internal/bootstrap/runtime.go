@@ -8,7 +8,10 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"time"
 )
+
+const httpShutdownTimeout = 15 * time.Second
 
 type runtimeWorker interface {
 	Run(context.Context) error
@@ -24,7 +27,9 @@ func runHTTPServerAndWorker(ctx context.Context, logger *slog.Logger, addr strin
 	var shutdownOnce sync.Once
 	shutdownHTTP := func() {
 		shutdownOnce.Do(func() {
-			if err := httpServer.Shutdown(context.Background()); err != nil {
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), httpShutdownTimeout)
+			defer shutdownCancel()
+			if err := httpServer.Shutdown(shutdownCtx); err != nil {
 				logger.Error("http server shutdown failed", "error", err)
 			}
 		})

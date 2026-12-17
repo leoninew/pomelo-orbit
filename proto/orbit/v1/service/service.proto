@@ -234,8 +234,6 @@ message ServiceStopReq {
   bool remove_volumes = 1;
 }
 
-message ServiceRestartReq {}
-
 message ServiceStatusCheckPreviewResp {
   string token = 1;
   string observed_at = 2;

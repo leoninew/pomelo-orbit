@@ -106,7 +106,7 @@ func testSSHPipelineApplicationRemoteEndToEnd(t *testing.T, targetName string, p
 		"verify": {Id: "stage-verify", StageId: "verify", StageName: "verify", PipelineRunId: runId},
 	}
 	store := &remoteExecutionStore{}
-	executor := Executor{store: store, workspace: workspace, logStore: logs, runner: container,
+	executor := Executor{credentials: store, pipelineRuns: store, registryArtifacts: store, workspace: workspace, logStore: logs, runner: container,
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil)), executionTimeout: 3 * time.Minute}
 	ok, message := executor.Execute(ctx, ctx, projectId, run,
 		model.Repository{Id: "repository", Code: projectCode, RepositoryType: model.RepositoryTypeRemoteGit,
@@ -127,7 +127,12 @@ func testSSHPipelineApplicationRemoteEndToEnd(t *testing.T, targetName string, p
 		!strings.HasPrefix(store.registryArtifacts[0].LocalImageSha256, "sha256:") {
 		t.Fatalf("remote image artifacts = %+v", store.registryArtifacts)
 	}
-	content, _, err := logs.Read(workspace.StageLogPath(runId, "stage-verify"), 0)
+	reader, err := logs.OpenReader(ctx, workspace.StageLogPath(runId, "stage-verify"))
+	if err != nil {
+		t.Fatalf("open remote DAG log: %v", err)
+	}
+	defer func() { _ = reader.Close() }()
+	content, _, err := reader.Read(ctx, 0, 64*1024)
 	if err != nil || !strings.Contains(string(content), "verified") {
 		t.Fatalf("remote DAG log = %q, err=%v", content, err)
 	}

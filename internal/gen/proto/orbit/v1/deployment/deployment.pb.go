@@ -39,7 +39,6 @@ type DeploymentResp struct {
 	ErrorMessage             *string                `protobuf:"bytes,13,opt,name=error_message,json=errorMessage,proto3,oneof" json:"error_message,omitempty"`
 	IsRollback               bool                   `protobuf:"varint,14,opt,name=is_rollback,json=isRollback,proto3" json:"is_rollback,omitempty"`
 	RollbackFromDeploymentId *string                `protobuf:"bytes,15,opt,name=rollback_from_deployment_id,json=rollbackFromDeploymentId,proto3,oneof" json:"rollback_from_deployment_id,omitempty"`
-	CreatedAt                string                 `protobuf:"bytes,16,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	VersionId                *string                `protobuf:"bytes,17,opt,name=version_id,json=versionId,proto3,oneof" json:"version_id,omitempty"`
 	ServiceId                *string                `protobuf:"bytes,18,opt,name=service_id,json=serviceId,proto3,oneof" json:"service_id,omitempty"`
 	OptionsJson              *string                `protobuf:"bytes,19,opt,name=options_json,json=optionsJson,proto3,oneof" json:"options_json,omitempty"`
@@ -185,13 +184,6 @@ func (x *DeploymentResp) GetIsRollback() bool {
 func (x *DeploymentResp) GetRollbackFromDeploymentId() string {
 	if x != nil && x.RollbackFromDeploymentId != nil {
 		return *x.RollbackFromDeploymentId
-	}
-	return ""
-}
-
-func (x *DeploymentResp) GetCreatedAt() string {
-	if x != nil {
-		return x.CreatedAt
 	}
 	return ""
 }
@@ -441,7 +433,7 @@ var File_orbit_v1_deployment_deployment_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_deployment_deployment_proto_rawDesc = "" +
 	"\n" +
-	"$orbit/v1/deployment/deployment.proto\x12\x13orbit.v1.deployment\"\xc1\a\n" +
+	"$orbit/v1/deployment/deployment.proto\x12\x13orbit.v1.deployment\"\xa2\a\n" +
 	"\x0eDeploymentResp\x120\n" +
 	"\x11working_directory\x18\x14 \x01(\tH\x00R\x10workingDirectory\x88\x01\x01\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\"\n" +
@@ -464,9 +456,7 @@ const file_orbit_v1_deployment_deployment_proto_rawDesc = "" +
 	"\rerror_message\x18\r \x01(\tH\x06R\ferrorMessage\x88\x01\x01\x12\x1f\n" +
 	"\vis_rollback\x18\x0e \x01(\bR\n" +
 	"isRollback\x12B\n" +
-	"\x1brollback_from_deployment_id\x18\x0f \x01(\tH\aR\x18rollbackFromDeploymentId\x88\x01\x01\x12\x1d\n" +
-	"\n" +
-	"created_at\x18\x10 \x01(\tR\tcreatedAt\x12\"\n" +
+	"\x1brollback_from_deployment_id\x18\x0f \x01(\tH\aR\x18rollbackFromDeploymentId\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"version_id\x18\x11 \x01(\tH\bR\tversionId\x88\x01\x01\x12\"\n" +
 	"\n" +

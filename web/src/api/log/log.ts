@@ -1,9 +1,9 @@
 import runtimeConfig from '@/config';
+import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
 import { useAuthStore } from '@/stores/auth';
+import { EventStreamError, EventStreamParser } from '@/utils/event-stream';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
 import { ApiError, toApiError } from '@/utils/request';
-import { EventStreamError, EventStreamParser } from '@/utils/event-stream';
-import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
 
 export interface LogResource {
   projectId: string;
@@ -27,8 +27,9 @@ const EVENT_TYPES = new Set([
 export function logResourceKey(resource: LogResource) {
   return JSON.stringify([
     resource.projectId,
+    resource.kind,
     resource.path,
-    Object.entries(resource.params ?? {}).sort(),
+    Object.entries(resource.params ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   ]);
 }
 
@@ -65,10 +66,12 @@ export async function readLogStream(
   }
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
+    controller.signal.throwIfAborted();
     const response = await fetch(`${runtimeConfig.publicUrl}${resource.path}?${params}`, {
       headers,
       signal: controller.signal,
     });
+    controller.signal.throwIfAborted();
     if (!response.ok) {
       let body: unknown;
       try {
@@ -82,7 +85,9 @@ export async function readLogStream(
       }
       throw error;
     }
-    if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+    if (!response.body || !contentType.includes('text/event-stream')) {
+      await response.body?.cancel().catch(() => undefined);
       throw new ApiError(
         'Invalid log stream response',
         response.status,
@@ -127,6 +132,7 @@ export async function readLogStream(
     reader = response.body.getReader();
     for (;;) {
       const { value, done } = await reader.read();
+      controller.signal.throwIfAborted();
       if (done) {
         parser.feed(decoder.decode());
         parser.finish();
@@ -142,7 +148,7 @@ export async function readLogStream(
     if (error instanceof ApiError) {
       throw error;
     }
-    if (error instanceof EventStreamError && error.message !== 'Incomplete SSE event') {
+    if (error instanceof EventStreamError && error.code !== 'incomplete') {
       throw new ApiError(
         error.message,
         undefined,

@@ -40,4 +40,13 @@ func TestVerifyRejectsEmptyAndTampered(t *testing.T) {
 	if err := Verify(testKey, tampered); err == nil {
 		t.Fatal("expected tampered token error")
 	}
+	if err := Verify(testKey, "   "); err == nil {
+		t.Fatal("expected whitespace token error")
+	}
+	if _, err := Issue(""); err == nil {
+		t.Fatal("expected empty secret error on Issue")
+	}
+	if err := Verify("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", token); err == nil {
+		t.Fatal("expected wrong key error on Verify")
+	}
 }

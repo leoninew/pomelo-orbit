@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/aymanbagabas/go-pty"
@@ -133,6 +134,19 @@ func (s *localTerminal) Output() io.Reader                  { return s.output }
 
 func validTerminalSize(columns, rows int) bool {
 	return columns >= 1 && columns <= 500 && rows >= 1 && rows <= 200
+}
+
+func sanitizedTerminalEnv(env []string) []string {
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		upper := strings.ToUpper(strings.TrimSpace(key))
+		if strings.HasPrefix(upper, "POMELO_ORBIT_") || strings.HasPrefix(upper, "ORBIT_") {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
 }
 
 func (s *localTerminal) Resize(columns, rows int) error {

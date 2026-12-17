@@ -14,7 +14,8 @@ import (
 
 type waitRunStore struct {
 	directTriggerPipelineRunStore
-	statuses []string
+	statuses       []string
+	stageListCalls int
 }
 
 func (store *waitRunStore) PipelineRun(context.Context, string, string) (model.PipelineRun, error) {
@@ -25,15 +26,17 @@ func (store *waitRunStore) PipelineRun(context.Context, string, string) (model.P
 	return model.PipelineRun{Id: "run-1", Status: current, VariablesSnapshot: `[]`}, nil
 }
 
-func (*waitRunStore) ListPipelineStageRuns(context.Context, string, string) ([]model.PipelineStageRun, error) {
+func (store *waitRunStore) ListPipelineStageRuns(context.Context, string, string) ([]model.PipelineStageRun, error) {
+	store.stageListCalls++
 	return []model.PipelineStageRun{{Id: "stage-1"}}, nil
 }
 
 func waitTestService(statuses ...string) Service {
-	return Service{store: stores{
-		project: directTriggerProjectStore{}, pipelineRun: &waitRunStore{statuses: statuses},
-		pipeline: &runTargetPipelineStore{snapshot: model.PipelineSnapshot{StagesSnapshot: `[]`}},
-	}}
+	return Service{
+		projects:     directTriggerProjectStore{},
+		pipelineRuns: &waitRunStore{statuses: statuses},
+		pipelines:    &runTargetPipelineStore{snapshot: model.PipelineSnapshot{StagesSnapshot: `[]`}},
+	}
 }
 
 func TestWaitPipelineRunReturnsTerminalDetail(t *testing.T) {

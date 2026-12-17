@@ -12,7 +12,7 @@ WHERE project_id = sqlc.arg(project_id)
     OR target_url LIKE sqlc.narg(search_pattern));
 
 -- name: ListRoutes :many
-SELECT route.*, service.code AS service_code
+SELECT sqlc.embed(route), service.code AS service_code
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.project_id = sqlc.arg(project_id)
@@ -28,33 +28,33 @@ ORDER BY route.id DESC
 LIMIT ? OFFSET ?;
 
 -- name: RouteViewById :one
-SELECT route.*, service.code AS service_code
+SELECT sqlc.embed(route), service.code AS service_code
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.id = sqlc.arg(id)
   AND route.project_id = sqlc.arg(project_id);
 
 -- name: ListAllRoutes :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT *
 FROM route
 WHERE project_id = sqlc.arg(project_id)
 ORDER BY id DESC;
 
 -- name: ListEnabledRoutesByProjectId :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT *
 FROM route
 WHERE project_id = sqlc.arg(project_id)
   AND enabled = sqlc.arg(enabled)
 ORDER BY name ASC, id ASC;
 
 -- name: RouteById :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT *
 FROM route
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
 -- name: RouteByProjectIdAndDomain :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT *
 FROM route
 WHERE project_id = sqlc.arg(project_id)
   AND domain = sqlc.arg(domain);

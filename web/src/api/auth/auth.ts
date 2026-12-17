@@ -2,12 +2,12 @@ import type {
   CSRFTokenResp,
   GoogleCallbackReq,
   GoogleCallbackResp,
-  MCPAccessTokenResp,
-  MCPAccessTokenCreateReq,
-  MCPAccessTokenListResp,
   LoginHistoryPaginatedResp,
   LoginReq,
   LogoutReq,
+  MCPAccessTokenCreateReq,
+  MCPAccessTokenListResp,
+  MCPAccessTokenResp,
   PasswordChangeReq,
   TokenResp,
   TurnstileConfigResp,
@@ -15,61 +15,58 @@ import type {
 } from '@/gen/proto/orbit/v1/auth/auth';
 import request from '@/utils/request';
 
-// 认证相关 API
 export const authApi = {
-  // 获取 CSRF Token
-  getCsrfToken(): Promise<CSRFTokenResp> {
-    return request.get('/api/auth/csrf-token');
+  getCsrfToken(signal?: AbortSignal): Promise<CSRFTokenResp> {
+    return request.get('/api/auth/csrf-token', { signal });
   },
 
-  // 获取 Turnstile 配置
-  getTurnstileConfig(): Promise<TurnstileConfigResp> {
-    return request.get('/api/auth/turnstile-config');
+  getTurnstileConfig(signal?: AbortSignal): Promise<TurnstileConfigResp> {
+    return request.get('/api/auth/turnstile-config', { signal });
   },
 
-  // 登录
-  login(data: LoginReq): Promise<TokenResp> {
-    return request.post('/api/auth/login', data);
+  login(data: LoginReq, signal?: AbortSignal): Promise<TokenResp> {
+    return request.post('/api/auth/login', data, { signal });
   },
 
-  // 登出
-  logout(data: LogoutReq): Promise<void> {
-    return request.post('/api/auth/logout', data);
+  logout(data: LogoutReq, signal?: AbortSignal): Promise<void> {
+    return request.post('/api/auth/logout', data, { signal });
   },
 
-  // 获取当前用户信息
-  getCurrentUser(): Promise<UserInfoResp> {
-    return request.get('/api/auth/me');
+  getCurrentUser(signal?: AbortSignal): Promise<UserInfoResp> {
+    return request.get('/api/auth/me', { signal });
   },
 
-  // 修改密码
-  changePassword(data: PasswordChangeReq): Promise<void> {
-    return request.put('/api/auth/password', data);
+  changePassword(data: PasswordChangeReq, signal?: AbortSignal): Promise<void> {
+    return request.put('/api/auth/password', data, { signal });
   },
 
-  // 获取登录历史
-  listLoginHistory(params?: {
-    page?: number;
-    per_page?: number;
-    search?: string;
-  }): Promise<LoginHistoryPaginatedResp> {
-    return request.get('/api/auth/login-history', { params });
+  listLoginHistory(
+    params?: {
+      page?: number;
+      per_page?: number;
+      search?: string;
+    },
+    signal?: AbortSignal
+  ): Promise<LoginHistoryPaginatedResp> {
+    return request.get('/api/auth/login-history', { params, signal });
   },
 
-  listMcpAccessTokens(): Promise<MCPAccessTokenListResp> {
-    return request.get('/api/auth/mcp-access-token');
+  listMcpAccessTokens(signal?: AbortSignal): Promise<MCPAccessTokenListResp> {
+    return request.get('/api/auth/mcp-access-token', { signal });
   },
 
-  createMcpAccessToken(data: MCPAccessTokenCreateReq): Promise<MCPAccessTokenResp> {
-    return request.post('/api/auth/mcp-access-token', data);
+  createMcpAccessToken(
+    data: MCPAccessTokenCreateReq,
+    signal?: AbortSignal
+  ): Promise<MCPAccessTokenResp> {
+    return request.post('/api/auth/mcp-access-token', data, { signal });
   },
 
-  revokeMcpAccessToken(id: string): Promise<void> {
-    return request.delete(`/api/auth/mcp-access-token/${id}`);
+  revokeMcpAccessToken(id: string, signal?: AbortSignal): Promise<void> {
+    return request.delete(`/api/auth/mcp-access-token/${encodeURIComponent(id)}`, { signal });
   },
 
-  // Google OAuth 回调
-  googleCallback(data: GoogleCallbackReq): Promise<GoogleCallbackResp> {
-    return request.post('/api/auth/google/callback', data, { withCredentials: true });
+  googleCallback(data: GoogleCallbackReq, signal?: AbortSignal): Promise<GoogleCallbackResp> {
+    return request.post('/api/auth/google/callback', data, { withCredentials: true, signal });
   },
 };

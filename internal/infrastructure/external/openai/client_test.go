@@ -179,3 +179,130 @@ func TestCompleteStreamRequiresConfiguration(t *testing.T) {
 		t.Fatalf("error = %v, want unavailable", err)
 	}
 }
+
+func TestCompleteStreamOmitsEmptyToolsAndNormalizesEmptyToolArguments(t *testing.T) {
+	var rawRequest map[string]any
+	client := completionTestClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		if err := json.NewDecoder(request.Body).Decode(&rawRequest); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		writer.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_0\",\"function\":{\"name\":\"ping\",\"arguments\":\"   \"}}]}}]}\n\ndata: [DONE]\n\n")
+	})
+
+	result, err := client.CompleteStream(t.Context(), port.CompletionRequest{
+		Messages: []port.Message{{Role: "user", Content: "ping"}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("CompleteStream() error = %v", err)
+	}
+	if _, exists := rawRequest["tools"]; exists {
+		t.Fatalf("empty tools must be omitted from request payload: %#v", rawRequest)
+	}
+	if _, exists := rawRequest["tool_choice"]; exists {
+		t.Fatalf("tool_choice must be omitted when tools are empty: %#v", rawRequest)
+	}
+	if len(result.ToolCalls) != 1 || string(result.ToolCalls[0].Arguments) != "{}" {
+		t.Fatalf("normalized tool call = %+v, want {}", result.ToolCalls)
+	}
+}
+
+func TestCompleteStreamHeaderTimeoutMapsToRequestTimeoutAndAllowsLongHealthyStream(t *testing.T) {
+	t.Run("response header timeout maps to request_timeout", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			select {
+			case <-time.After(500 * time.Millisecond):
+			case <-request.Context().Done():
+			}
+		}))
+		defer server.Close()
+
+		client := New(config.LLMConfig{BaseUrl: server.URL + "/v1", ApiKey: "key", Model: "model", Timeout: 80 * time.Millisecond})
+		_, err := client.CompleteStream(t.Context(), port.CompletionRequest{Messages: []port.Message{{Role: "user", Content: "hi"}}}, nil)
+		if !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("err = %v, want unavailable", err)
+		}
+		if classification := apperror.Classify(err); classification.Code != "request_timeout" {
+			t.Fatalf("classification = %+v, want request_timeout", classification)
+		}
+	})
+
+	t.Run("long healthy stream exceeding Timeout still completes", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "text/event-stream")
+			writer.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"part1 \"}}]}\n\n")
+			_ = http.NewResponseController(writer).Flush()
+			time.Sleep(160 * time.Millisecond)
+			_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"part2\"}}]}\n\ndata: [DONE]\n\n")
+		}))
+		defer server.Close()
+
+		client := New(config.LLMConfig{BaseUrl: server.URL + "/v1", ApiKey: "key", Model: "model", Timeout: 80 * time.Millisecond})
+		result, err := client.CompleteStream(t.Context(), port.CompletionRequest{Messages: []port.Message{{Role: "user", Content: "hi"}}}, nil)
+		if err != nil || result.Content != "part1 part2" {
+			t.Fatalf("long stream result = %+v, err = %v", result, err)
+		}
+	})
+}
+
+func TestCompleteStreamSanitizesUpstreamErrorsAndEnforcesSizeLimits(t *testing.T) {
+	t.Run("stream error event hides upstream details in public message", func(t *testing.T) {
+		client := completionTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(writer, "data: {\"error\":{\"message\":\"secret internal upstream trace\"}}\n\ndata: [DONE]\n\n")
+		})
+		_, err := client.CompleteStream(t.Context(), port.CompletionRequest{}, nil)
+		if !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("err = %v, want unavailable", err)
+		}
+		if classification := apperror.Classify(err); strings.Contains(classification.Message, "secret internal upstream trace") || classification.Message != "AI assistant provider reported a stream error" {
+			t.Fatalf("classification leaked upstream message: %+v", classification)
+		}
+		if !strings.Contains(err.Error(), "secret internal upstream trace") {
+			t.Fatalf("expected server-side cause to preserve diagnostic detail: %v", err)
+		}
+	})
+
+	t.Run("non 2xx error hides upstream body in public message", func(t *testing.T) {
+		client := completionTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusBadGateway)
+			_, _ = io.WriteString(writer, `{"error":{"message":"upstream key invalid"}}`)
+		})
+		_, err := client.CompleteStream(t.Context(), port.CompletionRequest{}, nil)
+		if !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("err = %v, want unavailable", err)
+		}
+		if classification := apperror.Classify(err); strings.Contains(classification.Message, "upstream key invalid") || classification.Message != "AI assistant provider rejected the request" {
+			t.Fatalf("classification leaked upstream body: %+v", classification)
+		}
+		if !strings.Contains(err.Error(), "status 502") {
+			t.Fatalf("expected server-side cause to retain status snippet: %v", err)
+		}
+	})
+
+	t.Run("oversized SSE line rejected", func(t *testing.T) {
+		client := completionTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"content\":\""+strings.Repeat("x", 2048)+"\"}}]}\n\ndata: [DONE]\n\n")
+		})
+		client.maxLineBytes = 512
+		if _, err := client.CompleteStream(t.Context(), port.CompletionRequest{}, nil); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("oversized line err = %v, want unavailable", err)
+		}
+	})
+
+	t.Run("oversized total stream rejected", func(t *testing.T) {
+		client := completionTestClient(t, func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Type", "text/event-stream")
+			for range 10 {
+				_, _ = io.WriteString(writer, "data: {\"choices\":[{\"delta\":{\"content\":\"0123456789\"}}]}\n\n")
+			}
+			_, _ = io.WriteString(writer, "data: [DONE]\n\n")
+		})
+		client.maxStreamBytes = 128
+		if _, err := client.CompleteStream(t.Context(), port.CompletionRequest{}, nil); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("oversized stream err = %v, want unavailable", err)
+		}
+	})
+}

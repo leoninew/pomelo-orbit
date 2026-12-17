@@ -7,16 +7,31 @@ vi.mock('@/utils/request', () => ({
 }));
 
 describe('DNS API project scope', () => {
-  beforeEach(() => vi.clearAllMocks());
-  it('sends the current project, Zone and pagination when listing filtered records', async () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it('lists zones with optional AbortSignal and omits signal key when unset', async () => {
+    await dnsApi.zones('project-1');
+    expect(request.get).toHaveBeenCalledWith('/api/dns/zone', {
+      params: { project_id: 'project-1' },
+    });
+
+    const controller = new AbortController();
+    await dnsApi.zones('project-1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/dns/zone', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+  });
+
+  it('sends the current project, encoded Zone, pagination, and optional signal when listing records', async () => {
     await dnsApi.records('project-1', 'zone-1', 'CNAME', 2, 20, 'api');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
       params: { project_id: 'project-1', type: 'CNAME', page: 2, per_page: 20, search: 'api' },
     });
-  });
-  it('omits type when listing all records', async () => {
-    await dnsApi.records('project-1', 'zone-1', '', 1, 20, '');
-    expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
+
+    const controller = new AbortController();
+    await dnsApi.records('project-1', 'zone/a b', '', 1, 20, '', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/dns/zone/zone%2Fa%20b/record', {
       params: {
         project_id: 'project-1',
         type: undefined,
@@ -24,26 +39,43 @@ describe('DNS API project scope', () => {
         per_page: 20,
         search: undefined,
       },
+      signal: controller.signal,
     });
   });
-  it('creates an A record for the selected project and Zone', async () => {
+
+  it('creates an A record with encoded Zone and optional signal', async () => {
     const input = { name: '@', type: 'A', content: '192.0.2.1', ttl: 1, proxied: false };
     await dnsApi.create('project-1', 'zone-1', input);
     expect(request.post).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', input, {
       params: { project_id: 'project-1' },
     });
-  });
-  it('deletes the selected record in the current project and Zone', async () => {
-    await dnsApi.delete('project-1', 'zone-1', 'record-1');
-    expect(request.delete).toHaveBeenCalledWith('/api/dns/zone/zone-1/record/record-1', {
+
+    const controller = new AbortController();
+    await dnsApi.create('project-1', 'zone/1#a', input, controller.signal);
+    expect(request.post).toHaveBeenLastCalledWith('/api/dns/zone/zone%2F1%23a/record', input, {
       params: { project_id: 'project-1' },
+      signal: controller.signal,
     });
   });
-  it('preserves explicit false when turning proxying off', async () => {
-    const input = { content: '192.0.2.2', ttl: 300, proxied: false };
-    await dnsApi.update('project-1', 'zone-1', 'record-1', input);
-    expect(request.put).toHaveBeenCalledWith('/api/dns/zone/zone-1/record/record-1', input, {
+
+  it('deletes and updates records with encoded Zone/record IDs, explicit false proxied, and optional signal', async () => {
+    const controller = new AbortController();
+    await dnsApi.delete('project-1', 'zone/1', 'rec/1?x=2', controller.signal);
+    expect(request.delete).toHaveBeenCalledWith('/api/dns/zone/zone%2F1/record/rec%2F1%3Fx%3D2', {
       params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+
+    const input = { content: '192.0.2.2', ttl: 300, proxied: false };
+    await dnsApi.update('project-1', 'zone/1', 'rec/2#b', input);
+    expect(request.put).toHaveBeenCalledWith('/api/dns/zone/zone%2F1/record/rec%2F2%23b', input, {
+      params: { project_id: 'project-1' },
+    });
+
+    await dnsApi.update('project-1', 'zone-1', 'record-1', input, controller.signal);
+    expect(request.put).toHaveBeenLastCalledWith('/api/dns/zone/zone-1/record/record-1', input, {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
     });
   });
 });

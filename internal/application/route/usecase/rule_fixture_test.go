@@ -16,17 +16,21 @@ type routeRuleFacts struct {
 	repository.ServiceStore
 	repository.RouteStore
 	repository.GatewayStore
-	routes          map[string]model.Route
-	services        map[string]model.Service
-	applications    map[string]model.Application
-	versions        map[string]model.Version
-	versionComps    map[string][]model.VersionComponent
-	serviceComps    map[string][]model.ServiceComponent
-	gateway         model.GatewayConfig
-	gatewayMissing  bool
-	updates         int
-	baselineUpdates int
-	staleOnUpdate   bool
+	routes                     map[string]model.Route
+	services                   map[string]model.Service
+	applications               map[string]model.Application
+	versions                   map[string]model.Version
+	versionComps               map[string][]model.VersionComponent
+	serviceComps               map[string][]model.ServiceComponent
+	gateway                    model.GatewayConfig
+	gatewayMissing             bool
+	gatewayErr                 error
+	gatewayReads               int
+	membershipChecks           int
+	listServicesByProjectCalls int
+	updates                    int
+	baselineUpdates            int
+	staleOnUpdate              bool
 }
 
 func newRouteRuleService(names ...string) (Service, *recordingRoutePublisher, *recordingTraefikClient, *routeRuleFacts) {
@@ -57,11 +61,16 @@ func (*routeRuleFacts) Project(_ context.Context, projectId string) (model.Proje
 	return model.Project{Id: projectId, Code: "route-project"}, nil
 }
 
-func (*routeRuleFacts) IsProjectMember(_ context.Context, projectId, userId string) (bool, error) {
+func (f *routeRuleFacts) IsProjectMember(_ context.Context, projectId, userId string) (bool, error) {
+	f.membershipChecks++
 	return projectId == routeTestProjectId && userId == routeTestUserId, nil
 }
 
 func (f *routeRuleFacts) GatewayConfigByProject(context.Context, string) (model.GatewayConfig, error) {
+	f.gatewayReads++
+	if f.gatewayErr != nil {
+		return model.GatewayConfig{}, f.gatewayErr
+	}
 	if f.gatewayMissing {
 		return model.GatewayConfig{}, repository.ErrNotFound
 	}
@@ -78,6 +87,17 @@ func (f *routeRuleFacts) Route(_ context.Context, _ string, id string) (model.Ro
 func (f *routeRuleFacts) RouteView(ctx context.Context, projectId, id string) (model.RouteView, error) {
 	route, err := f.Route(ctx, projectId, id)
 	return model.RouteView{Route: route}, err
+}
+
+func (f *routeRuleFacts) ListRoutes(_ context.Context, _ string, page, perPage int, _ string, enabled *bool) (repository.Page[model.RouteView], error) {
+	var items []model.RouteView
+	for _, route := range f.routes {
+		if enabled != nil && route.Enabled != *enabled {
+			continue
+		}
+		items = append(items, model.RouteView{Route: route})
+	}
+	return repository.Page[model.RouteView]{Items: items, Total: len(items), Page: page, PerPage: perPage}, nil
 }
 
 func (f *routeRuleFacts) ListAllRoutes(context.Context, string) ([]model.Route, error) {
@@ -181,20 +201,31 @@ func (f *routeRuleFacts) ServiceComponentsByService(_ context.Context, _ string,
 	return f.serviceComps[serviceId], nil
 }
 
-func (f *routeRuleFacts) ListApplications(context.Context, string, int, int, string, string) (repository.Page[model.Application], error) {
-	items := make([]model.Application, 0, len(f.applications))
-	for _, app := range f.applications {
-		items = append(items, app)
-	}
-	return repository.Page[model.Application]{Items: items, Total: len(items)}, nil
-}
-
-func (f *routeRuleFacts) ListServicesByApplication(_ context.Context, _ string, appId string) ([]model.Service, error) {
-	var items []model.Service
+func (f *routeRuleFacts) ListServicesByProject(_ context.Context, _ string, applicationId, statusFilter, _ string, page, perPage int) (repository.Page[model.ServiceListItem], error) {
+	f.listServicesByProjectCalls++
+	var matched []model.ServiceListItem
 	for _, svc := range f.services {
-		if svc.ApplicationId == appId {
-			items = append(items, svc)
+		if applicationId != "" && svc.ApplicationId != applicationId {
+			continue
 		}
+		if statusFilter != "" && svc.Status != statusFilter {
+			continue
+		}
+		matched = append(matched, model.ServiceListItem{
+			Id:              svc.Id,
+			ProjectId:       svc.ProjectId,
+			ApplicationId:   svc.ApplicationId,
+			Code:            svc.Code,
+			VersionId:       svc.VersionId,
+			Status:          svc.Status,
+			ApplicationCode: f.applications[svc.ApplicationId].Code,
+		})
 	}
-	return items, nil
+	page, perPage = repository.NormalizePage(page, perPage)
+	start := (page - 1) * perPage
+	if start >= len(matched) {
+		return repository.Page[model.ServiceListItem]{Items: nil, Total: len(matched), Page: page, PerPage: perPage}, nil
+	}
+	end := min(start+perPage, len(matched))
+	return repository.Page[model.ServiceListItem]{Items: matched[start:end], Total: len(matched), Page: page, PerPage: perPage}, nil
 }

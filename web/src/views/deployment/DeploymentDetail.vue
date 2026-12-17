@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full min-h-0 flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" title="部署详情" />
+      <DetailPageHeader :items="[]" :title="t('deployment.detail.title')" />
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="deployment && !isCompleteDeployment"
@@ -16,15 +16,17 @@
         </button>
         <button
           v-if="isCancelable"
+          type="button"
           class="app-button-danger"
           :disabled="isCancelling"
           @click="openCancelDialog"
         >
           <X class="size-4" />
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button
           v-if="deployment && isCompleteDeployment"
+          type="button"
           class="app-button-danger"
           :disabled="isDeleting"
           @click="openDeleteDialog"
@@ -40,59 +42,55 @@
         >
           {{ t('assistant.investigateWithAI') }}
         </button>
-        <button class="app-button" @click="goBack">
+        <button type="button" class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ backButtonText }}
         </button>
       </div>
     </div>
 
-    <AppLoadingState v-if="status === 'loading'" size="section" />
+    <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
 
     <div v-else-if="deployment" class="flex min-h-0 flex-1 flex-col gap-4">
-      <DetailInfoCard class="shrink-0" title="部署概况">
+      <DetailInfoCard class="shrink-0" :title="t('deployment.detail.sections.overview')">
         <dl class="app-detail-info-grid">
           <div>
-            <dt>部署 ID</dt>
+            <dt>{{ t('deployment.fields.deploymentId') }}</dt>
             <dd class="break-all">{{ deploymentId }}</dd>
           </div>
           <div>
             <dt>{{ t('deployment.fields.service') }}</dt>
             <dd v-if="deployment.service_id">
               <router-link :to="`/service/${deployment.service_id}`" class="app-link">
-                {{ deploymentServiceLabel }}
+                {{ serviceLabel }}
               </router-link>
             </dd>
             <dd v-else class="text-muted-foreground">-</dd>
           </div>
           <div>
-            <dt>状态</dt>
+            <dt>{{ t('common.status') }}</dt>
             <dd>
               <AppBadge variant="status" :tone="deploymentStatusTone">
                 {{ deployment.status }}
               </AppBadge>
             </dd>
           </div>
-          <div>
-            <dt>创建时间</dt>
-            <dd class="text-muted-foreground">{{ formatTime(deployment.created_at) }}</dd>
-          </div>
           <div v-if="deployment.started_at">
-            <dt>开始时间</dt>
+            <dt>{{ t('deployment.fields.startTime') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(deployment.started_at) }}</dd>
           </div>
           <div v-if="deployment.finished_at">
-            <dt>完成时间</dt>
+            <dt>{{ t('deployment.fields.finishTime') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(deployment.finished_at) }}</dd>
           </div>
           <div v-if="deployment.started_at && deployment.finished_at">
-            <dt>耗时</dt>
+            <dt>{{ t('deployment.fields.duration') }}</dt>
             <dd class="text-muted-foreground">
               {{ formatDuration(deployment.started_at, deployment.finished_at) }}
             </dd>
           </div>
           <div v-if="deployment.error_message" class="sm:col-span-2">
-            <dt>错误信息</dt>
+            <dt>{{ t('deployment.fields.errorMessage') }}</dt>
             <dd class="text-destructive">
               <pre class="app-code-content whitespace-pre-wrap break-words">{{
                 deployment.error_message
@@ -102,24 +100,24 @@
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard class="shrink-0" title="执行配置">
+      <DetailInfoCard class="shrink-0" :title="t('deployment.detail.sections.executionConfig')">
         <dl class="app-detail-info-grid">
           <div>
-            <dt>操作类型</dt>
+            <dt>{{ t('deployment.fields.operationType') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ deployment.operation_type }}</AppBadge>
             </dd>
           </div>
           <div>
-            <dt>触发方式</dt>
+            <dt>{{ t('deployment.fields.triggerType') }}</dt>
             <dd>
               <AppBadge variant="pill">{{ deployment.trigger_type }}</AppBadge>
             </dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>执行命令</dt>
+            <dt>{{ t('deployment.fields.commandText') }}</dt>
             <dd class="break-all">
-              {{ deployment.command_text || '未记录' }}
+              {{ deployment.command_text || t('deployment.detail.unrecorded') }}
             </dd>
           </div>
           <div v-if="deploymentPullPolicy">
@@ -129,7 +127,10 @@
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard class="flex min-h-[360px] min-w-0 flex-1 flex-col" title="操作日志">
+      <DetailInfoCard
+        class="flex min-h-[360px] min-w-0 flex-1 flex-col"
+        :title="t('deployment.detail.sections.operationLogs')"
+      >
         <template #actions>
           <LogActions
             :state="operationLogState"
@@ -157,73 +158,37 @@
       :state="containerLogState"
     />
 
-    <AppDialog
-      v-model:open="isCancelDialogOpen"
-      :title="t('deployment.dialog.confirmCancel')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{
-          t('deployment.dialog.cancelConfirm', {
-            name: deploymentServiceLabel || t('deployment.dialog.currentService'),
-          })
-        }}
-      </p>
-      <p v-if="cancelSubmitError" class="app-field-error mt-3" role="alert">
-        {{ cancelSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="isCancelling"
-          :confirm-label="t('common.confirm')"
-          variant="destructive"
-          @cancel="isCancelDialogOpen = false"
-          @confirm="handleCancel"
-        />
-      </template>
-    </AppDialog>
-
-    <AppDialog
-      v-model:open="isDeleteDialogOpen"
-      :title="t('deployment.dialog.confirmDelete')"
-      width-class="w-[min(420px,calc(100vw-32px))]"
-    >
-      <p class="text-sm text-foreground">
-        {{ t('deployment.dialog.deleteConfirm', { id: deploymentId }) }}
-      </p>
-      <p v-if="deleteSubmitError" class="app-field-error mt-3" role="alert">
-        {{ deleteSubmitError }}
-      </p>
-      <template #footer>
-        <AppDialogActions
-          :busy="isDeleting"
-          :confirm-label="t('common.delete')"
-          variant="destructive"
-          @cancel="closeDeleteDialog"
-          @confirm="handleDelete"
-        />
-      </template>
-    </AppDialog>
+    <DeploymentActionDialogs
+      :cancel-open="isCancelDialogOpen"
+      :delete-open="isDeleteDialogOpen"
+      :deployment-id="deploymentId"
+      :service-label="serviceLabel"
+      :is-cancelling="isCancelling"
+      :is-deleting="isDeleting"
+      :cancel-error="cancelSubmitError"
+      :delete-error="deleteSubmitError"
+      @update:cancel-open="handleCancelDialogOpenChange"
+      @update:delete-open="handleDeleteDialogOpenChange"
+      @confirm-cancel="handleCancel"
+      @confirm-delete="handleDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ArrowLeft, Loader2, ScrollText, Trash2, X } from '@lucide/vue';
-  import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { deploymentApi } from '@/api/deployment/deployment';
-  import AppBadge from '@/components/ui/AppBadge.vue';
-  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
-  import AppDialog from '@/components/ui/AppDialog.vue';
-  import AppDialogActions from '@/components/ui/AppDialogActions.vue';
-  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
-  import LogView from '@/components/log/LogView.vue';
   import LogActions from '@/components/log/LogActions.vue';
   import LogDrawer from '@/components/log/LogDrawer.vue';
+  import LogView from '@/components/log/LogView.vue';
+  import AppBadge from '@/components/ui/AppBadge.vue';
+  import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
+  import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import { provideLogStreamCache, useLogStream } from '@/composables/useLogStream';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
@@ -231,6 +196,12 @@
   import { useProjectStore } from '@/stores/project';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
+  import DeploymentActionDialogs from './components/DeploymentActionDialogs.vue';
+  import {
+    deploymentServiceLabel,
+    isTerminalDeploymentRefreshError,
+    parseDeploymentPullPolicy,
+  } from './deploymentDetail';
 
   const route = useRoute();
   const router = useRouter();
@@ -240,31 +211,18 @@
   const authStore = useAuthStore();
   const canReadAssistant = computed(() => authStore.hasPermission(PERMISSIONS.DIALOGUE_READ));
   const projectStore = useProjectStore();
-  const { status, execute } = useStatusAsync();
-  const { loading: isCancelling, execute: executeCancel } = useStatusAsync();
-  const { loading: isDeleting, execute: executeDelete } = useStatusAsync();
+
+  const loadStatus = ref<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const isCancelling = ref(false);
+  const isDeleting = ref(false);
 
   const deployment = ref<DeploymentResp>();
-  const deploymentPullPolicy = computed(() => {
-    if (!deployment.value?.options_json) {
-      return undefined;
-    }
-    try {
-      const options = JSON.parse(deployment.value.options_json) as { pull_policy?: string } | null;
-      return typeof options?.pull_policy === 'string' ? options.pull_policy : undefined;
-    } catch {
-      return undefined;
-    }
-  });
+  const deploymentPullPolicy = computed(() =>
+    parseDeploymentPullPolicy(deployment.value?.options_json)
+  );
+  const serviceLabel = computed(() => deploymentServiceLabel(deployment.value));
   const isContainerLogDrawerOpen = ref(false);
   const operationLogView = ref<InstanceType<typeof LogView>>();
-  const deploymentServiceLabel = computed(
-    () =>
-      deployment.value?.application_name ||
-      deployment.value?.application_id ||
-      deployment.value?.service_id ||
-      ''
-  );
   const logCache = provideLogStreamCache(
     () => `${projectStore.activeProjectId}:${deploymentId.value}`
   );
@@ -296,25 +254,22 @@
   const isDeleteDialogOpen = ref(false);
   const deleteSubmitError = ref('');
   const isAutoRefreshing = ref(false);
+
   let refreshAbort: AbortController | null = null;
   let refreshGeneration = 0;
-
-  function selectedProjectId() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      throw new Error(t('application.toast.selectProjectRequired'));
-    }
-    return projectId;
-  }
+  let loadRequestSeq = 0;
+  let cancelRequestSeq = 0;
+  let deleteRequestSeq = 0;
+  let active = true;
 
   const backButtonText = computed(() => {
     if (route.query.from === 'application') {
-      return '返回应用';
+      return t('deployment.detail.backToApplication');
     }
     if (route.query.from === 'versions') {
-      return '返回版本';
+      return t('deployment.detail.backToVersions');
     }
-    return '返回';
+    return t('common.back');
   });
 
   function investigateDeployment(currentDeployment: DeploymentResp) {
@@ -325,7 +280,7 @@
         readonly: '1',
         prompt: t('assistant.investigateDeploymentPrompt', {
           deploymentId: currentDeployment.id,
-          serviceName: deploymentServiceLabel.value,
+          serviceName: serviceLabel.value,
           status: currentDeployment.status,
         }),
       },
@@ -334,29 +289,40 @@
 
   function goBack() {
     if (route.query.from === 'application' && deployment.value?.application_id) {
-      router.push(`/application/${deployment.value.application_id}`);
+      void router.push(`/application/${deployment.value.application_id}`);
       return;
     }
     if (route.query.from === 'versions' && deployment.value?.application_id) {
-      router.push({
+      void router.push({
         path: '/versions',
         query: { application_id: deployment.value.application_id },
       });
       return;
     }
-    router.push('/deployments');
+    void router.push('/deployments');
   }
 
   const deploymentStatusTone = computed(() =>
     deployment.value ? statusTone(deployment.value.status) : 'default'
   );
-
   const isCompleteDeployment = computed(() => isComplete(deployment.value?.status ?? ''));
   const isCancelable = computed(() =>
     deployment.value ? !isComplete(deployment.value.status) : false
   );
-  function isCurrentRefresh(generation: number, signal: AbortSignal) {
-    return !signal.aborted && generation === refreshGeneration;
+
+  function isCurrentRefresh(
+    generation: number,
+    signal: AbortSignal,
+    boundProjectId: string,
+    boundDeploymentId: string
+  ) {
+    return (
+      active &&
+      !signal.aborted &&
+      generation === refreshGeneration &&
+      projectStore.activeProjectId === boundProjectId &&
+      deploymentId.value === boundDeploymentId
+    );
   }
 
   function stopAutoRefresh() {
@@ -367,7 +333,16 @@
   }
 
   function startAutoRefresh() {
-    if (isAutoRefreshing.value || !deployment.value || isCompleteDeployment.value) {
+    const boundProjectId = projectStore.activeProjectId;
+    const boundDeploymentId = deploymentId.value;
+    if (
+      !active ||
+      !boundProjectId ||
+      !boundDeploymentId ||
+      isAutoRefreshing.value ||
+      !deployment.value ||
+      isCompleteDeployment.value
+    ) {
       return;
     }
     const generation = ++refreshGeneration;
@@ -376,25 +351,31 @@
     refreshAbort = controller;
     isAutoRefreshing.value = true;
     void (async () => {
-      while (isCurrentRefresh(generation, signal)) {
+      while (isCurrentRefresh(generation, signal, boundProjectId, boundDeploymentId)) {
         await delayAsync(2000, signal);
-        if (!isCurrentRefresh(generation, signal)) {
+        if (!isCurrentRefresh(generation, signal, boundProjectId, boundDeploymentId)) {
           break;
         }
         try {
-          const data = await deploymentApi.get(selectedProjectId(), deploymentId.value, { signal });
-          if (!isCurrentRefresh(generation, signal)) {
+          const data = await deploymentApi.get(boundProjectId, boundDeploymentId, { signal });
+          if (!isCurrentRefresh(generation, signal, boundProjectId, boundDeploymentId)) {
             break;
           }
           deployment.value = data;
           if (isComplete(data.status)) {
             break;
           }
-        } catch {
+        } catch (err: unknown) {
+          if (
+            !isCurrentRefresh(generation, signal, boundProjectId, boundDeploymentId) ||
+            isTerminalDeploymentRefreshError(err)
+          ) {
+            break;
+          }
           // Continue refreshing after a transient detail request failure.
         }
       }
-      if (isCurrentRefresh(generation, signal)) {
+      if (active && generation === refreshGeneration) {
         refreshAbort = null;
         isAutoRefreshing.value = false;
       }
@@ -411,23 +392,53 @@
 
   function resetState() {
     stopAutoRefresh();
+    cancelRequestSeq += 1;
+    deleteRequestSeq += 1;
+    isCancelling.value = false;
+    isDeleting.value = false;
     isContainerLogDrawerOpen.value = false;
     deployment.value = undefined;
     logCache.clear();
     isCancelDialogOpen.value = false;
+    cancelSubmitError.value = '';
     isDeleteDialogOpen.value = false;
+    deleteSubmitError.value = '';
   }
 
   async function loadDeployment() {
+    const requestSeq = ++loadRequestSeq;
     resetState();
+    const projectId = projectStore.activeProjectId;
+    const currentDeploymentId = deploymentId.value;
+    if (!projectId || !currentDeploymentId) {
+      loadStatus.value = 'idle';
+      return;
+    }
+    loadStatus.value = 'loading';
     try {
-      const currentDeployment = await execute(() =>
-        deploymentApi.get(selectedProjectId(), deploymentId.value)
-      );
+      const currentDeployment = await deploymentApi.get(projectId, currentDeploymentId);
+      if (
+        !active ||
+        requestSeq !== loadRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
       deployment.value = currentDeployment;
+      loadStatus.value = 'success';
     } catch {
+      if (
+        !active ||
+        requestSeq !== loadRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
+      loadStatus.value = 'error';
       toast.error(t('deployment.toast.loadFailed'));
-      router.push('/deployments');
+      await router.push('/deployments');
       return;
     }
     if (!isCompleteDeployment.value) {
@@ -435,52 +446,145 @@
     }
   }
 
-  async function handleCancel() {
-    cancelSubmitError.value = '';
-    try {
-      await executeCancel(async () => {
-        deployment.value = await deploymentApi.cancel(selectedProjectId(), deploymentId.value, {});
-        stopAutoRefresh();
-        isCancelDialogOpen.value = false;
-        toast.success(t('deployment.toast.cancelSuccess'));
-      });
-    } catch {
-      cancelSubmitError.value = t('deployment.toast.cancelFailed');
-    }
-  }
-
   function openCancelDialog() {
+    if (isCancelling.value) {
+      return;
+    }
     cancelSubmitError.value = '';
     isCancelDialogOpen.value = true;
   }
 
+  function handleCancelDialogOpenChange(open: boolean) {
+    if (!open && isCancelling.value) {
+      return;
+    }
+    isCancelDialogOpen.value = open;
+    if (!open) {
+      cancelSubmitError.value = '';
+    }
+  }
+
+  async function handleCancel() {
+    if (isCancelling.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const currentDeploymentId = deploymentId.value;
+    if (!projectId || !currentDeploymentId) {
+      cancelSubmitError.value = t('application.toast.selectProjectRequired');
+      return;
+    }
+    const requestSeq = ++cancelRequestSeq;
+    cancelSubmitError.value = '';
+    isCancelling.value = true;
+    try {
+      const updated = await deploymentApi.cancel(projectId, currentDeploymentId, {});
+      if (
+        !active ||
+        requestSeq !== cancelRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
+      deployment.value = updated;
+      stopAutoRefresh();
+      isCancelDialogOpen.value = false;
+      toast.success(t('deployment.toast.cancelSuccess'));
+    } catch (err: unknown) {
+      if (
+        !active ||
+        requestSeq !== cancelRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
+      cancelSubmitError.value =
+        err instanceof Error ? err.message : t('deployment.toast.cancelFailed');
+    } finally {
+      if (active && requestSeq === cancelRequestSeq) {
+        isCancelling.value = false;
+      }
+    }
+  }
+
   function openDeleteDialog() {
+    if (isDeleting.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
   }
 
-  function closeDeleteDialog() {
-    isDeleteDialogOpen.value = false;
-    deleteSubmitError.value = '';
-  }
-
-  async function handleDelete() {
-    deleteSubmitError.value = '';
-    try {
-      await executeDelete(async () => {
-        await deploymentApi.delete(selectedProjectId(), deploymentId.value);
-        stopAutoRefresh();
-        toast.success(t('deployment.toast.deleteSuccess'));
-        await router.replace('/deployments');
-      });
-    } catch (error) {
-      deleteSubmitError.value =
-        error instanceof Error ? error.message : t('deployment.toast.deleteFailed');
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open && isDeleting.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = open;
+    if (!open) {
+      deleteSubmitError.value = '';
     }
   }
 
-  watch([deploymentId, () => projectStore.activeProjectId], loadDeployment);
+  async function handleDelete() {
+    if (isDeleting.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const currentDeploymentId = deploymentId.value;
+    if (!projectId || !currentDeploymentId) {
+      deleteSubmitError.value = t('application.toast.selectProjectRequired');
+      return;
+    }
+    const requestSeq = ++deleteRequestSeq;
+    deleteSubmitError.value = '';
+    isDeleting.value = true;
+    try {
+      await deploymentApi.delete(projectId, currentDeploymentId);
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
+      stopAutoRefresh();
+      isDeleteDialogOpen.value = false;
+      toast.success(t('deployment.toast.deleteSuccess'));
+      await router.replace('/deployments');
+    } catch (err: unknown) {
+      if (
+        !active ||
+        requestSeq !== deleteRequestSeq ||
+        projectStore.activeProjectId !== projectId ||
+        deploymentId.value !== currentDeploymentId
+      ) {
+        return;
+      }
+      deleteSubmitError.value =
+        err instanceof Error ? err.message : t('deployment.toast.deleteFailed');
+    } finally {
+      if (active && requestSeq === deleteRequestSeq) {
+        isDeleting.value = false;
+      }
+    }
+  }
 
-  onMounted(loadDeployment);
-  onUnmounted(stopAutoRefresh);
+  watch(
+    () => [deploymentId.value, projectStore.activeProjectId] as const,
+    () => {
+      void loadDeployment();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    active = false;
+    loadRequestSeq += 1;
+    cancelRequestSeq += 1;
+    deleteRequestSeq += 1;
+    stopAutoRefresh();
+  });
 </script>

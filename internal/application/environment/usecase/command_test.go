@@ -57,14 +57,14 @@ func (r *commandRunnerFake) Close() error               { r.closed.Store(true); 
 func (r *commandRunnerFake) Run(ctx context.Context, c environmentport.Command, out, errOut io.Writer) (environmentport.CommandOutcome, error) {
 	return r.run(ctx, c, out, errOut)
 }
-func newCommandTest(t *testing.T) (*CommandService, *probeEnvironmentStore, *terminalProjectReader, *commandRunnerFake) {
+func newCommandTest(t *testing.T) (*CommandService, *memoryEnvironmentStore, *terminalProjectReader, *commandRunnerFake) {
 	t.Helper()
 	environment, access := readyTargetEnvironment()
 	environment.Code = "project"
 	access.SSH.HostKeyFingerprint = ""
 	access.LastProbeStatus = nil
 	environment.GatewayApplicationId = nil
-	store := &probeEnvironmentStore{environment: environment, access: access}
+	store := &memoryEnvironmentStore{environment: environment, access: access}
 	projects := &terminalProjectReader{member: true}
 	service := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})

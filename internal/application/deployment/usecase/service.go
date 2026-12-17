@@ -3,9 +3,8 @@ package deploymentsvc
 import (
 	"context"
 	"errors"
-	"os"
-
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -19,23 +18,20 @@ import (
 )
 
 type Service struct {
-	versionSelector deploymentport.ServiceVersionSelector
-	project         repository.ProjectReader
-	application     repository.ApplicationStore
-	service         repository.ServiceStore
-	deployment      repository.DeploymentStore
-	logStore        deploymentport.DeploymentLogs
-	targetResolver  environmentport.TargetResolver
-	runtime         deploymentport.WorkspaceReader
-	inspector       deploymentport.RuntimeInspector
-	commands        deploymentport.LifecycleCommands
-	containerLogs   deploymentport.ContainerLogs
-	dispatcher      deploymentport.Dispatcher
-
-	logger            *slog.Logger
-	transactionRunner deploymentport.TransactionRunner
-
-	commandStore       deploymentport.CommandStore
+	versionSelector    deploymentport.ServiceVersionSelector
+	project            repository.ProjectReader
+	application        repository.ApplicationStore
+	service            repository.ServiceStore
+	deployment         repository.DeploymentStore
+	logStore           deploymentport.DeploymentLogs
+	targetResolver     environmentport.TargetResolver
+	runtime            deploymentport.WorkspaceReader
+	inspector          deploymentport.RuntimeInspector
+	commands           deploymentport.LifecycleCommands
+	containerLogs      deploymentport.ContainerLogs
+	dispatcher         deploymentport.Dispatcher
+	logger             *slog.Logger
+	transactionRunner  deploymentport.TransactionRunner
 	gatewayCoordinator deploymentport.GatewayDeploymentCoordinator
 }
 
@@ -43,8 +39,11 @@ func (s Service) ListDeployments(ctx context.Context, userId string, input deplo
 	if input.ProjectId == "" {
 		return repository.Page[model.Deployment]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := ensureProjectMembership(ctx, s.project, input.ProjectId, userId); err != nil {
+	if err := s.ensureProjectMembership(ctx, input.ProjectId, userId); err != nil {
 		return repository.Page[model.Deployment]{}, err
+	}
+	if s.deployment == nil {
+		return repository.Page[model.Deployment]{}, apperror.New(apperror.KindInternal, "deployment store is not configured")
 	}
 	dateFrom, err := parseOptionalRunTime(input.DateFrom, "date_from")
 	if err != nil {
@@ -64,8 +63,14 @@ func (s Service) ListDeployments(ctx context.Context, userId string, input deplo
 // ClearProjectDeploymentHistory removes persisted deployment records without
 // touching runtime workspaces, containers, or execution logs.
 func (s Service) ClearProjectDeploymentHistory(ctx context.Context, userId, projectId string) error {
-	if err := ensureProjectMembership(ctx, s.project, projectId, userId); err != nil {
+	if projectId == "" {
+		return apperror.New(apperror.KindValidation, "project_id is required")
+	}
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return err
+	}
+	if s.deployment == nil {
+		return apperror.New(apperror.KindInternal, "deployment store is not configured")
 	}
 	if err := s.deployment.ClearProjectDeploymentHistory(ctx, projectId); err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to clear Project deployment history", err)
@@ -102,16 +107,15 @@ func (s Service) CancelDeployment(ctx context.Context, userId string, projectId 
 	}
 	canceled, err := s.deployment.CancelDeployment(ctx, projectId, deployment.Id)
 	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return model.Deployment{}, apperror.New(apperror.KindNotFound, "Deployment "+deployment.Id+" not found")
+		}
 		return model.Deployment{}, apperror.Wrap(apperror.KindInternal, "Failed to cancel deployment", err)
 	}
 	if !canceled {
 		return model.Deployment{}, apperror.New(apperror.KindValidation, "Cannot cancel deployment with status "+deployment.Status)
 	}
-	updated, err := s.deployment.Deployment(ctx, projectId, deployment.Id)
-	if err != nil {
-		return model.Deployment{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployment", err)
-	}
-	return updated, nil
+	return s.loadDeployment(ctx, projectId, deployment.Id)
 }
 
 func (s Service) DeleteDeployment(ctx context.Context, userId string, projectId string, deploymentId string) error {
@@ -122,21 +126,28 @@ func (s Service) DeleteDeployment(ctx context.Context, userId string, projectId 
 	if !status.WorkStatusIsComplete(deployment.Status) {
 		return apperror.New(apperror.KindValidation, "Cannot delete deployment with status "+deployment.Status)
 	}
-	if err := s.removeDeploymentLog(ctx, projectId, deployment); err != nil {
-		return err
-	}
 	if err := s.deployment.DeleteDeployment(ctx, projectId, deployment.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.New(apperror.KindConflict, "Deployment is referenced and cannot be deleted")
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete deployment", err)
 	}
-	return nil
+	return s.removeDeploymentLog(ctx, projectId, deployment)
 }
 
 func (s Service) loadDeploymentForUser(ctx context.Context, userId string, projectId string, deploymentId string) (model.Deployment, error) {
 	if projectId == "" {
 		return model.Deployment{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := ensureProjectMembership(ctx, s.project, projectId, userId); err != nil {
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.Deployment{}, err
+	}
+	return s.loadDeployment(ctx, projectId, deploymentId)
+}
+
+func (s Service) loadDeployment(ctx context.Context, projectId string, deploymentId string) (model.Deployment, error) {
+	if s.deployment == nil {
+		return model.Deployment{}, apperror.New(apperror.KindInternal, "deployment store is not configured")
 	}
 	deployment, err := s.deployment.Deployment(ctx, projectId, deploymentId)
 	if err != nil {
@@ -152,6 +163,9 @@ func (s Service) removeDeploymentLog(ctx context.Context, projectId string, depl
 	if deployment.ServiceId == nil || *deployment.ServiceId == "" {
 		s.warnDeploymentLogCleanupSkipped(deployment.Id, "deployment has no associated service")
 		return nil
+	}
+	if s.service == nil {
+		return apperror.New(apperror.KindInternal, "deployment service store is not configured")
 	}
 	service, err := s.service.Service(ctx, projectId, *deployment.ServiceId)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -177,13 +191,21 @@ func (s Service) removeDeploymentLog(ctx context.Context, projectId string, depl
 	}
 	return nil
 }
+
 func (s Service) warnDeploymentLogCleanupSkipped(deploymentId string, reason string) {
 	if s.logger != nil {
 		s.logger.Warn("skipped deployment log cleanup", "deployment_id", deploymentId, "reason", reason)
 	}
 }
 
+func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
+	return ensureProjectMembership(ctx, s.project, projectId, userId)
+}
+
 func ensureProjectMembership(ctx context.Context, project repository.ProjectReader, projectId string, userId string) error {
+	if project == nil {
+		return apperror.New(apperror.KindInternal, "project store is not configured")
+	}
 	if _, err := project.Project(ctx, projectId); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
@@ -200,20 +222,36 @@ func ensureProjectMembership(ctx context.Context, project repository.ProjectRead
 	return nil
 }
 
-func (s Service) readDeploymentLog(ctx context.Context, projectId string, deployment model.Deployment, offset int) (string, int, error) {
-	if deployment.ApplicationId == nil || *deployment.ApplicationId == "" {
-		return "", offset, apperror.New(apperror.KindValidation, "Deployment "+deployment.Id+" has no associated application")
+func (s Service) deploymentLogService(ctx context.Context, projectId string, deployment model.Deployment) (model.Service, error) {
+	if deployment.ServiceId == nil || *deployment.ServiceId == "" {
+		return model.Service{}, apperror.New(apperror.KindNotFound, "Deployment service not found")
 	}
-	app, err := s.application.Application(ctx, projectId, *deployment.ApplicationId)
+	if s.service == nil {
+		return model.Service{}, apperror.New(apperror.KindInternal, "deployment service store is not configured")
+	}
+	svc, err := s.service.Service(ctx, projectId, *deployment.ServiceId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return "", offset, apperror.New(apperror.KindNotFound, "Application "+*deployment.ApplicationId+" not found")
+			return model.Service{}, apperror.New(apperror.KindNotFound, "Deployment service not found")
 		}
-		return "", offset, apperror.Wrap(apperror.KindInternal, "Failed to load application", err)
+		return model.Service{}, apperror.Wrap(apperror.KindInternal, "Failed to load service", err)
 	}
-	svc, err := resolveServiceFromDeployment(ctx, s.commandStore, projectId, app.Id, deployment)
+	if deployment.ApplicationId != nil && *deployment.ApplicationId != "" && svc.ApplicationId != *deployment.ApplicationId {
+		return model.Service{}, apperror.New(apperror.KindNotFound, "Deployment service not found")
+	}
+	if strings.TrimSpace(svc.Code) == "" {
+		return model.Service{}, apperror.New(apperror.KindValidation, "Deployment service has no code")
+	}
+	return svc, nil
+}
+
+func (s Service) readDeploymentLog(ctx context.Context, projectId string, deployment model.Deployment, offset int) (string, int, error) {
+	if s.logStore == nil {
+		return "", offset, apperror.New(apperror.KindInternal, "deployment log store is not configured")
+	}
+	svc, err := s.deploymentLogService(ctx, projectId, deployment)
 	if err != nil {
-		return "", offset, apperror.Wrap(apperror.KindInternal, "Failed to load service", err)
+		return "", offset, err
 	}
 	content, newOffset, err := s.logStore.Read(svc.Code, deployment.Id, offset)
 	if err != nil {
@@ -230,5 +268,6 @@ func parseOptionalRunTime(value string, name string) (*time.Time, error) {
 	if err != nil {
 		return nil, apperror.New(apperror.KindValidation, name+" must be ISO 8601")
 	}
-	return &parsed, nil
+	utc := parsed.UTC()
+	return &utc, nil
 }

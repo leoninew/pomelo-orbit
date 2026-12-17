@@ -43,8 +43,5 @@ func variableDeclarationRequestMap(item *commonv1.VariableDeclarationReq) map[st
 		"default":     transport.NativeValue(item.Default),
 		"value":       transport.NativeValue(item.Value),
 		"secret":      item.Secret,
-		"source":      item.Source,
-		"editable":    item.Editable,
-		"stage_id":    item.StageId,
 	}
 }

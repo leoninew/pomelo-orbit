@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -115,6 +117,171 @@ func TestRepositoryDeletesDeployment(t *testing.T) {
 	}
 	if _, err := repo.Deployment(context.Background(), "project-1", "deployment-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("Deployment error = %v, want ErrNotFound", err)
+	}
+}
+
+func openDeploymentRepoTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	database.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = database.Close() })
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("migrate database: %v", err)
+	}
+	for _, stmt := range []string{
+		`PRAGMA foreign_keys = ON`,
+		`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project One', 'project-1')`,
+		`INSERT INTO project (id, name, code) VALUES ('project-2', 'Project Two', 'project-2')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-1', 'Alpha API', 'alpha', 'standard', 'project-1')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-2', 'Beta Web', 'beta', 'standard', 'project-1')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-p2', 'Other App', 'other', 'standard', 'project-2')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-1', 'app-1', 'v1', 'unpublished')`,
+		`INSERT INTO service (id, project_id, application_id, code, version_id, status) VALUES ('svc-1', 'project-1', 'app-1', 'alpha-default', 'ver-1', 'stopped')`,
+		`INSERT INTO service (id, project_id, application_id, code, version_id, status) VALUES ('svc-2', 'project-1', 'app-2', 'beta-default', 'ver-1', 'stopped')`,
+	} {
+		if _, err := database.Exec(stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+	return database
+}
+
+func TestRepositoryListDeploymentsFiltersTimeRangePaginationAndProjectIsolation(t *testing.T) {
+	database := openDeploymentRepoTestDB(t)
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	t1 := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 12, 17, 5, 0, 0, 0, time.UTC)
+	t3 := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	seed := []model.Deployment{
+		{Id: "dep-1", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API", OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, StartedAt: t1},
+		{Id: "dep-2", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-2"), ApplicationName: "Beta Web", OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusFaulted, StartedAt: t2},
+		{Id: "dep-3", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API", OperationType: "restart", TriggerType: "manual", Status: status.WorkStatusRunning, StartedAt: t3},
+		{Id: "dep-p2", ProjectId: stringPtr("project-2"), ApplicationId: stringPtr("app-p2"), ApplicationName: "Alpha API", OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, StartedAt: t2},
+	}
+	for _, item := range seed {
+		if err := repo.CreateDeployment(ctx, *item.ProjectId, item); err != nil {
+			t.Fatalf("create %s: %v", item.Id, err)
+		}
+	}
+
+	page, err := repo.ListDeployments(ctx, "project-1", "", "", "", nil, nil, 1, 10)
+	if err != nil || page.Total != 3 || len(page.Items) != 3 {
+		t.Fatalf("project-1 list = %+v err=%v", page, err)
+	}
+	byApp, err := repo.ListDeployments(ctx, "project-1", "app-1", "", "", nil, nil, 1, 10)
+	if err != nil || byApp.Total != 2 {
+		t.Fatalf("filter by app = %+v err=%v", byApp, err)
+	}
+	byStatus, err := repo.ListDeployments(ctx, "project-1", "", status.WorkStatusFaulted, "", nil, nil, 1, 10)
+	if err != nil || byStatus.Total != 1 || byStatus.Items[0].Id != "dep-2" {
+		t.Fatalf("filter by status = %+v err=%v", byStatus, err)
+	}
+	bySearch, err := repo.ListDeployments(ctx, "project-1", "", "", "  Beta  ", nil, nil, 1, 10)
+	if err != nil || bySearch.Total != 1 || bySearch.Items[0].Id != "dep-2" {
+		t.Fatalf("filter by search = %+v err=%v", bySearch, err)
+	}
+
+	fromUTC := time.Date(2026, 12, 17, 10, 0, 0, 0, time.FixedZone("UTC+8", 8*3600)).UTC() // 02:00Z
+	toUTC := time.Date(2026, 12, 17, 16, 0, 0, 0, time.FixedZone("UTC+8", 8*3600)).UTC()   // 08:00Z
+	byRange, err := repo.ListDeployments(ctx, "project-1", "", "", "", &fromUTC, &toUTC, 1, 10)
+	if err != nil || byRange.Total != 1 || byRange.Items[0].Id != "dep-2" {
+		t.Fatalf("filter by date range = %+v err=%v", byRange, err)
+	}
+
+	hugePage, err := repo.ListDeployments(ctx, "project-1", "", "", "", nil, nil, math.MaxInt, 10)
+	if err != nil || hugePage.Total != 3 || len(hugePage.Items) != 0 {
+		t.Fatalf("huge page overflow protection = %+v err=%v", hugePage, err)
+	}
+}
+
+func TestRepositoryCompleteWaitingDeploymentOnlyForFaulted(t *testing.T) {
+	database := openDeploymentRepoTestDB(t)
+	repo := NewRepository(database)
+	svcRepo := servicerepo.NewRepository(database)
+	ctx := context.Background()
+
+	if err := repo.CreateDeployment(ctx, "project-1", model.Deployment{
+		Id: "dep-wait", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API",
+		VersionId: stringPtr("ver-1"), ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual",
+		Status: status.WorkStatusWaitingToRun, StartedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svcRepo.SetServiceCurrentDeployment(ctx, "project-1", "svc-1", "dep-wait"); err != nil {
+		t.Fatal(err)
+	}
+
+	if changed, err := svcRepo.UpdateServiceDeploymentResult(ctx, "project-1", "svc-1", "dep-wait", status.ServiceStatusRunning, stringPtr("ver-1")); err != nil || changed {
+		t.Fatalf("waiting deployment must not mark service running: changed=%t err=%v", changed, err)
+	}
+	if changed, err := repo.CompleteDeployment(ctx, "project-1", "dep-wait", status.WorkStatusRanToCompletion, ""); err != nil || changed {
+		t.Fatalf("waiting deployment must not complete as ran_to_completion: changed=%t err=%v", changed, err)
+	}
+	if changed, err := svcRepo.UpdateServiceDeploymentResult(ctx, "project-1", "svc-1", "dep-wait", status.ServiceStatusFaulted, stringPtr("ver-1")); err != nil || !changed {
+		t.Fatalf("waiting deployment must allow service faulted: changed=%t err=%v", changed, err)
+	}
+	if changed, err := repo.CompleteDeployment(ctx, "project-1", "dep-wait", status.WorkStatusFaulted, "load failed"); err != nil || !changed {
+		t.Fatalf("waiting deployment must allow deployment faulted: changed=%t err=%v", changed, err)
+	}
+	stored, err := repo.Deployment(ctx, "project-1", "dep-wait")
+	if err != nil || stored.Status != status.WorkStatusFaulted || stored.ErrorMessage == nil || *stored.ErrorMessage != "load failed" {
+		t.Fatalf("stored deployment = %+v err=%v", stored, err)
+	}
+}
+
+func TestRepositoryCancelClearHistorySupersededAndReferencedDelete(t *testing.T) {
+	database := openDeploymentRepoTestDB(t)
+	repo := NewRepository(database)
+	svcRepo := servicerepo.NewRepository(database)
+	ctx := context.Background()
+
+	for _, item := range []model.Deployment{
+		{Id: "dep-old-1", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API", ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusWaitingToRun, StartedAt: time.Now().UTC().Add(-2 * time.Minute)},
+		{Id: "dep-old-2", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API", ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRunning, StartedAt: time.Now().UTC().Add(-time.Minute)},
+		{Id: "dep-cur", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API", ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusWaitingToRun, StartedAt: time.Now().UTC()},
+		{Id: "dep-other", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-2"), ApplicationName: "Beta Web", ServiceId: stringPtr("svc-2"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusWaitingToRun, StartedAt: time.Now().UTC()},
+	} {
+		if err := repo.CreateDeployment(ctx, "project-1", item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svcRepo.SetServiceCurrentDeployment(ctx, "project-1", "svc-1", "dep-cur"); err != nil {
+		t.Fatal(err)
+	}
+	canceledIds, err := repo.CancelSupersededDeployments(ctx, "project-1", "svc-1", "dep-cur")
+	if err != nil || len(canceledIds) != 2 {
+		t.Fatalf("superseded = %v err=%v", canceledIds, err)
+	}
+	canceled, err := repo.CancelDeployment(ctx, "project-1", "dep-other")
+	if err != nil || !canceled {
+		t.Fatalf("cancel active = %t err=%v", canceled, err)
+	}
+	canceledAgain, err := repo.CancelDeployment(ctx, "project-1", "dep-other")
+	if err != nil || canceledAgain {
+		t.Fatalf("cancel terminal = %t err=%v", canceledAgain, err)
+	}
+
+	if err := repo.CreateDeployment(ctx, "project-1", model.Deployment{
+		Id: "dep-rb", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "Alpha API",
+		OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, IsRollback: true,
+		RollbackFromDeploymentId: stringPtr("dep-other"), StartedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteDeployment(ctx, "project-1", "dep-other"); !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("delete referenced deployment error = %v, want ErrReferenced", err)
+	}
+	if err := repo.ClearProjectDeploymentHistory(ctx, "project-1"); err != nil {
+		t.Fatalf("clear project deployment history with rollback FK: %v", err)
+	}
+	remaining, err := repo.ListDeployments(ctx, "project-1", "", "", "", nil, nil, 1, 10)
+	if err != nil || remaining.Total != 0 {
+		t.Fatalf("remaining after clear = %+v err=%v", remaining, err)
 	}
 }
 

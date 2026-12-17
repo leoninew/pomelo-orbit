@@ -2,11 +2,13 @@ package pipelinerunsvc
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 const (
@@ -23,25 +25,42 @@ func (s Service) WaitPipelineRun(ctx context.Context, userId, projectId, runId s
 	if limit < time.Second || limit > maxPipelineRunWaitTimeout {
 		return pipelinerundto.PipelineRunWaitResult{}, apperror.New(apperror.KindValidation, "timeout_seconds must be between 1 and 1800")
 	}
+	if projectId == "" {
+		return pipelinerundto.PipelineRunWaitResult{}, apperror.New(apperror.KindValidation, "project_id is required")
+	}
+	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+		return pipelinerundto.PipelineRunWaitResult{}, err
+	}
 	deadline := time.NewTimer(limit)
 	defer deadline.Stop()
 	ticker := time.NewTicker(pipelineRunWaitPollInterval)
 	defer ticker.Stop()
 	for {
-		detail, err := s.PipelineRunForUser(ctx, userId, projectId, runId)
+		run, err := s.pipelineRuns.PipelineRun(ctx, projectId, runId)
 		if ctx.Err() != nil {
 			return pipelinerundto.PipelineRunWaitResult{}, ctx.Err()
 		}
-		if err != nil {
-			return pipelinerundto.PipelineRunWaitResult{}, err
+		if errors.Is(err, repository.ErrNotFound) {
+			return pipelinerundto.PipelineRunWaitResult{}, apperror.New(apperror.KindNotFound, "Pipeline run "+runId+" not found")
 		}
-		if status.WorkStatusIsComplete(detail.Run.Status) {
+		if err != nil {
+			return pipelinerundto.PipelineRunWaitResult{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline run", err)
+		}
+		if status.WorkStatusIsComplete(run.Status) {
+			detail, detailErr := s.pipelineRunDetail(ctx, projectId, run, true)
+			if detailErr != nil {
+				return pipelinerundto.PipelineRunWaitResult{}, detailErr
+			}
 			return pipelinerundto.PipelineRunWaitResult{Run: detail}, nil
 		}
 		select {
 		case <-ctx.Done():
 			return pipelinerundto.PipelineRunWaitResult{}, ctx.Err()
 		case <-deadline.C:
+			detail, detailErr := s.pipelineRunDetail(ctx, projectId, run, true)
+			if detailErr != nil {
+				return pipelinerundto.PipelineRunWaitResult{}, detailErr
+			}
 			return pipelinerundto.PipelineRunWaitResult{Run: detail, TimedOut: true}, nil
 		case <-ticker.C:
 		}

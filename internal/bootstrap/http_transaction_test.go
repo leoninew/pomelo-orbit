@@ -38,6 +38,9 @@ func TestHTTPTransactionAssemblyExcludesFileAndCertificateOperations(t *testing.
 		{http.MethodPost, "/api/environment/access", "/api/environment/access", true},
 		{http.MethodPost, "/api/environment/access/:access_id/activate", "/api/environment/access/acc-1/activate", true},
 		{http.MethodPost, "/api/environment/access/:access_id/probe", "/api/environment/access/acc-1/probe", false},
+		{http.MethodPost, "/api/dns/zone/:zone_id/record", "/api/dns/zone/zone-1/record", false},
+		{http.MethodPut, "/api/dns/zone/:zone_id/record/:record_id", "/api/dns/zone/zone-1/record/rec-1", false},
+		{http.MethodDelete, "/api/dns/zone/:zone_id/record/:record_id", "/api/dns/zone/zone-1/record/rec-1", false},
 	} {
 		t.Run(test.method+test.path, func(t *testing.T) {
 			if test.transaction {

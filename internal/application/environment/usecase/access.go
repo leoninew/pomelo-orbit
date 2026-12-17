@@ -29,6 +29,9 @@ func (s *AccessService) List(ctx context.Context, actorId string) ([]environment
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list projects", err)
 	}
 	nodeId := s.environments.currentNodeId()
+	if nodeId == "" {
+		return []environmentdto.ProjectSummary{}, nil
+	}
 	result := make([]environmentdto.ProjectSummary, 0, len(projects))
 	for _, p := range projects {
 		env, err := s.environments.environments.EnvironmentByProject(ctx, p.Id)
@@ -37,9 +40,6 @@ func (s *AccessService) List(ctx context.Context, actorId string) ([]environment
 		}
 		if err != nil {
 			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-		}
-		if nodeId == "" {
-			continue
 		}
 		binding, err := s.environments.environments.EnvironmentNodeAccess(ctx, env.Id, nodeId)
 		if errors.Is(err, repository.ErrNotFound) {
@@ -99,7 +99,7 @@ func (s *AccessService) ActivateAccess(ctx context.Context, actorId, code, acces
 	if err != nil {
 		return environmentdto.View{}, err
 	}
-	return s.environments.ActivateAccessForUser(ctx, actorId, p.Id, access.Id)
+	return s.environments.activateAccess(ctx, env, access)
 }
 
 func (s *AccessService) project(ctx context.Context, actorId, code string) (model.Project, error) {
@@ -139,17 +139,9 @@ func (s *AccessService) target(ctx context.Context, actorId, code, accessIdOrNam
 }
 
 func (s *AccessService) AcquireTerminal(ctx context.Context, actorId, code, accessIdOrName string) (TerminalGrant, func(), error) {
-	p, _, err := s.target(ctx, actorId, code, accessIdOrName)
+	p, target, err := s.target(ctx, actorId, code, accessIdOrName)
 	if err != nil {
 		return TerminalGrant{}, nil, err
 	}
-	grant, release, err := s.terminal.AcquireByAccess(ctx, actorId, p.Id, accessIdOrName)
-	if err != nil {
-		return grant, nil, err
-	}
-	if !grant.Target.IsSSH() {
-		release()
-		return TerminalGrant{}, nil, apperror.New(apperror.KindValidation, "Project environment access must be SSH")
-	}
-	return grant, release, nil
+	return s.terminal.acquire(actorId, p.Id, target, strings.TrimSpace(accessIdOrName) == "")
 }

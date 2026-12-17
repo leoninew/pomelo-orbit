@@ -364,14 +364,22 @@ WHERE project_id = ?
   AND (CAST(? AS CHAR) IS NULL OR pipeline_id = ?)
   AND (CAST(? AS DATE) IS NULL OR created_at >= ?)
   AND (CAST(? AS DATE) IS NULL OR created_at <= ?)
+  AND (
+    CAST(? AS CHAR) IS NULL
+    OR LOWER(pipeline_name) LIKE ?
+    OR LOWER(repository_name) LIKE ?
+    OR LOWER(repository_ref) LIKE ?
+    OR LOWER(id) LIKE ?
+  )
 `
 
 type CountPipelineRunsParams struct {
-	ProjectId    sql.NullString `db:"project_id"`
-	RepositoryId sql.NullString `db:"repository_id"`
-	PipelineId   sql.NullString `db:"pipeline_id"`
-	FromAt       sql.NullTime   `db:"from_at"`
-	ToAt         sql.NullTime   `db:"to_at"`
+	ProjectId     sql.NullString `db:"project_id"`
+	RepositoryId  sql.NullString `db:"repository_id"`
+	PipelineId    sql.NullString `db:"pipeline_id"`
+	FromAt        sql.NullTime   `db:"from_at"`
+	ToAt          sql.NullTime   `db:"to_at"`
+	SearchPattern sql.NullString `db:"search_pattern"`
 }
 
 func (q *Queries) CountPipelineRuns(ctx context.Context, arg CountPipelineRunsParams) (int64, error) {
@@ -385,6 +393,11 @@ func (q *Queries) CountPipelineRuns(ctx context.Context, arg CountPipelineRunsPa
 		arg.FromAt,
 		arg.ToAt,
 		arg.ToAt,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -732,22 +745,30 @@ const listPipelineRuns = `-- name: ListPipelineRuns :many
 SELECT pipeline_run.id, pipeline_run.project_id, pipeline_run.repository_id, pipeline_run.repository_name, pipeline_run.snapshot_id, pipeline_run.pipeline_id, pipeline_run.pipeline_name, pipeline_run.pipeline_version, pipeline_run.` + "`" + `trigger` + "`" + `, pipeline_run.repository_ref, pipeline_run.variables_snapshot, pipeline_run.status, pipeline_run.retry_of, pipeline_run.environment_id, pipeline_run.environment_target_type, pipeline_run.environment_target_revision, pipeline_run.environment_access_id, pipeline_run.environment_access_revision, pipeline_run.ssh_credential_id, pipeline_run.ssh_credential_revision, pipeline_run.started_at, pipeline_run.finished_at, pipeline_run.error_message, pipeline_run.created_at, archive.targets
 FROM pipeline_run
 LEFT JOIN pipeline_run_archive AS archive ON archive.pipeline_run_id = pipeline_run.id
-WHERE project_id = ?
-  AND (CAST(? AS CHAR) IS NULL OR repository_id = ?)
-  AND (CAST(? AS CHAR) IS NULL OR pipeline_id = ?)
-  AND (CAST(? AS DATE) IS NULL OR created_at >= ?)
-  AND (CAST(? AS DATE) IS NULL OR created_at <= ?)
-ORDER BY id DESC LIMIT ? OFFSET ?
+WHERE pipeline_run.project_id = ?
+  AND (CAST(? AS CHAR) IS NULL OR pipeline_run.repository_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR pipeline_run.pipeline_id = ?)
+  AND (CAST(? AS DATE) IS NULL OR pipeline_run.created_at >= ?)
+  AND (CAST(? AS DATE) IS NULL OR pipeline_run.created_at <= ?)
+  AND (
+    CAST(? AS CHAR) IS NULL
+    OR LOWER(pipeline_run.pipeline_name) LIKE ?
+    OR LOWER(pipeline_run.repository_name) LIKE ?
+    OR LOWER(pipeline_run.repository_ref) LIKE ?
+    OR LOWER(pipeline_run.id) LIKE ?
+  )
+ORDER BY pipeline_run.id DESC LIMIT ? OFFSET ?
 `
 
 type ListPipelineRunsParams struct {
-	ProjectId    sql.NullString `db:"project_id"`
-	RepositoryId sql.NullString `db:"repository_id"`
-	PipelineId   sql.NullString `db:"pipeline_id"`
-	FromAt       sql.NullTime   `db:"from_at"`
-	ToAt         sql.NullTime   `db:"to_at"`
-	Limit        int32          `db:"limit"`
-	Offset       int32          `db:"offset"`
+	ProjectId     sql.NullString `db:"project_id"`
+	RepositoryId  sql.NullString `db:"repository_id"`
+	PipelineId    sql.NullString `db:"pipeline_id"`
+	FromAt        sql.NullTime   `db:"from_at"`
+	ToAt          sql.NullTime   `db:"to_at"`
+	SearchPattern sql.NullString `db:"search_pattern"`
+	Limit         int32          `db:"limit"`
+	Offset        int32          `db:"offset"`
 }
 
 type ListPipelineRunsRow struct {
@@ -766,6 +787,11 @@ func (q *Queries) ListPipelineRuns(ctx context.Context, arg ListPipelineRunsPara
 		arg.FromAt,
 		arg.ToAt,
 		arg.ToAt,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
 		arg.Limit,
 		arg.Offset,
 	)

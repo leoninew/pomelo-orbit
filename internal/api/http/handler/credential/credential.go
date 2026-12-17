@@ -1,14 +1,15 @@
 package credentialhandler
 
 import (
+	"math"
 	"net/http"
-
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	credentialv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/credential"
 
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	credentialdto "github.com/leoninew/pomelo-orbit/internal/application/credential/dto"
+	credentialv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/credential"
 )
 
 func (h Handler) ListCredentials(c *gin.Context) {
@@ -16,18 +17,24 @@ func (h Handler) ListCredentials(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page := transport.QueryInt(c.Request.URL.Query().Get("page"), 1)
-	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 20)
-	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, c.Query("project_id"), page, perPage, c.Query("search"), c.Query("type"))
+	page := transport.QueryInt(c.Query("page"), 1)
+	perPage := transport.QueryInt(c.Query("per_page"), 20)
+	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, projectId(c), page, perPage, c.Query("search"), strings.TrimSpace(c.Query("type")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := make([]credentialv1.CredentialResp, 0, len(items.Items))
+	resp := make([]*credentialv1.CredentialResp, 0, len(items.Items))
 	for _, item := range items.Items {
 		resp = append(resp, credentialResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialPaginatedResp{Items: transport.Ptrs(resp), Total: int32(items.Total), Page: int32(items.Page), PerPage: int32(items.PerPage), Pages: int32(transport.PageCount(items.Total, items.PerPage))})
+	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialPaginatedResp{
+		Items:   resp,
+		Total:   clampInt32(items.Total),
+		Page:    clampInt32(items.Page),
+		PerPage: clampInt32(items.PerPage),
+		Pages:   clampInt32(transport.PageCount(items.Total, items.PerPage)),
+	})
 }
 
 func (h Handler) CreateCredential(c *gin.Context) {
@@ -40,13 +47,18 @@ func (h Handler) CreateCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	created, err := h.service.CreateCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{ProjectId: c.Request.URL.Query().Get("project_id"), Name: req.Name, Type: req.Type, Subtype: req.Subtype, Data: req.Data})
+	created, err := h.service.CreateCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{
+		ProjectId: projectId(c),
+		Name:      req.Name,
+		Type:      req.Type,
+		Subtype:   req.Subtype,
+		Data:      req.Data,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := credentialResponse(created)
-	transport.WriteProtoJSON(c, http.StatusCreated, &resp)
+	transport.WriteProtoJSON(c, http.StatusCreated, credentialResponse(created))
 }
 
 func (h Handler) ImportCredential(c *gin.Context) {
@@ -59,13 +71,19 @@ func (h Handler) ImportCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	created, err := h.service.ImportCredential(c.Request.Context(), current.Id, credentialdto.CredentialImportInput{ProjectId: c.Request.URL.Query().Get("project_id"), Version: req.Version, Name: req.Name, Type: req.Type, Subtype: req.Subtype, Data: req.Data})
+	created, err := h.service.ImportCredential(c.Request.Context(), current.Id, credentialdto.CredentialImportInput{
+		ProjectId: projectId(c),
+		Version:   req.Version,
+		Name:      req.Name,
+		Type:      req.Type,
+		Subtype:   req.Subtype,
+		Data:      req.Data,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := credentialResponse(created)
-	transport.WriteProtoJSON(c, http.StatusCreated, &resp)
+	transport.WriteProtoJSON(c, http.StatusCreated, credentialResponse(created))
 }
 
 func (h Handler) GetCredential(c *gin.Context) {
@@ -73,13 +91,13 @@ func (h Handler) GetCredential(c *gin.Context) {
 	if !ok {
 		return
 	}
-	credential, err := h.service.CredentialDetailForUser(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("credential_id"))
+	c.Header("Cache-Control", "no-store")
+	credential, err := h.service.CredentialDetailForUser(c.Request.Context(), current.Id, projectId(c), credentialId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := credentialDetailResponse(credential)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, credentialDetailResponse(credential))
 }
 
 func (h Handler) UpdateCredential(c *gin.Context) {
@@ -92,13 +110,15 @@ func (h Handler) UpdateCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	updated, err := h.service.UpdateCredential(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("credential_id"), credentialdto.CredentialUpdateInput{Name: req.Name, Data: req.Data})
+	updated, err := h.service.UpdateCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c), credentialdto.CredentialUpdateInput{
+		Name: req.Name,
+		Data: req.Data,
+	})
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := credentialResponse(updated)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, credentialResponse(updated))
 }
 
 func (h Handler) DeleteCredential(c *gin.Context) {
@@ -106,7 +126,7 @@ func (h Handler) DeleteCredential(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteCredential(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("credential_id")); err != nil {
+	if err := h.service.DeleteCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c)); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
@@ -118,10 +138,35 @@ func (h Handler) ExportCredential(c *gin.Context) {
 	if !ok {
 		return
 	}
-	exported, err := h.service.ExportCredential(c.Request.Context(), current.Id, c.Request.URL.Query().Get("project_id"), c.Param("credential_id"))
+	c.Header("Cache-Control", "no-store")
+	exported, err := h.service.ExportCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialExportResp{Version: exported.Version, Name: exported.Name, Type: exported.Type, Subtype: exported.Subtype, Data: exported.Data})
+	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialExportResp{
+		Version: exported.Version,
+		Name:    exported.Name,
+		Type:    exported.Type,
+		Subtype: exported.Subtype,
+		Data:    exported.Data,
+	})
+}
+
+func projectId(c *gin.Context) string {
+	return strings.TrimSpace(c.Query("project_id"))
+}
+
+func credentialId(c *gin.Context) string {
+	return strings.TrimSpace(c.Param("credential_id"))
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }

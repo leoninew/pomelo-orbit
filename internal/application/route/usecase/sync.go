@@ -3,7 +3,6 @@ package routesvc
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -23,6 +22,9 @@ const (
 
 // PreviewRouteSync freezes a single-route publication or orphan withdrawal plan without comparing runtime resources.
 func (s Service) PreviewRouteSync(ctx context.Context, userId string, projectId string, input routedto.RouteSyncPreviewInput) (routedto.RouteSyncPreview, error) {
+	if projectId == "" {
+		return routedto.RouteSyncPreview{}, apperror.New(apperror.KindValidation, "project_id is required")
+	}
 	routeId := strings.TrimSpace(input.RouteId)
 	orphanName := strings.TrimSpace(input.OrphanRouteName)
 	if (routeId == "" && orphanName == "") || (routeId != "" && orphanName != "") {
@@ -43,7 +45,7 @@ func (s Service) PreviewRouteSync(ctx context.Context, userId string, projectId 
 		return routedto.RouteSyncPreview{}, err
 	}
 	defer closeSession()
-	plan, err := s.loadSyncState(ctx, userId, projectId, routedto.RouteSyncPreviewInput{RouteId: routeId, OrphanRouteName: orphanName})
+	plan, err := s.loadSyncState(ctx, projectId, routedto.RouteSyncPreviewInput{RouteId: routeId, OrphanRouteName: orphanName})
 	if err != nil {
 		return routedto.RouteSyncPreview{}, err
 	}
@@ -53,6 +55,9 @@ func (s Service) PreviewRouteSync(ctx context.Context, userId string, projectId 
 // ConfirmRouteSync verifies and applies a reviewed single-route publication or orphan withdrawal.
 func (s Service) ConfirmRouteSync(ctx context.Context, userId string, projectId string, input routedto.RouteSyncConfirmInput) (routedto.RouteSyncConfirmResult, error) {
 	result := routedto.RouteSyncConfirmResult{Code: "route_sync_completed"}
+	if projectId == "" {
+		return result, apperror.New(apperror.KindValidation, "project_id is required")
+	}
 	routeId := strings.TrimSpace(input.RouteId)
 	if routeId == "" || strings.TrimSpace(input.BusinessHash) == "" || input.PublicationHash == "" {
 		return result, apperror.New(apperror.KindValidation, "route_id, business_hash and publication_hash are required")
@@ -72,7 +77,7 @@ func (s Service) ConfirmRouteSync(ctx context.Context, userId string, projectId 
 		return result, err
 	}
 	defer closeSession()
-	plan, err := s.loadSyncState(ctx, userId, projectId, routedto.RouteSyncPreviewInput{RouteId: routeId})
+	plan, err := s.loadSyncState(ctx, projectId, routedto.RouteSyncPreviewInput{RouteId: routeId})
 	if err != nil {
 		return result, err
 	}
@@ -145,7 +150,7 @@ func (s Service) lockSyncGateway(ctx context.Context, projectId string) (unlock 
 	return s.LockGateway(ctx, projectId)
 }
 
-func (s Service) loadSyncState(ctx context.Context, userId string, projectId string, input routedto.RouteSyncPreviewInput) (plan syncPlan, resultErr error) {
+func (s Service) loadSyncState(ctx context.Context, projectId string, input routedto.RouteSyncPreviewInput) (plan syncPlan, resultErr error) {
 	ctx, finish := operation.StartStage(ctx, "Route sync", "state_load", s.syncTimeouts.StateLoad)
 	defer func() {
 		resultErr = finish(resultErr)
@@ -153,12 +158,6 @@ func (s Service) loadSyncState(ctx context.Context, userId string, projectId str
 			resultErr = apperror.Wrap(apperror.KindUnavailable, "Timed out preparing the Route synchronization state", resultErr)
 		}
 	}()
-	if projectId == "" {
-		return syncPlan{}, apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return syncPlan{}, err
-	}
 	gateway, err := s.resolveGatewayForRender(ctx, projectId)
 	if err != nil {
 		return syncPlan{}, err
@@ -182,20 +181,8 @@ func (s Service) prepareSyncRoute(ctx context.Context, projectId string, plan *s
 	if !route.Enabled {
 		return nil
 	}
-	if route.Protocol != routeProtocolTCP {
-		if err := s.validateRoute(ctx, projectId, route, route.Id, true); err != nil {
-			return err
-		}
-		return s.validateRouteCertificateConfiguration(ctx, *route)
-	}
-	if route.ListenPort == nil || *route.ListenPort < 1 || *route.ListenPort > 65535 || route.ServiceId == nil || route.ComponentName == nil || route.EndpointProtocol == nil || route.EndpointContainerPort == nil {
-		return apperror.New(apperror.KindValidation, "Invalid TCP route fields")
-	}
-	if reservedTCPRoutePort(*route.ListenPort) {
-		return apperror.New(apperror.KindValidation, fmt.Sprintf("TCP listen port %d is reserved by Gateway", *route.ListenPort))
-	}
-	if err := s.resolveManagedRouteTarget(ctx, projectId, route); err != nil {
+	if err := s.validateRoute(ctx, projectId, route, route.Id, true); err != nil {
 		return err
 	}
-	return s.ensureTCPListenerAvailable(ctx, *route, route.Id)
+	return s.validateRouteCertificateConfiguration(ctx, *route)
 }

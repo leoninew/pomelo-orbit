@@ -2,12 +2,14 @@ package dialoguerepo
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	_ "modernc.org/sqlite"
 )
 
@@ -81,6 +83,77 @@ func TestRepositoryListsMessagesInOrderAndDeletesConversationCascade(t *testing.
 	}
 	if count != 0 {
 		t.Fatalf("conversation messages = %d, want 0", count)
+	}
+}
+
+func TestRepositoryIsolationErrorTranslationAndExplicitCascade(t *testing.T) {
+	database := openSQLiteDialogueDB(t)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project one', 'project-one'), ('project-2', 'Project two', 'project-two')`); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(database)
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+
+	conv := model.DeploymentDialogueConversation{
+		Id: "conv-1", ProjectId: "project-1", CreatedByUserId: "user-1", Title: "Title", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateDeploymentDialogueConversation(ctx, conv); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateDeploymentDialogueConversation(ctx, conv); !errors.Is(err, repository.ErrDuplicate) {
+		t.Fatalf("duplicate conversation err = %v, want ErrDuplicate", err)
+	}
+
+	if err := repo.CreateDeploymentDialogueMessage(ctx, "project-2", model.DeploymentDialogueMessage{
+		Id: "msg-cross", ConversationId: "conv-1", Role: "user", Content: "cross", CreatedAt: now,
+	}); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("cross-project message err = %v, want ErrNotFound", err)
+	}
+	if err := repo.CreateDeploymentDialogueMessage(ctx, "project-1", model.DeploymentDialogueMessage{
+		Id: "msg-1", ConversationId: "conv-1", Role: "user", Content: "hello", CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.TouchDeploymentDialogueConversation(ctx, "project-2", "conv-1", now.Add(time.Minute)); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("cross-project touch err = %v, want ErrNotFound", err)
+	}
+	if err := repo.TouchDeploymentDialogueConversation(ctx, "project-1", "conv-1", now.Add(time.Minute)); err != nil {
+		t.Fatalf("touch conversation err = %v", err)
+	}
+
+	// Disable SQLite FK cascade to simulate MySQL without FK cascade and verify explicit child deletion.
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteDeploymentDialogueConversation(ctx, "project-2", "conv-1"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("cross-project delete err = %v, want ErrNotFound", err)
+	}
+	var remaining int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM deployment_dialogue_message WHERE conversation_id = 'conv-1'`).Scan(&remaining); err != nil || remaining != 1 {
+		t.Fatalf("cross-project delete must preserve messages: remaining=%d err=%v", remaining, err)
+	}
+	if err := repo.DeleteDeploymentDialogueConversation(ctx, "project-1", "conv-1"); err != nil {
+		t.Fatalf("delete conversation: %v", err)
+	}
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM deployment_dialogue_message WHERE conversation_id = 'conv-1'`).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("explicit cascade messages = %d, err = %v, want 0", remaining, err)
+	}
+	if err := repo.DeleteDeploymentDialogueConversation(ctx, "project-1", "conv-1"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("second delete err = %v, want ErrNotFound", err)
+	}
+
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateDeploymentDialogueConversation(ctx, model.DeploymentDialogueConversation{
+		Id: "conv-fk", ProjectId: "missing-project", CreatedByUserId: "user-1", Title: "Bad FK", CreatedAt: now, UpdatedAt: now,
+	}); !errors.Is(err, repository.ErrMissingReference) {
+		t.Fatalf("missing project FK err = %v, want ErrMissingReference", err)
 	}
 }
 

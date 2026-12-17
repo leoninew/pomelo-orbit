@@ -32,7 +32,7 @@ func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelin
 	if err := s.ensureRunPipelineFilter(ctx, projectId, input.PipelineId); err != nil {
 		return repository.Page[model.RegistryArtifact]{}, err
 	}
-	items, err := s.store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{
+	items, err := s.registryArtifacts.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{
 		ProjectId:          projectId,
 		StorageType:        storageType,
 		ArtifactRegistryId: input.ArtifactRegistryId,
@@ -54,7 +54,7 @@ func (s Service) ArtifactForUser(ctx context.Context, userId string, projectId s
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.RegistryArtifact{}, err
 	}
-	item, err := s.store.RegistryArtifact(ctx, projectId, artifactId)
+	item, err := s.registryArtifacts.RegistryArtifact(ctx, projectId, artifactId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.RegistryArtifact{}, apperror.New(apperror.KindNotFound, "Artifact "+artifactId+" not found")

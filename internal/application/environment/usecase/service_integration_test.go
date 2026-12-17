@@ -4,17 +4,12 @@ package environmentsvc
 
 import (
 	"context"
-	"database/sql"
 	"runtime"
 	"strings"
 	"testing"
 
-	_ "modernc.org/sqlite"
-
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
-	"github.com/leoninew/pomelo-orbit/internal/config"
-	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	environmentcredentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment_credential"
@@ -22,15 +17,7 @@ import (
 )
 
 func TestInitializedLocalEnvironmentCanBeReadWithoutSSHConfiguration(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	database.SetMaxOpenConns(1)
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openEnvironmentIntegrationDB(t)
 
 	projectStore := projectrepo.NewRepository(database)
 	platform := model.EnvironmentPlatformLinux
@@ -63,15 +50,7 @@ func TestInitializedLocalEnvironmentCanBeReadWithoutSSHConfiguration(t *testing.
 }
 
 func TestMultiAccessNodeIsolationLocalClaimAndDeleteGuards(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	database.SetMaxOpenConns(1)
-	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openEnvironmentIntegrationDB(t)
 	ctx := context.Background()
 	const (
 		userId    = "01KKX2YNPF6VJ9N7QYCWG61KVK"

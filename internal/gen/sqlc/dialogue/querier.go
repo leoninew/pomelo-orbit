@@ -11,11 +11,12 @@ import (
 type Querier interface {
 	CreateDeploymentDialogueConversation(ctx context.Context, arg CreateDeploymentDialogueConversationParams) error
 	CreateDeploymentDialogueMessage(ctx context.Context, arg CreateDeploymentDialogueMessageParams) (int64, error)
-	DeleteDeploymentDialogueConversation(ctx context.Context, arg DeleteDeploymentDialogueConversationParams) error
+	DeleteDeploymentDialogueConversation(ctx context.Context, arg DeleteDeploymentDialogueConversationParams) (int64, error)
+	DeleteDeploymentDialogueMessagesByConversation(ctx context.Context, arg DeleteDeploymentDialogueMessagesByConversationParams) error
 	DeploymentDialogueConversationById(ctx context.Context, arg DeploymentDialogueConversationByIdParams) (DeploymentDialogueConversation, error)
 	ListDeploymentDialogueConversations(ctx context.Context, projectID string) ([]DeploymentDialogueConversation, error)
 	ListDeploymentDialogueMessages(ctx context.Context, arg ListDeploymentDialogueMessagesParams) ([]DeploymentDialogueMessage, error)
-	TouchDeploymentDialogueConversation(ctx context.Context, arg TouchDeploymentDialogueConversationParams) error
+	TouchDeploymentDialogueConversation(ctx context.Context, arg TouchDeploymentDialogueConversationParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

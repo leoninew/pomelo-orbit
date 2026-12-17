@@ -3,12 +3,18 @@ package tasksvc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
+
+const maxTaskIdLength = 26
 
 type Repository interface {
 	Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error
@@ -59,19 +65,31 @@ func (s Service) Create(ctx context.Context, input CreateInput) (*Task, error) {
 	id := strings.TrimSpace(input.Id)
 	if id == "" {
 		id = idutil.NewId()
+	} else if len(id) > maxTaskIdLength {
+		return nil, ErrInvalidTaskId
 	}
 	targetNodeId := strings.ToLower(strings.TrimSpace(input.TargetNodeId))
 	if targetNodeId == "" {
 		targetNodeId = s.nodeId
 	}
+	now := time.Now().UTC()
 	if err := s.repo.Enqueue(ctx, id, taskType, payloadJSON, s.defaultMaxAttempts, targetNodeId); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return nil, ErrTaskAlreadyExists
+		}
 		return nil, fmt.Errorf("enqueue task: %w", err)
 	}
-	item, err := s.repo.FindById(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("read enqueued task: %w", err)
-	}
-	return item, nil
+	return &Task{
+		Id:           id,
+		TaskType:     taskType,
+		PayloadJSON:  payloadJSON,
+		Status:       status.TaskPending,
+		Attempts:     0,
+		MaxAttempts:  s.defaultMaxAttempts,
+		TargetNodeId: targetNodeId,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}, nil
 }
 
 func (s Service) EnqueueTyped(ctx context.Context, taskType string, payload any) (*Task, error) {
@@ -83,11 +101,26 @@ func (s Service) EnqueueTyped(ctx context.Context, taskType string, payload any)
 }
 
 func (s Service) FindById(ctx context.Context, id string) (*Task, error) {
-	return s.repo.FindById(ctx, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, ErrTaskIdRequired
+	}
+	item, err := s.repo.FindById(ctx, id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, ErrTaskNotFound
+		}
+		return nil, fmt.Errorf("find task: %w", err)
+	}
+	return item, nil
 }
 
 var (
 	ErrTaskTypeRequired   = apperror.New(apperror.KindValidation, "task_type is required")
 	ErrInvalidPayload     = apperror.New(apperror.KindValidation, "payload must be valid JSON")
 	ErrInvalidMaxAttempts = apperror.New(apperror.KindValidation, "default max_attempts must be at least 1")
+	ErrTaskIdRequired     = apperror.New(apperror.KindValidation, "task id is required")
+	ErrInvalidTaskId      = apperror.New(apperror.KindValidation, "task id must not exceed 26 characters")
+	ErrTaskAlreadyExists  = apperror.New(apperror.KindConflict, "task already exists")
+	ErrTaskNotFound       = apperror.New(apperror.KindNotFound, "task not found")
 )

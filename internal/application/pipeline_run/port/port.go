@@ -20,7 +20,6 @@ type TransactionRunner interface {
 }
 
 type LogReader interface {
-	Read(logPath string, offset int) ([]byte, int, error)
 	OpenReader(ctx context.Context, logPath string) (logport.Reader, error)
 }
 
@@ -47,14 +46,8 @@ type Workspace interface {
 	DockerStageMounts(ctx context.Context, projectCode string, runId string) ([]VolumeMount, error)
 }
 
-// ProjectWorkspaceResolver selects the control-plane pipeline workspace for a
-// project. Production wiring resolves this from the project's Environment;
-// tests and embedded callers may continue to provide a fixed Workspace.
 type ArtifactLocator interface {
 	ArtifactLocation(runId string, artifactPath string) (string, error)
-}
-type ProjectWorkspaceResolver interface {
-	WorkspaceForProject(ctx context.Context, projectId string) (Workspace, error)
 }
 
 type TargetWorkspaceResolver interface {
@@ -70,7 +63,7 @@ type RunOptions struct {
 }
 
 type ContainerRunner interface {
-	Run(ctx context.Context, opts RunOptions) (int, string, error)
+	Run(ctx context.Context, opts RunOptions) (int, error)
 }
 
 // CommandOutputRunner runs a collector command in the same image, environment, and mounts as its stage.

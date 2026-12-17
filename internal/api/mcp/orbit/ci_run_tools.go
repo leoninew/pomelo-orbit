@@ -17,7 +17,7 @@ func environmentScoped[Input any](c *core, handle func(context.Context, string, 
 		if err != nil {
 			return nil, err
 		}
-		return handle(ctx, c.deps.ActorUserId, projectId, input)
+		return handle(ctx, c.actorUserId(), projectId, input)
 	}
 }
 

@@ -34,7 +34,7 @@ func TestForkBuildVersionCompletesBindingInForkTransaction(t *testing.T) {
 	transactionRunner := &transactionRunnerStub{}
 	forker := &buildVersionForkerStub{}
 	projectId := "project-1"
-	err := forkBuildVersion(context.Background(), store, transactionRunner, forker, projectId, model.PipelineRun{Id: "run-1", ProjectId: &projectId}, []model.StageDefinition{{
+	err := forkBuildVersion(context.Background(), store, store, transactionRunner, forker, projectId, model.PipelineRun{Id: "run-1", ProjectId: &projectId}, []model.StageDefinition{{
 		Id: "stage-1", Name: "Build", Artifacts: []model.ArtifactConfig{
 			{Name: "image", Collector: "docker_image", ComponentName: &apiComponent},
 			{Name: "worker-image", Collector: "docker_image", ComponentName: &localComponent},
@@ -122,7 +122,7 @@ func TestExecuteArchivesImageOutputsInOrder(t *testing.T) {
 				{StageId: "build", ArtifactName: "worker", Host: "ROOT.EXAMPLE", ImageName: "job", Tag: "run-42", CredentialId: "root", RegistryId: "reg-root", RegistryName: "Root"},
 				{StageId: "build", ArtifactName: "{{ app }}", Host: "CI.EXAMPLE:5000", Namespace: "team", ImageName: "api", Tag: "run-42", CredentialId: "team", RegistryId: "reg", RegistryName: "CI"},
 			}}
-			executor := Executor{store: store, secretKey: key, runner: runner, logStore: logs, workspace: workspace, logger: slog.New(slog.DiscardHandler), archiveTargets: bindArchiveTargets(definitions, run.ArchiveTargets)}
+			executor := Executor{credentials: store, pipelineRuns: store, registryArtifacts: store, secretKey: key, runner: runner, logStore: logs, workspace: workspace, logger: slog.New(slog.DiscardHandler), archiveTargets: bindArchiveTargets(definitions, run.ArchiveTargets)}
 			variables := pipelinevariable.RuntimeVariables{Global: map[string]any{"app": "service"}}
 			resolved, err := resolveStages(definitions, variables)
 			if err != nil {
@@ -215,7 +215,7 @@ func TestArchiveLocalImageRetainsSourceCommitSha(t *testing.T) {
 		Id: "build", Name: "Build", DependsOn: []string{"checkout"},
 		Artifacts: []model.ArtifactConfig{{Name: "app-image", Collector: "docker_image", Reference: "local/app:v2"}},
 	}
-	executor := Executor{store: store, runner: &remoteRunnerStub{}, logger: slog.New(slog.DiscardHandler)}
+	executor := Executor{pipelineRuns: store, registryArtifacts: store, runner: &remoteRunnerStub{}, logger: slog.New(slog.DiscardHandler)}
 	err := executor.archiveContainerImageArtifact(
 		t.Context(),
 		model.PipelineRun{Id: "run-1", RepositoryId: "repo-1", RepositoryName: "Repo", PipelineId: "pipe-1", PipelineName: "Pipe"},

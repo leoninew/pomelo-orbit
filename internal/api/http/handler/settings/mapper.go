@@ -19,16 +19,36 @@ func configUpdates(req *settingsv1.SystemConfigUpdateReq) []settingsdto.Update {
 	return updates
 }
 
-func systemConfigResponse(config settingsdto.SystemConfig) settingsv1.SystemConfigResp {
-	items := make([]settingsv1.ConfigItemResp, 0, len(config.Items))
+func systemConfigResponse(config settingsdto.SystemConfig) *settingsv1.SystemConfigResp {
+	items := make([]*settingsv1.ConfigItemResp, 0, len(config.Items))
 	for _, item := range config.Items {
 		items = append(items, configItemResponse(item))
 	}
-	return settingsv1.SystemConfigResp{Items: transport.Ptrs(items), Revision: config.Revision, PendingRestart: config.PendingRestart, NextConfigError: config.NextConfigError}
+	return &settingsv1.SystemConfigResp{
+		Items:           items,
+		Revision:        config.Revision,
+		PendingRestart:  config.PendingRestart,
+		NextConfigError: config.NextConfigError,
+	}
 }
 
-func configItemResponse(item settingsdto.ConfigItem) settingsv1.ConfigItemResp {
-	return settingsv1.ConfigItemResp{Key: item.Key, Value: configValue(item.Value), Default: configValue(item.Default), IsOverridden: item.IsOverridden, Secret: item.Secret, Description: item.Description, OverrideValue: configValue(item.OverrideValue), NextValue: configValue(item.NextValue), Type: item.Type, PendingRestart: item.PendingRestart, ValueSource: item.ValueSource, DefaultSource: item.DefaultSource, NextSource: item.NextSource, NextValueKnown: item.NextValueKnown}
+func configItemResponse(item settingsdto.ConfigItem) *settingsv1.ConfigItemResp {
+	return &settingsv1.ConfigItemResp{
+		Key:            item.Key,
+		Value:          configValue(item.Value),
+		Default:        configValue(item.Default),
+		IsOverridden:   item.IsOverridden,
+		Secret:         item.Secret,
+		Description:    item.Description,
+		OverrideValue:  configValue(item.OverrideValue),
+		NextValue:      configValue(item.NextValue),
+		Type:           item.Type,
+		PendingRestart: item.PendingRestart,
+		ValueSource:    item.ValueSource,
+		DefaultSource:  item.DefaultSource,
+		NextSource:     item.NextSource,
+		NextValueKnown: item.NextValueKnown,
+	}
 }
 
 func configValue(value any) *structpb.Value {

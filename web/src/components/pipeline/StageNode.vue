@@ -1,9 +1,10 @@
 <template>
   <div
-    class="pipeline-stage-node relative min-w-[160px] cursor-pointer overflow-hidden rounded-lg border border-border bg-card py-3.5 pl-5 pr-4 transition-colors hover:border-primary"
-    :class="isRunning ? 'animate-pulse motion-reduce:animate-none' : ''"
-    :data-selected="data.selected ? '' : undefined"
-    @click="handleClick"
+    class="pipeline-stage-node relative min-w-[160px] overflow-hidden rounded-lg border border-border bg-card py-3.5 pl-5 pr-4 transition-colors"
+    :class="[
+      isClickable ? 'cursor-pointer hover:border-primary' : '',
+      isRunning ? 'animate-pulse motion-reduce:animate-none' : '',
+    ]"
   >
     <span
       class="absolute inset-y-0 left-0 w-1"
@@ -31,6 +32,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue';
+  import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
   import type { SnapshotStageResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import { statusColor } from '@/utils/status';
 
@@ -38,23 +40,17 @@
     data: {
       stage: SnapshotStageResp;
       status?: string;
-      readonly?: boolean;
-      selected?: boolean;
+      stageRun?: PipelineStageRunResp;
     };
   }
 
   const props = defineProps<Props>();
 
-  const emit = defineEmits(['click']);
-
   const stage = computed(() => props.data.stage);
   const status = computed(() => props.data.status);
+  const isClickable = computed(() => Boolean(props.data.stageRun));
 
   const statusText = computed(() => (status.value ? status.value : ''));
   const textColor = computed(() => statusColor(status.value));
   const isRunning = computed(() => status.value === 'running');
-
-  function handleClick() {
-    emit('click');
-  }
 </script>

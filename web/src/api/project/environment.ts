@@ -13,8 +13,11 @@ function accessPath(accessId: string, suffix = ''): string {
 }
 
 export const projectEnvironmentApi = {
-  get(projectId: string): Promise<EnvironmentResp> {
-    return request.get('/api/environment', { params: { project_id: projectId } });
+  get(projectId: string, signal?: AbortSignal): Promise<EnvironmentResp> {
+    return request.get('/api/environment', {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   update(projectId: string, data: ProjectEnvironmentUpdateReq): Promise<EnvironmentResp> {
@@ -57,9 +60,10 @@ export const projectEnvironmentApi = {
     );
   },
 
-  terminalTicket(projectId: string): Promise<EnvironmentTerminalTicketResp> {
+  terminalTicket(projectId: string, signal?: AbortSignal): Promise<EnvironmentTerminalTicketResp> {
     return request.post('/api/environment/terminal/ticket', undefined, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 };

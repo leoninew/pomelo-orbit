@@ -1,6 +1,8 @@
 package orbit
 
 import (
+	"encoding/json"
+	"strings"
 	"time"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
@@ -37,7 +39,7 @@ func componentEnvInput(values []componentEnvFields) []model.VersionComponentEnv 
 func componentEndpointsInput(values []componentEndpointFields) []model.VersionComponentEndpoint {
 	result := make([]model.VersionComponentEndpoint, 0, len(values))
 	for _, value := range values {
-		result = append(result, model.VersionComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix})
+		result = append(result, model.VersionComponentEndpoint{Protocol: value.Protocol, ContainerPort: value.ContainerPort, Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix})
 	}
 	return result
 }
@@ -105,7 +107,7 @@ func serviceOverlayInput(input serviceComponentOverlayUpdateFields) servicedto.S
 		result.Mounts = append(result.Mounts, model.ServiceComponentMount{Target: value.Target, Source: value.Source, SourceIsHostPath: value.SourceIsHostPath, Content: value.Content, Mode: value.Mode, IgnoreIfExists: value.IgnoreIfExists, ReadOnly: value.ReadOnly, State: model.ServiceComponentOverlayState(value.State)})
 	}
 	for _, value := range input.Endpoints {
-		result.Endpoints = append(result.Endpoints, model.ServiceComponentEndpoint{Protocol: value.Protocol, ContainerPort: int(value.ContainerPort), Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix, State: model.ServiceComponentOverlayState(value.State)})
+		result.Endpoints = append(result.Endpoints, model.ServiceComponentEndpoint{Protocol: value.Protocol, ContainerPort: value.ContainerPort, Mode: value.Mode, BindAddress: value.BindAddress, ListenPort: value.ListenPort, Entrypoint: value.Entrypoint, PathPrefix: value.PathPrefix, State: model.ServiceComponentOverlayState(value.State)})
 	}
 	return result
 }
@@ -327,7 +329,7 @@ func optionalCommandOutput(value []string) any {
 }
 
 func deploymentOutput(value model.Deployment) map[string]any {
-	result := map[string]any{"working_directory": value.WorkingDirectory, "id": value.Id, "project_id": value.ProjectId, "application_id": value.ApplicationId, "application_name": value.ApplicationName, "operation_type": value.OperationType, "trigger_type": value.TriggerType, "command_text": value.CommandText, "status": value.Status, "started_at": formatTime(value.StartedAt), "log_text": value.LogText, "error_message": value.ErrorMessage, "is_rollback": value.IsRollback, "rollback_from_deployment_id": value.RollbackFromDeploymentId, "version_id": value.VersionId, "service_id": value.ServiceId, "options_json": value.OptionsJSON}
+	result := map[string]any{"working_directory": value.WorkingDirectory, "id": value.Id, "project_id": value.ProjectId, "application_id": value.ApplicationId, "application_name": value.ApplicationName, "operation_type": value.OperationType, "trigger_type": value.TriggerType, "command_text": value.CommandText, "status": value.Status, "started_at": formatTime(value.StartedAt), "log_text": value.LogText, "error_message": value.ErrorMessage, "is_rollback": value.IsRollback, "rollback_from_deployment_id": value.RollbackFromDeploymentId, "version_id": value.VersionId, "service_id": value.ServiceId, "options_json": sanitizeDeploymentOptionsJSON(value.OptionsJSON)}
 	if value.FinishedAt != nil {
 		result["finished_at"] = formatTime(*value.FinishedAt)
 	}
@@ -335,6 +337,32 @@ func deploymentOutput(value model.Deployment) map[string]any {
 		result["duration_ms"] = *value.DurationMs
 	}
 	return result
+}
+
+func sanitizeDeploymentOptionsJSON(raw *string) *string {
+	if raw == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" {
+		empty := ""
+		return &empty
+	}
+	var opts deploymentdto.DeployOptionsJSON
+	if err := json.Unmarshal([]byte(trimmed), &opts); err != nil {
+		empty := ""
+		return &empty
+	}
+	if opts.GatewayConfig != nil {
+		opts.GatewayConfig.DNSApiToken = ""
+	}
+	encoded, err := json.Marshal(opts)
+	if err != nil {
+		empty := ""
+		return &empty
+	}
+	sanitized := string(encoded)
+	return &sanitized
 }
 
 func deploymentLogsOutput(value deploymentdto.DeploymentLog) map[string]any {
@@ -350,7 +378,27 @@ func gatewayOutput(value gatewaydto.GatewayView) map[string]any {
 	for _, item := range value.Exposures {
 		exposures = append(exposures, map[string]any{"application_id": item.ApplicationId, "application_code": item.ApplicationCode, "component_name": item.ComponentName, "protocol": item.Protocol, "access": item.Access, "container_port": item.ContainerPort, "listen_port": item.ListenPort, "public_host": item.PublicHost, "internal_dns": item.InternalDns, "client_hint": item.ClientHint})
 	}
-	output := map[string]any{"id": value.Application.Id, "project_id": projectId, "code": value.Application.Code, "name": value.Application.Name, "kind": value.Application.Kind, "rest_api_url": value.Config.RestApiUrl, "rest_api_host_url": value.Config.RestApiHostUrl, "internal_domain": value.Config.InternalDomain, "external_domain": value.Config.ExternalDomain, "default_entrypoint": value.Config.DefaultEntrypoint, "tls_mode": value.Config.TLSMode, "exposures": exposures, "created_at": formatTime(value.Application.CreatedAt), "updated_at": formatTime(value.Application.UpdatedAt), "config_updated_at": formatTime(value.Config.UpdatedAt)}
+	output := map[string]any{
+		"id":                         value.Application.Id,
+		"project_id":                 projectId,
+		"code":                       value.Application.Code,
+		"name":                       value.Application.Name,
+		"kind":                       value.Application.Kind,
+		"rest_api_url":               value.Config.RestApiUrl,
+		"rest_api_host_url":          value.Config.RestApiHostUrl,
+		"rest_ready_timeout_seconds": value.Config.RestReadyTimeoutSeconds,
+		"internal_domain":            value.Config.InternalDomain,
+		"external_domain":            value.Config.ExternalDomain,
+		"default_entrypoint":         value.Config.DefaultEntrypoint,
+		"tls_mode":                   value.Config.TLSMode,
+		"acme_profile":               value.Config.AcmeProfile,
+		"acme_email":                 value.Config.AcmeEmail,
+		"has_dns_api_token":          strings.TrimSpace(value.Config.DNSApiToken) != "",
+		"exposures":                  exposures,
+		"created_at":                 formatTime(value.Application.CreatedAt),
+		"updated_at":                 formatTime(value.Application.UpdatedAt),
+		"config_updated_at":          formatTime(value.Config.UpdatedAt),
+	}
 	if value.Service != nil {
 		output["service"] = serviceSummaryOutput(*value.Service)
 	}

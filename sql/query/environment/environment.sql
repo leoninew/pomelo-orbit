@@ -154,7 +154,7 @@ WHERE environment_id = sqlc.arg(environment_id)
 INSERT INTO environment_node_access (environment_id, node_id, access_id, updated_at)
 VALUES (sqlc.arg(environment_id), sqlc.arg(node_id), sqlc.arg(access_id), sqlc.arg(updated_at));
 
--- name: UpdateEnvironmentNodeAccess :exec
+-- name: UpdateEnvironmentNodeAccess :execrows
 UPDATE environment_node_access
 SET access_id = sqlc.arg(access_id), updated_at = sqlc.arg(updated_at)
 WHERE environment_id = sqlc.arg(environment_id)

@@ -31,7 +31,7 @@ func TestHostIdentityPolicyLifecycleAcrossSaveEntrypoints(t *testing.T) {
 					beforeAccess.LastProbeRevision, beforeAccess.LastProbeStatus = &revision, &status
 					credentials := credentialsForAccess(t, beforeAccess, "private-key")
 					originalCredential := credentials.items[0]
-					store := &initializationEnvironmentStore{
+					store := &memoryEnvironmentStore{
 						environment: beforeEnv,
 						accesses:    []model.EnvironmentAccess{beforeAccess},
 						nodeAccess: map[string]model.EnvironmentNodeAccess{
@@ -107,7 +107,7 @@ func TestHostIdentityPolicyRejectsInvalidExternalValuesBeforeSaving(t *testing.T
 	for _, policy := range []string{"", "unknown"} {
 		t.Run(policy, func(t *testing.T) {
 			beforeEnv, beforeAccess := testProbeEnvironment("project-1")
-			store := &updateEnvironmentStore{environment: beforeEnv, access: beforeAccess}
+			store := &memoryEnvironmentStore{environment: beforeEnv, access: beforeAccess}
 			_, err := New(store, probeProjectReader{}, nil, "", nil, nil).
 				WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
 				UpdateAccessForUser(context.Background(), "user", beforeEnv.ProjectId, beforeAccess.Id, environmentdto.UpdateAccessInput{

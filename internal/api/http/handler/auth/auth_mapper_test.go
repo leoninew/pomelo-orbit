@@ -22,7 +22,7 @@ func TestMCPAccessTokenResponseDoesNotExposePersistenceSecrets(t *testing.T) {
 		EncryptedToken: &ciphertext,
 		CreatedAt:      time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC),
 	}, Token: &plain})
-	encoded, err := protojson.Marshal(&response)
+	encoded, err := protojson.Marshal(response)
 	if err != nil {
 		t.Fatal(err)
 	}

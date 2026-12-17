@@ -46,20 +46,81 @@ func TestLogRequestSkipsRepositoryCredentialBodies(t *testing.T) {
 	}
 }
 
-func TestLogRequestRecordsTerminalBodies(t *testing.T) {
+func TestLogRequestSkipsSensitiveAuthBodiesAndMasksGoogleCallbackURI(t *testing.T) {
+	const reqBody = `{"email":"a@b.test","password":"top-secret-value","csrf_token":"csrf-secret"}`
+	const respBody = `{"access_token":"jwt-secret-value","token":"pat-secret-value"}`
+	for _, path := range []string{
+		"/api/auth/login",
+		"/api/auth/csrf-token",
+		"/api/auth/google/callback",
+		"/api/auth/password",
+		"/api/auth/mcp-access-token",
+		"/api/auth/mcp-access-token/tok-1",
+	} {
+		t.Run(path, func(t *testing.T) {
+			entries, response := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", reqBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, err := io.ReadAll(r.Body)
+				if err != nil || string(data) != reqBody {
+					t.Fatalf("request body did not reach handler: %v", err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(respBody))
+			}))
+			started, completed := assertStartedAndCompleted(t, entries)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+			if response.Body.String() != respBody {
+				t.Fatal("response body did not reach client")
+			}
+		})
+	}
+
+	entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodGet, "/google/callback?code=oauth-secret-code&state=oauth-secret-state&redirect=%2F", "", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	for _, entry := range []map[string]any{started, completed} {
+		uri, _ := entry["uri"].(string)
+		if strings.Contains(uri, "oauth-secret-code") || strings.Contains(uri, "oauth-secret-state") {
+			t.Fatalf("google callback URI leaked secrets: %q", uri)
+		}
+		if uri != "/google/callback?code=******&state=******&redirect=%2F" {
+			t.Fatalf("unexpected sanitized URI: %q", uri)
+		}
+	}
+}
+
+func TestLogRequestSkipsTerminalBodiesAndMasksTerminalTicketURI(t *testing.T) {
 	for _, path := range []string{"/api/environment/terminal/ticket", "/api/environment/terminal"} {
 		t.Run(path, func(t *testing.T) {
 			requestBody := `{"input":"terminal command"}`
-			responseBody := `{"ticket":"ticket-value"}`
-			entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			responseBody := `{"ticket":"secret-terminal-ticket"}`
+			entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(responseBody))
 			}))
 			started, completed := assertStartedAndCompleted(t, entries)
 			assertLogValue(t, started, "path", path)
-			assertLogValue(t, started, "request_body", requestBody)
-			assertLogValue(t, completed, "response_body", responseBody)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+			if recorder.Body.String() != responseBody {
+				t.Fatalf("response body did not reach client: %q", recorder.Body.String())
+			}
 		})
+	}
+
+	entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodGet, "/api/environment/terminal?project_id=proj-1&ticket=secret-terminal-ticket", "", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	for _, entry := range []map[string]any{started, completed} {
+		uri, _ := entry["uri"].(string)
+		if strings.Contains(uri, "secret-terminal-ticket") {
+			t.Fatalf("terminal URI leaked ticket: %q", uri)
+		}
+		if uri != "/api/environment/terminal?project_id=proj-1&ticket=******" {
+			t.Fatalf("unexpected sanitized terminal URI: %q", uri)
+		}
 	}
 }
 
@@ -352,7 +413,7 @@ func TestLogRequestMasksPrivateKeysAndPreservesBodies(t *testing.T) {
 	requestBody := `{"private_key":"private-material-1234","private_key_passphrase":"private-passphrase-5678","token":"visible-token"}`
 	responseBody := `{"deployment_ssh_private_key":"deployment-private-9012","deployment_ssh_key_passphrase":"deployment-passphrase-3456","token":"visible-token"}`
 	var handlerBody string
-	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/environment/terminal/ticket", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/test", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)
@@ -364,6 +425,50 @@ func TestLogRequestMasksPrivateKeysAndPreservesBodies(t *testing.T) {
 	started, completed := assertStartedAndCompleted(t, entries)
 	assertLogValue(t, started, "request_body", `{"private_key":"******1234","private_key_passphrase":"******5678","token":"visible-token"}`)
 	assertLogValue(t, completed, "response_body", `{"deployment_ssh_private_key":"******9012","deployment_ssh_key_passphrase":"******3456","token":"visible-token"}`)
+	if handlerBody != requestBody {
+		t.Fatalf("expected handler body %q, got %q", requestBody, handlerBody)
+	}
+	if recorder.Body.String() != responseBody {
+		t.Fatalf("expected response body %q, got %q", responseBody, recorder.Body.String())
+	}
+}
+
+func TestLogRequestMasksDNSApiTokenAndCertKey(t *testing.T) {
+	requestBody := `{"dns_api_token":"cf-secret-token-9876","cert_key":"-----BEGIN PRIVATE KEY-----abcd","domain":"example.test"}`
+	responseBody := `{"defaults":{"dns_api_token":"global-token-4321"},"cert_key":"pem-key-5678"}`
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/project-initialization/gateway", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(responseBody))
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	assertLogValue(t, started, "request_body", `{"dns_api_token":"******9876","cert_key":"******abcd","domain":"example.test"}`)
+	assertLogValue(t, completed, "response_body", `{"defaults":{"dns_api_token":"******4321"},"cert_key":"******5678"}`)
+	if recorder.Body.String() != responseBody {
+		t.Fatalf("expected response body %q, got %q", responseBody, recorder.Body.String())
+	}
+}
+
+func TestLogRequestMasksPasswordFieldsCompletely(t *testing.T) {
+	requestBody := `{"username":"alice","password":"SuperSecretPass1234","old_password":"OldPass9876","new_password":"NewPass5432","current_password":"CurrPass1111"}`
+	responseBody := `{"ok":true,"password":"LeakCheck9999"}`
+	var handlerBody string
+	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/user", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handlerBody = string(data)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(responseBody))
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	assertLogValue(t, started, "request_body", `{"username":"alice","password":"******","old_password":"******","new_password":"******","current_password":"******"}`)
+	assertLogValue(t, completed, "response_body", `{"ok":true,"password":"******"}`)
+	for _, secretFragment := range []string{"SuperSecret", "1234", "OldPass", "9876", "NewPass", "5432", "CurrPass", "1111", "LeakCheck", "9999"} {
+		if strings.Contains(started["request_body"].(string), secretFragment) || strings.Contains(completed["response_body"].(string), secretFragment) {
+			t.Fatalf("password log leaked fragment %q: started=%q completed=%q", secretFragment, started["request_body"], completed["response_body"])
+		}
+	}
 	if handlerBody != requestBody {
 		t.Fatalf("expected handler body %q, got %q", requestBody, handlerBody)
 	}
@@ -614,4 +719,76 @@ func writeTestJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+func TestLogRequestSkipsSettingsConfigBodies(t *testing.T) {
+	const secretValue = "super-secret-jwt-fernet-key-value"
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			reqBody := `{"revision":"rev-1","updates":[{"key":"jwt__secret_key","value":"` + secretValue + `"}]}`
+			if method == http.MethodGet {
+				reqBody = ""
+			}
+			content, recorder := runLoggedRequestContentWithConfig(t, testLogRequestConfig(), method, "/api/setting/config", "application/json", reqBody, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeTestJSON(w, http.StatusOK, map[string]any{
+					"revision": "rev-2",
+					"items":    []map[string]any{{"key": "jwt__secret_key", "value": secretValue}},
+				})
+			}))
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", recorder.Code)
+			}
+			if strings.Contains(content, secretValue) {
+				t.Fatalf("expected /api/setting/config secret omitted from access logs, got %s", content)
+			}
+			entries := decodeLogEntries(t, content)
+			started, completed := assertStartedAndCompleted(t, entries)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+		})
+	}
+}
+
+func TestLogRequestLogsMidStreamSSEErrorAndSkipsSSEBuffering(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var logBuffer bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuffer, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	router := gin.New()
+	router.Use(RequestId(), LogRequest(logger, testLogRequestConfig()))
+	router.GET("/api/stream-500", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream; charset=utf-8")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"type\":\"ready\"}\n\n")
+		_ = c.Error(apperror.Wrap(apperror.KindUnavailable, "upstream failed", errors.New("eof")))
+	})
+	router.GET("/api/stream-400", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream; charset=utf-8")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"type\":\"ready\"}\n\n")
+		_ = c.Error(apperror.New(apperror.KindConflict, "source changed"))
+	})
+
+	// 5xx mid-stream error logged at ERROR level, no response_body buffered.
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stream-500", nil))
+	entries := decodeLogEntries(t, logBuffer.String())
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 log entries (started/failed/completed), got %d: %s", len(entries), logBuffer.String())
+	}
+	assertLogValue(t, entries[1], "msg", "request failed")
+	assertLogValue(t, entries[1], "level", "ERROR")
+	assertLogNumber(t, entries[1], "status", http.StatusOK)
+	assertLogMissing(t, entries[2], "response_body")
+
+	// 4xx mid-stream error logged at WARN level.
+	logBuffer.Reset()
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stream-400", nil))
+	entries = decodeLogEntries(t, logBuffer.String())
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 log entries for 4xx stream error, got %d: %s", len(entries), logBuffer.String())
+	}
+	assertLogValue(t, entries[1], "msg", "request failed")
+	assertLogValue(t, entries[1], "level", "WARN")
+	assertLogMissing(t, entries[2], "response_body")
 }

@@ -39,29 +39,25 @@ func (q *Queries) CreateDeploymentDialogueConversation(ctx context.Context, arg 
 
 const createDeploymentDialogueMessage = `-- name: CreateDeploymentDialogueMessage :execrows
 INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at, tool_calls_json)
-SELECT ?, ?, ?, ?, ?, ?
-WHERE EXISTS (
-  SELECT 1
-  FROM deployment_dialogue_conversation AS conversation
-  WHERE conversation.id = ?
-    AND conversation.project_id = ?
-)
+SELECT ?, conversation.id, ?, ?, ?, ?
+FROM deployment_dialogue_conversation AS conversation
+WHERE conversation.id = ?
+  AND conversation.project_id = ?
 `
 
 type CreateDeploymentDialogueMessageParams struct {
 	Id             string         `db:"id"`
-	ConversationId string         `db:"conversation_id"`
 	Role           string         `db:"role"`
 	Content        string         `db:"content"`
 	CreatedAt      time.Time      `db:"created_at"`
 	ToolCallsJson  sql.NullString `db:"tool_calls_json"`
+	ConversationId string         `db:"conversation_id"`
 	ProjectId      string         `db:"project_id"`
 }
 
 func (q *Queries) CreateDeploymentDialogueMessage(ctx context.Context, arg CreateDeploymentDialogueMessageParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createDeploymentDialogueMessage,
 		arg.Id,
-		arg.ConversationId,
 		arg.Role,
 		arg.Content,
 		arg.CreatedAt,
@@ -75,7 +71,7 @@ func (q *Queries) CreateDeploymentDialogueMessage(ctx context.Context, arg Creat
 	return result.RowsAffected()
 }
 
-const deleteDeploymentDialogueConversation = `-- name: DeleteDeploymentDialogueConversation :exec
+const deleteDeploymentDialogueConversation = `-- name: DeleteDeploymentDialogueConversation :execrows
 DELETE FROM deployment_dialogue_conversation
 WHERE id = ?
   AND project_id = ?
@@ -86,8 +82,32 @@ type DeleteDeploymentDialogueConversationParams struct {
 	ProjectId string `db:"project_id"`
 }
 
-func (q *Queries) DeleteDeploymentDialogueConversation(ctx context.Context, arg DeleteDeploymentDialogueConversationParams) error {
-	_, err := q.db.ExecContext(ctx, deleteDeploymentDialogueConversation, arg.Id, arg.ProjectId)
+func (q *Queries) DeleteDeploymentDialogueConversation(ctx context.Context, arg DeleteDeploymentDialogueConversationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDeploymentDialogueConversation, arg.Id, arg.ProjectId)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteDeploymentDialogueMessagesByConversation = `-- name: DeleteDeploymentDialogueMessagesByConversation :exec
+DELETE FROM deployment_dialogue_message
+WHERE conversation_id = ?
+  AND EXISTS (
+    SELECT 1
+    FROM deployment_dialogue_conversation AS conversation
+    WHERE conversation.id = deployment_dialogue_message.conversation_id
+      AND conversation.project_id = ?
+  )
+`
+
+type DeleteDeploymentDialogueMessagesByConversationParams struct {
+	ConversationId string `db:"conversation_id"`
+	ProjectId      string `db:"project_id"`
+}
+
+func (q *Queries) DeleteDeploymentDialogueMessagesByConversation(ctx context.Context, arg DeleteDeploymentDialogueMessagesByConversationParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDeploymentDialogueMessagesByConversation, arg.ConversationId, arg.ProjectId)
 	return err
 }
 
@@ -202,7 +222,7 @@ func (q *Queries) ListDeploymentDialogueMessages(ctx context.Context, arg ListDe
 	return items, nil
 }
 
-const touchDeploymentDialogueConversation = `-- name: TouchDeploymentDialogueConversation :exec
+const touchDeploymentDialogueConversation = `-- name: TouchDeploymentDialogueConversation :execrows
 UPDATE deployment_dialogue_conversation
 SET updated_at = ?
 WHERE id = ?
@@ -215,7 +235,10 @@ type TouchDeploymentDialogueConversationParams struct {
 	ProjectId string    `db:"project_id"`
 }
 
-func (q *Queries) TouchDeploymentDialogueConversation(ctx context.Context, arg TouchDeploymentDialogueConversationParams) error {
-	_, err := q.db.ExecContext(ctx, touchDeploymentDialogueConversation, arg.UpdatedAt, arg.Id, arg.ProjectId)
-	return err
+func (q *Queries) TouchDeploymentDialogueConversation(ctx context.Context, arg TouchDeploymentDialogueConversationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchDeploymentDialogueConversation, arg.UpdatedAt, arg.Id, arg.ProjectId)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

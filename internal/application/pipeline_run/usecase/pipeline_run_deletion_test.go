@@ -12,6 +12,7 @@ import (
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -104,11 +105,8 @@ func newPipelineRunDeletionService(pipelineRunStore *pipelineRunDeletionStore, w
 		Access:      model.EnvironmentAccess{Id: "access-local", EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
 	}
 	return Service{
-		store: stores{
-			project:     pipelineRunDeletionProjectStore{},
-			pipelineRun: pipelineRunStore,
-		},
-		environments:   pipelineRunDeletionEnvironmentStore{environment: &target.Environment},
+		projects:       pipelineRunDeletionProjectStore{},
+		pipelineRuns:   pipelineRunStore,
 		targetResolver: directTriggerTargetResolver{target: target},
 		workspace:      workspace,
 		logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -157,18 +155,6 @@ func (w *pipelineRunDeletionWorkspace) RemoveRunFiles(runId string) error {
 	return w.removeErr
 }
 
-type pipelineRunDeletionEnvironmentStore struct {
-	repository.EnvironmentStore
-	environment *model.Environment
-}
-
-func (store pipelineRunDeletionEnvironmentStore) EnvironmentByProject(context.Context, string) (model.Environment, error) {
-	if store.environment != nil {
-		return *store.environment, nil
-	}
-	return model.Environment{Id: "environment-1", ProjectId: "project-1", Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit", TargetRevision: 1}, nil
-}
-
 func (w *pipelineRunDeletionWorkspace) WorkspaceForTarget(context.Context, environmentport.Target) (pipelinerunport.Workspace, error) {
 	return w, nil
 }
@@ -180,9 +166,12 @@ func TestDeletePipelineRunRefusesChangedTargetWithoutTouchingFiles(t *testing.T)
 	service := newPipelineRunDeletionService(store, workspace)
 	environment := model.Environment{Id: "environment-1", ProjectId: "project-1",
 		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/new-root", TargetRevision: 2}
-	service.environments = pipelineRunDeletionEnvironmentStore{environment: &environment}
+	service.targetResolver = directTriggerTargetResolver{target: environmentport.Target{
+		Environment: environment,
+		Access:      model.EnvironmentAccess{Id: "access-local", EnvironmentId: "environment-1", Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
+	}}
 	err := service.DeletePipelineRun(context.Background(), "user-1", "project-1", run.Id)
-	if err == nil || !strings.Contains(err.Error(), "changed") || store.deleted || workspace.removedRunId != "" {
+	if err == nil || !apperror.IsKind(err, apperror.KindConflict) || !strings.Contains(err.Error(), "changed") || store.deleted || workspace.removedRunId != "" {
 		t.Fatalf("delete after target change: err=%v deleted=%v removed=%q", err, store.deleted, workspace.removedRunId)
 	}
 }
@@ -196,7 +185,6 @@ func TestDeletePipelineRunCreatedLocallyUsesActiveSSHAccessFromAnotherNode(t *te
 	sshTarget := readySSHTarget()
 	sshTarget.Environment.Id = "environment-1"
 	sshTarget.Environment.Platform = model.EnvironmentPlatformLinux
-	service.environments = pipelineRunDeletionEnvironmentStore{environment: &sshTarget.Environment}
 	service.targetResolver = directTriggerTargetResolver{target: sshTarget}
 	service.remoteRuntime = remoteResourcesStub{workspace: remoteWorkspace, logs: &remoteLogStub{}, platform: model.EnvironmentPlatformLinux}
 

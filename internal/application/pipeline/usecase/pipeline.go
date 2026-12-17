@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -18,129 +17,32 @@ import (
 )
 
 type Service struct {
-	store      stores
-	registries repository.ArtifactRegistryReader
-	logger     *slog.Logger
-}
-
-type stores struct {
 	project      repository.ProjectReader
 	pipeline     repository.PipelineStore
 	pipelineRuns repository.PipelineRunActivityReader
 	application  repository.ApplicationStore
 	repository   repository.RepositoryStore
+	registries   repository.ArtifactRegistryReader
 }
 
-func New(project repository.ProjectReader, pipeline repository.PipelineStore, pipelineRuns repository.PipelineRunActivityReader, application repository.ApplicationStore, repositories repository.RepositoryStore, registries repository.ArtifactRegistryReader, logger *slog.Logger) Service {
-	return Service{store: stores{project: project, pipeline: pipeline, pipelineRuns: pipelineRuns, application: application, repository: repositories}, registries: registries, logger: logger}
+func New(project repository.ProjectReader, pipeline repository.PipelineStore, pipelineRuns repository.PipelineRunActivityReader, application repository.ApplicationStore, repositories repository.RepositoryStore, registries repository.ArtifactRegistryReader, _ *slog.Logger) Service {
+	return Service{
+		project:      project,
+		pipeline:     pipeline,
+		pipelineRuns: pipelineRuns,
+		application:  application,
+		repository:   repositories,
+		registries:   registries,
+	}
 }
 
-func (s stores) Project(ctx context.Context, id string) (model.Project, error) {
-	return s.project.Project(ctx, id)
-}
-
-func (s stores) IsProjectMember(ctx context.Context, projectId string, userId string) (bool, error) {
-	return s.project.IsProjectMember(ctx, projectId, userId)
-}
-
-func (s stores) Pipeline(ctx context.Context, projectId string, id string) (model.Pipeline, error) {
-	return s.pipeline.Pipeline(ctx, projectId, id)
-}
-
-func (s stores) PipelineByName(ctx context.Context, projectId string, kind string, name string) (model.Pipeline, error) {
-	return s.pipeline.PipelineByName(ctx, projectId, kind, name)
-}
-
-func (s stores) ListPipelines(ctx context.Context, projectId string, kind string, page int, perPage int, search string) (repository.Page[model.Pipeline], error) {
-	return s.pipeline.ListPipelines(ctx, projectId, kind, page, perPage, search)
-}
-
-func (s stores) CreatePipeline(ctx context.Context, pipeline model.Pipeline) error {
-	return s.pipeline.CreatePipeline(ctx, pipeline)
-}
-
-func (s stores) UpdatePipeline(ctx context.Context, projectId string, pipeline model.Pipeline) error {
-	return s.pipeline.UpdatePipeline(ctx, projectId, pipeline)
-}
-
-func (s stores) DeletePipeline(ctx context.Context, projectId string, id string) error {
-	return s.pipeline.DeletePipeline(ctx, projectId, id)
-}
-
-func (s stores) LockApplicationPipeline(ctx context.Context, projectId string, id string) error {
-	return s.pipeline.LockApplicationPipeline(ctx, projectId, id)
-}
-
-func (s stores) PipelineHasActiveRun(ctx context.Context, projectId string, id string) (bool, error) {
-	return s.pipelineRuns.PipelineHasActiveRun(ctx, projectId, id)
-}
-
-func (s stores) ListPipelineStageTemplates(ctx context.Context, projectId string, page, perPage int, search string) (repository.Page[model.PipelineStage], error) {
-	return s.pipeline.ListPipelineStageTemplates(ctx, projectId, page, perPage, search)
-}
-
-func (s stores) PipelineStageTemplate(ctx context.Context, projectId string, id string) (model.PipelineStage, error) {
-	return s.pipeline.PipelineStageTemplate(ctx, projectId, id)
-}
-
-func (s stores) PipelineStageTemplateByName(ctx context.Context, projectId, name string) (model.PipelineStage, error) {
-	return s.pipeline.PipelineStageTemplateByName(ctx, projectId, name)
-}
-
-func (s stores) CreatePipelineStageTemplate(ctx context.Context, stage model.PipelineStage) error {
-	return s.pipeline.CreatePipelineStageTemplate(ctx, stage)
-}
-
-func (s stores) UpdatePipelineStageTemplate(ctx context.Context, projectId string, stage model.PipelineStage) error {
-	return s.pipeline.UpdatePipelineStageTemplate(ctx, projectId, stage)
-}
-
-func (s stores) DeletePipelineStageTemplate(ctx context.Context, projectId string, id string) error {
-	return s.pipeline.DeletePipelineStageTemplate(ctx, projectId, id)
-}
-
-func (s stores) TemplatePipelineStageReferences(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageReference, error) {
-	return s.pipeline.TemplatePipelineStageReferences(ctx, projectId, pipelineId)
-}
-
-func (s stores) ApplicationPipelineStages(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStage, error) {
-	return s.pipeline.ApplicationPipelineStages(ctx, projectId, pipelineId)
-}
-
-func (s stores) UpdateTemplatePipelineWithReferences(ctx context.Context, projectId string, pipeline model.Pipeline, references []model.PipelineStageReference) error {
-	return s.pipeline.UpdateTemplatePipelineWithReferences(ctx, projectId, pipeline, references)
-}
-
-func (s stores) UpdateApplicationPipelineWithStages(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	return s.pipeline.UpdateApplicationPipelineWithStages(ctx, projectId, pipeline, stages)
-}
-
-func (s stores) UpdateApplicationPipelineWithStagesIfVersion(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage, expectedVersion int) error {
-	return s.pipeline.UpdateApplicationPipelineWithStagesIfVersion(ctx, projectId, pipeline, stages, expectedVersion)
-}
-
-func (s stores) CreateApplicationPipelineWithStages(ctx context.Context, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	return s.pipeline.CreateApplicationPipelineWithStages(ctx, pipeline, stages)
-}
-
-func (s stores) LatestPipelineSnapshot(ctx context.Context, projectId string, pipelineId string) (model.PipelineSnapshot, error) {
-	return s.pipeline.LatestPipelineSnapshot(ctx, projectId, pipelineId)
-}
-
-func (s stores) PipelineSnapshotAtVersion(ctx context.Context, projectId string, pipelineId string, pipelineVersion int) (model.PipelineSnapshot, error) {
-	return s.pipeline.PipelineSnapshotAtVersion(ctx, projectId, pipelineId, pipelineVersion)
-}
-
-func (s stores) PipelineSnapshot(ctx context.Context, projectId string, id string) (model.PipelineSnapshot, error) {
-	return s.pipeline.PipelineSnapshot(ctx, projectId, id)
-}
-
-func (s stores) CreatePipelineSnapshot(ctx context.Context, snapshot model.PipelineSnapshot) error {
-	return s.pipeline.CreatePipelineSnapshot(ctx, snapshot)
-}
-
-func (s stores) HasCDConfigurationReferences(ctx context.Context, projectId string) (bool, error) {
-	return s.pipeline.HasCDConfigurationReferences(ctx, projectId)
+type pipelineDetailOptions struct {
+	repo          *model.Repository
+	references    []model.PipelineStageReference
+	hasReferences bool
+	stages        []model.PipelineStage
+	hasStages     bool
+	templateCache map[string]*model.PipelineStage
 }
 
 // EnsureNoCDConfigurationReferences prevents replacing deployment
@@ -149,7 +51,7 @@ func (s Service) EnsureNoCDConfigurationReferences(ctx context.Context, userId, 
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return err
 	}
-	referenced, err := s.store.HasCDConfigurationReferences(ctx, projectId)
+	referenced, err := s.pipeline.HasCDConfigurationReferences(ctx, projectId)
 	if err != nil {
 		return apperror.Wrap(apperror.KindInternal, "Failed to check Pipeline CD configuration references", err)
 	}
@@ -157,22 +59,6 @@ func (s Service) EnsureNoCDConfigurationReferences(ctx context.Context, userId, 
 		return apperror.New(apperror.KindConflict, "Project Pipeline configuration still references the current CD configuration")
 	}
 	return nil
-}
-
-func (s stores) Application(ctx context.Context, projectId string, id string) (model.Application, error) {
-	return s.application.Application(ctx, projectId, id)
-}
-
-func (s stores) Version(ctx context.Context, projectId string, id string) (model.Version, error) {
-	return s.application.Version(ctx, projectId, id)
-}
-
-func (s stores) VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error) {
-	return s.application.VersionComponentsByVersion(ctx, projectId, versionId)
-}
-
-func (s stores) Repository(ctx context.Context, id string) (model.Repository, error) {
-	return s.repository.Repository(ctx, id)
 }
 
 func (s Service) ListPipelines(ctx context.Context, userId string, projectId string, kind string, page int, perPage int, search string) (repository.Page[pipelinedto.PipelineDetail], error) {
@@ -188,13 +74,14 @@ func (s Service) ListPipelines(ctx context.Context, userId string, projectId str
 	if kind != "" && kind != model.PipelineKindTemplate && kind != model.PipelineKindApplication {
 		return repository.Page[pipelinedto.PipelineDetail]{}, apperror.New(apperror.KindValidation, "kind must be template or application")
 	}
-	pageOfPipelines, err := s.store.ListPipelines(ctx, projectId, kind, page, perPage, search)
+	pageOfPipelines, err := s.pipeline.ListPipelines(ctx, projectId, kind, page, perPage, search)
 	if err != nil {
 		return repository.Page[pipelinedto.PipelineDetail]{}, apperror.Wrap(apperror.KindInternal, "Failed to list pipelines", err)
 	}
+	templateCache := make(map[string]*model.PipelineStage)
 	items := make([]pipelinedto.PipelineDetail, 0, len(pageOfPipelines.Items))
 	for _, pipeline := range pageOfPipelines.Items {
-		detail, err := s.pipelineDetail(ctx, projectId, pipeline)
+		detail, err := s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{templateCache: templateCache})
 		if err != nil {
 			return repository.Page[pipelinedto.PipelineDetail]{}, err
 		}
@@ -235,10 +122,16 @@ func (s Service) CreatePipeline(ctx context.Context, userId string, input pipeli
 	if err := pipelinevariable.ValidateNestedVariableValues(nil, pipeline, nil); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if err := s.store.CreatePipeline(ctx, pipeline); err != nil {
+	if err := s.pipeline.CreatePipeline(ctx, pipeline); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+		}
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to create pipeline", err)
 	}
-	return s.pipelineDetail(ctx, projectId, pipeline)
+	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
+		references:    []model.PipelineStageReference{},
+		hasReferences: true,
+	})
 }
 
 func (s Service) PipelineForUser(ctx context.Context, userId string, projectId string, pipelineId string) (pipelinedto.PipelineDetail, error) {
@@ -295,16 +188,26 @@ func (s Service) UpdatePipeline(ctx context.Context, userId string, projectId st
 			changed = true
 		}
 	}
-	if err := s.validateStoredPipelineConfiguration(ctx, projectId, pipeline); err != nil {
+	resources, err := s.validateStoredPipelineConfiguration(ctx, projectId, pipeline)
+	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	if changed {
 		pipeline.Version++
-		if err := s.store.UpdatePipeline(ctx, projectId, pipeline); err != nil {
+		if err := s.pipeline.UpdatePipeline(ctx, projectId, pipeline); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+			}
 			return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update pipeline", err)
 		}
 	}
-	return s.pipelineDetail(ctx, projectId, pipeline)
+	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
+		repo:          resources.repo,
+		references:    resources.references,
+		hasReferences: resources.hasReferences,
+		stages:        resources.stages,
+		hasStages:     resources.hasStages,
+	})
 }
 
 // bindApplicationIfUnbound sets application identity only when the pipeline has none.
@@ -338,13 +241,13 @@ func (s Service) DeletePipeline(ctx context.Context, userId string, projectId st
 		return err
 	}
 	if pipeline.Kind == model.PipelineKindApplication {
-		if err := s.store.LockApplicationPipeline(ctx, projectId, pipeline.Id); err != nil {
+		if err := s.pipeline.LockApplicationPipeline(ctx, projectId, pipeline.Id); err != nil {
 			if errors.Is(err, repository.ErrNotFound) {
 				return apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
 			}
 			return apperror.Wrap(apperror.KindInternal, "Failed to lock application pipeline", err)
 		}
-		active, err := s.store.PipelineHasActiveRun(ctx, projectId, pipeline.Id)
+		active, err := s.pipelineRuns.PipelineHasActiveRun(ctx, projectId, pipeline.Id)
 		if err != nil {
 			return apperror.Wrap(apperror.KindInternal, "Failed to check active pipeline runs", err)
 		}
@@ -352,7 +255,10 @@ func (s Service) DeletePipeline(ctx context.Context, userId string, projectId st
 			return apperror.New(apperror.KindConflict, "Application pipeline has unfinished runs. Wait for them to finish or cancel them before deleting it.")
 		}
 	}
-	if err := s.store.DeletePipeline(ctx, projectId, pipeline.Id); err != nil {
+	if err := s.pipeline.DeletePipeline(ctx, projectId, pipeline.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.New(apperror.KindValidation, "Pipeline is referenced and cannot be deleted")
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline", err)
 	}
 	return nil
@@ -389,7 +295,7 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 		}
 		applicationId, applicationName = &application.Id, &application.Name
 	}
-	references, err := s.store.TemplatePipelineStageReferences(ctx, projectId, template.Id)
+	references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, template.Id)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load template pipeline stage references", err)
 	}
@@ -422,16 +328,29 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 	if _, err := s.applyVersionForkStrategy(ctx, projectId, &pipeline, input.VersionForkStrategy, input.FixedVersionId, false); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if err := s.validatePipelineConfiguration(ctx, projectId, pipeline, stages); err != nil {
+	if _, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{
+		repo:                  &repo,
+		fixedVersionValidated: true,
+	}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if _, err := GetOrCreatePipelineSnapshot(ctx, s.store, projectId, template, model.Repository{}); err != nil {
+	if _, err := GetOrCreatePipelineSnapshot(ctx, s.pipeline, projectId, template, model.Repository{}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if err := s.store.CreateApplicationPipelineWithStages(ctx, pipeline, stages); err != nil {
+	if err := s.pipeline.CreateApplicationPipelineWithStages(ctx, pipeline, stages); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+		}
+		if errors.Is(err, repository.ErrMissingReference) {
+			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
+		}
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to instantiate pipeline", err)
 	}
-	return s.pipelineDetail(ctx, projectId, pipeline)
+	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
+		repo:      &repo,
+		stages:    stages,
+		hasStages: true,
+	})
 }
 
 func applyPipelineArtifactBindings(stages []model.PipelineStage, references []model.PipelineStageReference, bindings []pipelinedto.PipelineArtifactBinding) error {
@@ -448,7 +367,7 @@ func applyPipelineArtifactBindings(stages []model.PipelineStage, references []mo
 	seen := make(map[string]struct{}, len(bindings))
 	for _, binding := range bindings {
 		stageId, artifactName := binding.StageId, strings.TrimSpace(binding.ArtifactName)
-		componentName, err := optionalComponentName(stageTemplateStringPointer(binding.ComponentName))
+		componentName, err := optionalComponentName(stringPtr(binding.ComponentName))
 		if err != nil || componentName == nil || stageId == "" || artifactName == "" {
 			return apperror.New(apperror.KindValidation, "invalid pipeline artifact binding")
 		}
@@ -500,7 +419,7 @@ func (s Service) PipelineSnapshotForUser(ctx context.Context, userId string, pro
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return pipelinedto.PipelineSnapshotDetail{}, err
 	}
-	snapshot, err := s.store.PipelineSnapshot(ctx, projectId, snapshotId)
+	snapshot, err := s.pipeline.PipelineSnapshot(ctx, projectId, snapshotId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return pipelinedto.PipelineSnapshotDetail{}, apperror.New(apperror.KindNotFound, "Pipeline snapshot "+snapshotId+" not found")
@@ -529,7 +448,7 @@ func (s Service) loadPipelineForUser(ctx context.Context, userId string, project
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return model.Pipeline{}, err
 	}
-	pipeline, err := s.store.Pipeline(ctx, projectId, pipelineId)
+	pipeline, err := s.pipeline.Pipeline(ctx, projectId, pipelineId)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return model.Pipeline{}, apperror.New(apperror.KindNotFound, "Pipeline "+pipelineId+" not found")
@@ -540,12 +459,16 @@ func (s Service) loadPipelineForUser(ctx context.Context, userId string, project
 }
 
 func (s Service) pipelineDetail(ctx context.Context, projectId string, pipeline model.Pipeline) (pipelinedto.PipelineDetail, error) {
-	nodes, stageViews, err := s.pipelineStageNodes(ctx, projectId, pipeline)
+	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{})
+}
+
+func (s Service) pipelineDetailWithOptions(ctx context.Context, projectId string, pipeline model.Pipeline, opts pipelineDetailOptions) (pipelinedto.PipelineDetail, error) {
+	nodes, stageViews, err := s.pipelineStageNodes(ctx, projectId, pipeline, opts)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	var repo *model.Repository
-	if pipeline.Kind == model.PipelineKindApplication && pipeline.RepositoryId != nil {
+	repo := opts.repo
+	if repo == nil && pipeline.Kind == model.PipelineKindApplication && pipeline.RepositoryId != nil {
 		item, err := s.globalRepository(ctx, *pipeline.RepositoryId)
 		if err != nil {
 			return pipelinedto.PipelineDetail{}, err
@@ -567,7 +490,7 @@ func (s Service) adoptedTemplateVariables(ctx context.Context, projectId string,
 	if pipeline.Kind != model.PipelineKindApplication || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateVersion == nil {
 		return nil, nil
 	}
-	snapshot, err := s.store.PipelineSnapshotAtVersion(ctx, projectId, *pipeline.SourcePipelineId, *pipeline.SourceTemplateVersion)
+	snapshot, err := s.pipeline.PipelineSnapshotAtVersion(ctx, projectId, *pipeline.SourcePipelineId, *pipeline.SourceTemplateVersion)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, nil
@@ -664,7 +587,7 @@ func stringPointerEqual(left *string, right *string) bool {
 }
 
 func (s Service) ensurePipelineNameAvailable(ctx context.Context, projectId, kind, name, currentId string) error {
-	existing, err := s.store.PipelineByName(ctx, projectId, kind, name)
+	existing, err := s.pipeline.PipelineByName(ctx, projectId, kind, name)
 	if err == nil && existing.Id != currentId {
 		return apperror.New(apperror.KindConflict, "Pipeline '"+name+"' already exists")
 	}
@@ -675,7 +598,7 @@ func (s Service) ensurePipelineNameAvailable(ctx context.Context, projectId, kin
 }
 
 func (s Service) applicationInProject(ctx context.Context, applicationId string, projectId string) (model.Application, error) {
-	app, err := s.store.Application(ctx, projectId, applicationId)
+	app, err := s.application.Application(ctx, projectId, applicationId)
 	if errors.Is(err, repository.ErrNotFound) {
 		return model.Application{}, apperror.New(apperror.KindNotFound, "Application "+applicationId+" not found")
 	}
@@ -686,7 +609,7 @@ func (s Service) applicationInProject(ctx context.Context, applicationId string,
 }
 
 func (s Service) globalRepository(ctx context.Context, repositoryId string) (model.Repository, error) {
-	repo, err := s.store.Repository(ctx, repositoryId)
+	repo, err := s.repository.Repository(ctx, repositoryId)
 	if errors.Is(err, repository.ErrNotFound) {
 		return model.Repository{}, apperror.New(apperror.KindNotFound, "Repository "+repositoryId+" not found")
 	}
@@ -701,7 +624,7 @@ func (s Service) populateFixedVersionLabel(ctx context.Context, projectId string
 		pipeline.FixedVersionLabel = nil
 		return nil
 	}
-	version, err := s.store.Version(ctx, projectId, *pipeline.FixedVersionId)
+	version, err := s.application.Version(ctx, projectId, *pipeline.FixedVersionId)
 	if errors.Is(err, repository.ErrNotFound) {
 		return apperror.New(apperror.KindNotFound, "Fixed version not found")
 	}
@@ -746,125 +669,6 @@ func remapPipelineVariableStageIds(value string, stageIdMap map[string]string) (
 	return marshalPipelineVariables(variables)
 }
 
-func marshalPipelineStageArtifacts(input []pipelinedto.ArtifactConfig) (*string, error) {
-	artifacts := make([]model.ArtifactConfig, 0, len(input))
-	for _, artifact := range input {
-		componentName, err := optionalComponentName(artifact.ComponentName)
-		if err != nil {
-			return nil, err
-		}
-		artifact.Name, artifact.Collector, artifact.Reference, artifact.Command, artifact.Format, artifact.ComponentName = strings.TrimSpace(artifact.Name), strings.TrimSpace(artifact.Collector), strings.TrimSpace(artifact.Reference), strings.TrimSpace(artifact.Command), strings.TrimSpace(artifact.Format), componentName
-		if err := validateArtifact(artifact); err != nil {
-			return nil, err
-		}
-		artifacts = append(artifacts, artifact)
-	}
-	seen := map[string]struct{}{}
-	for _, artifact := range artifacts {
-		if _, exists := seen[artifact.Name]; exists {
-			return nil, apperror.New(apperror.KindValidation, "Pipeline stage artifact names must be unique")
-		}
-		seen[artifact.Name] = struct{}{}
-	}
-	if len(artifacts) == 0 {
-		return nil, nil
-	}
-	data, err := json.Marshal(artifacts)
-	if err != nil {
-		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-	}
-	value := string(data)
-	return &value, nil
-}
-
-func validateArtifact(artifact pipelinedto.ArtifactConfig) error {
-	if artifact.Name == "" || artifact.Collector == "" {
-		return apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-	}
-	switch artifact.Collector {
-	case "file":
-		if artifact.Reference == "" || artifact.Command != "" || artifact.Format != "" || artifact.ComponentName != nil {
-			return apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-		}
-	case "command":
-		if artifact.Reference != "" || artifact.Command == "" || (artifact.Format != "text" && artifact.Format != "git_object_id") || artifact.ComponentName != nil {
-			return apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-		}
-	case "docker_image":
-		if artifact.Reference == "" || artifact.Command != "" || artifact.Format != "" {
-			return apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-		}
-	default:
-		return apperror.New(apperror.KindValidation, "Unknown artifact collector")
-	}
-	return nil
-}
-
-func optionalComponentName(value *string) (*string, error) {
-	if value == nil {
-		return nil, nil
-	}
-	name := strings.TrimSpace(*value)
-	if name == "" {
-		return nil, nil
-	}
-	for index, runeValue := range name {
-		if (runeValue < 'a' || runeValue > 'z') && (runeValue < '0' || runeValue > '9') && runeValue != '-' || (index == 0 && (runeValue < 'a' || runeValue > 'z')) {
-			return nil, apperror.New(apperror.KindValidation, "Invalid component_name")
-		}
-	}
-	return &name, nil
-}
-
-func marshalDependsOn(dependsOn []string) (string, error) {
-	if dependsOn == nil {
-		dependsOn = []string{}
-	}
-	data, err := json.Marshal(dependsOn)
-	if err != nil {
-		return "", apperror.New(apperror.KindValidation, "Invalid pipeline stage dependencies")
-	}
-	return string(data), nil
-}
-
-func pipelineStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, error) {
-	if stage.Artifacts == nil {
-		return nil, apperror.New(apperror.KindValidation, "application pipeline stage artifacts are required")
-	}
-	if err := validateJSONArray(*stage.Artifacts, "artifacts"); err != nil {
-		return nil, err
-	}
-	var artifacts []model.ArtifactConfig
-	if err := json.Unmarshal([]byte(*stage.Artifacts), &artifacts); err != nil {
-		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
-	}
-	seen := map[string]struct{}{}
-	for _, artifact := range artifacts {
-		if err := validateArtifact(artifact); err != nil {
-			return nil, err
-		}
-		if _, exists := seen[artifact.Name]; exists {
-			return nil, apperror.New(apperror.KindValidation, "Pipeline stage artifact names must be unique")
-		}
-		seen[artifact.Name] = struct{}{}
-	}
-	return artifacts, nil
-}
-
-func stageDependsOn(stage model.PipelineStage) ([]string, error) {
-	if stage.DependsOn == nil {
-		return nil, apperror.New(apperror.KindValidation, "application pipeline stage dependencies are required")
-	}
-	if err := validateJSONArray(*stage.DependsOn, "depends_on"); err != nil {
-		return nil, err
-	}
-	var dependsOn []string
-	if err := json.Unmarshal([]byte(*stage.DependsOn), &dependsOn); err != nil {
-		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage dependencies")
-	}
-	return dependsOn, nil
-}
-
 func snapshotStages(value string) ([]model.StageDefinition, error) {
 	if strings.TrimSpace(value) == "" {
 		return []model.StageDefinition{}, nil
@@ -885,297 +689,4 @@ func snapshotVariables(value string) ([]model.VariableDeclaration, error) {
 		return nil, apperror.New(apperror.KindInternal, "Invalid pipeline snapshot variables")
 	}
 	return variables, nil
-}
-
-func (s Service) validatePipelineConfiguration(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	definitions, err := pipelineStageDefinitions(stages)
-	if err != nil {
-		return err
-	}
-	if err := validatePipelineDAG(definitions); err != nil {
-		return apperror.New(apperror.KindValidation, err.Error())
-	}
-	if err := validatePipelineVariableScopes(pipeline, definitions); err != nil {
-		return err
-	}
-	mappings := componentMappings(definitions)
-	if pipeline.Kind == model.PipelineKindTemplate {
-		if pipeline.ApplicationId != nil || pipeline.RepositoryId != nil || pipeline.SourcePipelineId != nil || pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
-			return apperror.New(apperror.KindValidation, "template pipeline cannot have application bindings")
-		}
-		if len(mappings) != 0 {
-			return apperror.New(apperror.KindValidation, "template artifact component_name must be empty")
-		}
-		return pipelinevariable.ValidateNestedVariableValues(nil, pipeline, definitions)
-	}
-	if pipeline.Kind != model.PipelineKindApplication || pipeline.RepositoryId == nil || pipeline.RepositoryName == nil || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateName == nil || pipeline.SourceTemplateVersion == nil {
-		return apperror.New(apperror.KindValidation, "application pipeline requires template and repository bindings")
-	}
-	if (pipeline.ApplicationId == nil) != (pipeline.ApplicationName == nil) {
-		return apperror.New(apperror.KindValidation, "application pipeline application binding is incomplete")
-	}
-	var repo *model.Repository
-	if s.store.repository != nil {
-		value, err := s.store.Repository(ctx, *pipeline.RepositoryId)
-		if err != nil && !errors.Is(err, repository.ErrNotFound) {
-			return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline repository", err)
-		}
-		if err == nil {
-			repo = &value
-		}
-	}
-	if err := pipelinevariable.ValidateNestedVariableValues(repo, pipeline, definitions); err != nil {
-		return err
-	}
-	dockerArtifacts := dockerImageArtifacts(definitions)
-	if pipeline.ApplicationId == nil {
-		if len(mappings) != 0 {
-			return apperror.New(apperror.KindValidation, "component mappings require an application binding")
-		}
-		if pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
-			return apperror.New(apperror.KindValidation, "version strategy requires an application binding")
-		}
-		return nil
-	}
-	if len(dockerArtifacts) == 0 {
-		if pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
-			return apperror.New(apperror.KindValidation, "version strategy requires a Docker image artifact")
-		}
-		return nil
-	}
-	if len(mappings) != len(dockerArtifacts) {
-		return apperror.New(apperror.KindValidation, "every Docker image artifact requires a component binding")
-	}
-	if pipeline.VersionForkStrategy == nil {
-		return apperror.New(apperror.KindValidation, "Docker image artifacts require a version strategy")
-	}
-	switch *pipeline.VersionForkStrategy {
-	case model.VersionForkStrategyLatest:
-		if pipeline.FixedVersionId != nil {
-			return apperror.New(apperror.KindValidation, "latest version strategy cannot set fixed_version_id")
-		}
-	case model.VersionForkStrategyFixed:
-		if pipeline.FixedVersionId == nil || *pipeline.FixedVersionId == "" {
-			return apperror.New(apperror.KindValidation, "fixed version strategy requires fixed_version_id")
-		}
-		if err := s.populateFixedVersionLabel(ctx, projectId, &pipeline); err != nil {
-			return err
-		}
-	default:
-		return apperror.New(apperror.KindValidation, "version_fork_strategy must be latest or fixed")
-	}
-	seen := map[string]struct{}{}
-	for _, mapping := range mappings {
-		if _, exists := seen[mapping.ComponentName]; exists {
-			return apperror.New(apperror.KindValidation, "component_name may only be mapped by one image artifact")
-		}
-		seen[mapping.ComponentName] = struct{}{}
-		if _, err := sourceCommitArtifactForStage(mapping.Stage, definitions); err != nil {
-			return apperror.New(apperror.KindValidation, fmt.Sprintf("stage %s artifact %s: %v", mapping.Stage.Name, mapping.Artifact.Name, err))
-		}
-	}
-	if pipeline.FixedVersionId != nil {
-		components, err := s.store.VersionComponentsByVersion(ctx, projectId, *pipeline.FixedVersionId)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to load fixed version components", err)
-		}
-		for componentName := range seen {
-			if !versionHasComponent(components, componentName) {
-				return apperror.New(apperror.KindValidation, "fixed version does not contain component "+componentName)
-			}
-		}
-	}
-	return nil
-}
-
-type componentMapping struct {
-	Stage         model.StageDefinition
-	Artifact      model.ArtifactConfig
-	ComponentName string
-}
-
-func componentMappings(stages []model.StageDefinition) []componentMapping {
-	result := make([]componentMapping, 0)
-	for _, stage := range stages {
-		for _, artifact := range stage.Artifacts {
-			if artifact.Collector == "docker_image" && artifact.ComponentName != nil {
-				result = append(result, componentMapping{Stage: stage, Artifact: artifact, ComponentName: *artifact.ComponentName})
-			}
-		}
-	}
-	return result
-}
-
-func dockerImageArtifacts(stages []model.StageDefinition) []model.ArtifactConfig {
-	result := make([]model.ArtifactConfig, 0)
-	for _, stage := range stages {
-		for _, artifact := range stage.Artifacts {
-			if artifact.Collector == "docker_image" {
-				result = append(result, artifact)
-			}
-		}
-	}
-	return result
-}
-
-func componentMappingsForStages(stages []model.PipelineStage) ([]componentMapping, error) {
-	definitions, err := pipelineStageDefinitions(stages)
-	if err != nil {
-		return nil, err
-	}
-	return componentMappings(definitions), nil
-}
-
-func validatePipelineVariableScopes(pipeline model.Pipeline, stages []model.StageDefinition) error {
-	variables, err := pipelinevariable.PipelineVariables(pipeline.VariableDeclarations)
-	if err != nil {
-		return err
-	}
-	variables, err = pipelinevariable.NormalizePipelineVariables(variables)
-	if err != nil {
-		return err
-	}
-	return pipelinevariable.ValidatePipelineVariableScopes(variables, stages)
-}
-
-func pipelineStageDefinitions(stages []model.PipelineStage) ([]model.StageDefinition, error) {
-	definitions := make([]model.StageDefinition, 0, len(stages))
-	for _, stage := range stages {
-		if err := validateApplicationPipelineStage(stage); err != nil {
-			return nil, err
-		}
-		artifacts, err := pipelineStageArtifacts(stage)
-		if err != nil {
-			return nil, err
-		}
-		dependsOn, err := stageDependsOn(stage)
-		if err != nil {
-			return nil, err
-		}
-		definitions = append(definitions, model.StageDefinition{Id: stage.Id, Name: stage.Name, Image: stage.Image, Script: stage.Script, Artifacts: artifacts, DependsOn: dependsOn, SortOrder: stage.SortOrder, Description: stage.Description, SourceTemplateStageId: *stage.SourceTemplateStageId, SourceTemplateStageName: *stage.SourceTemplateStageName, SourceTemplateStageVersion: *stage.SourceTemplateStageVersion, SourceTemplateStageDescription: *stage.SourceTemplateStageDescription})
-	}
-	return definitions, nil
-}
-
-func validatePipelineStageTemplate(stage model.PipelineStage) error {
-	if stage.Id == "" || stage.Kind != model.PipelineStageKindTemplate || strings.TrimSpace(stage.Name) == "" || strings.TrimSpace(stage.Image) == "" || stage.Version == nil || *stage.Version <= 0 || stage.SortOrder < 0 {
-		return apperror.New(apperror.KindValidation, "invalid pipeline stage template")
-	}
-	if stage.PipelineId != nil || stage.SourceTemplateStageId != nil || stage.SourceTemplateStageName != nil || stage.SourceTemplateStageVersion != nil || stage.SourceTemplateStageDescription != nil || stage.DependsOn != nil {
-		return apperror.New(apperror.KindValidation, "pipeline stage templates cannot contain pipeline configuration")
-	}
-	_, err := templateStageArtifacts(stage)
-	return err
-}
-
-func validateApplicationPipelineStage(stage model.PipelineStage) error {
-	if stage.Id == "" || stage.ProjectId == "" || stage.Kind != model.PipelineStageKindApplication || stage.PipelineId == nil || *stage.PipelineId == "" || strings.TrimSpace(stage.Name) == "" || strings.TrimSpace(stage.Image) == "" || stage.Version != nil || stage.Artifacts == nil || stage.DependsOn == nil || stage.SortOrder < 0 {
-		return apperror.New(apperror.KindValidation, "invalid application pipeline stage")
-	}
-	if stage.SourceTemplateStageId == nil || *stage.SourceTemplateStageId == "" || stage.SourceTemplateStageName == nil || strings.TrimSpace(*stage.SourceTemplateStageName) == "" || stage.SourceTemplateStageVersion == nil || *stage.SourceTemplateStageVersion <= 0 || stage.SourceTemplateStageDescription == nil {
-		return apperror.New(apperror.KindValidation, "application pipeline stage source snapshot is required")
-	}
-	return nil
-}
-
-func validateJSONArray(value, field string) error {
-	var items []json.RawMessage
-	if strings.TrimSpace(value) == "" || json.Unmarshal([]byte(value), &items) != nil || items == nil {
-		return apperror.New(apperror.KindValidation, field+" must be a JSON array")
-	}
-	return nil
-}
-
-func validatePipelineDAG(stages []model.StageDefinition) error {
-	byId := make(map[string]model.StageDefinition, len(stages))
-	names := map[string]struct{}{}
-	for _, stage := range stages {
-		if stage.Id == "" || stage.Name == "" {
-			return errors.New("pipeline stage id and name are required")
-		}
-		if _, exists := byId[stage.Id]; exists {
-			return fmt.Errorf("duplicate pipeline stage %s", stage.Id)
-		}
-		if _, exists := names[stage.Name]; exists {
-			return fmt.Errorf("duplicate pipeline stage name %s", stage.Name)
-		}
-		byId[stage.Id], names[stage.Name] = stage, struct{}{}
-	}
-	visiting, visited := map[string]bool{}, map[string]bool{}
-	var visit func(string) error
-	visit = func(id string) error {
-		if visiting[id] {
-			return errors.New("pipeline stage dependencies contain a cycle")
-		}
-		if visited[id] {
-			return nil
-		}
-		stage, exists := byId[id]
-		if !exists {
-			return fmt.Errorf("pipeline stage dependency %s does not exist", id)
-		}
-		visiting[id] = true
-		for _, dependency := range stage.DependsOn {
-			if err := visit(dependency); err != nil {
-				return err
-			}
-		}
-		visiting[id], visited[id] = false, true
-		return nil
-	}
-	for _, stage := range stages {
-		if err := visit(stage.Id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func sourceCommitArtifactForStage(stage model.StageDefinition, stages []model.StageDefinition) (model.ArtifactConfig, error) {
-	byId := make(map[string]model.StageDefinition, len(stages))
-	for _, item := range stages {
-		byId[item.Id] = item
-	}
-	seen := map[string]bool{}
-	candidates := make([]model.ArtifactConfig, 0, 1)
-	var visit func(string) error
-	visit = func(id string) error {
-		if seen[id] {
-			return nil
-		}
-		seen[id] = true
-		current, exists := byId[id]
-		if !exists {
-			return fmt.Errorf("dependency %s does not exist", id)
-		}
-		for _, artifact := range current.Artifacts {
-			if artifact.Collector == "command" && artifact.Format == "git_object_id" {
-				candidates = append(candidates, artifact)
-			}
-		}
-		for _, dependency := range current.DependsOn {
-			if err := visit(dependency); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for _, dependency := range stage.DependsOn {
-		if err := visit(dependency); err != nil {
-			return model.ArtifactConfig{}, err
-		}
-	}
-	if len(candidates) != 1 {
-		return model.ArtifactConfig{}, fmt.Errorf("requires exactly one transitive git_object_id artifact, found %d", len(candidates))
-	}
-	return candidates[0], nil
-}
-
-func versionHasComponent(components []model.VersionComponent, name string) bool {
-	for _, component := range components {
-		if component.Name == name {
-			return true
-		}
-	}
-	return false
 }

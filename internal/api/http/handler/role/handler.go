@@ -2,45 +2,49 @@ package rolehandler
 
 import (
 	"log/slog"
+	"math"
 	"net/http"
 	"strings"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
+
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	rolesvc "github.com/leoninew/pomelo-orbit/internal/application/role/usecase"
-	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	rolev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/role"
 )
 
 type Handler struct {
-	logger        *slog.Logger
 	service       rolesvc.Service
 	authenticator security.Authenticator
 }
 
-func New(logger *slog.Logger, service rolesvc.Service, authenticator security.Authenticator) Handler {
-	return Handler{logger: logger, service: service, authenticator: authenticator}
+func New(_ *slog.Logger, service rolesvc.Service, authenticator security.Authenticator) Handler {
+	return Handler{service: service, authenticator: authenticator}
 }
 
 func (h Handler) ListRoles(c *gin.Context) {
 	if _, ok := h.authenticator.RequirePermission(c, "role:read"); !ok {
 		return
 	}
-	page := transport.QueryInt(c.Request.URL.Query().Get("page"), 1)
-	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 10)
-	roles, err := h.service.List(c.Request.Context(), page, perPage, c.Request.URL.Query().Get("search"))
+	page := transport.QueryInt(c.Query("page"), 1)
+	perPage := transport.QueryInt(c.Query("per_page"), 10)
+	roles, err := h.service.List(c.Request.Context(), page, perPage, c.Query("search"))
 	if err != nil {
-		h.logger.Error("list roles failed", "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
+		transport.WriteError(c, err)
 		return
 	}
-	items := make([]rolev1.RoleResp, 0, len(roles.Items))
+	items := make([]*rolev1.RoleResp, 0, len(roles.Items))
 	for _, role := range roles.Items {
 		items = append(items, roleDetailResponse(role))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &rolev1.RolePaginatedResp{Items: transport.Ptrs(items), Total: int32(roles.Total), Page: int32(roles.Page), PerPage: int32(roles.PerPage), Pages: int32(transport.PageCount(roles.Total, roles.PerPage))})
+	transport.WriteProtoJSON(c, http.StatusOK, &rolev1.RolePaginatedResp{
+		Items:   items,
+		Total:   clampInt32(roles.Total),
+		Page:    clampInt32(roles.Page),
+		PerPage: clampInt32(roles.PerPage),
+		Pages:   clampInt32(transport.PageCount(roles.Total, roles.PerPage)),
+	})
 }
 
 func (h Handler) ListPermissions(c *gin.Context) {
@@ -49,15 +53,14 @@ func (h Handler) ListPermissions(c *gin.Context) {
 	}
 	permissions, err := h.service.ListPermissions(c.Request.Context())
 	if err != nil {
-		h.logger.Error("list permissions failed", "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
+		transport.WriteError(c, err)
 		return
 	}
-	items := make([]rolev1.PermissionResp, 0, len(permissions))
+	items := make([]*rolev1.PermissionResp, 0, len(permissions))
 	for _, permission := range permissions {
 		items = append(items, permissionResponse(permission))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &rolev1.PermissionListResp{Items: transport.Ptrs(items)})
+	transport.WriteProtoJSON(c, http.StatusOK, &rolev1.PermissionListResp{Items: items})
 }
 
 func (h Handler) GetRole(c *gin.Context) {
@@ -69,8 +72,7 @@ func (h Handler) GetRole(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := roleDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, roleDetailResponse(detail))
 }
 
 func (h Handler) CreateRole(c *gin.Context) {
@@ -82,17 +84,17 @@ func (h Handler) CreateRole(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	role, err := h.service.Create(c.Request.Context(), roleCreateInput(&req))
+	detail, err := h.service.Create(c.Request.Context(), roleCreateInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := roleResponse(role, req.PermissionCodes)
-	transport.WriteProtoJSON(c, http.StatusCreated, &resp)
+	transport.WriteProtoJSON(c, http.StatusCreated, roleDetailResponse(detail))
 }
 
 func (h Handler) UpdateRole(c *gin.Context) {
-	if _, ok := h.authenticator.RequirePermission(c, "role:write"); !ok {
+	current, ok := h.authenticator.RequirePermission(c, "role:write")
+	if !ok {
 		return
 	}
 	var req rolev1.RoleUpdateReq
@@ -100,13 +102,12 @@ func (h Handler) UpdateRole(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	detail, err := h.service.UpdateById(c.Request.Context(), roleId(c), roleUpdateInput(&req))
+	detail, err := h.service.UpdateByActor(c.Request.Context(), actor(current), roleId(c), roleUpdateInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := roleDetailResponse(detail)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, roleDetailResponse(detail))
 }
 
 func (h Handler) DeleteRole(c *gin.Context) {
@@ -122,4 +123,14 @@ func (h Handler) DeleteRole(c *gin.Context) {
 
 func roleId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("role_id"))
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }

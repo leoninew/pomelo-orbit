@@ -21,7 +21,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		page, err := c.deps.Deployment.ListDeployments(ctx, c.deps.ActorUserId, deploymentdto.DeploymentListInput{ProjectId: projectId, ApplicationId: input.ApplicationId, Status: input.Status, Search: input.Search, DateFrom: input.DateFrom, DateTo: input.DateTo, Page: input.Page, PerPage: input.PerPage})
+		page, err := c.deps.Deployment.ListDeployments(ctx, c.actorUserId(), deploymentdto.DeploymentListInput{ProjectId: projectId, ApplicationId: input.ApplicationId, Status: input.Status, Search: input.Search, DateFrom: input.DateFrom, DateTo: input.DateTo, Page: input.Page, PerPage: input.PerPage})
 		if err != nil {
 			return nil, err
 		}
@@ -38,7 +38,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		deployment, err := c.deps.Deployment.CancelDeployment(ctx, c.deps.ActorUserId, projectId, input.DeploymentId)
+		deployment, err := c.deps.Deployment.CancelDeployment(ctx, c.actorUserId(), projectId, input.DeploymentId)
 		if err != nil {
 			return nil, err
 		}
@@ -57,11 +57,11 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		result, err := c.deps.Deployment.DeployService(ctx, c.deps.ActorUserId, projectId, input.ServiceId, deploymentdto.DeployServiceInput{VersionId: input.VersionId, DeploymentDirectory: input.DeploymentDirectory, EnvironmentTargetRevision: input.EnvironmentTargetRevision, ForceRecreate: input.ForceRecreate, PullPolicy: input.PullPolicy, JoinTraefikNetwork: input.JoinTraefikNetwork})
+		result, err := c.deps.Deployment.DeployService(ctx, c.actorUserId(), projectId, input.ServiceId, deploymentdto.DeployServiceInput{VersionId: input.VersionId, DeploymentDirectory: input.DeploymentDirectory, EnvironmentTargetRevision: input.EnvironmentTargetRevision, ForceRecreate: input.ForceRecreate, PullPolicy: input.PullPolicy, JoinTraefikNetwork: input.JoinTraefikNetwork})
 		if err != nil {
 			return nil, err
 		}
-		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.deps.ActorUserId, projectId, result.DeploymentId)
+		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.actorUserId(), projectId, result.DeploymentId)
 		if err != nil {
 			return nil, err
 		}
@@ -77,11 +77,11 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		deploymentId, err := c.deps.Deployment.StopApplication(ctx, c.deps.ActorUserId, projectId, input.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: input.ServiceId, RemoveVolumes: input.RemoveVolumes})
+		deploymentId, err := c.deps.Deployment.StopApplication(ctx, c.actorUserId(), projectId, input.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: input.ServiceId, RemoveVolumes: input.RemoveVolumes})
 		if err != nil {
 			return nil, err
 		}
-		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.deps.ActorUserId, projectId, deploymentId)
+		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.actorUserId(), projectId, deploymentId)
 		if err != nil {
 			return nil, err
 		}
@@ -96,11 +96,11 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		deploymentId, err := c.deps.Deployment.RestartApplication(ctx, c.deps.ActorUserId, projectId, input.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: input.ServiceId})
+		deploymentId, err := c.deps.Deployment.RestartApplication(ctx, c.actorUserId(), projectId, input.ApplicationId, deploymentdto.ServiceTargetInput{ServiceId: input.ServiceId})
 		if err != nil {
 			return nil, err
 		}
-		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.deps.ActorUserId, projectId, deploymentId)
+		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.actorUserId(), projectId, deploymentId)
 		if err != nil {
 			return nil, err
 		}
@@ -114,7 +114,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.deps.ActorUserId, projectId, input.DeploymentId)
+		deployment, err := c.deps.Deployment.DeploymentForUser(ctx, c.actorUserId(), projectId, input.DeploymentId)
 		if err != nil {
 			return nil, err
 		}
@@ -129,16 +129,16 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		if err != nil {
 			return nil, err
 		}
-		logs, err := c.deps.Deployment.DeploymentLog(ctx, c.deps.ActorUserId, projectId, input.DeploymentId, input.Offset)
+		logs, err := c.deps.Deployment.DeploymentLog(ctx, c.actorUserId(), projectId, input.DeploymentId, input.Offset)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"deployment_id": input.DeploymentId, "logs": deploymentLogsOutput(logs)}, nil
 	})
 
-	addReadTool(reg, "orbit_wait_deployment", "Wait only until an Orbit Deployment reaches a terminal state or the configured timeout.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_wait_deployment", "Wait only until an Orbit Deployment reaches a terminal state or the configured timeout. timeout_seconds defaults to 300 and accepts 1 to 1800.", func(ctx context.Context, input struct {
 		DeploymentId   string `json:"deployment_id"`
-		TimeoutSeconds *int   `json:"timeout_seconds,omitempty"`
+		TimeoutSeconds *int32 `json:"timeout_seconds,omitempty"`
 	}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyEnvironment(ctx)
 		if err != nil {
@@ -149,7 +149,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 			value := time.Duration(*input.TimeoutSeconds) * time.Second
 			timeout = &value
 		}
-		result, err := c.deps.Deployment.WaitDeployment(ctx, c.deps.ActorUserId, projectId, input.DeploymentId, timeout)
+		result, err := c.deps.Deployment.WaitDeployment(ctx, c.actorUserId(), projectId, input.DeploymentId, timeout)
 		if err != nil {
 			return nil, err
 		}

@@ -68,7 +68,10 @@ func TestComposePreviewsDoNotRequireConfiguredProjectEnvironment(t *testing.T) {
 		}},
 	}
 	service := Service{
-		commandStore:       store,
+		project:            store,
+		application:        store,
+		service:            store,
+		deployment:         store,
 		targetResolver:     staticTargetResolver{err: errors.New("Project environment is unavailable")},
 		gatewayCoordinator: &gatewayDeploymentCoordinatorFake{gateway: &model.GatewayConfig{NetworkName: "traefik"}},
 	}

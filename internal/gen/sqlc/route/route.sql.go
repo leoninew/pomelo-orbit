@@ -117,49 +117,23 @@ func (q *Queries) DeleteRoute(ctx context.Context, arg DeleteRouteParams) error 
 }
 
 const listAllRoutes = `-- name: ListAllRoutes :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at
 FROM route
 WHERE project_id = ?
 ORDER BY id DESC
 `
 
-type ListAllRoutesRow struct {
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) ([]ListAllRoutesRow, error) {
+func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) ([]Route, error) {
 	rows, err := q.db.QueryContext(ctx, listAllRoutes, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAllRoutesRow
+	var items []Route
 	for rows.Next() {
-		var i ListAllRoutesRow
+		var i Route
 		if err := rows.Scan(
 			&i.Id,
-			&i.ProjectId,
 			&i.Name,
 			&i.Protocol,
 			&i.Domain,
@@ -176,10 +150,11 @@ func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) (
 			&i.CertKey,
 			&i.CertType,
 			&i.AcmeChallenge,
-			&i.SyncedConfigHash,
-			&i.SyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProjectId,
+			&i.SyncedConfigHash,
+			&i.SyncedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -195,7 +170,7 @@ func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) (
 }
 
 const listEnabledRoutesByProjectId = `-- name: ListEnabledRoutesByProjectId :many
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at
 FROM route
 WHERE project_id = ?
   AND enabled = ?
@@ -207,43 +182,17 @@ type ListEnabledRoutesByProjectIdParams struct {
 	Enabled   int64          `db:"enabled"`
 }
 
-type ListEnabledRoutesByProjectIdRow struct {
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnabledRoutesByProjectIdParams) ([]ListEnabledRoutesByProjectIdRow, error) {
+func (q *Queries) ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnabledRoutesByProjectIdParams) ([]Route, error) {
 	rows, err := q.db.QueryContext(ctx, listEnabledRoutesByProjectId, arg.ProjectId, arg.Enabled)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListEnabledRoutesByProjectIdRow
+	var items []Route
 	for rows.Next() {
-		var i ListEnabledRoutesByProjectIdRow
+		var i Route
 		if err := rows.Scan(
 			&i.Id,
-			&i.ProjectId,
 			&i.Name,
 			&i.Protocol,
 			&i.Domain,
@@ -260,10 +209,11 @@ func (q *Queries) ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnab
 			&i.CertKey,
 			&i.CertType,
 			&i.AcmeChallenge,
-			&i.SyncedConfigHash,
-			&i.SyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProjectId,
+			&i.SyncedConfigHash,
+			&i.SyncedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -304,29 +254,8 @@ type ListRoutesParams struct {
 }
 
 type ListRoutesRow struct {
-	Id                    string         `db:"id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-	ProjectId             sql.NullString `db:"project_id"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	ServiceCode           sql.NullString `db:"service_code"`
+	Route       Route          `db:"route"`
+	ServiceCode sql.NullString `db:"service_code"`
 }
 
 func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListRoutesRow, error) {
@@ -349,28 +278,28 @@ func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListR
 	for rows.Next() {
 		var i ListRoutesRow
 		if err := rows.Scan(
-			&i.Id,
-			&i.Name,
-			&i.Protocol,
-			&i.Domain,
-			&i.PathPrefix,
-			&i.TargetUrl,
-			&i.ListenPort,
-			&i.ServiceId,
-			&i.ComponentName,
-			&i.EndpointProtocol,
-			&i.EndpointContainerPort,
-			&i.Enabled,
-			&i.HttpsEnabled,
-			&i.CertPem,
-			&i.CertKey,
-			&i.CertType,
-			&i.AcmeChallenge,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ProjectId,
-			&i.SyncedConfigHash,
-			&i.SyncedAt,
+			&i.Route.Id,
+			&i.Route.Name,
+			&i.Route.Protocol,
+			&i.Route.Domain,
+			&i.Route.PathPrefix,
+			&i.Route.TargetUrl,
+			&i.Route.ListenPort,
+			&i.Route.ServiceId,
+			&i.Route.ComponentName,
+			&i.Route.EndpointProtocol,
+			&i.Route.EndpointContainerPort,
+			&i.Route.Enabled,
+			&i.Route.HttpsEnabled,
+			&i.Route.CertPem,
+			&i.Route.CertKey,
+			&i.Route.CertType,
+			&i.Route.AcmeChallenge,
+			&i.Route.CreatedAt,
+			&i.Route.UpdatedAt,
+			&i.Route.ProjectId,
+			&i.Route.SyncedConfigHash,
+			&i.Route.SyncedAt,
 			&i.ServiceCode,
 		); err != nil {
 			return nil, err
@@ -387,7 +316,7 @@ func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListR
 }
 
 const routeById = `-- name: RouteById :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at
 FROM route
 WHERE id = ?
   AND project_id = ?
@@ -398,37 +327,11 @@ type RouteByIdParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-type RouteByIdRow struct {
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) RouteById(ctx context.Context, arg RouteByIdParams) (RouteByIdRow, error) {
+func (q *Queries) RouteById(ctx context.Context, arg RouteByIdParams) (Route, error) {
 	row := q.db.QueryRowContext(ctx, routeById, arg.Id, arg.ProjectId)
-	var i RouteByIdRow
+	var i Route
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
 		&i.Name,
 		&i.Protocol,
 		&i.Domain,
@@ -445,16 +348,17 @@ func (q *Queries) RouteById(ctx context.Context, arg RouteByIdParams) (RouteById
 		&i.CertKey,
 		&i.CertType,
 		&i.AcmeChallenge,
-		&i.SyncedConfigHash,
-		&i.SyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectId,
+		&i.SyncedConfigHash,
+		&i.SyncedAt,
 	)
 	return i, err
 }
 
 const routeByProjectIdAndDomain = `-- name: RouteByProjectIdAndDomain :one
-SELECT id, project_id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, synced_config_hash, synced_at, created_at, updated_at
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at
 FROM route
 WHERE project_id = ?
   AND domain = ?
@@ -465,37 +369,11 @@ type RouteByProjectIdAndDomainParams struct {
 	Domain    string         `db:"domain"`
 }
 
-type RouteByProjectIdAndDomainRow struct {
-	Id                    string         `db:"id"`
-	ProjectId             sql.NullString `db:"project_id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProjectIdAndDomainParams) (RouteByProjectIdAndDomainRow, error) {
+func (q *Queries) RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProjectIdAndDomainParams) (Route, error) {
 	row := q.db.QueryRowContext(ctx, routeByProjectIdAndDomain, arg.ProjectId, arg.Domain)
-	var i RouteByProjectIdAndDomainRow
+	var i Route
 	err := row.Scan(
 		&i.Id,
-		&i.ProjectId,
 		&i.Name,
 		&i.Protocol,
 		&i.Domain,
@@ -512,10 +390,11 @@ func (q *Queries) RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProj
 		&i.CertKey,
 		&i.CertType,
 		&i.AcmeChallenge,
-		&i.SyncedConfigHash,
-		&i.SyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectId,
+		&i.SyncedConfigHash,
+		&i.SyncedAt,
 	)
 	return i, err
 }
@@ -534,57 +413,36 @@ type RouteViewByIdParams struct {
 }
 
 type RouteViewByIdRow struct {
-	Id                    string         `db:"id"`
-	Name                  string         `db:"name"`
-	Protocol              string         `db:"protocol"`
-	Domain                string         `db:"domain"`
-	PathPrefix            string         `db:"path_prefix"`
-	TargetUrl             string         `db:"target_url"`
-	ListenPort            sql.NullInt64  `db:"listen_port"`
-	ServiceId             sql.NullString `db:"service_id"`
-	ComponentName         sql.NullString `db:"component_name"`
-	EndpointProtocol      sql.NullString `db:"endpoint_protocol"`
-	EndpointContainerPort sql.NullInt64  `db:"endpoint_container_port"`
-	Enabled               int64          `db:"enabled"`
-	HttpsEnabled          int64          `db:"https_enabled"`
-	CertPem               sql.NullString `db:"cert_pem"`
-	CertKey               sql.NullString `db:"cert_key"`
-	CertType              string         `db:"cert_type"`
-	AcmeChallenge         string         `db:"acme_challenge"`
-	CreatedAt             time.Time      `db:"created_at"`
-	UpdatedAt             time.Time      `db:"updated_at"`
-	ProjectId             sql.NullString `db:"project_id"`
-	SyncedConfigHash      string         `db:"synced_config_hash"`
-	SyncedAt              sql.NullTime   `db:"synced_at"`
-	ServiceCode           sql.NullString `db:"service_code"`
+	Route       Route          `db:"route"`
+	ServiceCode sql.NullString `db:"service_code"`
 }
 
 func (q *Queries) RouteViewById(ctx context.Context, arg RouteViewByIdParams) (RouteViewByIdRow, error) {
 	row := q.db.QueryRowContext(ctx, routeViewById, arg.Id, arg.ProjectId)
 	var i RouteViewByIdRow
 	err := row.Scan(
-		&i.Id,
-		&i.Name,
-		&i.Protocol,
-		&i.Domain,
-		&i.PathPrefix,
-		&i.TargetUrl,
-		&i.ListenPort,
-		&i.ServiceId,
-		&i.ComponentName,
-		&i.EndpointProtocol,
-		&i.EndpointContainerPort,
-		&i.Enabled,
-		&i.HttpsEnabled,
-		&i.CertPem,
-		&i.CertKey,
-		&i.CertType,
-		&i.AcmeChallenge,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ProjectId,
-		&i.SyncedConfigHash,
-		&i.SyncedAt,
+		&i.Route.Id,
+		&i.Route.Name,
+		&i.Route.Protocol,
+		&i.Route.Domain,
+		&i.Route.PathPrefix,
+		&i.Route.TargetUrl,
+		&i.Route.ListenPort,
+		&i.Route.ServiceId,
+		&i.Route.ComponentName,
+		&i.Route.EndpointProtocol,
+		&i.Route.EndpointContainerPort,
+		&i.Route.Enabled,
+		&i.Route.HttpsEnabled,
+		&i.Route.CertPem,
+		&i.Route.CertKey,
+		&i.Route.CertType,
+		&i.Route.AcmeChallenge,
+		&i.Route.CreatedAt,
+		&i.Route.UpdatedAt,
+		&i.Route.ProjectId,
+		&i.Route.SyncedConfigHash,
+		&i.Route.SyncedAt,
 		&i.ServiceCode,
 	)
 	return i, err

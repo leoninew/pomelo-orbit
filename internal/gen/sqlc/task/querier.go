@@ -10,9 +10,10 @@ import (
 
 type Querier interface {
 	ClaimTask(ctx context.Context, arg ClaimTaskParams) (int64, error)
-	CompleteTask(ctx context.Context, arg CompleteTaskParams) error
+	CompleteTask(ctx context.Context, arg CompleteTaskParams) (int64, error)
 	EnqueueTask(ctx context.Context, arg EnqueueTaskParams) error
-	FailTask(ctx context.Context, arg FailTaskParams) error
+	FailExpiredTasks(ctx context.Context, arg FailExpiredTasksParams) (int64, error)
+	FailTask(ctx context.Context, arg FailTaskParams) (int64, error)
 	FindTaskById(ctx context.Context, id string) (BackgroundTask, error)
 	TaskToClaim(ctx context.Context, arg TaskToClaimParams) (BackgroundTask, error)
 }

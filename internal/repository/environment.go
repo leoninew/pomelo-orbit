@@ -19,6 +19,7 @@ type EnvironmentStore interface {
 
 	EnvironmentAccess(ctx context.Context, accessId string) (model.EnvironmentAccess, error)
 	ListEnvironmentAccesses(ctx context.Context, environmentId string) ([]model.EnvironmentAccess, error)
+	EnvironmentAccessByTarget(ctx context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error)
 	CreateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error
 	UpdateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error
 	DeleteEnvironmentAccess(ctx context.Context, environmentId string, accessId string) error

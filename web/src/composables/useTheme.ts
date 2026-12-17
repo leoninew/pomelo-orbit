@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, effectScope, ref, watch } from 'vue';
 
 export type Theme = 'system' | 'light' | 'dark';
 type EffectiveTheme = 'light' | 'dark';
@@ -11,6 +11,7 @@ const effectiveTheme = computed<EffectiveTheme>(() =>
   theme.value === 'system' ? systemTheme.value : theme.value
 );
 let initialized = false;
+const themeScope = effectScope(true);
 
 function isTheme(value: string | null): value is Theme {
   return value === 'system' || value === 'light' || value === 'dark';
@@ -20,15 +21,34 @@ function getSavedTheme(): Theme | null {
   if (typeof localStorage === 'undefined') {
     return null;
   }
-  const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-  return isTheme(savedTheme) ? savedTheme : null;
+  try {
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    return isTheme(savedTheme) ? savedTheme : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTheme(nextTheme: Theme) {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage errors in restricted browsing contexts.
+  }
+}
+
+function getColorSchemeMediaQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return null;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)');
 }
 
 function getSystemTheme(): EffectiveTheme {
-  if (typeof window === 'undefined') {
-    return 'light';
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return getColorSchemeMediaQuery()?.matches ? 'dark' : 'light';
 }
 
 function applyTheme(nextEffectiveTheme: EffectiveTheme) {
@@ -53,18 +73,18 @@ function initializeTheme() {
   systemTheme.value = getSystemTheme();
   applyTheme(effectiveTheme.value);
 
-  if (typeof window !== 'undefined') {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const mediaQuery = getColorSchemeMediaQuery();
+  if (mediaQuery && typeof mediaQuery.addEventListener === 'function') {
     mediaQuery.addEventListener('change', (event) => {
       systemTheme.value = event.matches ? 'dark' : 'light';
     });
   }
 
-  watch([theme, effectiveTheme], ([nextTheme, nextEffectiveTheme]) => {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-    }
-    applyTheme(nextEffectiveTheme);
+  themeScope.run(() => {
+    watch([theme, effectiveTheme], ([nextTheme, nextEffectiveTheme]) => {
+      saveTheme(nextTheme);
+      applyTheme(nextEffectiveTheme);
+    });
   });
 }
 

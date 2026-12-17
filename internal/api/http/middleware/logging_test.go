@@ -46,6 +46,50 @@ func TestLogRequestSkipsRepositoryCredentialBodies(t *testing.T) {
 	}
 }
 
+func TestLogRequestSkipsSensitiveAuthBodiesAndMasksGoogleCallbackURI(t *testing.T) {
+	const reqBody = `{"email":"a@b.test","password":"top-secret-value","csrf_token":"csrf-secret"}`
+	const respBody = `{"access_token":"jwt-secret-value","token":"pat-secret-value"}`
+	for _, path := range []string{
+		"/api/auth/login",
+		"/api/auth/csrf-token",
+		"/api/auth/google/callback",
+		"/api/auth/password",
+		"/api/auth/mcp-access-token",
+		"/api/auth/mcp-access-token/tok-1",
+	} {
+		t.Run(path, func(t *testing.T) {
+			entries, response := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, path, "application/json", reqBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data, err := io.ReadAll(r.Body)
+				if err != nil || string(data) != reqBody {
+					t.Fatalf("request body did not reach handler: %v", err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(respBody))
+			}))
+			started, completed := assertStartedAndCompleted(t, entries)
+			assertLogMissing(t, started, "request_body")
+			assertLogMissing(t, completed, "response_body")
+			if response.Body.String() != respBody {
+				t.Fatal("response body did not reach client")
+			}
+		})
+	}
+
+	entries, _ := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodGet, "/google/callback?code=oauth-secret-code&state=oauth-secret-state&redirect=%2F", "", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	started, completed := assertStartedAndCompleted(t, entries)
+	for _, entry := range []map[string]any{started, completed} {
+		uri, _ := entry["uri"].(string)
+		if strings.Contains(uri, "oauth-secret-code") || strings.Contains(uri, "oauth-secret-state") {
+			t.Fatalf("google callback URI leaked secrets: %q", uri)
+		}
+		if uri != "/google/callback?code=******&state=******&redirect=%2F" {
+			t.Fatalf("unexpected sanitized URI: %q", uri)
+		}
+	}
+}
+
 func TestLogRequestRecordsTerminalBodies(t *testing.T) {
 	for _, path := range []string{"/api/environment/terminal/ticket", "/api/environment/terminal"} {
 		t.Run(path, func(t *testing.T) {

@@ -45,6 +45,7 @@ type googleUserFacts struct {
 	repository.AuthStore
 	subjectUser, emailUser model.User
 	subjectErr, emailErr   error
+	createErr, updateErr   error
 	created, updated       *model.User
 	loggedIn               string
 	history                []model.LoginHistory
@@ -60,10 +61,16 @@ func (f *googleUserFacts) UserByUsername(context.Context, string) (model.User, e
 	return model.User{}, repository.ErrNotFound
 }
 func (f *googleUserFacts) CreateUser(_ context.Context, user model.User) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
 	f.created = &user
 	return nil
 }
 func (f *googleUserFacts) UpdateUser(_ context.Context, user model.User) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
 	f.updated = &user
 	return nil
 }
@@ -231,5 +238,23 @@ func TestGoogleLoginRejectsExternalRedirects(t *testing.T) {
 		if _, err := service.Begin(redirect); !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("redirect=%q error=%v", redirect, err)
 		}
+	}
+}
+
+func TestGoogleLoginStripsControlCharactersAndMapsDuplicateConflict(t *testing.T) {
+	facts := &googleUserFacts{subjectErr: repository.ErrNotFound, emailErr: repository.ErrNotFound}
+	provider := &googleProviderFacts{identity: authport.GoogleIdentity{Subject: "sub-ctrl", Email: "ctrl@example.test", EmailVerified: true, Name: "Alice\r\n\tBob"}}
+	service := newGoogleTestService(facts, provider, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
+	if _, err := completeGoogle(t, service, provider); err != nil {
+		t.Fatal(err)
+	}
+	if facts.created == nil || facts.created.Username != "AliceBob" {
+		t.Fatalf("control chars were not stripped from username: %+v", facts.created)
+	}
+
+	dupFacts := &googleUserFacts{subjectErr: repository.ErrNotFound, emailErr: repository.ErrNotFound, createErr: repository.ErrDuplicate}
+	dupService := newGoogleTestService(dupFacts, provider, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
+	if _, err := completeGoogle(t, dupService, provider); !apperror.IsKind(err, apperror.KindConflict) {
+		t.Fatalf("duplicate CreateUser err = %v, want conflict", err)
 	}
 }

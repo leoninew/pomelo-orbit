@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	authdto "github.com/leoninew/pomelo-orbit/internal/application/auth/dto"
@@ -121,7 +122,13 @@ func (s GoogleService) resolveUser(ctx context.Context, identity authport.Google
 			return model.User{}, apperror.New(apperror.KindConflict, "This email address is already linked to another sign-in identity")
 		}
 		user.OAuthProvider, user.OAuthProviderId, user.AuthSource = "google", identity.Subject, "oauth"
-		return user, s.auth.repo.UpdateUser(ctx, user)
+		if err := s.auth.repo.UpdateUser(ctx, user); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return model.User{}, apperror.New(apperror.KindConflict, "This email address is already linked to another sign-in identity")
+			}
+			return model.User{}, err
+		}
+		return user, nil
 	}
 	if !errors.Is(err, repository.ErrNotFound) {
 		return model.User{}, err
@@ -132,13 +139,20 @@ func (s GoogleService) resolveUser(ctx context.Context, identity authport.Google
 	}
 	now := time.Now().UTC()
 	user = model.User{Id: idutil.NewId(), Username: username, Status: "enabled", OAuthProvider: "google", OAuthProviderId: identity.Subject, Email: identity.Email, AuthSource: "oauth", CreatedAt: now, UpdatedAt: now}
-	return user, s.auth.repo.CreateUser(ctx, user)
+	if err := s.auth.repo.CreateUser(ctx, user); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return model.User{}, apperror.New(apperror.KindConflict, "Unable to allocate a unique account for this Google sign-in; please try again")
+		}
+		return model.User{}, err
+	}
+	return user, nil
 }
 
 func (s GoogleService) uniqueGoogleUsername(ctx context.Context, identity authport.GoogleIdentity) (string, error) {
-	base := strings.TrimSpace(identity.Name)
+	base := stripControlRunes(strings.TrimSpace(identity.Name))
 	if base == "" {
-		base, _, _ = strings.Cut(identity.Email, "@")
+		localPart, _, _ := strings.Cut(identity.Email, "@")
+		base = stripControlRunes(strings.TrimSpace(localPart))
 	}
 	for len(base) > 40 {
 		_, size := utf8.DecodeLastRuneInString(base)
@@ -169,6 +183,15 @@ func googleRandom() string {
 	value := make([]byte, 32)
 	_, _ = rand.Read(value) // crypto/rand.Read always fills the slice or terminates the process.
 	return base64.RawURLEncoding.EncodeToString(value)
+}
+
+func stripControlRunes(value string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, value))
 }
 
 func googleRedirect(value string) (string, error) {

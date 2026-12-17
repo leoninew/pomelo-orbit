@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -81,7 +82,7 @@ func LogRequest(logger *slog.Logger, cfg LogRequestConfig) gin.HandlerFunc {
 		startedAt := time.Now()
 		requestAttrs := requestLogAttrs(c)
 		requestBodyLimit, responseBodyLimit := cfg.RequestBodyLimit, cfg.ResponseBodyLimit
-		if path := c.Request.URL.Path; path == "/api/repository-credential" || strings.HasPrefix(path, "/api/repository-credential/") {
+		if shouldSkipBodyLogging(c.Request.URL.Path) {
 			requestBodyLimit, responseBodyLimit = 0, 0
 		}
 		requestBody, bodyErr := readRequestBodyForLog(c.Request, requestBodyLimit)
@@ -140,11 +141,53 @@ func requestLogAttrs(c *gin.Context) []any {
 	return []any{
 		"method", r.Method,
 		"path", r.URL.Path,
-		"uri", r.URL.RequestURI(),
+		"uri", sanitizedRequestURI(r),
 		"request_id", RequestIdFromContext(c),
 		"remote_addr", r.RemoteAddr,
 		"user_agent", r.UserAgent(),
 	}
+}
+
+func shouldSkipBodyLogging(path string) bool {
+	switch path {
+	case "/api/repository-credential",
+		"/api/auth/login",
+		"/api/auth/csrf-token",
+		"/api/auth/google/callback",
+		"/api/auth/password",
+		"/api/auth/mcp-access-token":
+		return true
+	}
+	return strings.HasPrefix(path, "/api/repository-credential/") ||
+		strings.HasPrefix(path, "/api/auth/mcp-access-token/")
+}
+
+func sanitizedRequestURI(r *http.Request) string {
+	uri := r.URL.RequestURI()
+	if (r.URL.Path != "/google/callback" && r.URL.Path != "/api/auth/google/callback") || r.URL.RawQuery == "" {
+		return uri
+	}
+	parts := strings.Split(r.URL.RawQuery, "&")
+	changed := false
+	for i, part := range parts {
+		key, _, hasVal := strings.Cut(part, "=")
+		decodedKey, err := url.QueryUnescape(key)
+		if err != nil {
+			decodedKey = key
+		}
+		if strings.EqualFold(decodedKey, "code") || strings.EqualFold(decodedKey, "state") {
+			if hasVal {
+				parts[i] = key + "=" + privateKeyMask
+			} else {
+				parts[i] = key
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return uri
+	}
+	return r.URL.Path + "?" + strings.Join(parts, "&")
 }
 
 func readRequestBodyForLog(r *http.Request, limit int) (string, error) {

@@ -25,6 +25,9 @@ func NewTokenService(secret string) TokenService {
 }
 
 func (s TokenService) Sign(userId string, username string) (string, error) {
+	if strings.TrimSpace(s.secret) == "" {
+		return "", errors.New("token signing secret is required")
+	}
 	claims, err := json.Marshal(Claims{Sub: userId, Username: username, Exp: time.Now().Add(24 * time.Hour).Unix()})
 	if err != nil {
 		return "", err
@@ -33,9 +36,26 @@ func (s TokenService) Sign(userId string, username string) (string, error) {
 }
 
 func (s TokenService) Verify(token string) (Claims, error) {
+	if strings.TrimSpace(s.secret) == "" {
+		return Claims{}, errors.New("token signing secret is required")
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return Claims{}, errors.New("invalid token format")
+	}
+	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return Claims{}, errors.New("invalid token header")
+	}
+	var header struct {
+		Alg string `json:"alg"`
+		Typ string `json:"typ"`
+	}
+	if err := json.Unmarshal(headerBytes, &header); err != nil {
+		return Claims{}, errors.New("invalid token header")
+	}
+	if header.Alg != "HS256" || (header.Typ != "" && header.Typ != "JWT") {
+		return Claims{}, errors.New("unsupported token algorithm")
 	}
 	signed := parts[0] + "." + parts[1]
 	expected := s.jwtSignature(signed)
@@ -50,7 +70,7 @@ func (s TokenService) Verify(token string) (Claims, error) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return Claims{}, err
 	}
-	if claims.Sub == "" || claims.Exp < time.Now().Unix() {
+	if claims.Sub == "" || claims.Exp <= time.Now().Unix() {
 		return Claims{}, errors.New("token expired")
 	}
 	return claims, nil

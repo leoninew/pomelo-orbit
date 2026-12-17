@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 )
+
+const maxTurnstileResponseBytes = 4 << 20
 
 type Verifier struct {
 	secretKey string
@@ -26,8 +29,6 @@ type verifyReq struct {
 type verifyResp struct {
 	Success    bool     `json:"success"`
 	ErrorCodes []string `json:"error-codes"`
-	Hostname   string   `json:"hostname"`
-	Action     string   `json:"action"`
 }
 
 func NewVerifier(cfg config.TurnstileConfig) Verifier {
@@ -59,7 +60,7 @@ func (v Verifier) Verify(ctx context.Context, token string, remoteIP string) err
 	}
 
 	var result verifyResp
-	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxTurnstileResponseBytes)).Decode(&result); err != nil {
 		return fmt.Errorf("decode turnstile verification response: %w", err)
 	}
 	if !result.Success {

@@ -2,12 +2,16 @@ import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref } from 'vue';
 import { authApi } from '@/api/auth/auth';
 import type { UserInfoResp } from '@/gen/proto/orbit/v1/auth/auth';
+import { ApiError } from '@/utils/request';
 
 const TOKEN_KEY = 'pomelo_orbit_token';
+export const AUTH_STATE_CHANGED_CODE = 'auth_state_changed';
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem(TOKEN_KEY));
   const user = ref<UserInfoResp>();
+  let fetchSeq = 0;
+  let logoutInFlight: Promise<void> | undefined;
 
   const isAuthenticated = computed(() => !!token.value);
 
@@ -16,6 +20,7 @@ export const useAuthStore = defineStore('auth', () => {
   function syncToken() {
     const storedToken = localStorage.getItem(TOKEN_KEY);
     if (token.value !== storedToken) {
+      fetchSeq += 1;
       token.value = storedToken;
       user.value = undefined;
     }
@@ -34,75 +39,95 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value?.permissions.includes(permission) ?? false;
   }
 
-  // 设置 token
   function setToken(newToken: string) {
     localStorage.setItem(TOKEN_KEY, newToken);
     syncToken();
   }
 
-  // 清除 token
   function clearToken() {
+    fetchSeq += 1;
     token.value = null;
     user.value = undefined;
     localStorage.removeItem(TOKEN_KEY);
   }
 
-  // 登录
   async function login(
     email: string,
     password: string,
     csrfToken: string,
-    turnstileToken?: string
+    turnstileToken?: string,
+    signal?: AbortSignal
   ) {
-    const response = await authApi.login({
-      email,
-      password,
-      csrf_token: csrfToken,
-      turnstile_token: turnstileToken ?? '',
-    });
+    const response = await authApi.login(
+      {
+        email,
+        password,
+        csrf_token: csrfToken,
+        turnstile_token: turnstileToken ?? '',
+      },
+      signal
+    );
     setToken(response.access_token);
-    if (!(await fetchUser())) {
-      throw new Error('登录状态已变更，请重试');
+    if (!(await fetchUser(signal))) {
+      throw new ApiError(AUTH_STATE_CHANGED_CODE, undefined, AUTH_STATE_CHANGED_CODE);
     }
     return response;
   }
 
-  // 登出
   async function logout() {
+    if (logoutInFlight) {
+      return logoutInFlight;
+    }
     const requestToken = syncToken();
+    if (!requestToken) {
+      clearToken();
+      return;
+    }
+    const task = (async () => {
+      try {
+        await authApi.logout({});
+      } catch {
+        // Always clear local session if token is unchanged even when server logout fails.
+      } finally {
+        if (syncToken() === requestToken) {
+          clearToken();
+        }
+      }
+    })();
+    logoutInFlight = task;
     try {
-      await authApi.logout({});
-    } catch (error) {
-      console.error('Failed to logout:', error);
+      await task;
     } finally {
-      if (syncToken() === requestToken) {
-        clearToken();
+      if (logoutInFlight === task) {
+        logoutInFlight = undefined;
       }
     }
   }
 
-  // 获取当前用户信息
-  async function fetchUser() {
+  async function fetchUser(signal?: AbortSignal) {
     const requestToken = syncToken();
     if (!requestToken) {
       return undefined;
     }
+    const seq = ++fetchSeq;
     // Authentication failures are handled by the request boundary. Network and
     // server failures must propagate without deleting a valid session.
-    const userInfo = await authApi.getCurrentUser();
-    if (syncToken() === requestToken) {
+    const userInfo = await authApi.getCurrentUser(signal);
+    if (seq === fetchSeq && syncToken() === requestToken) {
       user.value = userInfo;
       return userInfo;
     }
     return undefined;
   }
 
-  // 修改密码
-  async function changePassword(oldPassword: string, newPassword: string) {
-    await authApi.changePassword({
-      old_password: oldPassword,
-      new_password: newPassword,
-    });
+  async function changePassword(oldPassword: string, newPassword: string, signal?: AbortSignal) {
+    await authApi.changePassword(
+      {
+        old_password: oldPassword,
+        new_password: newPassword,
+      },
+      signal
+    );
   }
 
   return {

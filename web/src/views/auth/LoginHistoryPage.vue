@@ -1,19 +1,21 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="flex items-center" aria-label="登录历史工具栏">
+    <ToolbarRoot class="flex items-center" :aria-label="t('loginHistory.toolbarAriaLabel')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('loginHistory.searchPlaceholder')"
-        :loading="status === 'loading'"
+        :loading="loading"
         @search="handleSearch"
       />
     </ToolbarRoot>
 
-    <!-- Table Card -->
     <div class="app-list-surface">
-      <AppLoadingState v-if="status === 'loading'" />
-      <div v-else-if="status === 'error'" class="py-16 text-center text-destructive">
-        <p class="text-sm">{{ error || t('loginHistory.loadFailed') }}</p>
+      <AppLoadingState v-if="loading" />
+      <div v-else-if="loadError" class="flex flex-col items-center gap-3 py-16 text-center">
+        <p class="text-sm text-destructive" role="alert">{{ loadError }}</p>
+        <button type="button" class="app-button" :disabled="loading" @click="fetchHistory">
+          {{ t('common.retry') }}
+        </button>
       </div>
       <AppEmptyState v-else-if="history.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -31,7 +33,7 @@
             <tr v-for="record in history" :key="record.id">
               <td class="text-foreground"><AppTableTime :time="record.login_at" /></td>
               <td class="text-foreground">{{ record.username }}</td>
-              <td class="text-foreground">{{ record.ip_address }}</td>
+              <td class="text-foreground">{{ record.ip_address || '-' }}</td>
               <td class="text-foreground">
                 <AppTruncatedText :text="record.user_agent || '-'" class="max-w-md" />
               </td>
@@ -50,6 +52,7 @@
       </div>
 
       <ListPagination
+        v-if="!loading && !loadError && history.length > 0"
         :current="pagination.current"
         :page-size="pagination.pageSize"
         :total="pagination.total"
@@ -62,7 +65,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { ToolbarRoot } from 'reka-ui';
+  import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { authApi } from '@/api/auth/auth';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -72,49 +76,89 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
-  import { useToast } from '@/composables/useToast';
   import type { LoginHistoryResp } from '@/gen/proto/orbit/v1/auth/auth';
-  import { ToolbarRoot } from 'reka-ui';
+  import { isAbortError } from './authErrors';
 
   const { t } = useI18n();
-  const toast = useToast();
-  const { status, error, execute } = useStatusAsync();
   const history = ref<LoginHistoryResp[]>([]);
   const searchText = ref('');
+  const appliedSearch = ref('');
+  const loading = ref(false);
+  const loadError = ref('');
   const pagination = reactive({ current: 1, pageSize: 10, total: 0 });
-  const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
+  const totalPages = computed(() => Math.max(1, Math.ceil(pagination.total / pagination.pageSize)));
+
+  let active = true;
+  let listSeq = 0;
+  let listAbort: AbortController | undefined;
+
+  onUnmounted(() => {
+    active = false;
+    listSeq += 1;
+    listAbort?.abort();
+    listAbort = undefined;
+  });
 
   async function fetchHistory() {
+    const seq = ++listSeq;
+    listAbort?.abort();
+    const controller = new AbortController();
+    listAbort = controller;
+    loading.value = true;
+    loadError.value = '';
     try {
-      await execute(async () => {
-        const res = await authApi.listLoginHistory({
+      const res = await authApi.listLoginHistory(
+        {
           page: pagination.current,
           per_page: pagination.pageSize,
-          search: searchText.value.trim() || undefined,
-        });
-        history.value = res.items;
-        pagination.total = res.total;
-      });
-    } catch {
-      toast.error(t('loginHistory.loadFailed'));
+          search: appliedSearch.value || undefined,
+        },
+        controller.signal
+      );
+      if (!active || seq !== listSeq) {
+        return;
+      }
+      history.value = res.items;
+      pagination.total = res.total;
+    } catch (error) {
+      if (!active || seq !== listSeq || isAbortError(error)) {
+        return;
+      }
+      loadError.value = error instanceof Error ? error.message : t('loginHistory.loadFailed');
+    } finally {
+      if (listAbort === controller) {
+        listAbort = undefined;
+      }
+      if (active && seq === listSeq) {
+        loading.value = false;
+      }
     }
   }
 
   function handleSearch() {
+    appliedSearch.value = searchText.value.trim();
     pagination.current = 1;
-    fetchHistory();
+    void fetchHistory();
   }
+
   function goPage(p: number) {
+    if (p < 1 || p > totalPages.value || p === pagination.current) {
+      return;
+    }
     pagination.current = p;
-    fetchHistory();
+    void fetchHistory();
   }
 
   function handlePageSizeChange(pageSize: number) {
+    if (pageSize === pagination.pageSize) {
+      return;
+    }
     pagination.pageSize = pageSize;
     pagination.current = 1;
-    fetchHistory();
+    void fetchHistory();
   }
 
-  onMounted(fetchHistory);
+  onMounted(() => {
+    void fetchHistory();
+  });
 </script>

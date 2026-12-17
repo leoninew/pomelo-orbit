@@ -3,14 +3,15 @@ package authhandler
 import (
 	"context"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"strings"
 
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
-
 	"github.com/gin-gonic/gin"
+
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	authdto "github.com/leoninew/pomelo-orbit/internal/application/auth/dto"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -37,29 +38,33 @@ func New(logger *slog.Logger, turnstile config.TurnstileConfig, googleConfig con
 }
 
 func (h Handler) GetCSRFToken(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	token, err := h.service.NewCSRFToken()
 	if err != nil {
-		h.logger.Error("generate csrf token failed", "error", err)
 		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
 		return
 	}
-	resp := csrfTokenResponse(token)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, csrfTokenResponse(token))
 }
 
 func (h Handler) GetTurnstileConfig(c *gin.Context) {
-	resp := turnstileConfigResponse(h.turnstile.Enabled, h.turnstile.SiteKey)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, turnstileConfigResponse(h.turnstile.Enabled, h.turnstile.SiteKey))
 }
 
 func (h Handler) Login(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	var req authv1.LoginReq
 	if err := transport.DecodeJSON(c, &req); err != nil {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	input := loginInput(&req, clientIP(c), c.Request.UserAgent())
+	ip := clientIP(c)
+	input := loginInput(&req, ip, c.Request.UserAgent())
 	if err := authsvc.ValidateLoginInput(input); err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	if err := h.service.VerifyCSRFToken(input.CSRFToken); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
@@ -69,8 +74,14 @@ func (h Handler) Login(c *gin.Context) {
 			transport.WriteError(c, authsvc.ErrMissingLoginFields)
 			return
 		}
-		if err := h.turnstileVerifier.Verify(c.Request.Context(), turnstileToken, clientIP(c)); err != nil {
-			h.logger.Warn("turnstile verification failed", "error", err)
+		if h.turnstileVerifier == nil {
+			transport.WriteError(c, apperror.New(apperror.KindUnavailable, "Turnstile verification is unavailable"))
+			return
+		}
+		if err := h.turnstileVerifier.Verify(c.Request.Context(), turnstileToken, ip); err != nil {
+			if h.logger != nil {
+				h.logger.Warn("turnstile verification failed", "error", err)
+			}
 			transport.WriteStatusError(c, http.StatusBadRequest, "Invalid verification")
 			return
 		}
@@ -80,8 +91,7 @@ func (h Handler) Login(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := tokenResponse(token)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, tokenResponse(token))
 }
 
 func (h Handler) Logout(c *gin.Context) {
@@ -94,24 +104,11 @@ func (h Handler) Logout(c *gin.Context) {
 }
 
 func (h Handler) GetMe(c *gin.Context) {
-	user, ok := h.authenticator.CurrentUser(c)
+	authenticated, ok := h.authenticator.AuthenticatedUser(c)
 	if !ok {
 		return
 	}
-	roles, err := h.service.UserRoles(c.Request.Context(), user.Id)
-	if err != nil {
-		h.logger.Error("load user roles failed", "user_id", user.Id, "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
-		return
-	}
-	permissions, err := h.service.UserPermissions(c.Request.Context(), user.Id)
-	if err != nil {
-		h.logger.Error("load user permissions failed", "user_id", user.Id, "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
-		return
-	}
-	resp := userInfoResponse(user, roles, permissions)
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, userInfoResponse(authenticated.User, authenticated.Roles, authenticated.Permissions))
 }
 
 func (h Handler) ChangePassword(c *gin.Context) {
@@ -125,12 +122,7 @@ func (h Handler) ChangePassword(c *gin.Context) {
 		return
 	}
 	if err := h.service.ChangePassword(c.Request.Context(), changePasswordInput(user, &req)); err != nil {
-		if apperror.IsKind(err, apperror.KindValidation) || apperror.IsKind(err, apperror.KindUnauthorized) {
-			transport.WriteError(c, err)
-			return
-		}
-		h.logger.Error("change password failed", "user_id", user.Id, "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
+		transport.WriteError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -144,15 +136,20 @@ func (h Handler) ListLoginHistory(c *gin.Context) {
 	perPage := transport.QueryInt(c.Request.URL.Query().Get("per_page"), 10)
 	history, err := h.service.ListLoginHistory(c.Request.Context(), page, perPage, c.Request.URL.Query().Get("search"))
 	if err != nil {
-		h.logger.Error("list login history failed", "error", err)
-		transport.WriteError(c, apperror.Wrap(apperror.KindInternal, "", err))
+		transport.WriteError(c, err)
 		return
 	}
-	items := make([]authv1.LoginHistoryResp, 0, len(history.Items))
+	items := make([]*authv1.LoginHistoryResp, 0, len(history.Items))
 	for _, item := range history.Items {
 		items = append(items, loginHistoryResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &authv1.LoginHistoryPaginatedResp{Items: transport.Ptrs(items), Total: int32(history.Total), Page: int32(history.Page), PerPage: int32(history.PerPage), Pages: int32(transport.PageCount(history.Total, history.PerPage))})
+	transport.WriteProtoJSON(c, http.StatusOK, &authv1.LoginHistoryPaginatedResp{
+		Items:   items,
+		Total:   clampInt32(history.Total),
+		Page:    clampInt32(history.Page),
+		PerPage: clampInt32(history.PerPage),
+		Pages:   clampInt32(transport.PageCount(history.Total, history.PerPage)),
+	})
 }
 
 func (h Handler) ListMCPAccessTokens(c *gin.Context) {
@@ -166,11 +163,11 @@ func (h Handler) ListMCPAccessTokens(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	response := make([]authv1.MCPAccessTokenResp, 0, len(items))
+	response := make([]*authv1.MCPAccessTokenResp, 0, len(items))
 	for _, item := range items {
 		response = append(response, mcpAccessTokenResponse(item))
 	}
-	transport.WriteProtoJSON(c, http.StatusOK, &authv1.MCPAccessTokenListResp{Items: transport.Ptrs(response)})
+	transport.WriteProtoJSON(c, http.StatusOK, &authv1.MCPAccessTokenListResp{Items: response})
 }
 
 func (h Handler) CreateMCPAccessToken(c *gin.Context) {
@@ -189,8 +186,7 @@ func (h Handler) CreateMCPAccessToken(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := mcpAccessTokenResponse(created)
-	transport.WriteProtoJSON(c, http.StatusCreated, &resp)
+	transport.WriteProtoJSON(c, http.StatusCreated, mcpAccessTokenResponse(created))
 }
 
 func (h Handler) RevokeMCPAccessToken(c *gin.Context) {
@@ -198,7 +194,7 @@ func (h Handler) RevokeMCPAccessToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.RevokeMCPAccessToken(c.Request.Context(), current.Id, c.Param("token_id")); err != nil {
+	if err := h.service.RevokeMCPAccessToken(c.Request.Context(), current.Id, strings.TrimSpace(c.Param("token_id"))); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
@@ -230,8 +226,7 @@ func (h Handler) GoogleCallback(c *gin.Context) {
 		transport.WriteError(c, err)
 		return
 	}
-	resp := authv1.GoogleCallbackResp{AccessToken: result.Token, TokenType: "bearer", Redirect: result.Redirect}
-	transport.WriteProtoJSON(c, http.StatusOK, &resp)
+	transport.WriteProtoJSON(c, http.StatusOK, &authv1.GoogleCallbackResp{AccessToken: result.Token, TokenType: "bearer", Redirect: result.Redirect})
 }
 
 const googleSessionCookieName = "pomelo_orbit_google_session"
@@ -242,18 +237,29 @@ func (h Handler) googleSessionCookie(c *gin.Context, value string, maxAge int) {
 }
 
 func clientIP(c *gin.Context) string {
-	forwarded := strings.TrimSpace(c.GetHeader("X-Forwarded-For"))
-	if forwarded != "" {
-		parts := strings.Split(forwarded, ",")
-		return strings.TrimSpace(parts[0])
+	if forwarded := strings.TrimSpace(c.GetHeader("X-Forwarded-For")); forwarded != "" {
+		for _, part := range strings.Split(forwarded, ",") {
+			if candidate := strings.TrimSpace(part); candidate != "" {
+				return candidate
+			}
+		}
 	}
-	realIP := strings.TrimSpace(c.GetHeader("X-Real-IP"))
-	if realIP != "" {
+	if realIP := strings.TrimSpace(c.GetHeader("X-Real-IP")); realIP != "" {
 		return realIP
 	}
 	host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
 	if err != nil {
-		return c.Request.RemoteAddr
+		return strings.TrimSpace(c.Request.RemoteAddr)
 	}
 	return host
+}
+
+func clampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }

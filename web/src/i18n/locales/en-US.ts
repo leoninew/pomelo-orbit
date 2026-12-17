@@ -1911,6 +1911,8 @@ export default {
     googleProcessing: 'Signing in with Google...',
     googleCancelled: 'Login cancelled',
     googleFailed: 'Google login failed',
+    authStateChanged: 'Login state changed, please try again',
+    backToLogin: 'Back to Login',
   },
   settings: {
     title: 'Settings',
@@ -1961,7 +1963,7 @@ export default {
     resetSuccess: 'Reset, please restart service to apply',
   },
   loginHistory: {
-    title: 'Login History',
+    toolbarAriaLabel: 'Login history toolbar',
     searchPlaceholder: 'Search username, IP address or user agent',
     loginTime: 'Login Time',
     username: 'Username',
@@ -1972,6 +1974,7 @@ export default {
     loadFailed: 'Failed to load login history',
   },
   mcpAccessTokens: {
+    toolbarAriaLabel: 'MCP access token toolbar',
     create: 'Create token',
     searchPlaceholder: 'Search token name',
     token: 'Token',

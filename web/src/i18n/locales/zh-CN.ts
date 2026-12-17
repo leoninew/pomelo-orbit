@@ -1861,6 +1861,8 @@ export default {
     googleProcessing: '正在通过 Google 登录...',
     googleCancelled: '登录已取消',
     googleFailed: 'Google 登录失败',
+    authStateChanged: '登录状态已变更，请重试',
+    backToLogin: '返回登录',
   },
   settings: {
     title: '系统设置',
@@ -1910,7 +1912,7 @@ export default {
     resetSuccess: '已重置，请重启服务以生效',
   },
   loginHistory: {
-    title: '登录历史',
+    toolbarAriaLabel: '登录历史工具栏',
     searchPlaceholder: '搜索用户名、IP 地址或用户代理',
     loginTime: '登录时间',
     username: '用户名',
@@ -1921,6 +1923,7 @@ export default {
     loadFailed: '获取登录历史失败',
   },
   mcpAccessTokens: {
+    toolbarAriaLabel: 'MCP 访问令牌工具栏',
     create: '创建令牌',
     searchPlaceholder: '搜索令牌名称',
     token: '令牌',

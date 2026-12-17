@@ -9,20 +9,35 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/leoninew/pomelo-orbit/internal/application/dialogue/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 )
 
+const (
+	defaultMaxSSELineBytes   = 1 << 20
+	defaultMaxSSEStreamBytes = 16 << 20
+	maxErrorSnippetBytes     = 4 << 10
+)
+
+var (
+	errSSELineTooLarge   = errors.New("SSE line exceeded maximum size")
+	errSSEStreamTooLarge = errors.New("SSE stream exceeded maximum size")
+)
+
 type Client struct {
-	baseUrl string
-	apiKey  string
-	model   string
-	http    *http.Client
+	baseUrl        string
+	apiKey         string
+	model          string
+	http           *http.Client
+	maxLineBytes   int
+	maxStreamBytes int64
 }
 
 func New(cfg config.LLMConfig) Client {
@@ -30,11 +45,25 @@ func New(cfg config.LLMConfig) Client {
 	if timeout <= 0 {
 		timeout = config.DefaultLLMTimeout
 	}
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.DialContext = (&net.Dialer{
+		Timeout:   min(timeout, 30*time.Second),
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	transport.TLSHandshakeTimeout = min(timeout, 10*time.Second)
+	transport.ResponseHeaderTimeout = timeout
 	return Client{
-		baseUrl: strings.TrimRight(strings.TrimSpace(cfg.BaseUrl), "/"),
-		apiKey:  strings.TrimSpace(cfg.ApiKey),
-		model:   strings.TrimSpace(cfg.Model),
-		http:    &http.Client{Timeout: timeout},
+		baseUrl:        strings.TrimRight(strings.TrimSpace(cfg.BaseUrl), "/"),
+		apiKey:         strings.TrimSpace(cfg.ApiKey),
+		model:          strings.TrimSpace(cfg.Model),
+		http:           &http.Client{Transport: transport},
+		maxLineBytes:   defaultMaxSSELineBytes,
+		maxStreamBytes: defaultMaxSSEStreamBytes,
 	}
 }
 
@@ -49,16 +78,33 @@ func (c Client) CompleteStream(ctx context.Context, request port.CompletionReque
 	}
 	defer func() { _ = body.Close() }()
 
+	lineLimit := c.maxLineBytes
+	if lineLimit <= 0 {
+		lineLimit = defaultMaxSSELineBytes
+	}
+	streamLimit := c.maxStreamBytes
+	if streamLimit <= 0 {
+		streamLimit = defaultMaxSSEStreamBytes
+	}
+
 	reader := bufio.NewReader(body)
 	var content strings.Builder
 	calls := make(map[int]*streamToolCall)
+	var totalBytes int64
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := readBoundedLine(reader, lineLimit)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return port.CompletionResponse{}, ctxErr
 		}
+		if errors.Is(err, errSSELineTooLarge) {
+			return port.CompletionResponse{}, providerError(ctx, "AI assistant stream exceeded line size limit", err)
+		}
 		if err != nil && err != io.EOF {
 			return port.CompletionResponse{}, providerError(ctx, "read AI assistant stream", err)
+		}
+		totalBytes += int64(len(line))
+		if totalBytes > streamLimit {
+			return port.CompletionResponse{}, providerError(ctx, "AI assistant stream exceeded size limit", errSSEStreamTooLarge)
 		}
 		data, isData := strings.CutPrefix(line, "data:")
 		data = strings.TrimSpace(data)
@@ -76,13 +122,11 @@ func (c Client) CompleteStream(ctx context.Context, request port.CompletionReque
 			return port.CompletionResponse{}, providerError(ctx, "decode AI assistant stream chunk", err)
 		}
 		if chunk.Error != nil {
-			msg := strings.TrimSpace(chunk.Error.Message)
-			if msg == "" {
-				msg = "AI assistant provider reported a stream error"
-			} else {
-				msg = "AI assistant provider reported a stream error: " + msg
+			var cause error
+			if msg := strings.TrimSpace(chunk.Error.Message); msg != "" {
+				cause = errors.New(msg)
 			}
-			return port.CompletionResponse{}, providerError(ctx, msg, nil)
+			return port.CompletionResponse{}, providerError(ctx, "AI assistant provider reported a stream error", cause)
 		}
 		if len(chunk.Choices) == 0 {
 			continue
@@ -129,8 +173,17 @@ func (c Client) openStreamCompletion(ctx context.Context, request port.Completio
 	if !c.IsConfigured() {
 		return nil, apperror.New(apperror.KindUnavailable, "AI assistant is not configured")
 	}
+	tools := openAITools(request.Tools)
+	toolChoice := ""
+	if len(tools) > 0 {
+		toolChoice = "auto"
+	}
 	payload, err := json.Marshal(completionRequest{
-		Model: c.model, Messages: openAIMessages(request.Messages), Tools: openAITools(request.Tools), ToolChoice: "auto", Stream: true,
+		Model:      c.model,
+		Messages:   openAIMessages(request.Messages),
+		Tools:      tools,
+		ToolChoice: toolChoice,
+		Stream:     true,
 	})
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "encode AI assistant request", err)
@@ -147,11 +200,34 @@ func (c Client) openStreamCompletion(ctx context.Context, request port.Completio
 		return nil, providerError(ctx, "AI assistant provider is unavailable", err)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		_, err := io.Copy(io.Discard, response.Body)
+		snippet, readErr := io.ReadAll(io.LimitReader(response.Body, maxErrorSnippetBytes))
 		_ = response.Body.Close()
-		return nil, providerError(ctx, "AI assistant provider rejected the request", err)
+		var cause error
+		switch {
+		case strings.TrimSpace(string(snippet)) != "":
+			cause = fmt.Errorf("status %d: %s", response.StatusCode, strings.TrimSpace(string(snippet)))
+		case readErr != nil:
+			cause = fmt.Errorf("status %d: %w", response.StatusCode, readErr)
+		default:
+			cause = fmt.Errorf("status %d", response.StatusCode)
+		}
+		return nil, providerError(ctx, "AI assistant provider rejected the request", cause)
 	}
 	return response.Body, nil
+}
+
+func readBoundedLine(reader *bufio.Reader, maxBytes int) (string, error) {
+	var buf []byte
+	for {
+		fragment, err := reader.ReadSlice('\n')
+		if len(buf)+len(fragment) > maxBytes {
+			return "", errSSELineTooLarge
+		}
+		buf = append(buf, fragment...)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return string(buf), err
+		}
+	}
 }
 
 func providerError(ctx context.Context, message string, err error) error {
@@ -161,8 +237,8 @@ func providerError(ctx context.Context, message string, err error) error {
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return context.DeadlineExceeded
+	if isUpstreamTimeout(err) {
+		return apperror.WrapWithCode(apperror.KindUnavailable, "request_timeout", "AI assistant provider timed out", err)
 	}
 	if err == nil {
 		return apperror.New(apperror.KindUnavailable, message)
@@ -170,8 +246,23 @@ func providerError(ctx context.Context, message string, err error) error {
 	return apperror.Wrap(apperror.KindUnavailable, message, err)
 }
 
+func isUpstreamTimeout(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
 func decodeToolCall(id, name, value string) (port.ToolCall, error) {
-	arguments := json.RawMessage(value)
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		trimmed = "{}"
+	}
+	arguments := json.RawMessage(trimmed)
 	if !json.Valid(arguments) {
 		return port.ToolCall{}, apperror.New(apperror.KindUnavailable, fmt.Sprintf("AI assistant provider returned invalid arguments for %s", name))
 	}
@@ -181,8 +272,8 @@ func decodeToolCall(id, name, value string) (port.ToolCall, error) {
 type completionRequest struct {
 	Model      string          `json:"model"`
 	Messages   []openAIMessage `json:"messages"`
-	Tools      []openAITool    `json:"tools"`
-	ToolChoice string          `json:"tool_choice"`
+	Tools      []openAITool    `json:"tools,omitempty"`
+	ToolChoice string          `json:"tool_choice,omitempty"`
 	Stream     bool            `json:"stream,omitempty"`
 }
 
@@ -250,6 +341,9 @@ func openAIMessages(messages []port.Message) []openAIMessage {
 }
 
 func openAITools(tools []port.ToolDefinition) []openAITool {
+	if len(tools) == 0 {
+		return nil
+	}
 	result := make([]openAITool, 0, len(tools))
 	for _, tool := range tools {
 		result = append(result, openAITool{Type: "function", Function: openAIFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.InputSchema}})

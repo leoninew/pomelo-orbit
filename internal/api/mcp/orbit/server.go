@@ -81,9 +81,6 @@ func authenticationToolError(err error) *mcp.CallToolResult {
 }
 
 func toolError(err error) error {
-	if appErr, ok := apperror.As(err); ok {
-		classification := apperror.Classify(appErr)
-		return fmt.Errorf("%s: %s", classification.Code, classification.Message)
-	}
-	return fmt.Errorf("internal_error: %s", err)
+	classification := apperror.Classify(err)
+	return fmt.Errorf("%s: %s", classification.Code, classification.Message)
 }

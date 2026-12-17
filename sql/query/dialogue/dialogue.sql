@@ -28,21 +28,28 @@ VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: CreateDeploymentDialogueMessage :execrows
 INSERT INTO deployment_dialogue_message (id, conversation_id, role, content, created_at, tool_calls_json)
-SELECT sqlc.arg(id), sqlc.arg(conversation_id), sqlc.arg(role), sqlc.arg(content), sqlc.arg(created_at), sqlc.arg(tool_calls_json)
-WHERE EXISTS (
-  SELECT 1
-  FROM deployment_dialogue_conversation AS conversation
-  WHERE conversation.id = sqlc.arg(conversation_id)
-    AND conversation.project_id = sqlc.arg(project_id)
-);
+SELECT sqlc.arg(id), conversation.id, sqlc.arg(role), sqlc.arg(content), sqlc.arg(created_at), sqlc.arg(tool_calls_json)
+FROM deployment_dialogue_conversation AS conversation
+WHERE conversation.id = sqlc.arg(conversation_id)
+  AND conversation.project_id = sqlc.arg(project_id);
 
--- name: TouchDeploymentDialogueConversation :exec
+-- name: TouchDeploymentDialogueConversation :execrows
 UPDATE deployment_dialogue_conversation
 SET updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
--- name: DeleteDeploymentDialogueConversation :exec
+-- name: DeleteDeploymentDialogueMessagesByConversation :exec
+DELETE FROM deployment_dialogue_message
+WHERE conversation_id = sqlc.arg(conversation_id)
+  AND EXISTS (
+    SELECT 1
+    FROM deployment_dialogue_conversation AS conversation
+    WHERE conversation.id = deployment_dialogue_message.conversation_id
+      AND conversation.project_id = sqlc.arg(project_id)
+  );
+
+-- name: DeleteDeploymentDialogueConversation :execrows
 DELETE FROM deployment_dialogue_conversation
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);

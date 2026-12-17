@@ -3,6 +3,7 @@ package orbit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -315,6 +316,29 @@ func TestApplicationErrorBecomesClassifiedMCPToolError(t *testing.T) {
 	}
 	if !strings.Contains(content.Text, "not_found: Application missing not found") {
 		t.Fatalf("error text = %q, want classified not_found error", content.Text)
+	}
+}
+
+func TestToolErrorSanitizesRawNonAppErrors(t *testing.T) {
+	raw := toolError(errors.New("sql: secret db password rejected"))
+	if raw == nil || raw.Error() != "internal_error: Internal server error." {
+		t.Fatalf("toolError(raw) = %v, want sanitized internal_error", raw)
+	}
+	if strings.Contains(raw.Error(), "secret db password") {
+		t.Fatalf("toolError leaked raw error: %v", raw)
+	}
+
+	server, err := NewServer(withReadyScope(Dependencies{Application: rawErrorApplicationService{}}), SessionOptions{})
+	if err != nil {
+		t.Fatalf("NewServer() error = %v", err)
+	}
+	result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_get_application", Arguments: map[string]any{"application_id": "boom"}})
+	if err != nil || !result.IsError || len(result.Content) != 1 {
+		t.Fatalf("CallTool() result=%#v err=%v", result, err)
+	}
+	content, ok := result.Content[0].(*mcp.TextContent)
+	if !ok || content.Text != "internal_error: Internal server error." {
+		t.Fatalf("error content = %#v, want sanitized internal_error", result.Content[0])
 	}
 }
 
@@ -910,6 +934,12 @@ type errorApplicationService struct{ ApplicationService }
 
 func (errorApplicationService) ApplicationForUser(context.Context, string, string, string) (model.Application, error) {
 	return model.Application{}, apperror.New(apperror.KindNotFound, "Application missing not found")
+}
+
+type rawErrorApplicationService struct{ ApplicationService }
+
+func (rawErrorApplicationService) ApplicationForUser(context.Context, string, string, string) (model.Application, error) {
+	return model.Application{}, errors.New("dial tcp 10.0.0.8:3306: secret failure")
 }
 
 func (s *mountApplicationService) UpdateVersionComponentMounts(_ context.Context, _, _ string, versionId, componentId string, input applicationdto.VersionComponentMountsUpdateInput) (model.VersionComponent, error) {

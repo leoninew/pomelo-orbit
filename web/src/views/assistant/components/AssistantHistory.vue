@@ -9,6 +9,7 @@
     >
       <span class="text-sm font-medium text-foreground">{{ t('assistant.history') }}</span>
       <button
+        v-if="canWrite"
         type="button"
         class="app-icon-button"
         :aria-label="t('assistant.newConversation')"
@@ -22,6 +23,12 @@
 
     <div v-if="loading" class="flex flex-1 items-center justify-center">
       <AppSpinner class="size-5" />
+    </div>
+    <div v-else-if="error" class="space-y-3 px-4 py-5">
+      <p class="text-sm leading-6 text-destructive" role="alert">{{ error }}</p>
+      <button type="button" class="app-button" :disabled="disabled" @click="emit('retry')">
+        {{ t('common.retry') }}
+      </button>
     </div>
     <p
       v-else-if="conversations.length === 0"
@@ -51,7 +58,7 @@
           </span>
         </button>
         <AppActionMenu
-          v-if="canDelete && !disabled && conversation.id === activeConversationId"
+          v-if="canWrite && !disabled"
           :options="conversationActions"
           @select="handleConversationAction($event, conversation)"
         >
@@ -75,9 +82,9 @@
   import { Ellipsis, Plus } from '@lucide/vue';
   import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import AppActionMenu from '@/components/ui/AppActionMenu.vue';
   import AppSpinner from '@/components/ui/AppSpinner.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
-  import AppActionMenu from '@/components/ui/AppActionMenu.vue';
   import type { AssistantConversation } from '@/gen/proto/orbit/v1/assistant/assistant';
   import { formatRelativeTime } from '@/utils/time';
 
@@ -86,17 +93,19 @@
       conversations: AssistantConversation[];
       activeConversationId?: string;
       loading: boolean;
+      error?: string;
       showHeader?: boolean;
       disabled?: boolean;
-      canDelete: boolean;
+      canWrite: boolean;
     }>(),
-    { showHeader: true }
+    { showHeader: true, error: '' }
   );
 
   const emit = defineEmits<{
     new: [];
     select: [conversationId: string];
     delete: [conversation: AssistantConversation];
+    retry: [];
   }>();
 
   const { t } = useI18n();

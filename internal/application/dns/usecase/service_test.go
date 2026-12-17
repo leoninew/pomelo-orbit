@@ -230,3 +230,118 @@ func TestCNAMEManagementDoesNotValidateContent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type projectLookupStub struct {
+	lastProjectId string
+	projectErr    error
+	member        bool
+}
+
+func (p *projectLookupStub) Project(_ context.Context, projectId string) (model.Project, error) {
+	p.lastProjectId = projectId
+	if p.projectErr != nil {
+		return model.Project{}, p.projectErr
+	}
+	return model.Project{Id: projectId}, nil
+}
+
+func (p *projectLookupStub) IsProjectMember(_ context.Context, projectId, _ string) (bool, error) {
+	p.lastProjectId = projectId
+	return p.member, nil
+}
+
+type gatewayErrStub struct {
+	lastProjectId string
+	err           error
+	token         string
+}
+
+func (g *gatewayErrStub) GatewayConfigByProject(_ context.Context, projectId string) (model.GatewayConfig, error) {
+	g.lastProjectId = projectId
+	if g.err != nil {
+		return model.GatewayConfig{}, g.err
+	}
+	return model.GatewayConfig{ApplicationId: projectId, DNSApiToken: g.token}, nil
+}
+
+func TestDNSServiceValidationTrimAndFailClosed(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("zero-value service fails closed with KindInternal", func(t *testing.T) {
+		var zero Service
+		if _, err := zero.ListZones(ctx, "actor", "project"); !apperror.IsKind(err, apperror.KindInternal) {
+			t.Fatalf("zero service err = %v, want KindInternal", err)
+		}
+	})
+
+	t.Run("empty and padded projectId, missing project, and missing gateway config", func(t *testing.T) {
+		projects := &projectLookupStub{member: true}
+		gateways := &gatewayErrStub{token: "tok"}
+		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Type: "A", Proxiable: true}}
+		svc := New(projects, gateways, provider)
+
+		if _, err := svc.ListZones(ctx, "actor", "   "); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("blank projectId err = %v, want KindValidation", err)
+		}
+
+		if _, err := svc.ListZones(ctx, "actor", "  proj-1  "); err != nil {
+			t.Fatalf("padded projectId err = %v", err)
+		}
+		if projects.lastProjectId != "proj-1" || gateways.lastProjectId != "proj-1" {
+			t.Fatalf("expected trimmed projectId proj-1, got project=%q gateway=%q", projects.lastProjectId, gateways.lastProjectId)
+		}
+
+		projects.projectErr = repository.ErrNotFound
+		if _, err := svc.ListZones(ctx, "actor", "proj-missing"); !apperror.IsKind(err, apperror.KindNotFound) {
+			t.Fatalf("missing project err = %v, want KindNotFound", err)
+		}
+		projects.projectErr = nil
+
+		gateways.err = repository.ErrNotFound
+		if _, err := svc.ListZones(ctx, "actor", "proj-1"); apperror.Classify(err).Code != "dns_not_configured" {
+			t.Fatalf("missing gateway config err = %v, want dns_not_configured", err)
+		}
+	})
+
+	t.Run("trims zoneId/recordId/type and rejects invalid IDs, pagination, non-proxiable, and unsupported create type", func(t *testing.T) {
+		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Proxiable: false}}
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+
+		if _, err := svc.ListRecords(ctx, "actor", "project", "bad-zone", "", "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("invalid zoneId err = %v", err)
+		}
+		for _, tc := range [][2]int{{0, 20}, {1, 0}, {1, 101}} {
+			if _, err := svc.ListRecords(ctx, "actor", "project", testZoneId, "", "", tc[0], tc[1]); !apperror.IsKind(err, apperror.KindValidation) {
+				t.Fatalf("page=%d perPage=%d err = %v, want KindValidation", tc[0], tc[1], err)
+			}
+		}
+		if _, err := svc.ListRecords(ctx, "actor", "project", " "+testZoneId+" ", " A ", "", 1, 20); err != nil || provider.zoneId != testZoneId || provider.recordType != "A" {
+			t.Fatalf("trimmed ListRecords zone=%q type=%q err=%v", provider.zoneId, provider.recordType, err)
+		}
+
+		if _, err := svc.CreateRecord(ctx, "actor", "project", testZoneId, dnsdto.CreateRecordInput{
+			Name: "a", Type: "TXT", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "v=1", TTL: 1},
+		}); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("unsupported create type err = %v", err)
+		}
+		if _, err := svc.CreateRecord(ctx, "actor", "project", " "+testZoneId+" ", dnsdto.CreateRecordInput{
+			Name: "a", Type: " A ", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300},
+		}); err != nil || provider.zoneId != testZoneId {
+			t.Fatalf("trimmed CreateRecord err = %v", err)
+		}
+
+		if _, err := svc.UpdateRecord(ctx, "actor", "project", testZoneId, "bad-rec", dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300}); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("invalid recordId update err = %v", err)
+		}
+		if _, err := svc.UpdateRecord(ctx, "actor", "project", " "+testZoneId+" ", " "+testRecordId+" ", dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300, Proxied: true}); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("non-proxiable update err = %v, want KindValidation", err)
+		}
+
+		if err := svc.DeleteRecord(ctx, "actor", "project", testZoneId, "bad-rec"); !apperror.IsKind(err, apperror.KindValidation) {
+			t.Fatalf("invalid recordId delete err = %v", err)
+		}
+		if err := svc.DeleteRecord(ctx, "actor", "project", " "+testZoneId+" ", " "+testRecordId+" "); err != nil || provider.zoneId != testZoneId || provider.recordId != testRecordId {
+			t.Fatalf("trimmed DeleteRecord zone=%q rec=%q err=%v", provider.zoneId, provider.recordId, err)
+		}
+	})
+}

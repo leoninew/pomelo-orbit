@@ -214,3 +214,104 @@ func TestCloudflareConflictUsesSafeError(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestCloudflareClientHardeningEdges(t *testing.T) {
+	t.Run("nil and uninitialized client fail closed with KindInternal", func(t *testing.T) {
+		var nilClient *Client
+		if _, err := nilClient.ListZones(t.Context(), "token"); !apperror.IsKind(err, apperror.KindInternal) {
+			t.Fatalf("nil client err = %v, want KindInternal", err)
+		}
+		if _, err := (&Client{}).ListZones(t.Context(), "token"); !apperror.IsKind(err, apperror.KindInternal) {
+			t.Fatalf("zero client err = %v, want KindInternal", err)
+		}
+	})
+
+	t.Run("3xx maps to KindUnavailable before 4xx validation", func(t *testing.T) {
+		client := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "https://example.invalid/redirect")
+			w.WriteHeader(http.StatusFound)
+		})
+		if _, err := client.ListZones(t.Context(), "token"); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("302 err = %v, want KindUnavailable", err)
+		}
+	})
+
+	t.Run("404 maps to KindNotFound and 4xx error codes format safely", func(t *testing.T) {
+		client404 := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		})
+		if _, err := client404.Record(t.Context(), "token", "zone", "rec"); !apperror.IsKind(err, apperror.KindNotFound) {
+			t.Fatalf("404 err = %v, want KindNotFound", err)
+		}
+
+		clientCode := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"errors":[{"code":1004,"message":"secret-token"}]}`))
+		})
+		_, err := clientCode.CreateRecord(t.Context(), "secret-token", "zone", dnsdto.CreateRecordInput{})
+		if !apperror.IsKind(err, apperror.KindValidation) || !strings.Contains(err.Error(), "(error 1004)") || strings.Contains(err.Error(), "secret-token") {
+			t.Fatalf("code 1004 err = %v", err)
+		}
+
+		clientZero := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"errors":[{"code":0,"message":"secret-token"}]}`))
+		})
+		_, err = clientZero.CreateRecord(t.Context(), "secret-token", "zone", dnsdto.CreateRecordInput{})
+		if !apperror.IsKind(err, apperror.KindValidation) || strings.Contains(err.Error(), "(error 0)") || strings.Contains(err.Error(), "secret-token") {
+			t.Fatalf("code 0 err = %v", err)
+		}
+	})
+
+	t.Run("zoneId and recordId are path-escaped", func(t *testing.T) {
+		var escapedPaths []string
+		client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			escapedPaths = append(escapedPaths, r.URL.EscapedPath())
+			_, _ = w.Write([]byte(`{"success":true,"result":{"id":"rec","type":"A"}}`))
+		})
+		if _, err := client.Record(t.Context(), "token", "../zone/x", "rec?a=1/b"); err != nil {
+			t.Fatal(err)
+		}
+		if len(escapedPaths) != 1 || escapedPaths[0] != "/zones/..%2Fzone%2Fx/dns_records/rec%3Fa=1%2Fb" {
+			t.Fatalf("escapedPaths = %#v", escapedPaths)
+		}
+	})
+
+	t.Run("ListZones terminates early on empty page and fails when exceeding maxZonePages", func(t *testing.T) {
+		emptyCalls := 0
+		emptyClient := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			emptyCalls++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success":     true,
+				"result":      []zone{},
+				"result_info": map[string]int{"total_pages": 50},
+			})
+		})
+		zones, err := emptyClient.ListZones(t.Context(), "token")
+		if err != nil || len(zones) != 0 || emptyCalls != 1 {
+			t.Fatalf("empty page zones=%#v calls=%d err=%v", zones, emptyCalls, err)
+		}
+
+		capCalls := 0
+		capClient := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			capCalls++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success":     true,
+				"result":      []zone{{Id: "z", Name: "z.test"}},
+				"result_info": map[string]int{"total_pages": maxZonePages + 5},
+			})
+		})
+		if _, err := capClient.ListZones(t.Context(), "token"); !apperror.IsKind(err, apperror.KindUnavailable) || capCalls != maxZonePages {
+			t.Fatalf("cap err=%v calls=%d want=%d", err, capCalls, maxZonePages)
+		}
+	})
+
+	t.Run("ListRecords rejects unexpected record type from upstream", func(t *testing.T) {
+		client := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"r1","type":"TXT","content":"v=spf1"}],"result_info":{"total_count":1}}`))
+		})
+		if _, err := client.ListRecords(t.Context(), "token", "zone", "A", "", 1, 20); !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("unexpected record type err = %v, want KindUnavailable", err)
+		}
+	})
+}

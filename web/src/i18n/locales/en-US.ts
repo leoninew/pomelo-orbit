@@ -14,14 +14,12 @@ export default {
     toolbar: 'DNS records toolbar',
     searchPlaceholder: 'Search record names',
     createTitle: 'Add DNS record',
-    namePlaceholder: 'e.g. @ or api.example.com',
+    namePlaceholder: "e.g. {'@'} or api.example.com",
     invalidName: 'Enter a record name',
     created: 'Record created',
     zone: 'Domain Zone',
     selectZone: 'Select a Zone',
     selectProject: 'Select a project first',
-    scopeHint:
-      "Uses this environment's Gateway Cloudflare token to show records in accessible Zones. Zones may be shared by multiple environments.",
     tokenMissing:
       'No Cloudflare DNS API token is configured for this environment. Configure a DNS-01 token in Gateway certificate settings.',
     permissionDenied:
@@ -43,8 +41,6 @@ export default {
     dnsOnly: 'DNS only',
     editRecord: 'Edit {name}',
     editTitle: 'Edit record',
-    editHint:
-      'Saving updates Cloudflare immediately. The name stays unchanged. DNS propagation takes time.',
     ttlHint:
       'Use 1 for automatic or 30–86400 seconds. 30 seconds requires an Enterprise Zone; other Zones require at least 60 seconds.',
     proxiedTTLHint: 'TTL is automatic when Cloudflare proxying is enabled.',
@@ -52,7 +48,6 @@ export default {
     requiredContent: 'Enter a record value',
     invalidTTL: 'Enter an integer TTL',
     loadFailed: 'Failed to load DNS records',
-    retry: 'Retry',
     saved: 'Record updated',
     verifyAfterFailure:
       'Close the dialog and search the list to verify the current values before retrying.',

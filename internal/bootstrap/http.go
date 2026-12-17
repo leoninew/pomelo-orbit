@@ -298,6 +298,8 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 			"/api/pipeline-run/:run_id",
 			"/api/repository",
 			"/api/repository/:repository_id",
+			"/api/dns/zone/:zone_id/record",
+			"/api/dns/zone/:zone_id/record/:record_id",
 		),
 		Authenticator:                security.New(logger, services.AuthService),
 		AuthService:                  services.AuthService,

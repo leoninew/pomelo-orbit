@@ -938,6 +938,8 @@ export default {
       result: 'Result',
       apply: 'Update statuses',
       recheck: 'Check again',
+      allMatched: 'All service statuses match',
+      updated: 'Service statuses updated',
       expired: 'The check has expired. Check again.',
       changed:
         'The service or environment changed, or a deployment is active. Check again after it finishes.',
@@ -1400,6 +1402,7 @@ export default {
       noOrbitRecord: 'No Orbit record',
       recheck: 'Check again',
       cleanOrphan: 'Clean up',
+      allConsistent: 'All route statuses are consistent',
       failed: 'Route status check failed',
       results: {
         consistent: 'Consistent',

@@ -81,6 +81,7 @@
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTooltip from '@/components/ui/AppTooltip.vue';
+  import { useToast } from '@/composables/useToast';
   import type {
     ServiceStatusCheckItemResp,
     ServiceStatusCheckPreviewResp,
@@ -100,6 +101,7 @@
     finished: [projectId: string];
   }>();
   const { t } = useI18n();
+  const toast = useToast();
   const preview = ref<ServiceStatusCheckPreviewResp>();
   const rows = ref<CheckRow[]>([]);
   const loading = ref(false);
@@ -174,11 +176,17 @@
       if (current !== generation) {
         return;
       }
-      preview.value = result;
-      rows.value = result.items.map((item) => ({
+      const nextRows: CheckRow[] = result.items.map((item) => ({
         ...item,
         result: item.recorded_status === item.observed_status ? 'unchanged' : 'pending',
       }));
+      if (nextRows.length > 0 && nextRows.every((row) => row.result === 'unchanged')) {
+        toast.success(t('service.statusCheck.allMatched'));
+        emit('update:open', false);
+        return;
+      }
+      preview.value = result;
+      rows.value = nextRows;
     } catch (cause) {
       if (current === generation) {
         error.value = errorMessage(cause);
@@ -199,19 +207,23 @@
     const token = preview.value.token;
     const pending = rows.value.filter((row) => row.result === 'pending');
     processing.value = true;
+    let allSucceeded = true;
     try {
       for (const row of pending) {
         if (current !== generation) {
+          allSucceeded = false;
           break;
         }
         row.result = 'processing';
         try {
           await serviceApi.confirmStatusCheck(projectId, { token, service_id: row.service_id });
           if (current !== generation) {
+            allSucceeded = false;
             break;
           }
           row.result = 'completed';
         } catch (cause) {
+          allSucceeded = false;
           if (current !== generation) {
             break;
           }
@@ -224,6 +236,10 @@
         processing.value = false;
       }
       emit('finished', projectId);
+      if (current === generation && allSucceeded) {
+        toast.success(t('service.statusCheck.updated'));
+        emit('update:open', false);
+      }
     }
   }
 </script>

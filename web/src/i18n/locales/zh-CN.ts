@@ -915,6 +915,8 @@ export default {
       result: '处理结果',
       apply: '更新状态',
       recheck: '重新检查',
+      allMatched: '所有服务状态一致',
+      updated: '服务状态已更新',
       expired: '检查结果已过期，请重新检查。',
       changed: '服务或环境已变化，或有部署正在进行；请待操作结束后重新检查。',
       unavailable: '无法读取容器状态',
@@ -1357,6 +1359,7 @@ export default {
       noOrbitRecord: '无 Orbit 记录',
       recheck: '重新检查',
       cleanOrphan: '清理',
+      allConsistent: '所有路由状态一致',
       failed: '路由状态检查失败',
       results: {
         consistent: '一致',

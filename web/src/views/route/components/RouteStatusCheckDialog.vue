@@ -144,6 +144,7 @@
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTooltip from '@/components/ui/AppTooltip.vue';
+  import { useToast } from '@/composables/useToast';
   import type { RouteStatusCheckResp } from '@/gen/proto/orbit/v1/route/route';
   import { formatTime } from '@/utils/time';
   import {
@@ -161,6 +162,7 @@
   }>();
 
   const { t } = useI18n();
+  const toast = useToast();
   const result = ref<RouteStatusCheckResp>();
   const loading = ref(false);
   const error = ref('');
@@ -196,9 +198,18 @@
     result.value = undefined;
     try {
       const response = await routeApi.checkStatus(projectId);
-      if (current === generation) {
-        result.value = response;
+      if (current !== generation) {
+        return;
       }
+      if (
+        response.items.length > 0 &&
+        response.items.every((item) => item.runtime_status === 'consistent')
+      ) {
+        toast.success(t('route.statusCheck.allConsistent'));
+        emit('update:open', false);
+        return;
+      }
+      result.value = response;
     } catch (cause) {
       if (current === generation) {
         error.value = cause instanceof Error ? cause.message : t('route.statusCheck.failed');

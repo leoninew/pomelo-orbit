@@ -64,23 +64,23 @@ func (s Service) ListZones(ctx context.Context, userId, projectId string) ([]dns
 	return s.provider.ListZones(ctx, token)
 }
 
-func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return repository.Page[dnsdto.Record]{}, err
 	}
 	zoneId = strings.TrimSpace(zoneId)
-	recordType = strings.TrimSpace(recordType)
 	if !resourceIdPattern.MatchString(zoneId) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
 	}
-	if recordType != "" && !supportedType(recordType) {
-		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "type must be A or CNAME")
+	normalizedTypes, err := normalizeRecordTypes(recordTypes)
+	if err != nil {
+		return repository.Page[dnsdto.Record]{}, err
 	}
 	if page < 1 || perPage < 1 || perPage > 100 {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "page must be positive and per_page must be between 1 and 100")
 	}
-	return s.provider.ListRecords(ctx, token, zoneId, recordType, strings.TrimSpace(search), page, perPage)
+	return s.provider.ListRecords(ctx, token, zoneId, normalizedTypes, strings.TrimSpace(search), page, perPage)
 }
 
 func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, recordId string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
@@ -146,6 +146,36 @@ func validateRecordInput(input dnsdto.UpdateRecordInput) (dnsdto.UpdateRecordInp
 		return input, apperror.New(apperror.KindValidation, "content is required")
 	}
 	return input, nil
+}
+
+func normalizeRecordTypes(recordTypes []string) ([]string, error) {
+	if len(recordTypes) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{}, len(recordTypes))
+	normalized := make([]string, 0, len(recordTypes))
+	for _, raw := range recordTypes {
+		item := strings.TrimSpace(raw)
+		if !filterableType(item) {
+			return nil, apperror.New(apperror.KindValidation, "unsupported DNS record type")
+		}
+		if _, exists := seen[item]; exists {
+			continue
+		}
+		seen[item] = struct{}{}
+		normalized = append(normalized, item)
+	}
+	return normalized, nil
+}
+
+func filterableType(recordType string) bool {
+	switch recordType {
+	case "A", "CNAME", "AAAA", "TXT", "MX", "NS", "SRV", "CAA", "HTTPS", "SVCB", "PTR",
+		"CERT", "DNSKEY", "DS", "LOC", "NAPTR", "OPENPGPKEY", "SMIMEA", "SSHFP", "TLSA", "URI":
+		return true
+	default:
+		return false
+	}
 }
 
 func supportedType(recordType string) bool {

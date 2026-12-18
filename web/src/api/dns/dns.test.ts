@@ -23,14 +23,14 @@ describe('DNS API project scope', () => {
     });
   });
 
-  it('sends the current project, encoded Zone, pagination, and optional signal when listing records', async () => {
-    await dnsApi.records('project-1', 'zone-1', 'CNAME', 2, 20, 'api');
+  it('sends the current project, encoded Zone, multi-type filter, pagination, and optional signal when listing records', async () => {
+    await dnsApi.records('project-1', 'zone-1', ['A', 'CNAME'], 2, 20, 'api');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {
-      params: { project_id: 'project-1', type: 'CNAME', page: 2, per_page: 20, search: 'api' },
+      params: { project_id: 'project-1', type: 'A,CNAME', page: 2, per_page: 20, search: 'api' },
     });
 
     const controller = new AbortController();
-    await dnsApi.records('project-1', 'zone/a b', '', 1, 20, '', controller.signal);
+    await dnsApi.records('project-1', 'zone/a b', [], 1, 20, '', controller.signal);
     expect(request.get).toHaveBeenLastCalledWith('/api/dns/zone/zone%2Fa%20b/record', {
       params: {
         project_id: 'project-1',

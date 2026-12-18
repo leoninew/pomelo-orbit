@@ -2,6 +2,7 @@ package orbit
 
 import (
 	"context"
+	"strings"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
@@ -361,7 +362,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"zones": items}, nil
 	})
-	addReadTool(reg, "orbit_list_dns_records", "List DNS records in a Cloudflare Zone using the selected Project's Gateway DNS token. Optionally filter by type (A or CNAME); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_list_dns_records", "List DNS records in a Cloudflare Zone using the selected Project's Gateway DNS token. Optionally filter by type (comma-separated DNS record types such as A,CNAME,TXT); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
 		Type    string `json:"type,omitempty"`
 		Search  string `json:"search,omitempty"`
@@ -378,7 +379,13 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		if input.PerPage == 0 {
 			input.PerPage = 20
 		}
-		result, err := c.deps.DNS.ListRecords(ctx, c.actorUserId(), projectId, input.ZoneId, input.Type, input.Search, input.Page, input.PerPage)
+		var recordTypes []string
+		if strings.TrimSpace(input.Type) != "" {
+			for _, part := range strings.Split(input.Type, ",") {
+				recordTypes = append(recordTypes, strings.TrimSpace(part))
+			}
+		}
+		result, err := c.deps.DNS.ListRecords(ctx, c.actorUserId(), projectId, input.ZoneId, recordTypes, input.Search, input.Page, input.PerPage)
 		if err != nil {
 			return nil, err
 		}

@@ -22,6 +22,8 @@ var _ dnsport.Provider = (*Client)(nil)
 const (
 	maxResponseBytes = 4 << 20
 	maxZonePages     = 100
+	maxRecordPages   = 100
+	multiTypePerPage = 100
 )
 
 type Client struct {
@@ -165,7 +167,14 @@ func (c *Client) ListZones(ctx context.Context, token string) ([]dnsdto.Zone, er
 	return nil, apperror.New(apperror.KindUnavailable, "Cloudflare zone list exceeded maximum supported pages")
 }
 
-func (c *Client) ListRecords(ctx context.Context, token, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+func (c *Client) ListRecords(ctx context.Context, token, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+	if len(recordTypes) > 1 {
+		return c.listRecordsByTypes(ctx, token, zoneId, recordTypes, search, page, perPage)
+	}
+	recordType := ""
+	if len(recordTypes) == 1 {
+		recordType = recordTypes[0]
+	}
 	query := url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(perPage)}}
 	if recordType != "" {
 		query.Set("type", recordType)
@@ -188,6 +197,43 @@ func (c *Client) ListRecords(ctx context.Context, token, zoneId, recordType, sea
 		items = append(items, item.view())
 	}
 	return repository.Page[dnsdto.Record]{Items: items, Total: response.ResultInfo.TotalCount, Page: page, PerPage: perPage}, nil
+}
+
+func (c *Client) listRecordsByTypes(ctx context.Context, token, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+	allowed := make(map[string]struct{}, len(recordTypes))
+	for _, recordType := range recordTypes {
+		allowed[recordType] = struct{}{}
+	}
+	matched := make([]dnsdto.Record, 0)
+	for cfPage := 1; cfPage <= maxRecordPages; cfPage++ {
+		query := url.Values{"page": {strconv.Itoa(cfPage)}, "per_page": {strconv.Itoa(multiTypePerPage)}}
+		if search != "" {
+			query.Set("name.contains", search)
+		}
+		var response envelope[[]record]
+		if err := c.request(ctx, token, http.MethodGet, zoneRecordsPath(zoneId)+"?"+query.Encode(), nil, &response); err != nil {
+			return repository.Page[dnsdto.Record]{}, err
+		}
+		if !response.Success {
+			return repository.Page[dnsdto.Record]{}, unsuccessfulResponse()
+		}
+		for _, item := range response.Result {
+			if _, ok := allowed[item.Type]; ok {
+				matched = append(matched, item.view())
+			}
+		}
+		if cfPage >= response.ResultInfo.TotalPages || len(response.Result) == 0 {
+			total := len(matched)
+			start := (page - 1) * perPage
+			items := make([]dnsdto.Record, 0)
+			if start < total {
+				end := min(start+perPage, total)
+				items = matched[start:end]
+			}
+			return repository.Page[dnsdto.Record]{Items: items, Total: total, Page: page, PerPage: perPage}, nil
+		}
+	}
+	return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindUnavailable, "Cloudflare DNS record list exceeded maximum supported pages")
 }
 
 func (c *Client) CreateRecord(ctx context.Context, token, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {

@@ -2,6 +2,7 @@ package orbit
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -11,6 +12,7 @@ import (
 
 type dnsToolService struct {
 	userId, projectId, zoneId, recordId string
+	recordTypes                         []string
 	input                               dnsdto.UpdateRecordInput
 }
 
@@ -18,8 +20,8 @@ func (s *dnsToolService) ListZones(_ context.Context, userId, projectId string) 
 	s.userId, s.projectId = userId, projectId
 	return []dnsdto.Zone{{Id: "zone", Name: "example.test"}}, nil
 }
-func (s *dnsToolService) ListRecords(_ context.Context, userId, projectId, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
-	s.userId, s.projectId, s.zoneId = userId, projectId, zoneId
+func (s *dnsToolService) ListRecords(_ context.Context, userId, projectId, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+	s.userId, s.projectId, s.zoneId, s.recordTypes = userId, projectId, zoneId, slices.Clone(recordTypes)
 	return repository.Page[dnsdto.Record]{Items: []dnsdto.Record{{Id: "record", Type: "A", Content: "192.0.2.1"}}, Page: page, PerPage: perPage, Total: 1}, nil
 }
 func (s *dnsToolService) CreateRecord(_ context.Context, userId, projectId, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
@@ -49,7 +51,7 @@ func TestDNSToolsUseSelectedProjectWithoutRuntimeOrTransaction(t *testing.T) {
 		arguments map[string]any
 	}{
 		{"orbit_list_dns_zones", map[string]any{}},
-		{"orbit_list_dns_records", map[string]any{"zone_id": "zone", "type": "CNAME", "page": 2, "per_page": 10}},
+		{"orbit_list_dns_records", map[string]any{"zone_id": "zone", "type": "A,CNAME", "page": 2, "per_page": 10}},
 		{"orbit_create_dns_record", map[string]any{"zone_id": "zone", "type": "CNAME", "name": "api.example.test", "content": "target.example.test", "ttl": 1, "proxied": false}},
 		{"orbit_delete_dns_record", map[string]any{"zone_id": "zone", "record_id": "record"}},
 		{"orbit_update_dns_record", map[string]any{"zone_id": "zone", "record_id": "record", "content": "192.0.2.2", "ttl": 300, "proxied": false}},
@@ -63,6 +65,9 @@ func TestDNSToolsUseSelectedProjectWithoutRuntimeOrTransaction(t *testing.T) {
 		}
 		if service.userId != "actor" || service.projectId != "project-1" {
 			t.Fatalf("scope=%q/%q", service.userId, service.projectId)
+		}
+		if tc.name == "orbit_list_dns_records" && !slices.Equal(service.recordTypes, []string{"A", "CNAME"}) {
+			t.Fatalf("recordTypes=%#v", service.recordTypes)
 		}
 		if tc.name == "orbit_update_dns_record" {
 			output := structuredOutput(t, result)

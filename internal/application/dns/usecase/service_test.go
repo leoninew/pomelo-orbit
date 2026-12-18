@@ -2,6 +2,7 @@ package dnssvc
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -35,14 +36,14 @@ func (g *gatewayStub) GatewayConfigByProject(_ context.Context, projectId string
 
 type providerStub struct {
 	dnsport.Provider
-	calls      int
-	token      string
-	zoneId     string
-	recordType string
-	recordId   string
-	current    dnsdto.Record
-	input      dnsdto.UpdateRecordInput
-	readErr    error
+	calls       int
+	token       string
+	zoneId      string
+	recordTypes []string
+	recordId    string
+	current     dnsdto.Record
+	input       dnsdto.UpdateRecordInput
+	readErr     error
 }
 
 func (p *providerStub) ListZones(_ context.Context, token string) ([]dnsdto.Zone, error) {
@@ -50,11 +51,11 @@ func (p *providerStub) ListZones(_ context.Context, token string) ([]dnsdto.Zone
 	p.token = token
 	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test"}}, nil
 }
-func (p *providerStub) ListRecords(_ context.Context, token, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+func (p *providerStub) ListRecords(_ context.Context, token, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	p.calls++
 	p.token = token
 	p.zoneId = zoneId
-	p.recordType = recordType
+	p.recordTypes = slices.Clone(recordTypes)
 	return repository.Page[dnsdto.Record]{Items: []dnsdto.Record{p.current}, Page: page, PerPage: perPage, Total: 1}, nil
 }
 func (p *providerStub) Record(_ context.Context, token, zoneId, recordId string) (dnsdto.Record, error) {
@@ -99,16 +100,23 @@ func TestDNSListsZonesAndARecordsWithEnvironmentToken(t *testing.T) {
 	if err != nil || len(zones) != 1 || zones[0].Id != testZoneId {
 		t.Fatalf("zones=%#v err=%v", zones, err)
 	}
-	records, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "A", "", 2, 10)
-	if err != nil || records.Page != 2 || records.PerPage != 10 || records.Total != 1 || len(records.Items) != 1 || provider.token != "environment-token" || provider.zoneId != testZoneId || provider.recordType != "A" {
-		t.Fatalf("records=%#v token=%q zone=%q type=%q err=%v", records, provider.token, provider.zoneId, provider.recordType, err)
+	records, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, []string{"A"}, "", 2, 10)
+	if err != nil || records.Page != 2 || records.PerPage != 10 || records.Total != 1 || len(records.Items) != 1 || provider.token != "environment-token" || provider.zoneId != testZoneId || !slices.Equal(provider.recordTypes, []string{"A"}) {
+		t.Fatalf("records=%#v token=%q zone=%q types=%#v err=%v", records, provider.token, provider.zoneId, provider.recordTypes, err)
 	}
-	allRecords, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "", "", 1, 20)
-	if err != nil || len(allRecords.Items) != 1 || provider.recordType != "" {
-		t.Fatalf("allRecords=%#v type=%q err=%v", allRecords, provider.recordType, err)
+	multiRecords, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, []string{" A ", "CNAME", "TXT", "A"}, "", 1, 20)
+	if err != nil || len(multiRecords.Items) != 1 || !slices.Equal(provider.recordTypes, []string{"A", "CNAME", "TXT"}) {
+		t.Fatalf("multiRecords=%#v types=%#v err=%v", multiRecords, provider.recordTypes, err)
 	}
-	if _, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, "TXT", "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
+	allRecords, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, nil, "", 1, 20)
+	if err != nil || len(allRecords.Items) != 1 || len(provider.recordTypes) != 0 {
+		t.Fatalf("allRecords=%#v types=%#v err=%v", allRecords, provider.recordTypes, err)
+	}
+	if _, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, []string{"UNKNOWN"}, "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
 		t.Fatalf("expected validation error for unsupported filter type, got %v", err)
+	}
+	if _, err := svc.ListRecords(context.Background(), "actor", "project", testZoneId, []string{"A", ""}, "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("expected validation error for empty filter type item, got %v", err)
 	}
 }
 
@@ -307,16 +315,16 @@ func TestDNSServiceValidationTrimAndFailClosed(t *testing.T) {
 		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Proxiable: false}}
 		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
 
-		if _, err := svc.ListRecords(ctx, "actor", "project", "bad-zone", "", "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
+		if _, err := svc.ListRecords(ctx, "actor", "project", "bad-zone", nil, "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("invalid zoneId err = %v", err)
 		}
 		for _, tc := range [][2]int{{0, 20}, {1, 0}, {1, 101}} {
-			if _, err := svc.ListRecords(ctx, "actor", "project", testZoneId, "", "", tc[0], tc[1]); !apperror.IsKind(err, apperror.KindValidation) {
+			if _, err := svc.ListRecords(ctx, "actor", "project", testZoneId, nil, "", tc[0], tc[1]); !apperror.IsKind(err, apperror.KindValidation) {
 				t.Fatalf("page=%d perPage=%d err = %v, want KindValidation", tc[0], tc[1], err)
 			}
 		}
-		if _, err := svc.ListRecords(ctx, "actor", "project", " "+testZoneId+" ", " A ", "", 1, 20); err != nil || provider.zoneId != testZoneId || provider.recordType != "A" {
-			t.Fatalf("trimmed ListRecords zone=%q type=%q err=%v", provider.zoneId, provider.recordType, err)
+		if _, err := svc.ListRecords(ctx, "actor", "project", " "+testZoneId+" ", []string{" A "}, "", 1, 20); err != nil || provider.zoneId != testZoneId || !slices.Equal(provider.recordTypes, []string{"A"}) {
+			t.Fatalf("trimmed ListRecords zone=%q types=%#v err=%v", provider.zoneId, provider.recordTypes, err)
 		}
 
 		if _, err := svc.CreateRecord(ctx, "actor", "project", testZoneId, dnsdto.CreateRecordInput{

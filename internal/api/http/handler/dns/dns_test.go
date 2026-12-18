@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,12 +88,12 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 	})
 
 	t.Run("GET /api/dns/zone/:zone_id/record trims params and returns paginated records", func(t *testing.T) {
-		rec := performDNSRequest(router, http.MethodGet, "/api/dns/zone/%20"+testZoneId+"%20/record?project_id=%20proj-1%20&type=%20A%20&search=api&page=2&per_page=10", token, "")
+		rec := performDNSRequest(router, http.MethodGet, "/api/dns/zone/%20"+testZoneId+"%20/record?project_id=%20proj-1%20&type=%20A%20,%20CNAME%20&search=api&page=2&per_page=10", token, "")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
-		if provider.lastZoneId != testZoneId || provider.lastRecordType != "A" || provider.lastSearch != "api" {
-			t.Fatalf("forwarded zone=%q type=%q search=%q", provider.lastZoneId, provider.lastRecordType, provider.lastSearch)
+		if provider.lastZoneId != testZoneId || !slices.Equal(provider.lastRecordTypes, []string{"A", "CNAME"}) || provider.lastSearch != "api" {
+			t.Fatalf("forwarded zone=%q types=%#v search=%q", provider.lastZoneId, provider.lastRecordTypes, provider.lastSearch)
 		}
 	})
 
@@ -267,7 +268,7 @@ func (g *handlerGatewayReader) GatewayConfigByProject(_ context.Context, project
 type handlerDNSProvider struct {
 	record          dnsdto.Record
 	lastZoneId      string
-	lastRecordType  string
+	lastRecordTypes []string
 	lastSearch      string
 	lastUpdateInput dnsdto.UpdateRecordInput
 	listZonesErr    error
@@ -280,9 +281,9 @@ func (p *handlerDNSProvider) ListZones(context.Context, string) ([]dnsdto.Zone, 
 	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test"}}, nil
 }
 
-func (p *handlerDNSProvider) ListRecords(_ context.Context, _, zoneId, recordType, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+func (p *handlerDNSProvider) ListRecords(_ context.Context, _, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	p.lastZoneId = zoneId
-	p.lastRecordType = recordType
+	p.lastRecordTypes = slices.Clone(recordTypes)
 	p.lastSearch = search
 	return repository.Page[dnsdto.Record]{Items: []dnsdto.Record{p.record}, Total: 1, Page: page, PerPage: perPage}, nil
 }

@@ -19,12 +19,16 @@ export const dnsApi = {
   records(
     projectId: string,
     zoneId: string,
-    type: string,
+    types: readonly string[],
     page: number,
     perPage: number,
     search: string,
     signal?: AbortSignal
   ): Promise<RecordPaginatedResp> {
+    const type = types
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(',');
     return request.get(
       `/api/dns/zone/${encodeURIComponent(zoneId)}/record`,
       requestConfig(

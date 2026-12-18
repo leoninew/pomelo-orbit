@@ -48,7 +48,7 @@ func TestListARecordsFiltersAndPaginates(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []record{{Id: "record", Type: "A", Content: "192.0.2.1", TTL: 300, Proxiable: true}}, "result_info": map[string]int{"total_count": 11}})
 	})
-	page, err := client.ListRecords(context.Background(), "test-token", "zone", "A", "api", 2, 10)
+	page, err := client.ListRecords(context.Background(), "test-token", "zone", []string{"A"}, "api", 2, 10)
 	if err != nil || page.Total != 11 || page.Page != 2 || page.PerPage != 10 || len(page.Items) != 1 || page.Items[0].Content != "192.0.2.1" || !page.Items[0].Proxiable {
 		t.Fatalf("page=%#v err=%v", page, err)
 	}
@@ -70,12 +70,50 @@ func TestListAllRecordsOmitsTypeAndPreservesOrder(t *testing.T) {
 			"result_info": map[string]int{"total_count": 3},
 		})
 	})
-	page, err := client.ListRecords(context.Background(), "test-token", "zone", "", "", 1, 20)
+	page, err := client.ListRecords(context.Background(), "test-token", "zone", nil, "", 1, 20)
 	if err != nil || page.Total != 3 || len(page.Items) != 3 {
 		t.Fatalf("page=%#v err=%v", page, err)
 	}
 	if page.Items[0].Id != "r-txt" || page.Items[1].Id != "r-cname" || page.Items[2].Id != "r-a" {
 		t.Fatalf("order changed: %#v", page.Items)
+	}
+}
+
+func TestListMultipleRecordTypesFiltersAcrossPagesAndPaginates(t *testing.T) {
+	calls := 0
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		query := r.URL.Query()
+		if r.URL.Path != "/zones/zone/dns_records" || query.Has("type") || query.Get("name.contains") != "api" || query.Get("per_page") != "100" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		switch query.Get("page") {
+		case "1":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": []record{
+					{Id: "r-txt", Name: "api.example.test", Type: "TXT", Content: "v=spf1"},
+					{Id: "r-a1", Name: "api-1.example.test", Type: "A", Content: "192.0.2.1"},
+					{Id: "r-cname1", Name: "api-2.example.test", Type: "CNAME", Content: "target.example.test"},
+				},
+				"result_info": map[string]int{"total_pages": 2, "total_count": 5},
+			})
+		case "2":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"result": []record{
+					{Id: "r-mx", Name: "api.example.test", Type: "MX", Content: "mail.example.test"},
+					{Id: "r-a2", Name: "api-3.example.test", Type: "A", Content: "192.0.2.2"},
+				},
+				"result_info": map[string]int{"total_pages": 2, "total_count": 5},
+			})
+		default:
+			t.Errorf("unexpected page %s", query.Get("page"))
+		}
+	})
+	page, err := client.ListRecords(context.Background(), "test-token", "zone", []string{"A", "CNAME"}, "api", 2, 2)
+	if err != nil || calls != 2 || page.Total != 3 || page.Page != 2 || page.PerPage != 2 || len(page.Items) != 1 || page.Items[0].Id != "r-a2" {
+		t.Fatalf("page=%#v calls=%d err=%v", page, calls, err)
 	}
 }
 
@@ -191,7 +229,7 @@ func TestCNAMEListCreateAndUpdate(t *testing.T) {
 		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"record","name":"alias.example.test","type":"CNAME","content":"target.example.test"}}`))
 	})
 	ctx := context.Background()
-	page, err := client.ListRecords(ctx, "token", "zone", "CNAME", "", 2, 10)
+	page, err := client.ListRecords(ctx, "token", "zone", []string{"CNAME"}, "", 2, 10)
 	if err != nil || len(page.Items) != 1 || page.Items[0].Type != "CNAME" {
 		t.Fatalf("page=%#v err=%v", page, err)
 	}
@@ -310,8 +348,23 @@ func TestCloudflareClientHardeningEdges(t *testing.T) {
 		client := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"r1","type":"TXT","content":"v=spf1"}],"result_info":{"total_count":1}}`))
 		})
-		if _, err := client.ListRecords(t.Context(), "token", "zone", "A", "", 1, 20); !apperror.IsKind(err, apperror.KindUnavailable) {
+		if _, err := client.ListRecords(t.Context(), "token", "zone", []string{"A"}, "", 1, 20); !apperror.IsKind(err, apperror.KindUnavailable) {
 			t.Fatalf("unexpected record type err = %v, want KindUnavailable", err)
+		}
+	})
+
+	t.Run("ListRecords with multiple types fails when exceeding maxRecordPages", func(t *testing.T) {
+		capCalls := 0
+		capClient := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			capCalls++
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success":     true,
+				"result":      []record{{Id: "r1", Type: "A", Content: "192.0.2.1"}},
+				"result_info": map[string]int{"total_pages": maxRecordPages + 2},
+			})
+		})
+		if _, err := capClient.ListRecords(t.Context(), "token", "zone", []string{"A", "CNAME"}, "", 1, 20); !apperror.IsKind(err, apperror.KindUnavailable) || capCalls != maxRecordPages {
+			t.Fatalf("cap err=%v calls=%d want=%d", err, capCalls, maxRecordPages)
 		}
 	})
 }

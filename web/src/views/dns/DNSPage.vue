@@ -11,14 +11,14 @@
           width-class="app-toolbar-select"
           @update:model-value="selectZone"
         />
-        <SelectControl
-          :model-value="recordType"
+        <MultiSelectControl
+          :model-value="recordTypes"
           :options="recordTypeOptions"
+          :placeholder="t('dns.allTypes')"
           :aria-label="t('dns.type')"
           :disabled="zonesLoading || busy"
-          reset-value="all"
-          width-class="w-32"
-          @update:model-value="selectType"
+          width-class="w-48"
+          @update:model-value="selectTypes"
         />
         <SearchControl
           v-model="searchText"
@@ -68,7 +68,7 @@
             t(
               search
                 ? 'dns.noSearchResults'
-                : recordType === 'all'
+                : recordTypes.length === 0
                   ? 'dns.noZoneRecords'
                   : 'dns.noRecords'
             )
@@ -147,7 +147,7 @@
   <DNSRecordFormDialog
     :open="formDialogOpen"
     :mode="formDialogMode"
-    :initial-type="recordType === 'CNAME' ? 'CNAME' : 'A'"
+    :initial-type="recordTypes.length === 1 && recordTypes[0] === 'CNAME' ? 'CNAME' : 'A'"
     :record="editingRecord"
     :busy="saving || creating"
     :submit-error="formSubmitError"
@@ -176,8 +176,9 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
+  import MultiSelectControl from '@/components/ui/MultiSelectControl.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import SelectControl from '@/components/ui/SelectControl.vue';
+  import type { SelectOption, SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
   import type { RecordResp, ZoneResp } from '@/gen/proto/orbit/v1/dns/dns';
   import { useProjectStore } from '@/stores/project';
@@ -195,18 +196,48 @@
   const storageStore = useStorageStore();
   const toast = useToast();
 
+  const DNS_RECORD_TYPES = [
+    'A',
+    'CNAME',
+    'AAAA',
+    'TXT',
+    'MX',
+    'NS',
+    'SRV',
+    'CAA',
+    'HTTPS',
+    'SVCB',
+    'PTR',
+    'CERT',
+    'DNSKEY',
+    'DS',
+    'LOC',
+    'NAPTR',
+    'OPENPGPKEY',
+    'SMIMEA',
+    'SSHFP',
+    'TLSA',
+    'URI',
+  ] as const;
+  type DNSRecordType = (typeof DNS_RECORD_TYPES)[number];
+  const DEFAULT_RECORD_TYPES: readonly DNSRecordType[] = ['A', 'CNAME'];
+
   const zones = ref<ZoneResp[]>([]);
   const records = ref<RecordResp[]>([]);
   const zoneId = ref('');
-  const recordType = ref<'all' | 'A' | 'CNAME'>('all');
+  const recordTypes = ref<DNSRecordType[]>([...DEFAULT_RECORD_TYPES]);
   const zoneOptions = computed(() =>
     zones.value.map((zone) => ({ value: zone.id, label: zone.name }))
   );
-  const recordTypeOptions = computed(() => [
-    { value: 'all', label: t('dns.allTypes') },
-    { value: 'A', label: 'A' },
-    { value: 'CNAME', label: 'CNAME' },
-  ]);
+  const recordTypeOptions: SelectOption[] = DNS_RECORD_TYPES.map((value) => ({
+    value,
+    label: value,
+  }));
+
+  function normalizeRecordTypes(values: readonly SelectOptionValue[]): DNSRecordType[] {
+    const selected = new Set(values);
+    return DNS_RECORD_TYPES.filter((type) => selected.has(type));
+  }
 
   const searchText = ref('');
   const search = ref('');
@@ -358,7 +389,7 @@
       const result = await dnsApi.records(
         projectId,
         zone,
-        recordType.value === 'all' ? '' : recordType.value,
+        recordTypes.value,
         page.value,
         perPage.value,
         search.value,
@@ -429,16 +460,18 @@
     void loadRecords();
   }
 
-  function selectType(rawValue: string | number | null | undefined) {
-    if (busy.value || zonesLoading.value || rawValue === null || rawValue === undefined) {
+  function selectTypes(rawValues: SelectOptionValue[]) {
+    if (busy.value || zonesLoading.value) {
       return;
     }
-    const value: 'all' | 'A' | 'CNAME' =
-      rawValue === 'A' || rawValue === 'CNAME' || rawValue === 'all' ? rawValue : 'all';
-    if (value === recordType.value) {
+    const next = normalizeRecordTypes(rawValues);
+    if (
+      next.length === recordTypes.value.length &&
+      next.every((type, index) => type === recordTypes.value[index])
+    ) {
       return;
     }
-    recordType.value = value;
+    recordTypes.value = next;
     page.value = 1;
     void loadRecords();
   }
@@ -592,10 +625,11 @@
       formSubmitError.value = '';
       toast.success(t('dns.created'));
       if (
-        recordType.value !== 'all' &&
-        (payload.data.type === 'A' || payload.data.type === 'CNAME')
+        recordTypes.value.length > 0 &&
+        (payload.data.type === 'A' || payload.data.type === 'CNAME') &&
+        !recordTypes.value.includes(payload.data.type)
       ) {
-        recordType.value = payload.data.type;
+        recordTypes.value = normalizeRecordTypes([...recordTypes.value, payload.data.type]);
       }
       page.value = 1;
       void loadRecords();

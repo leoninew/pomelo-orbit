@@ -16,6 +16,8 @@ const {
   projectStoreState,
   storageMap,
   comboboxProps,
+  typeSelectProps,
+  formDialogProps,
   deleteDialogProps,
 } = vi.hoisted(() => ({
   mockZones: vi.fn(),
@@ -27,6 +29,8 @@ const {
   projectStoreState: { activeProjectId: 'proj-1' as string | null },
   storageMap: new Map<string, unknown>(),
   comboboxProps: { current: {} as Record<string, unknown> },
+  typeSelectProps: { current: {} as Record<string, unknown> },
+  formDialogProps: { current: {} as Record<string, unknown> },
   deleteDialogProps: { current: {} as Record<string, unknown> },
 }));
 
@@ -80,8 +84,11 @@ vi.mock('@/components/ui/ComboboxSelect.vue', () => ({
   },
 }));
 
-vi.mock('@/components/ui/SelectControl.vue', () => ({
-  default: () => h('div', { 'data-testid': 'type-select' }),
+vi.mock('@/components/ui/MultiSelectControl.vue', () => ({
+  default: (props: Record<string, unknown>, { attrs }: SetupContext) => {
+    typeSelectProps.current = { ...props, ...attrs };
+    return h('div', { 'data-testid': 'type-select' });
+  },
 }));
 
 vi.mock('@/components/ui/SearchControl.vue', () => ({
@@ -135,7 +142,10 @@ vi.mock('@/components/ui/AppTruncatedText.vue', () => ({
 }));
 
 vi.mock('./components/DNSRecordFormDialog.vue', () => ({
-  default: () => h('div', { 'data-testid': 'form-dialog' }),
+  default: (props: Record<string, unknown>, { attrs }: SetupContext) => {
+    formDialogProps.current = { ...props, ...attrs };
+    return h('div', { 'data-testid': 'form-dialog' });
+  },
 }));
 
 vi.mock('./components/DNSRecordDeleteDialog.vue', () => ({
@@ -145,15 +155,15 @@ vi.mock('./components/DNSRecordDeleteDialog.vue', () => ({
   },
 }));
 
-function makeRecord(id = 'rec-1', name = 'api.example.com'): RecordResp {
+function makeRecord(id = 'rec-1', name = 'api.example.com', type = 'A'): RecordResp {
   return {
     id,
     name,
-    type: 'A',
-    content: '192.0.2.1',
+    type,
+    content: type === 'TXT' ? 'v=spf1 ~all' : '192.0.2.1',
     ttl: 1,
-    proxied: true,
-    proxiable: true,
+    proxied: type === 'A' || type === 'CNAME',
+    proxiable: type === 'A' || type === 'CNAME',
   };
 }
 
@@ -181,6 +191,8 @@ describe('DNSPage', () => {
     projectStoreState.activeProjectId = 'proj-1';
     storageMap.clear();
     comboboxProps.current = {};
+    typeSelectProps.current = {};
+    formDialogProps.current = {};
     deleteDialogProps.current = {};
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -261,11 +273,98 @@ describe('DNSPage', () => {
     expect(mockRecords).toHaveBeenLastCalledWith(
       'proj-1',
       'zone-2',
-      '',
+      ['A', 'CNAME'],
       1,
       20,
       '',
       expect.any(AbortSignal)
+    );
+  });
+
+  it('defaults type filter to A and CNAME, exposes other types read-only, and supports clearing to all', async () => {
+    mockZones.mockResolvedValueOnce({ items: [{ id: 'zone-1', name: 'example.com' }] });
+    mockRecords
+      .mockResolvedValueOnce({ items: [makeRecord()], total: 1, pages: 1 })
+      .mockResolvedValueOnce({
+        items: [makeRecord('rec-txt', 'spf.example.com', 'TXT')],
+        total: 1,
+        pages: 1,
+      })
+      .mockResolvedValueOnce({ items: [], total: 0, pages: 0 })
+      .mockResolvedValueOnce({ items: [], total: 0, pages: 0 });
+
+    mountPage();
+    await flush();
+
+    const optionValues = (
+      typeSelectProps.current.options as Array<{ value: string; label: string }>
+    ).map((option) => option.value);
+    expect(optionValues.slice(0, 6)).toEqual(['A', 'CNAME', 'AAAA', 'TXT', 'MX', 'NS']);
+    expect(typeSelectProps.current['model-value']).toEqual(['A', 'CNAME']);
+    expect(formDialogProps.current['initial-type']).toBe('A');
+    expect(mockRecords).toHaveBeenCalledWith(
+      'proj-1',
+      'zone-1',
+      ['A', 'CNAME'],
+      1,
+      20,
+      '',
+      expect.any(AbortSignal)
+    );
+
+    const onSelectTypes = typeSelectProps.current['onUpdate:modelValue'] as (
+      values: (string | number)[]
+    ) => void;
+    onSelectTypes(['A', 'CNAME', 'TXT']);
+    await flush();
+
+    expect(typeSelectProps.current['model-value']).toEqual(['A', 'CNAME', 'TXT']);
+    expect(mockRecords).toHaveBeenLastCalledWith(
+      'proj-1',
+      'zone-1',
+      ['A', 'CNAME', 'TXT'],
+      1,
+      20,
+      '',
+      expect.any(AbortSignal)
+    );
+    expect(container.textContent).toContain('spf.example.com');
+    const rowButtons = Array.from(container.querySelectorAll('tbody button'));
+    expect(rowButtons).toHaveLength(0);
+
+    onSelectTypes(['CNAME']);
+    await flush();
+
+    expect(typeSelectProps.current['model-value']).toEqual(['CNAME']);
+    expect(formDialogProps.current['initial-type']).toBe('CNAME');
+    expect(mockRecords).toHaveBeenLastCalledWith(
+      'proj-1',
+      'zone-1',
+      ['CNAME'],
+      1,
+      20,
+      '',
+      expect.any(AbortSignal)
+    );
+    expect(container.querySelector('[data-testid="empty"]')?.textContent?.trim()).toBe(
+      i18n.global.t('dns.noRecords')
+    );
+
+    onSelectTypes([]);
+    await flush();
+
+    expect(typeSelectProps.current['model-value']).toEqual([]);
+    expect(mockRecords).toHaveBeenLastCalledWith(
+      'proj-1',
+      'zone-1',
+      [],
+      1,
+      20,
+      '',
+      expect.any(AbortSignal)
+    );
+    expect(container.querySelector('[data-testid="empty"]')?.textContent?.trim()).toBe(
+      i18n.global.t('dns.noZoneRecords')
     );
   });
 
@@ -314,7 +413,7 @@ describe('DNSPage', () => {
     expect(mockRecords).toHaveBeenLastCalledWith(
       'proj-1',
       'zone-1',
-      '',
+      ['A', 'CNAME'],
       1,
       20,
       '',

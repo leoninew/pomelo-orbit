@@ -47,7 +47,7 @@ func (h Handler) ListRecords(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Query("page"), 1)
 	perPage := transport.QueryInt(c.Query("per_page"), 20)
-	items, err := h.service.ListRecords(c.Request.Context(), current.Id, projectId(c), zoneId(c), strings.TrimSpace(c.Query("type")), c.Query("search"), page, perPage)
+	items, err := h.service.ListRecords(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordTypes(c.Query("type")), c.Query("search"), page, perPage)
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -143,6 +143,18 @@ func zoneId(c *gin.Context) string {
 
 func recordId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("record_id"))
+}
+
+func recordTypes(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	for _, part := range parts {
+		values = append(values, strings.TrimSpace(part))
+	}
+	return values
 }
 
 func clampInt32(value int) int32 {

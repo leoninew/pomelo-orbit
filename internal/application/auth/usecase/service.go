@@ -121,12 +121,23 @@ func (s Service) AuthenticateMCPAccessToken(ctx context.Context, rawToken string
 		if errors.Is(err, repository.ErrNotFound) {
 			return authdto.AuthenticatedUser{}, apperror.New(apperror.KindUnauthorized, "Invalid MCP access token")
 		}
-		return authdto.AuthenticatedUser{}, err
+		return authdto.AuthenticatedUser{}, wrapMCPAuthUnavailableError(err)
 	}
 	if token.ExpiresAt != nil && !token.ExpiresAt.After(time.Now().UTC()) {
 		return authdto.AuthenticatedUser{}, apperror.New(apperror.KindUnauthorized, "MCP access token has expired")
 	}
-	return s.authenticateUser(ctx, token.UserId)
+	authenticated, err := s.authenticateUser(ctx, token.UserId)
+	if err != nil {
+		if apperror.IsKind(err, apperror.KindUnauthorized) {
+			return authdto.AuthenticatedUser{}, err
+		}
+		return authdto.AuthenticatedUser{}, wrapMCPAuthUnavailableError(err)
+	}
+	return authenticated, nil
+}
+
+func wrapMCPAuthUnavailableError(err error) error {
+	return apperror.Wrap(apperror.KindUnavailable, "Database is unavailable while authenticating MCP access token", err)
 }
 
 func (s Service) CreateMCPAccessToken(ctx context.Context, userId string, input authdto.MCPAccessTokenCreateInput) (authdto.MCPAccessTokenDetail, error) {

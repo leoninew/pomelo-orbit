@@ -9,7 +9,13 @@
 | 页面打不开 | 实例进程、监听地址、反向代理和网络 |
 | 登录失败 | 邮箱、账号启用状态和实例地址，见[用户](../guides/users.md) |
 | 看不到项目或操作被拒绝 | [项目成员](../guides/projects.md)和[系统权限](../guides/roles.md)分别检查 |
-| MCP / CLI 认证失败 | PAT、配置根目录、profile、数据库与主密钥 |
+| MCP / CLI 认证失败 | PAT、配置根目录、profile、数据库与主密钥；MCP 工具报错前缀区分 `unauthorized` 与 `service_unavailable` |
+
+MCP 工具返回鉴权失败时，按错误前缀定位原因：
+
+- `unauthorized: ...`：PAT 缺失、无效、已撤销、已过期或账号已禁用；核对 `POMELO_ORBIT_MCP__ACCESS_TOKEN`、配置根目录、`POMELO_ORBIT_APP__ENV` 及[访问令牌](../guides/access-tokens.md)。
+- `service_unavailable: ...`：本地 MCP 进程查询实例数据库失败（如数据库未启动、连接超时、DSN/凭据不可达或 SQLite 锁库），并非 PAT 无效；优先排查数据库连通性与实例配置根目录，无需盲目轮换令牌。
+- `internal_error: ...`：鉴权流程内部异常（如返回空用户或会话身份不一致），查看标准错误或实例日志定位具体原因。
 
 ## 构建与部署
 

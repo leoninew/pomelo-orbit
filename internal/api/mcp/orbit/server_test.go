@@ -544,6 +544,84 @@ func TestActorAuthenticationFailureStopsToolExecution(t *testing.T) {
 	}
 }
 
+func TestActorAuthenticationErrorClassificationAndRedaction(t *testing.T) {
+	dsnErr := errors.New("dial tcp 10.0.0.5:5432: postgres://orbit:s3cr3t-dsn-pass@db.internal:5432/orbit: connection refused")
+	cases := []struct {
+		name           string
+		authErr        error
+		wantText       string
+		forbiddenParts []string
+	}{
+		{
+			name:     "invalid token maps to unauthorized",
+			authErr:  apperror.New(apperror.KindUnauthorized, "Invalid MCP access token"),
+			wantText: "unauthorized: MCP authentication is required before tools can be used",
+		},
+		{
+			name:     "expired token maps to unauthorized",
+			authErr:  apperror.New(apperror.KindUnauthorized, "MCP access token has expired"),
+			wantText: "unauthorized: MCP authentication is required before tools can be used",
+		},
+		{
+			name:           "database connection failure maps to service_unavailable without leaking DSN",
+			authErr:        apperror.Wrap(apperror.KindUnavailable, "Database is unavailable while authenticating MCP access token", dsnErr),
+			wantText:       "service_unavailable: Database is unavailable while authenticating MCP access token",
+			forbiddenParts: []string{"s3cr3t-dsn-pass", "db.internal", "10.0.0.5", "connection refused"},
+		},
+		{
+			name:     "database timeout maps to service_unavailable",
+			authErr:  apperror.Wrap(apperror.KindUnavailable, "Database is unavailable while authenticating MCP access token", context.DeadlineExceeded),
+			wantText: "service_unavailable: Database is unavailable while authenticating MCP access token",
+		},
+		{
+			name:           "unknown non-unavailable error maps to internal_error",
+			authErr:        apperror.New(apperror.KindInternal, "sensitive internal trace"),
+			wantText:       "internal_error: MCP authentication is unavailable",
+			forbiddenParts: []string{"sensitive internal trace"},
+		},
+		{
+			name:           "unclassified error maps to internal_error",
+			authErr:        errors.New("unexpected credential store panic"),
+			wantText:       "internal_error: MCP authentication is unavailable",
+			forbiddenParts: []string{"unexpected credential store panic"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			project := &actorProjectService{}
+			server, err := NewServer(Dependencies{
+				ActorAuthenticator: func(context.Context) (string, error) {
+					return "", tc.authErr
+				},
+				Project: project,
+			}, SessionOptions{})
+			if err != nil {
+				t.Fatalf("NewServer() error = %v", err)
+			}
+			result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_list_projects"})
+			if err != nil {
+				t.Fatalf("CallTool() error = %v", err)
+			}
+			if !result.IsError || len(result.Content) != 1 {
+				t.Fatalf("CallTool() result = %#v, want 1 error content item", result)
+			}
+			textContent, ok := result.Content[0].(*mcp.TextContent)
+			if !ok || textContent.Text != tc.wantText {
+				t.Fatalf("CallTool() error text = %#v, want %q", result.Content[0], tc.wantText)
+			}
+			for _, forbidden := range tc.forbiddenParts {
+				if strings.Contains(textContent.Text, forbidden) {
+					t.Fatalf("error text %q leaked forbidden substring %q", textContent.Text, forbidden)
+				}
+			}
+			if project.calls != 0 {
+				t.Fatalf("project calls = %d, want 0", project.calls)
+			}
+		})
+	}
+}
+
 func TestActorAuthenticatorRejectsActorChangesWithinOneSession(t *testing.T) {
 	project := &actorProjectService{}
 	actorUserIds := []string{"current-user", "other-user"}

@@ -81,8 +81,12 @@ func (c *core) actorUserId() string {
 
 func authenticationToolError(err error) *mcp.CallToolResult {
 	message := "internal_error: MCP authentication is unavailable"
-	if apperror.IsKind(err, apperror.KindUnauthorized) {
+	switch {
+	case apperror.IsKind(err, apperror.KindUnauthorized):
 		message = "unauthorized: MCP authentication is required before tools can be used"
+	case apperror.IsKind(err, apperror.KindUnavailable):
+		classification := apperror.Classify(err)
+		message = "service_unavailable: " + classification.Message
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: message}}, IsError: true}
 }

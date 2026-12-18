@@ -138,6 +138,15 @@ func TestMCPAccessTokenLifecycle(t *testing.T) {
 	if _, err := service.AuthenticateMCPAccessToken(ctx, *active.Token); err == nil || !apperror.IsKind(err, apperror.KindUnauthorized) {
 		t.Fatalf("disabled user MCP access token error = %v, want unauthorized", err)
 	}
+
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AuthenticateMCPAccessToken(ctx, *active.Token); !apperror.IsKind(err, apperror.KindUnavailable) {
+		t.Fatalf("closed DB MCP access token error = %v, want unavailable", err)
+	} else if classified := apperror.Classify(err); classified.Code != "service_unavailable" || classified.Message != "Database is unavailable while authenticating MCP access token" {
+		t.Fatalf("closed DB classification = %+v", classified)
+	}
 }
 
 func newAuthIntegrationService(t *testing.T) (Service, *sql.DB) {

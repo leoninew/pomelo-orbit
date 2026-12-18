@@ -80,6 +80,29 @@
             :placeholder="t('route.hints.pathPrefix')"
             :disabled="saving"
           />
+          <div class="pt-1">
+            <AppTooltip :content="t('route.hints.stripPrefix')">
+              <label
+                class="inline-flex items-center gap-2"
+                :class="canStripPrefix ? 'cursor-pointer' : 'cursor-not-allowed'"
+              >
+                <input
+                  id="route-form-strip-prefix"
+                  v-model="form.strip_prefix"
+                  type="checkbox"
+                  class="app-checkbox"
+                  :disabled="saving || !canStripPrefix"
+                />
+                <span
+                  class="text-sm"
+                  :class="canStripPrefix ? 'text-foreground' : 'text-muted-foreground'"
+                >
+                  {{ t('route.fields.stripPrefix') }}
+                </span>
+                <Info class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </label>
+            </AppTooltip>
+          </div>
         </div>
       </div>
 
@@ -290,7 +313,7 @@
 </template>
 
 <script setup lang="ts">
-  import { LoaderCircle, Upload } from '@lucide/vue';
+  import { Info, LoaderCircle, Upload } from '@lucide/vue';
   import { computed, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { SwitchRoot, SwitchThumb } from 'reka-ui';
@@ -302,6 +325,7 @@
   import {
     buildRouteCreatePayload,
     buildRouteUpdatePayload,
+    canStripRoutePrefix,
     canUseLetsEncryptDomain,
     deriveRouteHttpsMode,
     emptyRouteFormErrors,
@@ -315,6 +339,7 @@
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppInput from '@/components/ui/AppInput.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
+  import AppTooltip from '@/components/ui/AppTooltip.vue';
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import { useRouteTargetServices } from '@/composables/useRouteTargetServices';
   import { useToast } from '@/composables/useToast';
@@ -361,6 +386,7 @@
   const errors = reactive(emptyRouteFormErrors());
 
   const isEdit = computed(() => Boolean(props.route));
+  const canStripPrefix = computed(() => canStripRoutePrefix(form.protocol, form.path_prefix));
   const originalHttpsMode = computed<RouteHttpsMode>(() => deriveRouteHttpsMode(props.route));
   const canUseLetsEncrypt = computed(() => canUseLetsEncryptDomain(form.domain));
 
@@ -422,6 +448,12 @@
       (form.https_mode === 'manual' || form.https_mode === 'mkcert') &&
       !form.pem_content
   );
+
+  watch(canStripPrefix, (allowed) => {
+    if (!allowed) {
+      form.strip_prefix = false;
+    }
+  });
 
   watch(
     () => [props.open, props.route] as const,
@@ -544,6 +576,7 @@
       form.listen_port = undefined;
     } else {
       form.path_prefix = '';
+      form.strip_prefix = false;
       form.target_url = '';
       form.custom_target = false;
       form.https_mode = 'http';

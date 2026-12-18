@@ -41,7 +41,7 @@ func TestRouteToolsMapCustomRouteFormFields(t *testing.T) {
 
 	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_create_route", Arguments: map[string]any{
 		"name": "api-route", "protocol": "http", "domain": "api.example.test",
-		"path_prefix": "/api", "target_url": "https://origin.example.test:8443", "enabled": false,
+		"path_prefix": "/api", "strip_prefix": true, "target_url": "https://origin.example.test:8443", "enabled": false,
 		"https_mode": "manual", "pem_content": "PEM-DATA",
 	}})
 	if err != nil || result.IsError {
@@ -51,17 +51,17 @@ func TestRouteToolsMapCustomRouteFormFields(t *testing.T) {
 		t.Fatalf("create actor/project = %q/%q", routeService.createUserId, routeService.createProjectId)
 	}
 	created := routeService.createInput
-	if created.Protocol != "http" || created.PathPrefix != "/api" || created.TargetUrl != "https://origin.example.test:8443" || created.ServiceId != "" || created.Enabled || created.HTTPSMode != "manual" || created.PEMContent != "PEM-DATA" {
+	if created.Protocol != "http" || created.PathPrefix != "/api" || !created.StripPrefix || created.TargetUrl != "https://origin.example.test:8443" || created.ServiceId != "" || created.Enabled || created.HTTPSMode != "manual" || created.PEMContent != "PEM-DATA" {
 		t.Fatalf("create input = %#v", created)
 	}
 	output := structuredOutput(t, result)
 	route, ok := output["route"].(map[string]any)
-	if !ok || route["target_url"] != "https://origin.example.test:8443" || route["sync_status"] != "synced" || route["cert_summary"] == nil {
+	if !ok || route["strip_prefix"] != true || route["target_url"] != "https://origin.example.test:8443" || route["sync_status"] != "synced" || route["cert_summary"] == nil {
 		t.Fatalf("create output route = %#v", output["route"])
 	}
 
 	result, err = session.CallTool(context.Background(), &mcp.CallToolParams{Name: "orbit_update_route", Arguments: map[string]any{
-		"route_id": "route-1", "protocol": "tcp", "domain": "redis.example.test", "path_prefix": "", "target_url": "",
+		"route_id": "route-1", "protocol": "tcp", "domain": "redis.example.test", "path_prefix": "", "strip_prefix": false, "target_url": "",
 		"listen_port": 16379, "service_id": "service-1", "component_name": "redis", "endpoint_protocol": "tcp",
 		"endpoint_container_port": 6379, "enabled": true, "https_mode": "mkcert", "regenerate_cert": true,
 	}})
@@ -69,7 +69,7 @@ func TestRouteToolsMapCustomRouteFormFields(t *testing.T) {
 		t.Fatalf("CallTool(update route) err=%v res=%#v", err, result)
 	}
 	updated := routeService.updateInput
-	if updated.Protocol == nil || *updated.Protocol != "tcp" || updated.ListenPort == nil || *updated.ListenPort != 16379 || updated.ServiceId == nil || *updated.ServiceId != "service-1" || updated.ComponentName == nil || *updated.ComponentName != "redis" || updated.EndpointProtocol == nil || *updated.EndpointProtocol != "tcp" || updated.EndpointContainerPort == nil || *updated.EndpointContainerPort != 6379 || updated.Enabled == nil || !*updated.Enabled || updated.HTTPSMode == nil || *updated.HTTPSMode != "mkcert" || updated.RegenerateCert == nil || !*updated.RegenerateCert {
+	if updated.Protocol == nil || *updated.Protocol != "tcp" || updated.StripPrefix == nil || *updated.StripPrefix || updated.ListenPort == nil || *updated.ListenPort != 16379 || updated.ServiceId == nil || *updated.ServiceId != "service-1" || updated.ComponentName == nil || *updated.ComponentName != "redis" || updated.EndpointProtocol == nil || *updated.EndpointProtocol != "tcp" || updated.EndpointContainerPort == nil || *updated.EndpointContainerPort != 6379 || updated.Enabled == nil || !*updated.Enabled || updated.HTTPSMode == nil || *updated.HTTPSMode != "mkcert" || updated.RegenerateCert == nil || !*updated.RegenerateCert {
 		t.Fatalf("update input = %#v", updated)
 	}
 	if updated.PathPrefix == nil || *updated.PathPrefix != "" || updated.TargetUrl == nil || *updated.TargetUrl != "" {
@@ -171,7 +171,7 @@ func (s *routeToolService) ListRoutes(_ context.Context, _ string, projectId str
 func (s *routeToolService) CreateRoute(_ context.Context, userId, projectId string, input routedto.RouteCreateInput) (model.RouteView, error) {
 	s.createUserId, s.createProjectId, s.createInput = userId, projectId, input
 	route := s.route("route-1", input.Enabled)
-	route.Name, route.Protocol, route.Domain, route.PathPrefix, route.TargetUrl = input.Name, input.Protocol, input.Domain, input.PathPrefix, input.TargetUrl
+	route.Name, route.Protocol, route.Domain, route.PathPrefix, route.StripPrefix, route.TargetUrl = input.Name, input.Protocol, input.Domain, input.PathPrefix, input.StripPrefix, input.TargetUrl
 	return route, nil
 }
 

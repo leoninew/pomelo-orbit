@@ -11,6 +11,7 @@ type RouteCreateInput struct {
 	Protocol              string
 	Domain                string
 	PathPrefix            string
+	StripPrefix           bool
 	TargetUrl             string
 	ListenPort            *int
 	ServiceId             string
@@ -33,6 +34,7 @@ type RouteUpdateInput struct {
 	Protocol              *string
 	Domain                *string
 	PathPrefix            *string
+	StripPrefix           *bool
 	TargetUrl             *string
 	ListenPort            *int
 	ServiceId             *string

@@ -72,12 +72,24 @@ func (s Service) CheckRouteStatus(ctx context.Context, userId string, projectId 
 			observedServices[code] = append(observedServices[code], service)
 		}
 	}
+	observedMiddlewares := map[string]routeport.TraefikHTTPMiddleware{}
+	if needsHTTPMiddlewares(routes, observedRouters) {
+		middlewares, err := s.traefikRouterClient.ListHTTPMiddlewares(ctx, projectId, *gateway)
+		if err != nil {
+			return routedto.RouteStatusCheckResult{}, s.traefikClientError(err, "Failed to list Traefik middlewares")
+		}
+		for _, mw := range middlewares {
+			if mw.Provider == model.GatewayRouteProvider {
+				observedMiddlewares[strings.TrimSuffix(mw.Name, "@file")] = mw
+			}
+		}
+	}
 
 	items := make([]routedto.RouteStatusCheckItem, 0, len(routes))
 	matchedCodes := make(map[string]bool, len(routes))
 	for _, route := range routes {
 		matchedCodes[route.Name] = true
-		item, err := s.checkSingleRouteStatus(ctx, projectId, route, observedRouters[route.Name], observedServices[route.Name])
+		item, err := s.checkSingleRouteStatus(ctx, projectId, route, observedRouters[route.Name], observedServices[route.Name], observedMiddlewares)
 		if err != nil {
 			return routedto.RouteStatusCheckResult{}, err
 		}
@@ -133,6 +145,7 @@ func (s Service) checkSingleRouteStatus(
 	route model.Route,
 	obsRouters []routeport.TraefikRouter,
 	obsServices []routeport.TraefikService,
+	obsMiddlewares map[string]routeport.TraefikHTTPMiddleware,
 ) (routedto.RouteStatusCheckItem, error) {
 	displayProtocol := route.Protocol
 	if route.Protocol == routeProtocolHTTP && route.HTTPSEnabled {
@@ -192,7 +205,7 @@ func (s Service) checkSingleRouteStatus(
 		item.Differences = append(item.Differences, fmt.Sprintf("Missing %s @file service on Gateway", route.Protocol))
 	}
 	if hasRouter {
-		item.Differences = append(item.Differences, compareObservedRouter(router, spec)...)
+		item.Differences = append(item.Differences, compareObservedRouter(router, spec, obsMiddlewares)...)
 	}
 	if hasService {
 		item.Differences = append(item.Differences, compareObservedService(service, spec)...)
@@ -220,6 +233,8 @@ type expectedRouteSpec struct {
 	rule         string
 	serviceName  string
 	entrypoints  []string
+	middlewares  []string
+	stripPrefix  string
 	tlsEnabled   bool
 	tlsConfig    map[string]any
 	servers      []string
@@ -264,19 +279,29 @@ func buildExpectedRouteSpec(route model.Route) (expectedRouteSpec, error) {
 			tlsConfig = map[string]any{}
 		}
 	}
+	var middlewares []string
+	stripPrefix := ""
+	ruleSuffix := ""
+	if route.StripPrefix && route.PathPrefix != "/" && route.PathPrefix != "" {
+		middlewares = []string{model.RouteStripPrefixMiddlewareName(route.Name)}
+		stripPrefix = route.PathPrefix
+		ruleSuffix = " [stripPrefix]"
+	}
 	return expectedRouteSpec{
 		protocol:     routeProtocolHTTP,
 		rule:         rule,
 		serviceName:  serviceName,
 		entrypoints:  entrypoints,
+		middlewares:  middlewares,
+		stripPrefix:  stripPrefix,
 		tlsEnabled:   route.HTTPSEnabled,
 		tlsConfig:    tlsConfig,
 		servers:      []string{targetUrl},
-		expectedRule: fmt.Sprintf("[%s] %s -> %s", scheme, rule, targetUrl),
+		expectedRule: fmt.Sprintf("[%s] %s%s -> %s", scheme, rule, ruleSuffix, targetUrl),
 	}, nil
 }
 
-func compareObservedRouter(router routeport.TraefikRouter, spec expectedRouteSpec) []string {
+func compareObservedRouter(router routeport.TraefikRouter, spec expectedRouteSpec, observedMiddlewares map[string]routeport.TraefikHTTPMiddleware) []string {
 	var diffs []string
 	if router.Status != "enabled" {
 		diffs = append(diffs, fmt.Sprintf("Router status is %q (expected \"enabled\")", router.Status))
@@ -291,6 +316,20 @@ func compareObservedRouter(router routeport.TraefikRouter, spec expectedRouteSpe
 		diffs = append(diffs, fmt.Sprintf("Entrypoints mismatch: expected %v, observed %v", spec.entrypoints, router.Entrypoints))
 	}
 	if spec.protocol == routeProtocolHTTP {
+		expectedMws := normalizeMiddlewareNames(spec.middlewares)
+		observedMws := normalizeMiddlewareNames(router.Middlewares)
+		if !reflect.DeepEqual(observedMws, expectedMws) {
+			diffs = append(diffs, fmt.Sprintf("Middlewares mismatch: expected %v, observed %v", expectedMws, observedMws))
+		} else if spec.stripPrefix != "" {
+			mw, ok := observedMiddlewares[expectedMws[0]]
+			if !ok {
+				diffs = append(diffs, fmt.Sprintf("Missing stripPrefix middleware %s on Gateway", expectedMws[0]))
+			} else if mw.Status != "enabled" {
+				diffs = append(diffs, fmt.Sprintf("Middleware %s status is %q (expected \"enabled\")", expectedMws[0], mw.Status))
+			} else if observedPrefixes := normalizeStringSlice(mw.StripPrefixPrefixes); !reflect.DeepEqual(observedPrefixes, []string{spec.stripPrefix}) {
+				diffs = append(diffs, fmt.Sprintf("StripPrefix prefixes mismatch: expected %v, observed %v", []string{spec.stripPrefix}, observedPrefixes))
+			}
+		}
 		if spec.tlsEnabled != router.TLS {
 			if spec.tlsEnabled {
 				diffs = append(diffs, "TLS is disabled on Gateway (expected enabled)")
@@ -382,5 +421,50 @@ func formatObservedRule(routers []routeport.TraefikRouter, services []routeport.
 	if svc, ok := findServiceByProtocol(services, router.Protocol); ok && len(svc.Servers) > 0 {
 		target = strings.Join(svc.Servers, ", ")
 	}
-	return fmt.Sprintf("[%s] %s -> %s", label, router.Rule, target)
+	mwSuffix := ""
+	if router.Protocol == routeProtocolHTTP {
+		if mws := normalizeMiddlewareNames(router.Middlewares); len(mws) > 0 {
+			mwSuffix = " [middlewares: " + strings.Join(mws, ", ") + "]"
+		}
+	}
+	return fmt.Sprintf("[%s] %s%s -> %s", label, router.Rule, mwSuffix, target)
+}
+
+func needsHTTPMiddlewares(routes []model.Route, observedRouters map[string][]routeport.TraefikRouter) bool {
+	for _, route := range routes {
+		if route.Enabled && route.Protocol == routeProtocolHTTP && route.StripPrefix {
+			return true
+		}
+	}
+	for _, routers := range observedRouters {
+		for _, router := range routers {
+			if router.Protocol == routeProtocolHTTP && len(normalizeMiddlewareNames(router.Middlewares)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func normalizeMiddlewareNames(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	normalized := make([]string, 0, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSuffix(strings.TrimSpace(value), "@file")
+		if trimmed != "" {
+			normalized = append(normalized, trimmed)
+		}
+	}
+	return normalized
+}
+
+func normalizeStringSlice(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	out := make([]string, len(values))
+	copy(out, values)
+	return out
 }

@@ -23,6 +23,7 @@ func (s Service) routeFromCreateInput(ctx context.Context, projectId string, inp
 		Protocol:              strings.TrimSpace(input.Protocol),
 		Domain:                strings.TrimSpace(input.Domain),
 		PathPrefix:            strings.TrimSpace(input.PathPrefix),
+		StripPrefix:           input.StripPrefix,
 		TargetUrl:             strings.TrimSpace(input.TargetUrl),
 		ListenPort:            input.ListenPort,
 		ServiceId:             optionalString(input.ServiceId),
@@ -52,6 +53,9 @@ func (s Service) validateRoute(ctx context.Context, projectId string, route *mod
 		if !validRouteIdentity(route.Name, route.Domain, route.PathPrefix) {
 			return apperror.New(apperror.KindValidation, "Invalid route fields")
 		}
+		if route.StripPrefix && route.PathPrefix == "/" {
+			return apperror.New(apperror.KindValidation, "strip_prefix requires a non-root path_prefix")
+		}
 		if route.ListenPort != nil {
 			return apperror.New(apperror.KindValidation, "HTTP route cannot declare a TCP listen port")
 		}
@@ -73,7 +77,7 @@ func (s Service) validateRoute(ctx context.Context, projectId string, route *mod
 		if reservedTCPRoutePort(*route.ListenPort) {
 			return apperror.New(apperror.KindValidation, fmt.Sprintf("TCP listen port %d is reserved by Gateway", *route.ListenPort))
 		}
-		if strings.TrimSpace(route.PathPrefix) != "" || route.HTTPSEnabled || route.CertPEM != nil || route.CertKey != nil || route.CertType != "" && route.CertType != certTypeManual {
+		if strings.TrimSpace(route.PathPrefix) != "" || route.StripPrefix || route.HTTPSEnabled || route.CertPEM != nil || route.CertKey != nil || route.CertType != "" && route.CertType != certTypeManual {
 			return apperror.New(apperror.KindValidation, "TCP route cannot declare HTTP or certificate fields")
 		}
 		if resolveManagedTarget {

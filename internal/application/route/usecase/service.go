@@ -334,6 +334,9 @@ func (s Service) UpdateRoute(ctx context.Context, userId, projectId, routeId str
 	if input.PathPrefix != nil {
 		route.PathPrefix = strings.TrimSpace(*input.PathPrefix)
 	}
+	if input.StripPrefix != nil {
+		route.StripPrefix = *input.StripPrefix
+	}
 	if input.TargetUrl != nil {
 		route.TargetUrl = strings.TrimSpace(*input.TargetUrl)
 	}

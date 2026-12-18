@@ -785,7 +785,8 @@ CREATE TABLE IF NOT EXISTS route (
     updated_at DATETIME NOT NULL DEFAULT (datetime('now')),
     project_id TEXT REFERENCES project(id),
     synced_config_hash TEXT NOT NULL DEFAULT '',
-    synced_at DATETIME NULL
+    synced_at DATETIME NULL,
+    strip_prefix INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_route_domain ON route(domain);

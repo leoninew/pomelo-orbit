@@ -427,7 +427,7 @@ func routeOutput(value model.RouteView) map[string]any {
 	}
 	output := map[string]any{
 		"id": value.Id, "project_id": projectId, "name": value.Name, "protocol": value.Protocol,
-		"domain": value.Domain, "path_prefix": value.PathPrefix, "target_url": value.TargetUrl,
+		"domain": value.Domain, "path_prefix": value.PathPrefix, "strip_prefix": value.StripPrefix, "target_url": value.TargetUrl,
 		"listen_port": value.ListenPort, "service_id": value.ServiceId, "service_code": value.ServiceCode, "component_name": value.ComponentName,
 		"endpoint_protocol": value.EndpointProtocol, "endpoint_container_port": value.EndpointContainerPort,
 		"enabled": value.Enabled, "https_enabled": value.HTTPSEnabled, "cert_type": value.CertType,

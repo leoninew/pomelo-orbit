@@ -74,6 +74,14 @@ func TestRouteConfigHashAndSyncStatus(t *testing.T) {
 	if got := RouteSyncStatus(edited); got != RouteSyncStatusPending {
 		t.Fatalf("edited sync status = %q, want %q", got, RouteSyncStatusPending)
 	}
+	stripEdited := route
+	stripEdited.StripPrefix = true
+	if got := RouteSyncStatus(stripEdited); got != RouteSyncStatusPending {
+		t.Fatalf("strip_prefix edited sync status = %q, want %q", got, RouteSyncStatusPending)
+	}
+	if got := RouteStripPrefixMiddlewareName("api"); got != "route-api-strip-prefix" {
+		t.Fatalf("RouteStripPrefixMiddlewareName = %q, want route-api-strip-prefix", got)
+	}
 }
 
 func TestParseCertificateSummary(t *testing.T) {

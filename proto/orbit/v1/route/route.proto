@@ -40,6 +40,7 @@ message RouteResp {
   string sync_status = 23;
   optional string synced_at = 24;
   optional RouteCertificateSummaryResp cert_summary = 25;
+  bool strip_prefix = 26;
 }
 
 message RouteCreateReq {
@@ -56,6 +57,7 @@ message RouteCreateReq {
   optional int32 endpoint_container_port = 11;
   optional string https_mode = 12;
   optional string pem_content = 13;
+  bool strip_prefix = 14;
 }
 
 message RouteUpdateReq {
@@ -73,6 +75,7 @@ message RouteUpdateReq {
   optional string https_mode = 12;
   optional string pem_content = 13;
   optional bool regenerate_cert = 14;
+  optional bool strip_prefix = 15;
 }
 
 message RouteEnableReq {}

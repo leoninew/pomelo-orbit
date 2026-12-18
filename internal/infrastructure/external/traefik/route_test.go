@@ -221,6 +221,85 @@ func TestBuildRouteSnapshotUsesResolvedManagedHTTPTarget(t *testing.T) {
 	if len(servers) != 1 || servers[0]["url"] != "http://api-api:8080" {
 		t.Fatalf("unexpected managed HTTP servers: %+v", servers)
 	}
+	if _, hasMiddlewares := httpCfg["middlewares"]; hasMiddlewares {
+		t.Fatalf("plain HTTP snapshot unexpectedly emitted http.middlewares: %#v", httpCfg["middlewares"])
+	}
+}
+
+func TestBuildRouteSnapshotEmitsStripPrefixMiddlewareOnlyWhenEnabled(t *testing.T) {
+	snapshot := buildRouteSnapshot([]model.Route{
+		{Id: "api", Name: "api", Protocol: "http", Domain: "api.test", PathPrefix: "/v1", StripPrefix: true, TargetUrl: "http://app:8080", Enabled: true},
+		{Id: "plain", Name: "plain", Protocol: "http", Domain: "plain.test", PathPrefix: "/v2", StripPrefix: false, TargetUrl: "http://app:8080", Enabled: true},
+	})
+	httpCfg := snapshot["http"].(map[string]any)
+	routers := httpCfg["routers"].(map[string]any)
+	apiRouter := routers["route-api-route"].(map[string]any)
+	if got := apiRouter["middlewares"].([]string); !equalStrings(got, []string{"route-api-strip-prefix"}) {
+		t.Fatalf("apiRouter middlewares = %#v", apiRouter["middlewares"])
+	}
+	plainRouter := routers["route-plain-route"].(map[string]any)
+	if _, has := plainRouter["middlewares"]; has {
+		t.Fatalf("plainRouter unexpectedly emitted middlewares: %#v", plainRouter)
+	}
+	middlewares := httpCfg["middlewares"].(map[string]any)
+	if len(middlewares) != 1 {
+		t.Fatalf("http.middlewares len = %d, want 1", len(middlewares))
+	}
+	stripCfg := middlewares["route-api-strip-prefix"].(map[string]any)["stripPrefix"].(map[string]any)
+	if got := stripCfg["prefixes"].([]string); !equalStrings(got, []string{"/v1"}) {
+		t.Fatalf("stripPrefix prefixes = %#v", stripCfg)
+	}
+}
+
+func TestRouteManagerParsesRouterMiddlewaresAndHTTPMiddlewares(t *testing.T) {
+	runtime := newRouteRuntimeFake()
+	runtime.responses["/api/http/routers"] = `[{"name":"route-api-route@file","provider":"file","status":"enabled","rule":"Host(` + "`api.test`" + `) && PathPrefix(` + "`/v1`" + `)","service":"route-api-service@file","entryPoints":["web"],"middlewares":["route-api-strip-prefix@file"]}]`
+	runtime.responses["/api/tcp/routers"] = `[]`
+	runtime.responses["/api/http/middlewares"] = `[{"name":"route-api-strip-prefix@file","provider":"file","status":"enabled","type":"stripprefix","stripPrefix":{"prefixes":["/v1"]}}]`
+	manager := newRouteManager(routeTargetResolver{}, runtime, testRouteTimeouts(), func() bool { return true })
+
+	routers, err := manager.ListRouters(context.Background(), "project-1", testGateway())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(routers) != 1 || !equalStrings(routers[0].Middlewares, []string{"route-api-strip-prefix@file"}) {
+		t.Fatalf("routers = %+v", routers)
+	}
+
+	middlewares, err := manager.ListHTTPMiddlewares(context.Background(), "project-1", testGateway())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(middlewares) != 1 || middlewares[0].Name != "route-api-strip-prefix@file" || !equalStrings(middlewares[0].StripPrefixPrefixes, []string{"/v1"}) {
+		t.Fatalf("middlewares = %+v", middlewares)
+	}
+
+	expected := dynamicConfiguration{
+		HTTP: dynamicProtocol{
+			Routers: map[string]dynamicRouter{
+				"route-api-route": {
+					Rule:        "Host(`api.test`) && PathPrefix(`/v1`)",
+					Service:     "route-api-service",
+					EntryPoints: []string{"web"},
+					Middlewares: []string{"route-api-strip-prefix"},
+				},
+			},
+			Middlewares: map[string]dynamicMiddleware{
+				"route-api-strip-prefix": {
+					StripPrefix: &struct {
+						Prefixes []string `yaml:"prefixes"`
+					}{Prefixes: []string{"/v1"}},
+				},
+			},
+		},
+	}
+	if !matchesConfigurationWithMiddlewares(expected, nil, routers, nil, middlewares) {
+		t.Fatal("matchesConfigurationWithMiddlewares() = false for matching stripPrefix middleware")
+	}
+	middlewares[0].StripPrefixPrefixes = []string{"/wrong"}
+	if matchesConfigurationWithMiddlewares(expected, nil, routers, nil, middlewares) {
+		t.Fatal("matchesConfigurationWithMiddlewares() = true for mismatched stripPrefix prefixes")
+	}
 }
 
 func equalStrings(left, right []string) bool {
@@ -462,6 +541,13 @@ func (r *routeRuntimeFake) configurationResponse(endpoint string) string {
 		if strings.HasSuffix(endpoint, "/routers") {
 			for key, value := range protocol.Routers {
 				item := map[string]any{"name": key + "@file", "provider": "file", "status": "enabled", "rule": value.Rule, "service": value.Service, "entryPoints": value.EntryPoints}
+				if len(value.Middlewares) > 0 {
+					mws := make([]string, 0, len(value.Middlewares))
+					for _, mw := range value.Middlewares {
+						mws = append(mws, mw+"@file")
+					}
+					item["middlewares"] = mws
+				}
 				if value.TLS != nil {
 					item["tls"] = value.TLS
 				}
@@ -470,6 +556,14 @@ func (r *routeRuntimeFake) configurationResponse(endpoint string) string {
 		} else if strings.HasSuffix(endpoint, "/services") {
 			for key, value := range protocol.Services {
 				items = append(items, map[string]any{"name": key + "@file", "provider": "file", "status": "enabled", "loadBalancer": value.LoadBalancer})
+			}
+		} else if strings.HasSuffix(endpoint, "/middlewares") {
+			for key, value := range protocol.Middlewares {
+				item := map[string]any{"name": key + "@file", "provider": "file", "status": "enabled", "type": "stripprefix"}
+				if value.StripPrefix != nil {
+					item["stripPrefix"] = map[string]any{"prefixes": value.StripPrefix.Prefixes}
+				}
+				items = append(items, item)
 			}
 		}
 	}

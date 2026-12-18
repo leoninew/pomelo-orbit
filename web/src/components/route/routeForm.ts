@@ -16,6 +16,7 @@ export interface RouteFormState {
   protocol: RouteProtocol;
   domain: string;
   path_prefix: string;
+  strip_prefix: boolean;
   target_url: string;
   custom_target: boolean;
   enabled: boolean;
@@ -64,6 +65,7 @@ export function emptyRouteFormState(): RouteFormState {
     protocol: 'http',
     domain: '',
     path_prefix: '/',
+    strip_prefix: false,
     target_url: '',
     custom_target: false,
     enabled: true,
@@ -108,13 +110,22 @@ export function deriveRouteHttpsMode(
   return 'manual';
 }
 
+export function canStripRoutePrefix(protocol: RouteProtocol, pathPrefix: string): boolean {
+  if (protocol !== 'http') {
+    return false;
+  }
+  return (pathPrefix.trim() || '/') !== '/';
+}
+
 export function routeFormStateFromRoute(route: RouteResp): RouteFormState {
   const protocol: RouteProtocol = route.protocol === 'tcp' ? 'tcp' : 'http';
+  const pathPrefix = protocol === 'http' ? route.path_prefix || '/' : '';
   return {
     name: route.name,
     protocol,
     domain: route.domain,
-    path_prefix: protocol === 'http' ? route.path_prefix || '/' : '',
+    path_prefix: pathPrefix,
+    strip_prefix: canStripRoutePrefix(protocol, pathPrefix) ? route.strip_prefix : false,
     target_url: route.target_url,
     custom_target: protocol === 'http' && !route.service_id,
     enabled: route.enabled,
@@ -231,11 +242,13 @@ export function validateRouteFormState(
 export function buildRouteCreatePayload(form: RouteFormState): RouteCreateReq {
   const isHttp = form.protocol === 'http';
   const usesManagedTarget = !isHttp || !form.custom_target;
+  const pathPrefix = isHttp ? form.path_prefix.trim() || '/' : '';
   return {
     name: form.name.trim(),
     protocol: form.protocol,
     domain: form.domain.trim(),
-    path_prefix: isHttp ? form.path_prefix.trim() || '/' : '',
+    path_prefix: pathPrefix,
+    strip_prefix: canStripRoutePrefix(form.protocol, pathPrefix) ? form.strip_prefix : false,
     target_url: isHttp && form.custom_target ? form.target_url.trim() : '',
     listen_port: form.protocol === 'tcp' ? form.listen_port : undefined,
     service_id: usesManagedTarget ? form.service_id.trim() : '',

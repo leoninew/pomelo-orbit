@@ -112,7 +112,9 @@
                     :text="
                       route.protocol === 'tcp'
                         ? `${route.domain}:${route.listen_port}`
-                        : route.path_prefix
+                        : route.strip_prefix
+                          ? `${route.path_prefix} · ${t('route.fields.stripPrefix')}`
+                          : route.path_prefix
                     "
                   />
                 </td>

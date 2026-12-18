@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRouteCreatePayload,
   buildRouteUpdatePayload,
+  canStripRoutePrefix,
   canUseLetsEncryptDomain,
   deriveRouteHttpsMode,
   emptyRouteFormState,
@@ -18,6 +19,7 @@ function baseRoute(overrides: Partial<RouteResp> = {}): RouteResp {
     name: 'api',
     domain: 'api.example.com',
     path_prefix: '/',
+    strip_prefix: false,
     target_url: '',
     enabled: true,
     https_enabled: false,
@@ -139,5 +141,37 @@ describe('routeForm helpers', () => {
     expect(routeSyncStatusTone('synced')).toBe('success');
     expect(routeSyncStatusTone('pending')).toBe('warning');
     expect(routeSyncStatusTone('not_synced')).toBe('default');
+  });
+
+  it('handles strip_prefix eligibility and clears it for root path or tcp protocol', () => {
+    expect(canStripRoutePrefix('http', '/v1')).toBe(true);
+    expect(canStripRoutePrefix('http', '/')).toBe(false);
+    expect(canStripRoutePrefix('http', '   ')).toBe(false);
+    expect(canStripRoutePrefix('tcp', '/v1')).toBe(false);
+
+    const form = routeFormStateFromRoute(baseRoute({ path_prefix: '/v1', strip_prefix: true }));
+    expect(form.strip_prefix).toBe(true);
+    expect(buildRouteCreatePayload(form)).toMatchObject({
+      path_prefix: '/v1',
+      strip_prefix: true,
+    });
+
+    form.path_prefix = '/';
+    expect(
+      buildRouteUpdatePayload(form, { domain: 'api.example.com', httpsMode: 'http' })
+    ).toMatchObject({
+      path_prefix: '/',
+      strip_prefix: false,
+    });
+
+    form.path_prefix = '/v1';
+    form.protocol = 'tcp';
+    expect(
+      buildRouteUpdatePayload(form, { domain: 'api.example.com', httpsMode: 'http' })
+    ).toMatchObject({
+      protocol: 'tcp',
+      path_prefix: '',
+      strip_prefix: false,
+    });
   });
 });

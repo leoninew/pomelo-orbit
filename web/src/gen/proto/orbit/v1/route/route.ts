@@ -45,6 +45,7 @@ export interface RouteResp {
   sync_status: string;
   synced_at?: string | undefined;
   cert_summary?: RouteCertificateSummaryResp | undefined;
+  strip_prefix: boolean;
 }
 
 export interface RouteCreateReq {
@@ -61,6 +62,7 @@ export interface RouteCreateReq {
   endpoint_container_port?: number | undefined;
   https_mode?: string | undefined;
   pem_content?: string | undefined;
+  strip_prefix: boolean;
 }
 
 export interface RouteUpdateReq {
@@ -78,6 +80,7 @@ export interface RouteUpdateReq {
   https_mode?: string | undefined;
   pem_content?: string | undefined;
   regenerate_cert?: boolean | undefined;
+  strip_prefix?: boolean | undefined;
 }
 
 export interface RouteEnableReq {

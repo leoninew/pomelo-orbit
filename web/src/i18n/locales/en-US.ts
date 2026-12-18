@@ -1440,6 +1440,7 @@ export default {
       name: 'Code',
       domain: 'Domain',
       pathPrefix: 'Path Prefix',
+      stripPrefix: 'Strip path prefix',
       targetUrl: 'Target URL',
       targetService: 'Target Service',
       targetAddress: 'Target Endpoint / Address',
@@ -1468,9 +1469,15 @@ export default {
       enabled: 'Enabled',
       disabled: 'Disabled',
     },
+    stripPrefixState: {
+      enabled: 'Enabled',
+      disabled: 'Disabled',
+    },
     hints: {
       name: 'Start with a lowercase letter; 1 to 32 letters, digits, or hyphens',
       pathPrefix: 'Match request paths that start with this prefix. Defaults to /',
+      stripPrefix:
+        'Available only when Path Prefix is not /; removes the matched prefix before forwarding upstream (e.g. /ws/foo -> /foo), ideal for API or WebSocket services listening on /',
       targetUrl:
         'Format: http[s]://host[:port], for example http://127.0.0.1:8080 or https://example.com',
       letsEncryptPublicDomain: "Let's Encrypt requires a publicly registered domain",

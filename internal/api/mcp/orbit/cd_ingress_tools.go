@@ -194,11 +194,12 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		return map[string]any{"route": routeOutput(route)}, nil
 	})
 
-	addExternalWriteTool(reg, "orbit_create_route", "Create a custom Route using the Route form fields, including unified HTTPS configuration (https_mode: http, letsencrypt_http, letsencrypt_dns, mkcert, or manual with pem_content). HTTP accepts an optional path_prefix (default /) and requires either a managed HTTP target (service_id, component_name, endpoint_protocol, endpoint_container_port) or custom target_url. TCP requires a managed TCP target and listen_port; it cannot use path_prefix, target_url, or HTTPS.", func(ctx context.Context, input struct {
+	addExternalWriteTool(reg, "orbit_create_route", "Create a custom Route using the Route form fields, including unified HTTPS configuration (https_mode: http, letsencrypt_http, letsencrypt_dns, mkcert, or manual with pem_content). HTTP accepts an optional path_prefix (default /) and optional strip_prefix (only when path_prefix is not /) and requires either a managed HTTP target (service_id, component_name, endpoint_protocol, endpoint_container_port) or custom target_url. TCP requires a managed TCP target and listen_port; it cannot use path_prefix, strip_prefix, target_url, or HTTPS.", func(ctx context.Context, input struct {
 		Name                  string `json:"name"`
 		Protocol              string `json:"protocol"`
 		Domain                string `json:"domain"`
 		PathPrefix            string `json:"path_prefix,omitempty"`
+		StripPrefix           bool   `json:"strip_prefix,omitempty"`
 		TargetUrl             string `json:"target_url,omitempty"`
 		ListenPort            *int   `json:"listen_port,omitempty"`
 		ServiceId             string `json:"service_id,omitempty"`
@@ -214,7 +215,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 			return nil, err
 		}
 		route, err := c.deps.Route.CreateRoute(ctx, c.actorUserId(), projectId, routedto.RouteCreateInput{
-			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix,
+			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix, StripPrefix: input.StripPrefix,
 			TargetUrl: input.TargetUrl, ListenPort: input.ListenPort, ServiceId: input.ServiceId,
 			ComponentName: input.ComponentName, EndpointProtocol: input.EndpointProtocol,
 			EndpointContainerPort: input.EndpointContainerPort, Enabled: input.Enabled,
@@ -226,12 +227,13 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		return writeResult("create_route", map[string]string{"route_id": route.Id}, map[string]any{"route": routeOutput(route)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_update_route", "Update a custom Route with the Route form fields and unified HTTPS configuration (https_mode, pem_content, regenerate_cert). Supply only fields that change. To change an HTTP Route from a managed target to custom target_url, set service_id, component_name, and endpoint_protocol to empty strings; to switch protocol, provide the required target fields for the destination protocol.", func(ctx context.Context, input struct {
+	addExternalWriteTool(reg, "orbit_update_route", "Update a custom Route with the Route form fields and unified HTTPS configuration (https_mode, pem_content, regenerate_cert). Supply only fields that change. To change an HTTP Route from a managed target to custom target_url, set service_id, component_name, and endpoint_protocol to empty strings; to switch protocol, provide the required target fields for the destination protocol (set strip_prefix=false when switching to TCP or path_prefix=/).", func(ctx context.Context, input struct {
 		RouteId               string  `json:"route_id"`
 		Name                  *string `json:"name,omitempty"`
 		Protocol              *string `json:"protocol,omitempty"`
 		Domain                *string `json:"domain,omitempty"`
 		PathPrefix            *string `json:"path_prefix,omitempty"`
+		StripPrefix           *bool   `json:"strip_prefix,omitempty"`
 		TargetUrl             *string `json:"target_url,omitempty"`
 		ListenPort            *int    `json:"listen_port,omitempty"`
 		ServiceId             *string `json:"service_id,omitempty"`
@@ -248,13 +250,13 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 			return nil, err
 		}
 		if input.Name == nil && input.Protocol == nil && input.Domain == nil && input.PathPrefix == nil &&
-			input.TargetUrl == nil && input.ListenPort == nil && input.ServiceId == nil && input.ComponentName == nil &&
+			input.StripPrefix == nil && input.TargetUrl == nil && input.ListenPort == nil && input.ServiceId == nil && input.ComponentName == nil &&
 			input.EndpointProtocol == nil && input.EndpointContainerPort == nil && input.Enabled == nil &&
 			input.HTTPSMode == nil && input.PEMContent == nil && input.RegenerateCert == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one Route field must be supplied")
 		}
 		route, err := c.deps.Route.UpdateRoute(ctx, c.actorUserId(), projectId, input.RouteId, routedto.RouteUpdateInput{
-			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix,
+			Name: input.Name, Protocol: input.Protocol, Domain: input.Domain, PathPrefix: input.PathPrefix, StripPrefix: input.StripPrefix,
 			TargetUrl: input.TargetUrl, ListenPort: input.ListenPort, ServiceId: input.ServiceId,
 			ComponentName: input.ComponentName, EndpointProtocol: input.EndpointProtocol,
 			EndpointContainerPort: input.EndpointContainerPort, Enabled: input.Enabled,

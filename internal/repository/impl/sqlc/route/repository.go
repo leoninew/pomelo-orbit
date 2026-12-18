@@ -128,7 +128,7 @@ func (r Repository) CreateRoute(ctx context.Context, route model.Route) error {
 	now := time.Now().UTC()
 	err := r.q(ctx).CreateRoute(ctx, routesqlc.CreateRouteParams{
 		Id: route.Id, ProjectId: dbmodel.NullString(route.ProjectId), Name: route.Name, Protocol: route.Protocol, Domain: route.Domain,
-		PathPrefix: route.PathPrefix, TargetUrl: route.TargetUrl, ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort),
+		PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl, ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort),
 		ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled),
 		HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled), CertPem: dbmodel.NullString(route.CertPEM),
 		CertKey: dbmodel.NullString(route.CertKey), CertType: route.CertType, AcmeChallenge: route.AcmeChallenge,
@@ -142,7 +142,7 @@ func (r Repository) CreateRoute(ctx context.Context, route model.Route) error {
 
 func (r Repository) UpdateRoute(ctx context.Context, projectId string, route model.Route) error {
 	err := r.q(ctx).UpdateRoute(ctx, routesqlc.UpdateRouteParams{
-		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, TargetUrl: route.TargetUrl,
+		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl,
 		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
 		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
@@ -156,7 +156,7 @@ func (r Repository) UpdateRoute(ctx context.Context, projectId string, route mod
 
 func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error) {
 	rows, err := r.q(ctx).UpdateRouteIfUnchanged(ctx, routesqlc.UpdateRouteIfUnchangedParams{
-		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, TargetUrl: route.TargetUrl,
+		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl,
 		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
 		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
@@ -199,6 +199,7 @@ func routeFromModel(row routesqlc.Route) model.Route {
 		Protocol:              row.Protocol,
 		Domain:                row.Domain,
 		PathPrefix:            row.PathPrefix,
+		StripPrefix:           row.StripPrefix,
 		TargetUrl:             row.TargetUrl,
 		ListenPort:            dbmodel.IntPtrFromNullInt64(row.ListenPort),
 		ServiceId:             dbmodel.StringPtr(row.ServiceId),

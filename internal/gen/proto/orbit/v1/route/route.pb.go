@@ -141,6 +141,7 @@ type RouteResp struct {
 	SyncStatus    string                       `protobuf:"bytes,23,opt,name=sync_status,json=syncStatus,proto3" json:"sync_status,omitempty"`
 	SyncedAt      *string                      `protobuf:"bytes,24,opt,name=synced_at,json=syncedAt,proto3,oneof" json:"synced_at,omitempty"`
 	CertSummary   *RouteCertificateSummaryResp `protobuf:"bytes,25,opt,name=cert_summary,json=certSummary,proto3,oneof" json:"cert_summary,omitempty"`
+	StripPrefix   bool                         `protobuf:"varint,26,opt,name=strip_prefix,json=stripPrefix,proto3" json:"strip_prefix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -350,6 +351,13 @@ func (x *RouteResp) GetCertSummary() *RouteCertificateSummaryResp {
 	return nil
 }
 
+func (x *RouteResp) GetStripPrefix() bool {
+	if x != nil {
+		return x.StripPrefix
+	}
+	return false
+}
+
 type RouteCreateReq struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Name                  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -365,6 +373,7 @@ type RouteCreateReq struct {
 	EndpointContainerPort *int32                 `protobuf:"varint,11,opt,name=endpoint_container_port,json=endpointContainerPort,proto3,oneof" json:"endpoint_container_port,omitempty"`
 	HttpsMode             *string                `protobuf:"bytes,12,opt,name=https_mode,json=httpsMode,proto3,oneof" json:"https_mode,omitempty"`
 	PemContent            *string                `protobuf:"bytes,13,opt,name=pem_content,json=pemContent,proto3,oneof" json:"pem_content,omitempty"`
+	StripPrefix           bool                   `protobuf:"varint,14,opt,name=strip_prefix,json=stripPrefix,proto3" json:"strip_prefix,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -490,6 +499,13 @@ func (x *RouteCreateReq) GetPemContent() string {
 	return ""
 }
 
+func (x *RouteCreateReq) GetStripPrefix() bool {
+	if x != nil {
+		return x.StripPrefix
+	}
+	return false
+}
+
 type RouteUpdateReq struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Name                  *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
@@ -506,6 +522,7 @@ type RouteUpdateReq struct {
 	HttpsMode             *string                `protobuf:"bytes,12,opt,name=https_mode,json=httpsMode,proto3,oneof" json:"https_mode,omitempty"`
 	PemContent            *string                `protobuf:"bytes,13,opt,name=pem_content,json=pemContent,proto3,oneof" json:"pem_content,omitempty"`
 	RegenerateCert        *bool                  `protobuf:"varint,14,opt,name=regenerate_cert,json=regenerateCert,proto3,oneof" json:"regenerate_cert,omitempty"`
+	StripPrefix           *bool                  `protobuf:"varint,15,opt,name=strip_prefix,json=stripPrefix,proto3,oneof" json:"strip_prefix,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -634,6 +651,13 @@ func (x *RouteUpdateReq) GetPemContent() string {
 func (x *RouteUpdateReq) GetRegenerateCert() bool {
 	if x != nil && x.RegenerateCert != nil {
 		return *x.RegenerateCert
+	}
+	return false
+}
+
+func (x *RouteUpdateReq) GetStripPrefix() bool {
+	if x != nil && x.StripPrefix != nil {
+		return *x.StripPrefix
 	}
 	return false
 }
@@ -1555,7 +1579,7 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"not_before\x18\x04 \x01(\tR\tnotBefore\x12\x1b\n" +
 	"\tnot_after\x18\x05 \x01(\tR\bnotAfter\x12\x18\n" +
 	"\aexpired\x18\x06 \x01(\bR\aexpired\x12%\n" +
-	"\x0ematches_domain\x18\a \x01(\bR\rmatchesDomain\"\xd7\b\n" +
+	"\x0ematches_domain\x18\a \x01(\bR\rmatchesDomain\"\xfa\b\n" +
 	"\tRouteResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -1589,7 +1613,8 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\vsync_status\x18\x17 \x01(\tR\n" +
 	"syncStatus\x12 \n" +
 	"\tsynced_at\x18\x18 \x01(\tH\x06R\bsyncedAt\x88\x01\x01\x12S\n" +
-	"\fcert_summary\x18\x19 \x01(\v2+.orbit.v1.route.RouteCertificateSummaryRespH\aR\vcertSummary\x88\x01\x01B\x0e\n" +
+	"\fcert_summary\x18\x19 \x01(\v2+.orbit.v1.route.RouteCertificateSummaryRespH\aR\vcertSummary\x88\x01\x01\x12!\n" +
+	"\fstrip_prefix\x18\x1a \x01(\bR\vstripPrefixB\x0e\n" +
 	"\f_listen_portB\r\n" +
 	"\v_service_idB\x11\n" +
 	"\x0f_component_nameB\x14\n" +
@@ -1598,7 +1623,7 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\r_service_codeB\f\n" +
 	"\n" +
 	"_synced_atB\x0f\n" +
-	"\r_cert_summary\"\xe4\x04\n" +
+	"\r_cert_summary\"\x87\x05\n" +
 	"\x0eRouteCreateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x12\x1f\n" +
@@ -1619,14 +1644,15 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\n" +
 	"https_mode\x18\f \x01(\tH\x05R\thttpsMode\x88\x01\x01\x12$\n" +
 	"\vpem_content\x18\r \x01(\tH\x06R\n" +
-	"pemContent\x88\x01\x01B\x0e\n" +
+	"pemContent\x88\x01\x01\x12!\n" +
+	"\fstrip_prefix\x18\x0e \x01(\bR\vstripPrefixB\x0e\n" +
 	"\f_listen_portB\r\n" +
 	"\v_service_idB\x11\n" +
 	"\x0f_component_nameB\x14\n" +
 	"\x12_endpoint_protocolB\x1a\n" +
 	"\x18_endpoint_container_portB\r\n" +
 	"\v_https_modeB\x0e\n" +
-	"\f_pem_content\"\x90\x06\n" +
+	"\f_pem_content\"\xc9\x06\n" +
 	"\x0eRouteUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1b\n" +
 	"\x06domain\x18\x02 \x01(\tH\x01R\x06domain\x88\x01\x01\x12$\n" +
@@ -1649,7 +1675,8 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"https_mode\x18\f \x01(\tH\vR\thttpsMode\x88\x01\x01\x12$\n" +
 	"\vpem_content\x18\r \x01(\tH\fR\n" +
 	"pemContent\x88\x01\x01\x12,\n" +
-	"\x0fregenerate_cert\x18\x0e \x01(\bH\rR\x0eregenerateCert\x88\x01\x01B\a\n" +
+	"\x0fregenerate_cert\x18\x0e \x01(\bH\rR\x0eregenerateCert\x88\x01\x01\x12&\n" +
+	"\fstrip_prefix\x18\x0f \x01(\bH\x0eR\vstripPrefix\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_domainB\x0e\n" +
 	"\f_path_prefixB\r\n" +
@@ -1664,7 +1691,8 @@ const file_orbit_v1_route_route_proto_rawDesc = "" +
 	"\x18_endpoint_container_portB\r\n" +
 	"\v_https_modeB\x0e\n" +
 	"\f_pem_contentB\x12\n" +
-	"\x10_regenerate_cert\"\x10\n" +
+	"\x10_regenerate_certB\x0f\n" +
+	"\r_strip_prefix\"\x10\n" +
 	"\x0eRouteEnableReq\"\x11\n" +
 	"\x0fRouteDisableReq\"\\\n" +
 	"\x13RouteSyncPreviewReq\x12\x19\n" +

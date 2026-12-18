@@ -42,6 +42,7 @@ type Route struct {
 	Protocol              string     `db:"protocol"`
 	Domain                string     `db:"domain"`
 	PathPrefix            string     `db:"path_prefix"`
+	StripPrefix           bool       `db:"strip_prefix"`
 	TargetUrl             string     `db:"target_url"`
 	ListenPort            *int       `db:"listen_port"`
 	ServiceId             *string    `db:"service_id"`
@@ -90,6 +91,7 @@ func RouteConfigHash(route Route) string {
 		Protocol              string  `json:"protocol"`
 		Domain                string  `json:"domain"`
 		PathPrefix            string  `json:"path_prefix"`
+		StripPrefix           bool    `json:"strip_prefix"`
 		TargetUrl             string  `json:"target_url"`
 		ListenPort            *int    `json:"listen_port"`
 		ServiceId             *string `json:"service_id"`
@@ -106,6 +108,7 @@ func RouteConfigHash(route Route) string {
 		Protocol:              route.Protocol,
 		Domain:                route.Domain,
 		PathPrefix:            route.PathPrefix,
+		StripPrefix:           route.StripPrefix,
 		TargetUrl:             targetUrl,
 		ListenPort:            route.ListenPort,
 		ServiceId:             route.ServiceId,
@@ -179,6 +182,11 @@ func HTTPRouteMatchRule(domain, pathPrefix string) string {
 		rule += " && PathPrefix(`" + pathPrefix + "`)"
 	}
 	return rule
+}
+
+// RouteStripPrefixMiddlewareName returns the Traefik HTTP middleware name for stripping a Route path prefix.
+func RouteStripPrefixMiddlewareName(routeCode string) string {
+	return GatewayRouteResourceName(routeCode) + "-strip-prefix"
 }
 
 // RouteCertResolver returns the Traefik ACME resolver name for the given challenge.

@@ -110,6 +110,7 @@ func (m *RouteManager) listRouters(ctx context.Context, projectId string, gatewa
 		Rule        string           `json:"rule"`
 		Service     string           `json:"service"`
 		Entrypoints []string         `json:"entryPoints"`
+		Middlewares []string         `json:"middlewares"`
 		TLS         *json.RawMessage `json:"tls"`
 	}
 	if err := json.Unmarshal([]byte(body), &routers); err != nil {
@@ -118,7 +119,47 @@ func (m *RouteManager) listRouters(ctx context.Context, projectId string, gatewa
 	items := make([]routeport.TraefikRouter, 0, len(routers))
 	for _, router := range routers {
 		tlsConfig := normalizeJSON(router.TLS)
-		items = append(items, routeport.TraefikRouter{Name: router.Name, Protocol: protocol, Provider: router.Provider, Status: router.Status, Rule: router.Rule, Service: router.Service, Entrypoints: append([]string(nil), router.Entrypoints...), TLS: tlsConfig != "", TLSConfig: tlsConfig})
+		items = append(items, routeport.TraefikRouter{
+			Name: router.Name, Protocol: protocol, Provider: router.Provider, Status: router.Status,
+			Rule: router.Rule, Service: router.Service,
+			Entrypoints: append([]string(nil), router.Entrypoints...),
+			Middlewares: append([]string(nil), router.Middlewares...),
+			TLS:         tlsConfig != "", TLSConfig: tlsConfig,
+		})
+	}
+	return items, nil
+}
+
+func (m *RouteManager) ListHTTPMiddlewares(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]routeport.TraefikHTTPMiddleware, error) {
+	body, err := m.get(ctx, projectId, gateway, "/api/http/middlewares")
+	if err != nil {
+		return nil, err
+	}
+	var middlewares []struct {
+		Name        string `json:"name"`
+		Provider    string `json:"provider"`
+		Status      string `json:"status"`
+		Type        string `json:"type"`
+		StripPrefix *struct {
+			Prefixes []string `json:"prefixes"`
+		} `json:"stripPrefix"`
+	}
+	if err := json.Unmarshal([]byte(body), &middlewares); err != nil {
+		return nil, fmt.Errorf("decode traefik middlewares: %w", err)
+	}
+	items := make([]routeport.TraefikHTTPMiddleware, 0, len(middlewares))
+	for _, mw := range middlewares {
+		var prefixes []string
+		if mw.StripPrefix != nil {
+			prefixes = append([]string(nil), mw.StripPrefix.Prefixes...)
+		}
+		items = append(items, routeport.TraefikHTTPMiddleware{
+			Name:                mw.Name,
+			Provider:            mw.Provider,
+			Status:              mw.Status,
+			Type:                mw.Type,
+			StripPrefixPrefixes: prefixes,
+		})
 	}
 	return items, nil
 }
@@ -269,6 +310,7 @@ func normalizeJSON(raw *json.RawMessage) string {
 func buildRouteSnapshot(routes []model.Route) map[string]any {
 	httpRouters := map[string]any{}
 	httpServices := map[string]any{}
+	httpMiddlewares := map[string]any{}
 	tcpRouters := map[string]any{}
 	tcpServices := map[string]any{}
 	tlsCertificates := make([]map[string]string, 0)
@@ -313,6 +355,15 @@ func buildRouteSnapshot(routes []model.Route) map[string]any {
 			"rule":    rule,
 			"service": serviceName,
 		}
+		if route.StripPrefix && route.PathPrefix != "/" && route.PathPrefix != "" {
+			middlewareName := model.RouteStripPrefixMiddlewareName(route.Name)
+			router["middlewares"] = []string{middlewareName}
+			httpMiddlewares[middlewareName] = map[string]any{
+				"stripPrefix": map[string]any{
+					"prefixes": []string{route.PathPrefix},
+				},
+			}
+		}
 		if route.HTTPSEnabled {
 			router["entryPoints"] = []string{"websecure"}
 			if route.CertType == "letsencrypt" {
@@ -332,7 +383,11 @@ func buildRouteSnapshot(routes []model.Route) map[string]any {
 	}
 	config := map[string]any{}
 	if len(httpRouters) != 0 {
-		config["http"] = map[string]any{"routers": httpRouters, "services": httpServices}
+		httpConfig := map[string]any{"routers": httpRouters, "services": httpServices}
+		if len(httpMiddlewares) != 0 {
+			httpConfig["middlewares"] = httpMiddlewares
+		}
+		config["http"] = httpConfig
 	}
 	if len(tcpRouters) != 0 {
 		config["tcp"] = map[string]any{"routers": tcpRouters, "services": tcpServices}

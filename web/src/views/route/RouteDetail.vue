@@ -98,6 +98,18 @@
             <dt>{{ t('route.fields.pathPrefix') }}</dt>
             <dd>{{ routeData.path_prefix }}</dd>
           </div>
+          <div v-if="routeData.protocol === 'http'">
+            <dt>{{ t('route.fields.stripPrefix') }}</dt>
+            <dd>
+              <AppBadge variant="status" :tone="routeData.strip_prefix ? 'info' : 'default'">
+                {{
+                  routeData.strip_prefix
+                    ? t('route.stripPrefixState.enabled')
+                    : t('route.stripPrefixState.disabled')
+                }}
+              </AppBadge>
+            </dd>
+          </div>
           <div v-if="routeData.protocol === 'tcp'">
             <dt>{{ t('route.fields.listenPort') }}</dt>
             <dd>{{ routeData.listen_port }}</dd>

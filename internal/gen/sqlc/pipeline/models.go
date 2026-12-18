@@ -462,6 +462,7 @@ type Route struct {
 	ProjectId             sql.NullString `db:"project_id"`
 	SyncedConfigHash      string         `db:"synced_config_hash"`
 	SyncedAt              sql.NullTime   `db:"synced_at"`
+	StripPrefix           bool           `db:"strip_prefix"`
 }
 
 type Service struct {

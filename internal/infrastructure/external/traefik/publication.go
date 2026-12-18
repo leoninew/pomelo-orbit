@@ -740,7 +740,13 @@ type dynamicRouter struct {
 	Rule        string         `yaml:"rule"`
 	Service     string         `yaml:"service"`
 	EntryPoints []string       `yaml:"entryPoints"`
+	Middlewares []string       `yaml:"middlewares,omitempty"`
 	TLS         map[string]any `yaml:"tls"`
+}
+type dynamicMiddleware struct {
+	StripPrefix *struct {
+		Prefixes []string `yaml:"prefixes"`
+	} `yaml:"stripPrefix,omitempty"`
 }
 type dynamicService struct {
 	LoadBalancer struct {
@@ -751,8 +757,9 @@ type dynamicService struct {
 	} `yaml:"loadBalancer"`
 }
 type dynamicProtocol struct {
-	Routers  map[string]dynamicRouter  `yaml:"routers"`
-	Services map[string]dynamicService `yaml:"services"`
+	Routers     map[string]dynamicRouter     `yaml:"routers"`
+	Services    map[string]dynamicService    `yaml:"services"`
+	Middlewares map[string]dynamicMiddleware `yaml:"middlewares,omitempty"`
 }
 type dynamicConfiguration struct {
 	HTTP dynamicProtocol `yaml:"http"`
@@ -789,6 +796,7 @@ func (m *RouteManager) queryConfiguration(ctx context.Context, projectId string,
 	}
 	var routers []routeport.TraefikRouter
 	var services []routeport.TraefikService
+	var middlewares []routeport.TraefikHTTPMiddleware
 	for _, protocol := range []string{"http", "tcp"} {
 		if !protocols[protocol] {
 			continue
@@ -804,7 +812,14 @@ func (m *RouteManager) queryConfiguration(ctx context.Context, projectId string,
 		routers = append(routers, observedRouters...)
 		services = append(services, observedServices...)
 	}
-	return matchesConfiguration(expected, absent, routers, services), nil
+	if len(expected.HTTP.Middlewares) > 0 {
+		observedMiddlewares, err := m.ListHTTPMiddlewares(ctx, projectId, gateway)
+		if err != nil {
+			return false, err
+		}
+		middlewares = observedMiddlewares
+	}
+	return matchesConfigurationWithMiddlewares(expected, absent, routers, services, middlewares), nil
 }
 
 func (m *RouteManager) checkConfiguration(ctx context.Context, projectId string, gateway model.GatewayConfig, body []byte, protocol string, absent ...routeResource) (matched bool, resultErr error) {
@@ -852,6 +867,10 @@ func (m *RouteManager) waitConfiguration(ctx context.Context, projectId string, 
 }
 
 func matchesConfiguration(expected dynamicConfiguration, absent []routeResource, routers []routeport.TraefikRouter, services []routeport.TraefikService) bool {
+	return matchesConfigurationWithMiddlewares(expected, absent, routers, services, nil)
+}
+
+func matchesConfigurationWithMiddlewares(expected dynamicConfiguration, absent []routeResource, routers []routeport.TraefikRouter, services []routeport.TraefikService, middlewares []routeport.TraefikHTTPMiddleware) bool {
 	for _, resource := range absent {
 		routerName := model.GatewayRouteResourceName(resource.code) + "-route@file"
 		serviceName := model.GatewayRouteResourceName(resource.code) + "-service@file"
@@ -869,6 +888,7 @@ func matchesConfiguration(expected dynamicConfiguration, absent []routeResource,
 	for protocol, config := range map[string]dynamicProtocol{"http": expected.HTTP, "tcp": expected.TCP} {
 		for name, desired := range config.Routers {
 			found := false
+			desiredMws := normalizeTraefikNames(desired.Middlewares)
 			for _, router := range routers {
 				var tlsConfig map[string]any
 				if router.TLSConfig != "" {
@@ -877,7 +897,7 @@ func matchesConfiguration(expected dynamicConfiguration, absent []routeResource,
 				if tlsConfig["options"] == "default" && desired.TLS["options"] == nil {
 					delete(tlsConfig, "options")
 				}
-				if router.Protocol == protocol && router.Provider == "file" && router.Name == name+"@file" && router.Status == "enabled" && router.Rule == desired.Rule && strings.TrimSuffix(router.Service, "@file") == desired.Service && reflect.DeepEqual(router.Entrypoints, desired.EntryPoints) && reflect.DeepEqual(tlsConfig, desired.TLS) {
+				if router.Protocol == protocol && router.Provider == "file" && router.Name == name+"@file" && router.Status == "enabled" && router.Rule == desired.Rule && strings.TrimSuffix(router.Service, "@file") == desired.Service && reflect.DeepEqual(router.Entrypoints, desired.EntryPoints) && reflect.DeepEqual(normalizeTraefikNames(router.Middlewares), desiredMws) && reflect.DeepEqual(tlsConfig, desired.TLS) {
 					found = true
 				}
 			}
@@ -905,7 +925,44 @@ func matchesConfiguration(expected dynamicConfiguration, absent []routeResource,
 			}
 		}
 	}
+	for name, desired := range expected.HTTP.Middlewares {
+		found := false
+		for _, mw := range middlewares {
+			if mw.Provider != "file" || mw.Name != name+"@file" || mw.Status != "enabled" {
+				continue
+			}
+			if desired.StripPrefix != nil && !reflect.DeepEqual(normalizeTraefikValues(mw.StripPrefixPrefixes), normalizeTraefikValues(desired.StripPrefix.Prefixes)) {
+				continue
+			}
+			found = true
+		}
+		if !found {
+			return false
+		}
+	}
 	return true
+}
+
+func normalizeTraefikNames(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if trimmed := strings.TrimSuffix(strings.TrimSpace(value), "@file"); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func normalizeTraefikValues(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	out := make([]string, len(values))
+	copy(out, values)
+	return out
 }
 
 func gatewayLocation(gateway model.GatewayConfig) deploymentport.ServiceLocation {

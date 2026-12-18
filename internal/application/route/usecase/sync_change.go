@@ -178,6 +178,9 @@ func plannedRouteRule(route model.Route) *routedto.RouteSyncRule {
 		protocol = "https"
 	}
 	match := model.HTTPRouteMatchRule(route.Domain, route.PathPrefix)
+	if route.StripPrefix {
+		match += " [stripPrefix]"
+	}
 	target := route.TargetUrl
 	if route.TargetAddress != "" && route.TargetPort > 0 {
 		target = "http://" + net.JoinHostPort(route.TargetAddress, strconv.Itoa(route.TargetPort))

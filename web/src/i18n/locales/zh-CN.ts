@@ -1397,6 +1397,7 @@ export default {
       name: '编码',
       domain: '域名',
       pathPrefix: '路径前缀',
+      stripPrefix: '剥离路径前缀',
       targetUrl: '目标地址',
       targetService: '目标服务',
       targetAddress: '目标端点/地址',
@@ -1425,9 +1426,15 @@ export default {
       enabled: '启用',
       disabled: '停用',
     },
+    stripPrefixState: {
+      enabled: '已开启',
+      disabled: '未开启',
+    },
     hints: {
       name: '小写字母开头，1 到 32 位，可含数字和连字符',
       pathPrefix: '匹配以该前缀开头的请求路径，默认 /',
+      stripPrefix:
+        '仅当路径前缀不为 / 时可启用；转发到上游前去掉匹配的路径前缀（如 /ws/foo 转发为 /foo），适合仅监听根路径的 API 或 WebSocket 服务',
       targetUrl: '格式：http[s]://host[:port]，例如 http://127.0.0.1:8080 或 https://example.com',
       letsEncryptPublicDomain: "Let's Encrypt 仅支持公网可解析域名",
       manualDomainChanged: '域名已变更，若不上传新 PEM 文件将继续沿用原证书；请确认证书覆盖新域名',

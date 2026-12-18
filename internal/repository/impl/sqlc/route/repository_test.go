@@ -93,6 +93,26 @@ func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 	if secondPage.Total != 2 || len(secondPage.Items) != 1 || secondPage.Items[0].Id != "route-1" {
 		t.Fatalf("second page = %+v, want route-1", secondPage)
 	}
+
+	if err := repository.CreateRoute(ctx, model.Route{
+		Id: "route-strip", ProjectId: stringPtr(projectId), Name: "strip", Protocol: "http",
+		Domain: "strip.example.test", PathPrefix: "/v1", StripPrefix: true,
+		TargetUrl: "http://strip.example.test", Enabled: true, CertType: "manual", AcmeChallenge: "http",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := repository.Route(ctx, projectId, "route-strip")
+	if err != nil || !loaded.StripPrefix {
+		t.Fatalf("loaded strip_prefix route = %+v err=%v", loaded, err)
+	}
+	loaded.StripPrefix = false
+	if err := repository.UpdateRoute(ctx, projectId, loaded); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := repository.RouteView(ctx, projectId, "route-strip")
+	if err != nil || updated.StripPrefix {
+		t.Fatalf("updated strip_prefix route = %+v err=%v", updated, err)
+	}
 }
 
 func stringPtr(value string) *string {

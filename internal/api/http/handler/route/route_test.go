@@ -78,30 +78,31 @@ func TestRouteMappersCoverUnifiedFieldsAndStatusCheck(t *testing.T) {
 	httpsMode := "manual"
 	pemContent := "PEM"
 	regen := true
+	stripPrefix := false
 	createInput := routeCreateInput(&routev1.RouteCreateReq{
-		Name: "api", Protocol: "http", Domain: "api.example.com", PathPrefix: "/", TargetUrl: "http://app:8080",
+		Name: "api", Protocol: "http", Domain: "api.example.com", PathPrefix: "/v1", StripPrefix: true, TargetUrl: "http://app:8080",
 		HttpsMode: &httpsMode, PemContent: &pemContent,
 	})
-	if createInput.HTTPSMode != httpsMode || createInput.PEMContent != pemContent {
+	if !createInput.StripPrefix || createInput.HTTPSMode != httpsMode || createInput.PEMContent != pemContent {
 		t.Fatalf("routeCreateInput = %+v", createInput)
 	}
 	updateInput := routeUpdateInput(&routev1.RouteUpdateReq{
-		HttpsMode: &httpsMode, PemContent: &pemContent, RegenerateCert: &regen,
+		HttpsMode: &httpsMode, PemContent: &pemContent, RegenerateCert: &regen, StripPrefix: &stripPrefix,
 	})
-	if updateInput.HTTPSMode == nil || *updateInput.HTTPSMode != httpsMode || updateInput.PEMContent == nil || *updateInput.PEMContent != pemContent || updateInput.RegenerateCert == nil || !*updateInput.RegenerateCert {
+	if updateInput.StripPrefix == nil || *updateInput.StripPrefix || updateInput.HTTPSMode == nil || *updateInput.HTTPSMode != httpsMode || updateInput.PEMContent == nil || *updateInput.PEMContent != pemContent || updateInput.RegenerateCert == nil || !*updateInput.RegenerateCert {
 		t.Fatalf("routeUpdateInput = %+v", updateInput)
 	}
 
 	syncedAt := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	resp := routeResponse(model.RouteView{
-		Route:      model.Route{Id: "r-1", SyncedAt: &syncedAt},
+		Route:      model.Route{Id: "r-1", StripPrefix: true, SyncedAt: &syncedAt},
 		SyncStatus: model.RouteSyncStatusSynced,
 		CertSummary: &model.RouteCertificateSummary{
 			Subject: "CN=api.example.com", DNSNames: []string{"api.example.com"}, Issuer: "CN=CA",
 			NotBefore: syncedAt.Add(-time.Hour), NotAfter: syncedAt.Add(time.Hour), MatchesDomain: true,
 		},
 	})
-	if resp.SyncStatus != model.RouteSyncStatusSynced || resp.GetSyncedAt() == "" || resp.CertSummary == nil || !resp.CertSummary.MatchesDomain {
+	if !resp.StripPrefix || resp.SyncStatus != model.RouteSyncStatusSynced || resp.GetSyncedAt() == "" || resp.CertSummary == nil || !resp.CertSummary.MatchesDomain {
 		t.Fatalf("routeResponse = %+v", &resp)
 	}
 

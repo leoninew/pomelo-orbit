@@ -94,6 +94,7 @@ type recordingTraefikClient struct {
 	queries            int
 	routers            []routeport.TraefikRouter
 	services           []routeport.TraefikService
+	middlewares        []routeport.TraefikHTTPMiddleware
 	err                error
 	unavailableMessage string
 }
@@ -112,6 +113,14 @@ func (c *recordingTraefikClient) ListServices(_ context.Context, _ string, _ mod
 		return nil, c.err
 	}
 	return c.services, nil
+}
+
+func (c *recordingTraefikClient) ListHTTPMiddlewares(_ context.Context, _ string, _ model.GatewayConfig) ([]routeport.TraefikHTTPMiddleware, error) {
+	c.queries++
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.middlewares, nil
 }
 
 func (c *recordingTraefikClient) TraefikUnavailableMessage(err error) (string, bool) {

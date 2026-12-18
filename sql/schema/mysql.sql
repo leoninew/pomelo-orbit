@@ -730,7 +730,8 @@ CREATE TABLE IF NOT EXISTS route (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     project_id TEXT REFERENCES project(id),
     synced_config_hash VARCHAR(64) NOT NULL DEFAULT '',
-    synced_at DATETIME NULL
+    synced_at DATETIME NULL,
+    strip_prefix BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS deployment_dialogue_conversation (

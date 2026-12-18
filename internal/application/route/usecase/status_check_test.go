@@ -153,5 +153,88 @@ func TestCheckRouteStatusReturnsUnavailableWhenTraefikFails(t *testing.T) {
 	}
 }
 
+func TestCheckRouteStatusVerifiesStripPrefixMiddlewares(t *testing.T) {
+	service, _, client, facts := newRouteRuleService()
+	projectId := routeTestProjectId
+	facts.routes = map[string]model.Route{
+		"strip-ok": {
+			Id: "strip-ok", ProjectId: &projectId, Name: "strip-ok", Protocol: "http",
+			Domain: "ok.example.test", PathPrefix: "/v1", StripPrefix: true,
+			TargetUrl: "http://app:8080", Enabled: true, CertType: certTypeManual, AcmeChallenge: acmeChallengeHTTP,
+		},
+		"strip-prefix-drift": {
+			Id: "strip-prefix-drift", ProjectId: &projectId, Name: "strip-prefix-drift", Protocol: "http",
+			Domain: "drift.example.test", PathPrefix: "/v2", StripPrefix: true,
+			TargetUrl: "http://app:8080", Enabled: true, CertType: certTypeManual, AcmeChallenge: acmeChallengeHTTP,
+		},
+		"strip-off-residual": {
+			Id: "strip-off-residual", ProjectId: &projectId, Name: "strip-off-residual", Protocol: "http",
+			Domain: "off.example.test", PathPrefix: "/v3", StripPrefix: false,
+			TargetUrl: "http://app:8080", Enabled: true, CertType: certTypeManual, AcmeChallenge: acmeChallengeHTTP,
+		},
+		"plain-empty-mws": {
+			Id: "plain-empty-mws", ProjectId: &projectId, Name: "plain-empty-mws", Protocol: "http",
+			Domain: "plain.example.test", PathPrefix: "/plain", StripPrefix: false,
+			TargetUrl: "http://app:8080", Enabled: true, CertType: certTypeManual, AcmeChallenge: acmeChallengeHTTP,
+		},
+	}
+
+	client.routers = []routeport.TraefikRouter{
+		{
+			Name: "route-strip-ok-route@file", Provider: "file", Protocol: "http", Status: "enabled",
+			Rule: "Host(`ok.example.test`) && PathPrefix(`/v1`)", Service: "route-strip-ok-service@file",
+			Entrypoints: []string{"web"}, Middlewares: []string{"route-strip-ok-strip-prefix@file"},
+		},
+		{
+			Name: "route-strip-prefix-drift-route@file", Provider: "file", Protocol: "http", Status: "enabled",
+			Rule: "Host(`drift.example.test`) && PathPrefix(`/v2`)", Service: "route-strip-prefix-drift-service@file",
+			Entrypoints: []string{"web"}, Middlewares: []string{"route-strip-prefix-drift-strip-prefix@file"},
+		},
+		{
+			Name: "route-strip-off-residual-route@file", Provider: "file", Protocol: "http", Status: "enabled",
+			Rule: "Host(`off.example.test`) && PathPrefix(`/v3`)", Service: "route-strip-off-residual-service@file",
+			Entrypoints: []string{"web"}, Middlewares: []string{"route-strip-off-residual-strip-prefix@file"},
+		},
+		{
+			Name: "route-plain-empty-mws-route@file", Provider: "file", Protocol: "http", Status: "enabled",
+			Rule: "Host(`plain.example.test`) && PathPrefix(`/plain`)", Service: "route-plain-empty-mws-service@file",
+			Entrypoints: []string{"web"}, Middlewares: []string{},
+		},
+	}
+	client.services = []routeport.TraefikService{
+		{Name: "route-strip-ok-service@file", Provider: "file", Protocol: "http", Status: "enabled", Servers: []string{"http://app:8080"}},
+		{Name: "route-strip-prefix-drift-service@file", Provider: "file", Protocol: "http", Status: "enabled", Servers: []string{"http://app:8080"}},
+		{Name: "route-strip-off-residual-service@file", Provider: "file", Protocol: "http", Status: "enabled", Servers: []string{"http://app:8080"}},
+		{Name: "route-plain-empty-mws-service@file", Provider: "file", Protocol: "http", Status: "enabled", Servers: []string{"http://app:8080"}},
+	}
+	client.middlewares = []routeport.TraefikHTTPMiddleware{
+		{Name: "route-strip-ok-strip-prefix@file", Provider: "file", Status: "enabled", Type: "stripprefix", StripPrefixPrefixes: []string{"/v1"}},
+		{Name: "route-strip-prefix-drift-strip-prefix@file", Provider: "file", Status: "enabled", Type: "stripprefix", StripPrefixPrefixes: []string{"/v1"}},
+	}
+
+	result, err := service.CheckRouteStatus(t.Context(), routeTestUserId, routeTestProjectId)
+	if err != nil {
+		t.Fatalf("CheckRouteStatus error = %v", err)
+	}
+	if client.queries != 3 {
+		t.Fatalf("expected 3 API queries (routers + services + middlewares), got %d", client.queries)
+	}
+	byName := make(map[string]string, len(result.Items))
+	for _, item := range result.Items {
+		byName[item.RouteName] = item.RuntimeStatus
+	}
+	want := map[string]string{
+		"strip-ok":           routeRuntimeConsistent,
+		"strip-prefix-drift": routeRuntimeDrifted,
+		"strip-off-residual": routeRuntimeDrifted,
+		"plain-empty-mws":    routeRuntimeConsistent,
+	}
+	for name, status := range want {
+		if byName[name] != status {
+			t.Fatalf("%s runtime_status = %q, want %q", name, byName[name], status)
+		}
+	}
+}
+
 func strPtr(v string) *string { return &v }
 func numPtr(v int) *int       { return &v }

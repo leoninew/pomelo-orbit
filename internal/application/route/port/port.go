@@ -66,8 +66,17 @@ type TraefikRouter struct {
 	Rule        string
 	Service     string
 	Entrypoints []string
+	Middlewares []string
 	TLS         bool
 	TLSConfig   string
+}
+
+type TraefikHTTPMiddleware struct {
+	Name                string
+	Provider            string
+	Status              string
+	Type                string
+	StripPrefixPrefixes []string
 }
 
 type TraefikService struct {
@@ -81,6 +90,7 @@ type TraefikService struct {
 type TraefikRouterClient interface {
 	ListRouters(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]TraefikRouter, error)
 	ListServices(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]TraefikService, error)
+	ListHTTPMiddlewares(ctx context.Context, projectId string, gateway model.GatewayConfig) ([]TraefikHTTPMiddleware, error)
 	// TraefikUnavailableMessage reports the safe access context for a failed
 	// Traefik REST request. Other errors, including configuration and response
 	// decoding failures, must return ok=false.

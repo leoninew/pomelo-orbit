@@ -17,6 +17,8 @@
 
 配置优先级见[系统配置](../operations/configuration.md)，身份范围见[访问令牌](../guides/access-tokens.md)。更新配置后建立新 MCP 进程。
 
+工具调用前校验 PAT 时，令牌无效、过期或账号已禁用返回 `unauthorized`；本地进程访问实例数据库失败返回 `service_unavailable`（不暴露底层连接串，先排查数据库连通性与配置根目录，无需盲目轮换令牌）；其余异常返回 `internal_error`，详见[故障定位](../operations/troubleshooting.md)。
+
 此入口使用 stdio，不提供 HTTP MCP URL。标准输出只传协议，诊断写标准错误或日志文件。省略 `mcp` 子命令会启动默认服务入口。
 
 ## 先确认项目
@@ -67,8 +69,8 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | 跨项目复制 | `orbit_copy_service` 接收源 `service_id`、`target_project_id`、`copy_all_versions`、目标 `deployment_directory` 和 `environment_target_revision` |
 | 服务状态核对 | 先用 `orbit_preview_service_status_check` 读取观测差异，再用返回的 `token` 与选中的 `service_id` 调用 `orbit_confirm_service_status_check` |
 | 部署记录 | `orbit_list_deployments` 支持分页以及应用、状态、搜索与日期过滤，`orbit_cancel_deployment` 接收活动操作的 `deployment_id` |
-| 路由、证书与发布 | `orbit_create_route` 与 `orbit_update_route` 统一管理规则、启用状态及 HTTPS/证书配置（`https_mode` 支持 `http`/`letsencrypt_http`/`letsencrypt_dns`/`mkcert`/`manual`，`manual` 需传 `pem_content`，`mkcert` 更新支持 `regenerate_cert`）。`orbit_list_routes` / `orbit_get_route` 返回 `sync_status`、`synced_at` 与 `cert_summary`（不返回私钥或 PEM 原文）。`orbit_enable_route` / `orbit_disable_route` 立即落库期望状态，`orbit_delete_route` 删除已禁用路由；同步仅支持单条操作：`orbit_preview_route_sync` 互斥接收 `route_id`（发布或撤下现有路由）或 `orphan_route_name`（预览清理状态检查发现的已删除 Orbit 孤儿发布），返回单条 `item` 与 `external_file_changed`，再将其 `route_id`、`business_hash` 与 `publication_hash` 传给 `orbit_confirm_route_sync`（支持 `force_overwrite`）完成提交 |
-| Traefik 与状态检查 | `orbit_check_route_status` 通过单次 Traefik API 拉取 `@file` 资源并与数据库期望配置批量比对；`orbit_list_traefik_routes` 查询运行中的路由器；`orbit_get_traefik_route_config` 读取网关面板域名、HTTPS 状态及 `http01_available`/`dns01_available`/`acme_challenge_hint` |
+| 路由、证书与发布 | `orbit_create_route` 与 `orbit_update_route` 统一管理规则、启用状态及 HTTPS/证书配置（`https_mode` 支持 `http`/`letsencrypt_http`/`letsencrypt_dns`/`mkcert`/`manual`，`manual` 需传 `pem_content`，`mkcert` 更新支持 `regenerate_cert`）；HTTP 路由支持可选 `strip_prefix`（仅 `path_prefix` 不为 `/` 时可开启；编辑将 `path_prefix` 改回 `/` 或切换协议为 `tcp` 时须显式传 `strip_prefix=false`）。`orbit_list_routes` / `orbit_get_route` 返回 `strip_prefix`、`sync_status`、`synced_at` 与 `cert_summary`（不返回私钥或 PEM 原文）。`orbit_enable_route` / `orbit_disable_route` 立即落库期望状态，`orbit_delete_route` 删除已禁用路由；同步仅支持单条操作：`orbit_preview_route_sync` 互斥接收 `route_id`（发布或撤下现有路由）或 `orphan_route_name`（预览清理状态检查发现的已删除 Orbit 孤儿发布），返回单条 `item` 与 `external_file_changed`，再将其 `route_id`、`business_hash` 与 `publication_hash` 传给 `orbit_confirm_route_sync`（支持 `force_overwrite`）完成提交 |
+| Traefik 与状态检查 | `orbit_check_route_status` 通过单次 Traefik API 拉取 `@file` 资源并与数据库期望配置批量比对（含 `strip_prefix` 对应的 `stripPrefix` 中间件及前缀校验）；`orbit_list_traefik_routes` 查询运行中的路由器；`orbit_get_traefik_route_config` 读取网关面板域名、HTTPS 状态及 `http01_available`/`dns01_available`/`acme_challenge_hint` |
 
 ## CI 配置与运行结果
 

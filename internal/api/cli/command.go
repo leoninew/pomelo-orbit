@@ -10,10 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/spf13/cobra"
 )
 
@@ -33,11 +35,25 @@ type ForwardApplication interface {
 	Run(context.Context, string, environmentdto.ForwardInput, func(environmentdto.ForwardSpec) error) error
 }
 
+type DNSService interface {
+	ListZones(context.Context, string, string) ([]dnsdto.Zone, error)
+	ListRecords(context.Context, string, string, string, []string, string, int, int) (repository.Page[dnsdto.Record], error)
+	CreateRecord(context.Context, string, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
+	UpdateRecord(context.Context, string, string, string, string, dnsdto.UpdateRecordInput) (dnsdto.Record, error)
+	DeleteRecord(context.Context, string, string, string, string) error
+}
+
+type ProjectResolver interface {
+	ProjectIdByCode(context.Context, string) (string, error)
+}
+
 type Services struct {
 	ActorId        string
 	Access         EnvironmentAccess
 	Command        CommandExecutor
 	Forward        ForwardApplication
+	DNS            DNSService
+	Projects       ProjectResolver
 	Terminal       *environmentsvc.TerminalService
 	TerminalRunner environmentport.TerminalRunner
 }
@@ -64,7 +80,7 @@ func (e *ExitError) Unwrap() error { return e.Err }
 func NewCommand(deps Dependencies) *cobra.Command {
 	command := &cobra.Command{Use: "cli", Short: "Local operations using Orbit configuration and business services", SilenceUsage: true, SilenceErrors: true}
 	env := &cobra.Command{Use: "env", Short: "Manage stored environment accesses and remote SSH environments"}
-	command.AddCommand(env)
+	command.AddCommand(env, dnsCommand(deps))
 	env.AddCommand(listCommand(deps), accessCommand(deps), execCommand(deps), sshCommand(deps), forwardCommand(deps))
 	return command
 }

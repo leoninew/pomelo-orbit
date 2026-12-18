@@ -1,6 +1,6 @@
 # DNS 解析
 
-“DNS 解析”页面直接调用 Cloudflare，管理 A 和 CNAME 记录。它使用当前环境[网关](./gateway.md)保存的 DNS API Token，网关容器无需运行。
+“DNS 解析”页面（以及本地 [`pomelo-orbit cli dns`](../reference/cli.md#管理-cloudflare-dns) 与 [MCP](../reference/mcp.md)）直接调用 Cloudflare，管理 A 和 CNAME 记录。它使用当前环境[网关](./gateway.md)保存的 DNS API Token，网关容器无需运行。
 
 ## 准备 Token
 

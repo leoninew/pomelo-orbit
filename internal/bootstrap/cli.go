@@ -2,17 +2,23 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 
 	deliverycli "github.com/leoninew/pomelo-orbit/internal/api/cli"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
+	dnssvc "github.com/leoninew/pomelo-orbit/internal/application/dns/usecase"
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/external/cloudflare"
 	environmentrunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/environment"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/forwardprocess"
 	sshrunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/ssh"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 // LocalForwardProcesses has no database or PAT dependency. Its directory uses
@@ -54,8 +60,29 @@ func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProce
 	access := environmentsvc.NewAccessService(environments, stores.project, terminal)
 	runtime := sshrunner.NewRuntime()
 	return deliverycli.Services{ActorId: actor.User.Id, Access: access, Terminal: terminal, TerminalRunner: runtime,
-		Command: environmentsvc.NewCommandService(access, sshrunner.NewCommandRunner()),
-		Forward: environmentsvc.NewForwardService(access, runtime, processes)}, closeDatabase, nil
+		Command:  environmentsvc.NewCommandService(access, sshrunner.NewCommandRunner()),
+		Forward:  environmentsvc.NewForwardService(access, runtime, processes),
+		DNS:      dnssvc.New(stores.project, stores.gateway, cloudflare.New()),
+		Projects: cliProjectResolver{projects: stores.project}}, closeDatabase, nil
+}
+
+type cliProjectResolver struct {
+	projects repository.ProjectStore
+}
+
+func (r cliProjectResolver) ProjectIdByCode(ctx context.Context, code string) (string, error) {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return "", apperror.New(apperror.KindValidation, "project_code is required")
+	}
+	project, err := r.projects.ProjectByCode(ctx, code)
+	if errors.Is(err, repository.ErrNotFound) {
+		return "", apperror.New(apperror.KindNotFound, "Project not found")
+	}
+	if err != nil {
+		return "", apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
+	}
+	return project.Id, nil
 }
 
 func (a App) RunCLIForward(ctx context.Context, port int, runId string) error {

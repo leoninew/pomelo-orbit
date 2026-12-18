@@ -1,6 +1,6 @@
-# 环境 CLI
+# 环境与运维 CLI
 
-环境 CLI 提供环境接入列表与节点启用、SSH 环境列表、远程命令、交互 SSH 和本地端口转发。它使用与实例匹配的程序和配置，[配置根目录与认证方式](./mcp.md#配置客户端)与本地 MCP 相同，当前节点按 `orbit.node_id`（默认规范化宿主机名）解析。
+本地 CLI 提供环境管理（`cli env`）与 Cloudflare DNS 管理（`cli dns`）。它使用与实例匹配的程序和配置，[配置根目录与认证方式](./mcp.md#配置客户端)与本地 MCP 相同，当前节点按 `orbit.node_id`（默认规范化宿主机名）解析。
 
 下面命令从本地 Bash 发起。在实例配置根目录运行，`pomelo-orbit` 表示已准备的程序；秘密通过可信环境注入。
 
@@ -72,3 +72,24 @@ pomelo-orbit cli env forward stop -p 15432
 格式为 `LOCAL:REMOTE`，端口范围 1–65535；`--access` 可选指定 SSH 接入（ID 或名称），省略时使用当前节点已启用的 SSH 接入。远端连接 SSH 主机的回环端口，本地只监听回环地址。
 
 启动会派生后台进程。使用相同 OS 用户、配置根目录运行 `status` / `stop`，本地记录在 `data/cli/forward/` 的用户隔离目录。管理命令不打开业务数据库或校验 PAT；PAT 撤销也不能代替停止转发。
+
+## 管理 Cloudflare DNS
+
+`cli dns` 通过当前项目环境[网关](../guides/gateway.md)保存的 Cloudflare DNS API Token 管理 Zone 与记录，不启动 WebAPI、Worker 或数据库迁移。`--project` 使用**精确项目编码**；成员权限与参数校验与 Web / MCP 同源。
+
+```bash
+pomelo-orbit cli dns --help
+pomelo-orbit cli dns zones --project demo --json
+pomelo-orbit cli dns records list --project demo --zone <ZONE_ID> --type A,CNAME --search api --page 1 --per-page 50 --json
+pomelo-orbit cli dns records create --project demo --zone <ZONE_ID> --name api.example.test --type A --content 203.0.113.10 --ttl 1 --proxied=false --json
+pomelo-orbit cli dns records update --project demo --zone <ZONE_ID> --record <RECORD_ID> --content 203.0.113.20 --ttl 1 --proxied=false --json
+pomelo-orbit cli dns records delete --project demo --zone <ZONE_ID> --record <RECORD_ID> --json
+```
+
+| 子命令 / 参数 | 规则 |
+| --- | --- |
+| `dns zones` | 列出当前项目网关 Token 可见的 Cloudflare Zone；文本输出 `id\tname`，`--json` 返回 `{"zones":[...]}` |
+| `dns records list` | 支持 `--type`（逗号分隔如 `A,CNAME` 或重复传参）、`--search`、`--page`（默认 `1`）与 `--per-page`（默认 `50`，范围 `1–100`）；文本输出 `id\tname\ttype\tcontent\tttl\tproxied\tproxiable` |
+| `dns records create` / `update` | 仅支持 `A` 与 `CNAME` 记录；`--ttl 1` 表示自动，启用 `--proxied` 时强制使用自动 TTL；`update` 保留原名称与类型，仅改记录值、TTL 与代理状态 |
+| `dns records delete` | 仅支持删除 `A` 与 `CNAME` 记录；操作**立即写入外部 Cloudflare** |
+| 错误与退出码 | 参数缺失或校验失败返回退出码 `2`；其余权限、未配置 Token 或上游失败返回 `255`；传 `--json` 时在标准输出返回 `{"state":"platform_error","error":...}` |

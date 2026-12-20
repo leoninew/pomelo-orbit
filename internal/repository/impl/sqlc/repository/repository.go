@@ -3,13 +3,9 @@ package vcsrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"time"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	reposqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/repository"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -181,16 +177,8 @@ func repositoryFrom(
 	}
 }
 
-func isUniqueOrPrimaryKeyViolation(err error) bool {
-	if sqlcommon.IsUniqueViolation(err) {
-		return true
-	}
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
-}
-
 func translateWriteError(err error) error {
-	if isUniqueOrPrimaryKeyViolation(err) {
+	if sqlcommon.IsUniqueViolation(err) {
 		return fmt.Errorf("%w: %w", repository.ErrDuplicate, err)
 	}
 	if sqlcommon.IsForeignKeyViolation(err) {

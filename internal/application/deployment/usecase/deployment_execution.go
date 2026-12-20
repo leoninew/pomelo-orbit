@@ -76,7 +76,7 @@ func (s ExecutionService) executeUp(ctx context.Context, projectId string, app m
 	if err != nil {
 		return err
 	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, svc, components, overlays, env, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(app, version, svc, components, overlays, env, nil)
 	if err != nil {
 		return err
 	}
@@ -351,7 +351,7 @@ func verifyDeploymentPlanHash(deployment model.Deployment, plan model.EffectiveS
 	if deployment.EffectivePlanHash == nil || *deployment.EffectivePlanHash == "" {
 		return fmt.Errorf("deployment %s is missing effective plan hash", deployment.Id)
 	}
-	current, err := EffectiveServicePlanHash(plan)
+	current, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		return err
 	}

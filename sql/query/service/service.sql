@@ -56,6 +56,14 @@ WHERE service_id = sqlc.arg(service_id)
   )
 ORDER BY env_key;
 
+-- name: ServiceEnvByServices :many
+SELECT se.service_id, se.env_key, se.value
+FROM service_env se
+INNER JOIN service s ON s.id = se.service_id
+WHERE se.service_id IN (sqlc.slice('service_ids'))
+  AND s.project_id = sqlc.arg(project_id)
+ORDER BY se.service_id, se.env_key;
+
 -- name: DeleteServiceEnv :exec
 DELETE FROM service_env
 WHERE service_id = sqlc.arg(service_id)
@@ -90,6 +98,14 @@ WHERE service_id = sqlc.arg(service_id)
       AND service.project_id = sqlc.arg(project_id)
   )
 ORDER BY component_name;
+
+-- name: ServiceComponentsByServices :many
+SELECT sc.id, sc.service_id, sc.source_version_component_id, sc.component_name, sc.entrypoint_json, sc.command_json, sc.container_user, sc.group_add_json, sc.pull_policy, sc.restart_policy, sc.status, sc.created_at, sc.updated_at
+FROM service_component sc
+INNER JOIN service s ON s.id = sc.service_id
+WHERE sc.service_id IN (sqlc.slice('service_ids'))
+  AND s.project_id = sqlc.arg(project_id)
+ORDER BY sc.service_id, sc.component_name;
 
 -- name: ServiceComponentById :one
 SELECT id, service_id, source_version_component_id, component_name, entrypoint_json, command_json, container_user, group_add_json, pull_policy, restart_policy, status, created_at, updated_at
@@ -131,17 +147,11 @@ WHERE service_component.id = sqlc.arg(id)
       AND service.project_id = sqlc.arg(project_id)
   );
 
--- name: ServiceComponentEnvByComponent :many
+-- name: ServiceComponentEnvByComponents :many
 SELECT service_component_id, env_key, value, state
 FROM service_component_env
-WHERE service_component_id = sqlc.arg(service_component_id)
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_env.service_component_id
-      AND service.project_id = sqlc.arg(project_id)
-  )
-ORDER BY env_key;
+WHERE service_component_id IN (sqlc.slice('service_component_ids'))
+ORDER BY service_component_id, env_key;
 
 -- name: DeleteServiceComponentEnv :exec
 DELETE FROM service_component_env
@@ -163,17 +173,11 @@ WHERE EXISTS (
     AND service.project_id = sqlc.arg(project_id)
 );
 
--- name: ServiceComponentMountsByComponent :many
+-- name: ServiceComponentMountsByComponents :many
 SELECT service_component_id, target, source, source_is_host_path, content, mode, ignore_if_exists, read_only, state
 FROM service_component_mount
-WHERE service_component_id = sqlc.arg(service_component_id)
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_mount.service_component_id
-      AND service.project_id = sqlc.arg(project_id)
-  )
-ORDER BY target;
+WHERE service_component_id IN (sqlc.slice('service_component_ids'))
+ORDER BY service_component_id, target;
 
 -- name: DeleteServiceComponentMounts :exec
 DELETE FROM service_component_mount
@@ -195,16 +199,11 @@ WHERE EXISTS (
     AND service.project_id = sqlc.arg(project_id)
 );
 
--- name: ServiceComponentResourceByComponent :one
+-- name: ServiceComponentResourcesByComponents :many
 SELECT service_component_id, limit_cpus, limit_memory, reservation_cpus, reservation_memory, state
 FROM service_component_resource
-WHERE service_component_id = sqlc.arg(service_component_id)
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_resource.service_component_id
-      AND service.project_id = sqlc.arg(project_id)
-  );
+WHERE service_component_id IN (sqlc.slice('service_component_ids'))
+ORDER BY service_component_id;
 
 -- name: DeleteServiceComponentResource :exec
 DELETE FROM service_component_resource
@@ -228,17 +227,11 @@ WHERE EXISTS (
     AND service.project_id = sqlc.arg(project_id)
 );
 
--- name: ServiceComponentEndpointsByComponent :many
+-- name: ServiceComponentEndpointsByComponents :many
 SELECT id, service_component_id, protocol, container_port, mode, bind_address, listen_port, entrypoint, path_prefix, state
 FROM service_component_endpoint
-WHERE service_component_id = sqlc.arg(service_component_id)
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_endpoint.service_component_id
-      AND service.project_id = sqlc.arg(project_id)
-  )
-ORDER BY protocol, container_port;
+WHERE service_component_id IN (sqlc.slice('service_component_ids'))
+ORDER BY service_component_id, protocol, container_port;
 
 -- name: DeleteServiceComponentEndpoints :exec
 DELETE FROM service_component_endpoint
@@ -315,6 +308,18 @@ INNER JOIN application a ON a.id = s.application_id
 INNER JOIN version v ON v.id = s.version_id
 WHERE s.id = sqlc.arg(id)
   AND s.project_id = sqlc.arg(project_id);
+
+-- name: ListServicesByProjectAndKindAndStatus :many
+SELECT sqlc.embed(s),
+       a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
+       v.label AS version_label
+FROM service s
+INNER JOIN application a ON a.id = s.application_id
+INNER JOIN version v ON v.id = s.version_id
+WHERE s.project_id = sqlc.arg(project_id)
+  AND a.kind = sqlc.arg(application_kind)
+  AND s.status = sqlc.arg(status)
+ORDER BY a.id DESC, s.code ASC;
 
 -- name: UpdateServiceDeploymentDirectory :exec
 UPDATE service SET deployment_directory = sqlc.arg(directory), directory_target_revision = sqlc.arg(target_revision), updated_at = sqlc.arg(updated_at)

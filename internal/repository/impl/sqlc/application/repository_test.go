@@ -428,3 +428,74 @@ func TestUpdateVersionComponentBasicSingleSQLAndSelectiveSummaryRefresh(t *testi
 		t.Fatalf("component was not rolled back: %+v", afterRollback)
 	}
 }
+
+func TestVersionComponentsByVersionsBatchHydrationAndEmptyShortCircuit(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-a', 'A', 'proj-a')`,
+		`INSERT INTO project (id, name, code) VALUES ('proj-b', 'B', 'proj-b')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-a', 'AppA', 'app-a', 'standard', 'proj-a')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-b', 'AppB', 'app-b', 'standard', 'proj-b')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-1', 'app-a', 'v1', 'published')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-2', 'app-a', 'v2', 'published')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-b', 'app-b', 'v1', 'published')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := NewRepository(database)
+	empty, err := repo.VersionComponentsByVersions(ctx, "proj-a", []string{"", ""})
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty VersionComponentsByVersions = %+v err=%v", empty, err)
+	}
+	retries := 3
+	cpus := "2"
+	listen := 8080
+	for _, comp := range []struct {
+		projectId string
+		item      model.VersionComponent
+	}{
+		{"proj-a", model.VersionComponent{
+			Id: "c1", VersionId: "ver-1", Name: "api", Image: "api:1", PullPolicy: "missing",
+			Env:       []model.VersionComponentEnv{{Key: "K1", Value: "V1"}},
+			Endpoints: []model.VersionComponentEndpoint{{Protocol: "http", ContainerPort: 80, Mode: "gateway", ListenPort: &listen}},
+			Mounts:    []model.VersionComponentMount{{SourceType: "directory", Source: "./a", Target: "/a"}},
+			Healthcheck: &model.VersionComponentHealthcheck{
+				TestMode: "CMD-SHELL", Test: "true", Retries: &retries,
+			},
+			Resources:    &model.VersionComponentResources{LimitCPUs: &cpus},
+			Dependencies: []model.VersionComponentDependency{{Name: "db", Condition: "service_started"}},
+			Tmpfs:        []model.VersionComponentTmpfs{{Target: "/tmp", SizeBytes: 1024, Mode: "1777"}},
+			Ulimits:      []model.VersionComponentUlimit{{Name: "nofile", Soft: 1024, Hard: 2048}},
+			Devices:      []model.VersionComponentDeviceRequest{{Driver: "nvidia", Count: "1", Capabilities: []string{"gpu"}}},
+		}},
+		{"proj-a", model.VersionComponent{Id: "c2", VersionId: "ver-2", Name: "web", Image: "web:2", PullPolicy: "missing"}},
+		{"proj-b", model.VersionComponent{Id: "cb", VersionId: "ver-b", Name: "secret", Image: "secret:1", PullPolicy: "missing"}},
+	} {
+		if err := repo.CreateVersionComponent(ctx, comp.projectId, comp.item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grouped, err := repo.VersionComponentsByVersions(ctx, "proj-a", []string{"ver-1", "ver-1", "ver-2", "ver-b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(grouped) != 2 || len(grouped["ver-1"]) != 1 || len(grouped["ver-2"]) != 1 {
+		t.Fatalf("unexpected grouped components: %+v", grouped)
+	}
+	c1 := grouped["ver-1"][0]
+	if len(c1.Env) != 1 || len(c1.Endpoints) != 1 || len(c1.Mounts) != 1 || c1.Healthcheck == nil || c1.Resources == nil ||
+		len(c1.Dependencies) != 1 || len(c1.Tmpfs) != 1 || len(c1.Ulimits) != 1 || len(c1.Devices) != 1 {
+		t.Fatalf("component c1 not fully hydrated: %+v", c1)
+	}
+}

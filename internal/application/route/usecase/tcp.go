@@ -214,31 +214,9 @@ func (s Service) serviceEndpointComponents(ctx context.Context, projectId string
 	if err != nil {
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load route target components", err)
 	}
-	bySource := make(map[string]model.ServiceComponent, len(overlays))
-	for _, overlay := range overlays {
-		if overlay.ServiceId != service.Id {
-			return nil, apperror.New(apperror.KindValidation, "route target component does not belong to service")
-		}
-		if _, exists := bySource[overlay.SourceVersionComponentId]; exists {
-			return nil, apperror.New(apperror.KindValidation, "route target service has duplicate component mappings")
-		}
-		bySource[overlay.SourceVersionComponentId] = overlay
-	}
-	components := make([]model.EffectiveServiceComponent, 0, len(declarations))
-	for _, declaration := range declarations {
-		overlay, exists := bySource[declaration.Id]
-		if !exists || overlay.ComponentName != declaration.Name {
-			return nil, apperror.New(apperror.KindValidation, "route target component mapping does not match selected version")
-		}
-		endpoints, err := model.MergeServiceComponentEndpoints(declaration, overlay)
-		if err != nil {
-			return nil, apperror.New(apperror.KindValidation, "route target service has invalid endpoints: "+err.Error())
-		}
-		components = append(components, model.EffectiveServiceComponent{Name: declaration.Name, Endpoints: endpoints})
-		delete(bySource, declaration.Id)
-	}
-	if len(bySource) != 0 {
-		return nil, apperror.New(apperror.KindValidation, "route target component mapping does not match selected version")
+	components, err := model.BuildEffectiveServiceEndpoints(service, declarations, overlays)
+	if err != nil {
+		return nil, apperror.New(apperror.KindValidation, "route target service has invalid endpoints: "+err.Error())
 	}
 	return components, nil
 }

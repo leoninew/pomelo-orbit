@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	ActiveDeploymentServiceIds(ctx context.Context, arg ActiveDeploymentServiceIdsParams) ([]string, error)
 	BeginDeployment(ctx context.Context, arg BeginDeploymentParams) (int64, error)
 	CancelDeployment(ctx context.Context, arg CancelDeploymentParams) (int64, error)
 	CancelObsoleteDeployment(ctx context.Context, arg CancelObsoleteDeploymentParams) (int64, error)
@@ -24,6 +25,7 @@ type Querier interface {
 	DeploymentById(ctx context.Context, arg DeploymentByIdParams) (Deployment, error)
 	DeploymentStartedAt(ctx context.Context, arg DeploymentStartedAtParams) (time.Time, error)
 	LatestSuccessfulDeploymentPlanHash(ctx context.Context, arg LatestSuccessfulDeploymentPlanHashParams) (sql.NullString, error)
+	LatestSuccessfulDeploymentPlanHashesByServices(ctx context.Context, arg LatestSuccessfulDeploymentPlanHashesByServicesParams) ([]LatestSuccessfulDeploymentPlanHashesByServicesRow, error)
 	ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]Deployment, error)
 	SupersededDeployments(ctx context.Context, arg SupersededDeploymentsParams) ([]SupersededDeploymentsRow, error)
 }

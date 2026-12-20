@@ -9,9 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
-
 	artifactregistrysqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/artifact_registry"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -321,17 +318,9 @@ func optionalStringPtr(value *string) sql.NullString {
 	return sql.NullString{String: trimmed, Valid: true}
 }
 
-func isUniqueOrPrimaryKeyViolation(err error) bool {
-	if sqlcommon.IsUniqueViolation(err) {
-		return true
-	}
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
-}
-
 func translateWriteError(err error) error {
 	switch {
-	case isUniqueOrPrimaryKeyViolation(err):
+	case sqlcommon.IsUniqueViolation(err):
 		return errors.Join(repository.ErrDuplicate, err)
 	case sqlcommon.IsForeignKeyViolation(err):
 		return errors.Join(repository.ErrMissingReference, err)

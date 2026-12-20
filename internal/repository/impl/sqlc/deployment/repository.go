@@ -287,6 +287,27 @@ func (r Repository) HasActiveDeployment(ctx context.Context, projectId string, s
 	return count > 0, nil
 }
 
+func (r Repository) ActiveDeploymentServiceIds(ctx context.Context, projectId string, serviceIds []string) (map[string]bool, error) {
+	ids := uniqueIds(serviceIds)
+	result := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).ActiveDeploymentServiceIds(ctx, deploymentsqlc.ActiveDeploymentServiceIdsParams{
+		ProjectId:     projectId,
+		ServiceIds:    ids,
+		WaitingStatus: status.WorkStatusWaitingToRun,
+		RunningStatus: status.WorkStatusRunning,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list active deployment service ids: %w", sqlcommon.TranslateError(err))
+	}
+	for _, id := range rows {
+		result[id] = true
+	}
+	return result, nil
+}
+
 func (r Repository) LatestSuccessfulDeploymentPlanHash(ctx context.Context, projectId string, serviceId string) (*string, error) {
 	value, err := r.q(ctx).LatestSuccessfulDeploymentPlanHash(ctx, deploymentsqlc.LatestSuccessfulDeploymentPlanHashParams{
 		ServiceId: sql.NullString{String: serviceId, Valid: serviceId != ""},
@@ -299,6 +320,46 @@ func (r Repository) LatestSuccessfulDeploymentPlanHash(ctx context.Context, proj
 		return nil, fmt.Errorf("load latest successful deployment plan hash for service %s: %w", serviceId, sqlcommon.TranslateError(err))
 	}
 	return dbmodel.StringPtr(value), nil
+}
+
+func (r Repository) LatestSuccessfulDeploymentPlanHashes(ctx context.Context, projectId string, serviceIds []string) (map[string]string, error) {
+	ids := uniqueIds(serviceIds)
+	result := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).LatestSuccessfulDeploymentPlanHashesByServices(ctx, deploymentsqlc.LatestSuccessfulDeploymentPlanHashesByServicesParams{
+		ProjectId:  projectId,
+		ServiceIds: ids,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("load latest successful deployment plan hashes: %w", sqlcommon.TranslateError(err))
+	}
+	for _, row := range rows {
+		if row.EffectivePlanHash.Valid {
+			result[row.ServiceId] = row.EffectivePlanHash.String
+		}
+	}
+	return result, nil
+}
+
+func uniqueIds(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, exists := seen[value]; exists {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
 }
 
 func deploymentModel(row deploymentsqlc.Deployment) model.Deployment {

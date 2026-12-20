@@ -112,7 +112,7 @@ func (s Service) previewServiceLoaded(ctx context.Context, projectId string, app
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
 	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
 	if err != nil {
 		return "", apperror.New(apperror.KindValidation, err.Error())
 	}
@@ -149,7 +149,7 @@ func (s Service) PreviewVersion(ctx context.Context, userId string, projectId st
 	if err != nil {
 		return "", apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
 	}
-	plan, err := BuildVersionPreviewPlan(app, version, components, nil)
+	plan, err := model.BuildVersionPreviewPlan(app, version, components, nil)
 	if err != nil {
 		return "", apperror.New(apperror.KindValidation, err.Error())
 	}

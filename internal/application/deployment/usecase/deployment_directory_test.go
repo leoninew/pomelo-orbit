@@ -286,7 +286,7 @@ func TestDeploymentDirectoryBindingFollowsPreparation(t *testing.T) {
 
 func TestComposeMapsEachRelativeBindSource(t *testing.T) {
 	_, store, _, _ := independentDeploymentTestService(t, true)
-	plan, _, err := BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

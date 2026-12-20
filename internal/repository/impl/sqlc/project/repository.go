@@ -13,8 +13,6 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dbmodel"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var _ repository.ProjectStore = Repository{}
@@ -236,7 +234,7 @@ func (r Repository) AddProjectMember(ctx context.Context, projectId string, user
 			UserId:    userId,
 			CreatedAt: time.Now().UTC(),
 		}); err != nil {
-			if isDuplicateViolation(err) {
+			if sqlcommon.IsUniqueViolation(err) {
 				return nil
 			}
 			return fmt.Errorf("add project member %s/%s: %w", projectId, userId, translateWriteError(err))
@@ -278,19 +276,11 @@ func translateWriteError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if isDuplicateViolation(err) {
+	if sqlcommon.IsUniqueViolation(err) {
 		return errors.Join(repository.ErrDuplicate, err)
 	}
 	if sqlcommon.IsForeignKeyViolation(err) {
 		return errors.Join(repository.ErrMissingReference, err)
 	}
 	return sqlcommon.TranslateError(err)
-}
-
-func isDuplicateViolation(err error) bool {
-	if sqlcommon.IsUniqueViolation(err) {
-		return true
-	}
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
 }

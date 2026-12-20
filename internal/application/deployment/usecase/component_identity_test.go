@@ -25,12 +25,12 @@ func TestComponentIdentityMergeRenderAndHash(t *testing.T) {
 		{"clear", model.ServiceComponent{User: &empty, GroupAdd: []string{}}, "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			component, err := MergeServiceComponent(base, tc.overlay, nil)
+			component, err := model.MergeServiceComponent(base, tc.overlay, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			plan := model.EffectiveServicePlan{Application: model.Application{Code: "orbit", Kind: "standard"}, Components: []model.EffectiveServiceComponent{component}, JoinTraefikNetwork: &joinNetwork}
-			hash, err := EffectiveServicePlanHash(plan)
+			hash, err := model.EffectiveServicePlanHash(plan)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,9 +58,9 @@ func TestComponentIdentityMergeRenderAndHash(t *testing.T) {
 		t.Fatal("identity changes did not affect the hash")
 	}
 	plan := model.EffectiveServicePlan{Components: []model.EffectiveServiceComponent{{User: &empty, GroupAdd: []string{}}}}
-	emptyHash, _ := EffectiveServicePlanHash(plan)
+	emptyHash, _ := model.EffectiveServicePlanHash(plan)
 	plan.Components[0].User, plan.Components[0].GroupAdd = nil, nil
-	nilHash, _ := EffectiveServicePlanHash(plan)
+	nilHash, _ := model.EffectiveServicePlanHash(plan)
 	if nilHash != emptyHash {
 		t.Fatal("equivalent image defaults produced different hashes")
 	}

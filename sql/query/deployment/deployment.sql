@@ -86,6 +86,22 @@ WHERE service_id = sqlc.arg(service_id)
 ORDER BY finished_at DESC, id DESC
 LIMIT 1;
 
+-- name: LatestSuccessfulDeploymentPlanHashesByServices :many
+SELECT s.id AS service_id, d.effective_plan_hash
+FROM service s
+INNER JOIN deployment d ON d.id = (
+  SELECT d2.id
+  FROM deployment d2
+  WHERE d2.service_id = s.id
+    AND d2.project_id = s.project_id
+    AND d2.status = 'ran_to_completion'
+    AND d2.effective_plan_hash IS NOT NULL
+  ORDER BY d2.finished_at DESC, d2.id DESC
+  LIMIT 1
+)
+WHERE s.project_id = sqlc.arg(project_id)
+  AND s.id IN (sqlc.slice('service_ids'));
+
 -- name: BeginDeployment :execrows
 UPDATE deployment
 SET status = sqlc.arg(status),
@@ -114,6 +130,16 @@ WHERE deployment.service_id = sqlc.arg(service_id)
   AND deployment.project_id = sqlc.arg(project_id)
   AND EXISTS (SELECT 1 FROM service s WHERE s.id = deployment.service_id AND s.project_id = deployment.project_id AND s.current_deployment_id = deployment.id)
   AND deployment.status IN (sqlc.arg(waiting_status), sqlc.arg(running_status));
+
+-- name: ActiveDeploymentServiceIds :many
+SELECT s.id
+FROM service s
+INNER JOIN deployment d ON d.id = s.current_deployment_id
+WHERE s.project_id = sqlc.arg(project_id)
+  AND s.id IN (sqlc.slice('service_ids'))
+  AND d.project_id = s.project_id
+  AND d.service_id = s.id
+  AND d.status IN (sqlc.arg(waiting_status), sqlc.arg(running_status));
 
 -- name: DeploymentStartedAt :one
 SELECT started_at

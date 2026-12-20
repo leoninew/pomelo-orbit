@@ -12,11 +12,14 @@ type ServiceReader interface {
 	ListServicesByApplication(ctx context.Context, projectId string, applicationId string) ([]model.Service, error)
 	ListServicesByVersion(ctx context.Context, projectId string, versionId string) ([]model.Service, error)
 	ListServicesByProject(ctx context.Context, projectId string, applicationId string, status string, search string, page int, perPage int) (Page[model.ServiceListItem], error)
+	ListServicesByProjectAndKindAndStatus(ctx context.Context, projectId string, applicationKind string, status string) ([]model.ServiceListItem, error)
 	ServiceListItem(ctx context.Context, projectId string, id string) (model.ServiceListItem, error)
 	ServiceByProjectAndCode(ctx context.Context, projectId string, code string) (model.Service, error)
 	Service(ctx context.Context, projectId string, id string) (model.Service, error)
 	ServiceEnvByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceEnv, error)
+	ServiceEnvByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceEnv, error)
 	ServiceComponentsByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceComponent, error)
+	ServiceComponentsByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceComponent, error)
 	ServiceComponent(ctx context.Context, projectId string, id string) (model.ServiceComponent, error)
 }
 

@@ -8,6 +8,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -678,6 +679,74 @@ func (q *Queries) ListServicesByProject(ctx context.Context, arg ListServicesByP
 	return items, nil
 }
 
+const listServicesByProjectAndKindAndStatus = `-- name: ListServicesByProjectAndKindAndStatus :many
+SELECT s.current_deployment_id, s.deployment_directory, s.directory_target_revision, s.runtime_directory, s.runtime_target_revision, s.id, s.project_id, s.application_id, s.code, s.version_id, s.status, s.created_at, s.updated_at,
+       a.name AS application_name, a.code AS application_code, a.kind AS application_kind,
+       v.label AS version_label
+FROM service s
+INNER JOIN application a ON a.id = s.application_id
+INNER JOIN version v ON v.id = s.version_id
+WHERE s.project_id = ?
+  AND a.kind = ?
+  AND s.status = ?
+ORDER BY a.id DESC, s.code ASC
+`
+
+type ListServicesByProjectAndKindAndStatusParams struct {
+	ProjectId       string `db:"project_id"`
+	ApplicationKind string `db:"application_kind"`
+	Status          string `db:"status"`
+}
+
+type ListServicesByProjectAndKindAndStatusRow struct {
+	Service         Service `db:"service"`
+	ApplicationName string  `db:"application_name"`
+	ApplicationCode string  `db:"application_code"`
+	ApplicationKind string  `db:"application_kind"`
+	VersionLabel    string  `db:"version_label"`
+}
+
+func (q *Queries) ListServicesByProjectAndKindAndStatus(ctx context.Context, arg ListServicesByProjectAndKindAndStatusParams) ([]ListServicesByProjectAndKindAndStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, listServicesByProjectAndKindAndStatus, arg.ProjectId, arg.ApplicationKind, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListServicesByProjectAndKindAndStatusRow
+	for rows.Next() {
+		var i ListServicesByProjectAndKindAndStatusRow
+		if err := rows.Scan(
+			&i.Service.CurrentDeploymentId,
+			&i.Service.DeploymentDirectory,
+			&i.Service.DirectoryTargetRevision,
+			&i.Service.RuntimeDirectory,
+			&i.Service.RuntimeTargetRevision,
+			&i.Service.Id,
+			&i.Service.ProjectId,
+			&i.Service.ApplicationId,
+			&i.Service.Code,
+			&i.Service.VersionId,
+			&i.Service.Status,
+			&i.Service.CreatedAt,
+			&i.Service.UpdatedAt,
+			&i.ApplicationName,
+			&i.ApplicationCode,
+			&i.ApplicationKind,
+			&i.VersionLabel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServicesByVersion = `-- name: ListServicesByVersion :many
 SELECT service.current_deployment_id, service.deployment_directory, service.directory_target_revision, service.runtime_directory, service.runtime_target_revision, service.id, service.project_id, service.application_id, service.code, service.version_id, service.status, service.created_at, service.updated_at
 FROM service
@@ -861,26 +930,25 @@ func (q *Queries) ServiceComponentById(ctx context.Context, arg ServiceComponent
 	return i, err
 }
 
-const serviceComponentEndpointsByComponent = `-- name: ServiceComponentEndpointsByComponent :many
+const serviceComponentEndpointsByComponents = `-- name: ServiceComponentEndpointsByComponents :many
 SELECT id, service_component_id, protocol, container_port, mode, bind_address, listen_port, entrypoint, path_prefix, state
 FROM service_component_endpoint
-WHERE service_component_id = ?
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_endpoint.service_component_id
-      AND service.project_id = ?
-  )
-ORDER BY protocol, container_port
+WHERE service_component_id IN (/*SLICE:service_component_ids*/?)
+ORDER BY service_component_id, protocol, container_port
 `
 
-type ServiceComponentEndpointsByComponentParams struct {
-	ServiceComponentId string `db:"service_component_id"`
-	ProjectId          string `db:"project_id"`
-}
-
-func (q *Queries) ServiceComponentEndpointsByComponent(ctx context.Context, arg ServiceComponentEndpointsByComponentParams) ([]ServiceComponentEndpoint, error) {
-	rows, err := q.db.QueryContext(ctx, serviceComponentEndpointsByComponent, arg.ServiceComponentId, arg.ProjectId)
+func (q *Queries) ServiceComponentEndpointsByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentEndpoint, error) {
+	query := serviceComponentEndpointsByComponents
+	var queryParams []interface{}
+	if len(serviceComponentIds) > 0 {
+		for _, v := range serviceComponentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", strings.Repeat(",?", len(serviceComponentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -913,26 +981,25 @@ func (q *Queries) ServiceComponentEndpointsByComponent(ctx context.Context, arg 
 	return items, nil
 }
 
-const serviceComponentEnvByComponent = `-- name: ServiceComponentEnvByComponent :many
+const serviceComponentEnvByComponents = `-- name: ServiceComponentEnvByComponents :many
 SELECT service_component_id, env_key, value, state
 FROM service_component_env
-WHERE service_component_id = ?
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_env.service_component_id
-      AND service.project_id = ?
-  )
-ORDER BY env_key
+WHERE service_component_id IN (/*SLICE:service_component_ids*/?)
+ORDER BY service_component_id, env_key
 `
 
-type ServiceComponentEnvByComponentParams struct {
-	ServiceComponentId string `db:"service_component_id"`
-	ProjectId          string `db:"project_id"`
-}
-
-func (q *Queries) ServiceComponentEnvByComponent(ctx context.Context, arg ServiceComponentEnvByComponentParams) ([]ServiceComponentEnv, error) {
-	rows, err := q.db.QueryContext(ctx, serviceComponentEnvByComponent, arg.ServiceComponentId, arg.ProjectId)
+func (q *Queries) ServiceComponentEnvByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentEnv, error) {
+	query := serviceComponentEnvByComponents
+	var queryParams []interface{}
+	if len(serviceComponentIds) > 0 {
+		for _, v := range serviceComponentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", strings.Repeat(",?", len(serviceComponentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -959,25 +1026,14 @@ func (q *Queries) ServiceComponentEnvByComponent(ctx context.Context, arg Servic
 	return items, nil
 }
 
-const serviceComponentMountsByComponent = `-- name: ServiceComponentMountsByComponent :many
+const serviceComponentMountsByComponents = `-- name: ServiceComponentMountsByComponents :many
 SELECT service_component_id, target, source, source_is_host_path, content, mode, ignore_if_exists, read_only, state
 FROM service_component_mount
-WHERE service_component_id = ?
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_mount.service_component_id
-      AND service.project_id = ?
-  )
-ORDER BY target
+WHERE service_component_id IN (/*SLICE:service_component_ids*/?)
+ORDER BY service_component_id, target
 `
 
-type ServiceComponentMountsByComponentParams struct {
-	ServiceComponentId string `db:"service_component_id"`
-	ProjectId          string `db:"project_id"`
-}
-
-type ServiceComponentMountsByComponentRow struct {
+type ServiceComponentMountsByComponentsRow struct {
 	ServiceComponentId string         `db:"service_component_id"`
 	Target             string         `db:"target"`
 	Source             sql.NullString `db:"source"`
@@ -989,15 +1045,25 @@ type ServiceComponentMountsByComponentRow struct {
 	State              string         `db:"state"`
 }
 
-func (q *Queries) ServiceComponentMountsByComponent(ctx context.Context, arg ServiceComponentMountsByComponentParams) ([]ServiceComponentMountsByComponentRow, error) {
-	rows, err := q.db.QueryContext(ctx, serviceComponentMountsByComponent, arg.ServiceComponentId, arg.ProjectId)
+func (q *Queries) ServiceComponentMountsByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentMountsByComponentsRow, error) {
+	query := serviceComponentMountsByComponents
+	var queryParams []interface{}
+	if len(serviceComponentIds) > 0 {
+		for _, v := range serviceComponentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", strings.Repeat(",?", len(serviceComponentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ServiceComponentMountsByComponentRow
+	var items []ServiceComponentMountsByComponentsRow
 	for rows.Next() {
-		var i ServiceComponentMountsByComponentRow
+		var i ServiceComponentMountsByComponentsRow
 		if err := rows.Scan(
 			&i.ServiceComponentId,
 			&i.Target,
@@ -1022,35 +1088,51 @@ func (q *Queries) ServiceComponentMountsByComponent(ctx context.Context, arg Ser
 	return items, nil
 }
 
-const serviceComponentResourceByComponent = `-- name: ServiceComponentResourceByComponent :one
+const serviceComponentResourcesByComponents = `-- name: ServiceComponentResourcesByComponents :many
 SELECT service_component_id, limit_cpus, limit_memory, reservation_cpus, reservation_memory, state
 FROM service_component_resource
-WHERE service_component_id = ?
-  AND EXISTS (
-    SELECT 1 FROM service_component
-    JOIN service ON service.id = service_component.service_id
-    WHERE service_component.id = service_component_resource.service_component_id
-      AND service.project_id = ?
-  )
+WHERE service_component_id IN (/*SLICE:service_component_ids*/?)
+ORDER BY service_component_id
 `
 
-type ServiceComponentResourceByComponentParams struct {
-	ServiceComponentId string `db:"service_component_id"`
-	ProjectId          string `db:"project_id"`
-}
-
-func (q *Queries) ServiceComponentResourceByComponent(ctx context.Context, arg ServiceComponentResourceByComponentParams) (ServiceComponentResource, error) {
-	row := q.db.QueryRowContext(ctx, serviceComponentResourceByComponent, arg.ServiceComponentId, arg.ProjectId)
-	var i ServiceComponentResource
-	err := row.Scan(
-		&i.ServiceComponentId,
-		&i.LimitCpus,
-		&i.LimitMemory,
-		&i.ReservationCpus,
-		&i.ReservationMemory,
-		&i.State,
-	)
-	return i, err
+func (q *Queries) ServiceComponentResourcesByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentResource, error) {
+	query := serviceComponentResourcesByComponents
+	var queryParams []interface{}
+	if len(serviceComponentIds) > 0 {
+		for _, v := range serviceComponentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", strings.Repeat(",?", len(serviceComponentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceComponentResource
+	for rows.Next() {
+		var i ServiceComponentResource
+		if err := rows.Scan(
+			&i.ServiceComponentId,
+			&i.LimitCpus,
+			&i.LimitMemory,
+			&i.ReservationCpus,
+			&i.ReservationMemory,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const serviceComponentsByService = `-- name: ServiceComponentsByService :many
@@ -1107,6 +1189,68 @@ func (q *Queries) ServiceComponentsByService(ctx context.Context, arg ServiceCom
 	return items, nil
 }
 
+const serviceComponentsByServices = `-- name: ServiceComponentsByServices :many
+SELECT sc.id, sc.service_id, sc.source_version_component_id, sc.component_name, sc.entrypoint_json, sc.command_json, sc.container_user, sc.group_add_json, sc.pull_policy, sc.restart_policy, sc.status, sc.created_at, sc.updated_at
+FROM service_component sc
+INNER JOIN service s ON s.id = sc.service_id
+WHERE sc.service_id IN (/*SLICE:service_ids*/?)
+  AND s.project_id = ?
+ORDER BY sc.service_id, sc.component_name
+`
+
+type ServiceComponentsByServicesParams struct {
+	ServiceIds []string `db:"service_ids"`
+	ProjectId  string   `db:"project_id"`
+}
+
+func (q *Queries) ServiceComponentsByServices(ctx context.Context, arg ServiceComponentsByServicesParams) ([]ServiceComponent, error) {
+	query := serviceComponentsByServices
+	var queryParams []interface{}
+	if len(arg.ServiceIds) > 0 {
+		for _, v := range arg.ServiceIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", strings.Repeat(",?", len(arg.ServiceIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.ProjectId)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceComponent
+	for rows.Next() {
+		var i ServiceComponent
+		if err := rows.Scan(
+			&i.Id,
+			&i.ServiceId,
+			&i.SourceVersionComponentId,
+			&i.ComponentName,
+			&i.EntrypointJson,
+			&i.CommandJson,
+			&i.ContainerUser,
+			&i.GroupAddJson,
+			&i.PullPolicy,
+			&i.RestartPolicy,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const serviceEnvByService = `-- name: ServiceEnvByService :many
 SELECT service_id, env_key, value
 FROM service_env
@@ -1126,6 +1270,54 @@ type ServiceEnvByServiceParams struct {
 
 func (q *Queries) ServiceEnvByService(ctx context.Context, arg ServiceEnvByServiceParams) ([]ServiceEnv, error) {
 	rows, err := q.db.QueryContext(ctx, serviceEnvByService, arg.ServiceId, arg.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceEnv
+	for rows.Next() {
+		var i ServiceEnv
+		if err := rows.Scan(&i.ServiceId, &i.EnvKey, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const serviceEnvByServices = `-- name: ServiceEnvByServices :many
+SELECT se.service_id, se.env_key, se.value
+FROM service_env se
+INNER JOIN service s ON s.id = se.service_id
+WHERE se.service_id IN (/*SLICE:service_ids*/?)
+  AND s.project_id = ?
+ORDER BY se.service_id, se.env_key
+`
+
+type ServiceEnvByServicesParams struct {
+	ServiceIds []string `db:"service_ids"`
+	ProjectId  string   `db:"project_id"`
+}
+
+func (q *Queries) ServiceEnvByServices(ctx context.Context, arg ServiceEnvByServicesParams) ([]ServiceEnv, error) {
+	query := serviceEnvByServices
+	var queryParams []interface{}
+	if len(arg.ServiceIds) > 0 {
+		for _, v := range arg.ServiceIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", strings.Repeat(",?", len(arg.ServiceIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.ProjectId)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

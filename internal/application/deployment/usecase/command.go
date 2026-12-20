@@ -95,7 +95,7 @@ func (s Service) prepareDeploymentPlan(ctx context.Context, projectId string, ap
 	if err != nil {
 		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
 	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(app, version, service, components, overlays, env, nil)
 	if err != nil {
 		return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
 	}
@@ -109,7 +109,7 @@ func (s Service) prepareDeploymentPlan(ctx context.Context, projectId string, ap
 	if err := enrichGatewayPlan(&plan); err != nil {
 		return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
 	}
-	planHash, err := EffectiveServicePlanHash(plan)
+	planHash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		return preparedDeploymentPlan{}, apperror.Wrap(apperror.KindInternal, "Failed to hash deployment plan", err)
 	}

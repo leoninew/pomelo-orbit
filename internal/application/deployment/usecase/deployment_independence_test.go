@@ -131,7 +131,7 @@ func independentDeploymentTestService(t *testing.T, gateway bool) (ExecutionServ
 		store.serviceComponents[0].ComponentName = "traefik"
 		store.components[0].Mounts = testGatewayEnrichmentPlan("", "", "").Components[0].Mounts
 	}
-	plan, _, err := BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func independentDeploymentTestService(t *testing.T, gateway bool) (ExecutionServ
 	if err := enrichGatewayPlan(&plan); err != nil {
 		t.Fatal(err)
 	}
-	planHash, err := EffectiveServicePlanHash(plan)
+	planHash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		t.Fatal(err)
 	}

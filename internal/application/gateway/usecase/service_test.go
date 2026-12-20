@@ -17,15 +17,9 @@ import (
 
 type spyApplicationStore struct {
 	gatewayport.ApplicationStore
-	app                   model.Application
-	versions              map[string]model.Version
-	listApplicationsCalls int
-	updateAppCalls        int
-}
-
-func (s *spyApplicationStore) ListApplications(context.Context, string, int, int, string, string) (repository.Page[model.Application], error) {
-	s.listApplicationsCalls++
-	return repository.Page[model.Application]{Items: []model.Application{}}, nil
+	app            model.Application
+	versions       map[string]model.Version
+	updateAppCalls int
 }
 
 func (s *spyApplicationStore) Application(_ context.Context, _ string, id string) (model.Application, error) {
@@ -98,11 +92,17 @@ func (s *spyEnvironmentStore) UnbindGatewayApplication(context.Context, string, 
 
 type spyServiceStore struct {
 	gatewayport.ServiceStore
-	services []model.Service
+	services                  []model.Service
+	listExposureServicesCalls int
 }
 
-func (s spyServiceStore) ListServicesByApplication(context.Context, string, string) ([]model.Service, error) {
+func (s *spyServiceStore) ListServicesByApplication(context.Context, string, string) ([]model.Service, error) {
 	return s.services, nil
+}
+
+func (s *spyServiceStore) ListServicesByProjectAndKindAndStatus(context.Context, string, string, string) ([]model.ServiceListItem, error) {
+	s.listExposureServicesCalls++
+	return nil, nil
 }
 
 type stubDeploymentReader struct {
@@ -153,7 +153,7 @@ func (s *stubServiceDomain) RemoveService(context.Context, string, string, strin
 	return nil
 }
 
-func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore, *spyEnvironmentStore, *stubApplicationDefinitions, *stubServiceDomain) {
+func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore, *spyEnvironmentStore, *spyServiceStore, *stubApplicationDefinitions, *stubServiceDomain) {
 	projectId := "project-1"
 	appId := "gateway-app-1"
 	app := model.Application{Id: appId, ProjectId: &projectId, Code: "traefik", Name: "Traefik", Kind: status.ApplicationKindGateway}
@@ -171,6 +171,7 @@ func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore,
 	appStore := &spyApplicationStore{app: app}
 	cfgStore := &spyConfigStore{cfg: cfg}
 	envStore := &spyEnvironmentStore{env: model.Environment{Id: "env-1", ProjectId: projectId, GatewayApplicationId: &appId}}
+	svcStore := &spyServiceStore{services: []model.Service{svc}}
 	appDefs := &stubApplicationDefinitions{def: applicationdto.ApplicationDefinition{Application: app}}
 	svcDomain := &stubServiceDomain{def: servicedto.ServiceDefinition{Service: svc}}
 
@@ -179,13 +180,13 @@ func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore,
 		envStore,
 		appStore,
 		cfgStore,
-		spyServiceStore{services: []model.Service{svc}},
+		svcStore,
 		stubDeploymentReader{},
 		svcDomain,
 		&recordingTransaction{},
 	).WithApplicationDefinitions(appDefs)
 
-	return service, appStore, cfgStore, envStore, appDefs, svcDomain
+	return service, appStore, cfgStore, envStore, svcStore, appDefs, svcDomain
 }
 
 func TestUpdateGatewayValidatesAllFieldsBeforeWriting(t *testing.T) {
@@ -216,7 +217,7 @@ func TestUpdateGatewayValidatesAllFieldsBeforeWriting(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			service, appStore, cfgStore, _, _, _ := newGatewayUsecaseFixture()
+			service, appStore, cfgStore, _, svcStore, _, _ := newGatewayUsecaseFixture()
 			_, err := service.UpdateGateway(context.Background(), "user-1", "project-1", "gateway-app-1", tc.input)
 			if err == nil || !apperror.IsKind(err, apperror.KindValidation) || !strings.Contains(err.Error(), tc.wantError) {
 				t.Fatalf("UpdateGateway() error = %v, want validation containing %q", err, tc.wantError)
@@ -227,8 +228,8 @@ func TestUpdateGatewayValidatesAllFieldsBeforeWriting(t *testing.T) {
 			if cfgStore.upsertCalls != 0 {
 				t.Fatalf("UpsertGatewayConfig calls = %d, want 0 on validation failure", cfgStore.upsertCalls)
 			}
-			if appStore.listApplicationsCalls != 0 {
-				t.Fatalf("ListApplications calls = %d, want 0 during pre-write load", appStore.listApplicationsCalls)
+			if svcStore.listExposureServicesCalls != 0 {
+				t.Fatalf("ListServicesByProjectAndKindAndStatus calls = %d, want 0 during pre-write load", svcStore.listExposureServicesCalls)
 			}
 		})
 	}
@@ -236,22 +237,22 @@ func TestUpdateGatewayValidatesAllFieldsBeforeWriting(t *testing.T) {
 
 func TestNonExposurePathsSkipProjectExposureScan(t *testing.T) {
 	t.Run("GatewayDefinitionForUser", func(t *testing.T) {
-		service, appStore, _, _, _, _ := newGatewayUsecaseFixture()
+		service, _, _, _, svcStore, _, _ := newGatewayUsecaseFixture()
 		if _, err := service.GatewayDefinitionForUser(context.Background(), "user-1", "project-1", "gateway-app-1"); err != nil {
 			t.Fatalf("GatewayDefinitionForUser() error = %v", err)
 		}
-		if appStore.listApplicationsCalls != 0 {
-			t.Fatalf("ListApplications calls = %d, want 0", appStore.listApplicationsCalls)
+		if svcStore.listExposureServicesCalls != 0 {
+			t.Fatalf("ListServicesByProjectAndKindAndStatus calls = %d, want 0", svcStore.listExposureServicesCalls)
 		}
 	})
 
 	t.Run("RemoveGateway", func(t *testing.T) {
-		service, appStore, cfgStore, envStore, appDefs, svcDomain := newGatewayUsecaseFixture()
+		service, _, cfgStore, envStore, svcStore, appDefs, svcDomain := newGatewayUsecaseFixture()
 		if err := service.RemoveGateway(context.Background(), "user-1", "project-1", "gateway-app-1"); err != nil {
 			t.Fatalf("RemoveGateway() error = %v", err)
 		}
-		if appStore.listApplicationsCalls != 0 {
-			t.Fatalf("ListApplications calls = %d, want 0", appStore.listApplicationsCalls)
+		if svcStore.listExposureServicesCalls != 0 {
+			t.Fatalf("ListServicesByProjectAndKindAndStatus calls = %d, want 0", svcStore.listExposureServicesCalls)
 		}
 		if svcDomain.removeCalls != 1 || envStore.unbindCalls != 1 || cfgStore.deleteCalls != 1 || appDefs.removeCalls != 1 {
 			t.Fatalf("remove side effects = svc:%d unbind:%d cfg:%d app:%d", svcDomain.removeCalls, envStore.unbindCalls, cfgStore.deleteCalls, appDefs.removeCalls)
@@ -259,7 +260,7 @@ func TestNonExposurePathsSkipProjectExposureScan(t *testing.T) {
 	})
 
 	t.Run("ProvisionGateway", func(t *testing.T) {
-		service, appStore, _, _, _, _ := newGatewayUsecaseFixture()
+		service, _, _, _, svcStore, _, _ := newGatewayUsecaseFixture()
 		result, err := service.ProvisionGateway(context.Background(), "user-1", gatewaydto.ProvisionGatewayInput{ProjectId: "project-1"})
 		if err != nil {
 			t.Fatalf("ProvisionGateway() error = %v", err)
@@ -267,13 +268,13 @@ func TestNonExposurePathsSkipProjectExposureScan(t *testing.T) {
 		if result.Service.Id != "gateway-svc-1" {
 			t.Fatalf("ProvisionGateway service = %+v", result.Service)
 		}
-		if appStore.listApplicationsCalls != 0 {
-			t.Fatalf("ListApplications calls = %d, want 0", appStore.listApplicationsCalls)
+		if svcStore.listExposureServicesCalls != 0 {
+			t.Fatalf("ListServicesByProjectAndKindAndStatus calls = %d, want 0", svcStore.listExposureServicesCalls)
 		}
 	})
 
 	t.Run("UpdateGateway scans exposures only once on post-write response", func(t *testing.T) {
-		service, appStore, cfgStore, _, _, _ := newGatewayUsecaseFixture()
+		service, appStore, cfgStore, _, svcStore, _, _ := newGatewayUsecaseFixture()
 		newName := "Updated Gateway"
 		if _, err := service.UpdateGateway(context.Background(), "user-1", "project-1", "gateway-app-1", gatewaydto.GatewayUpdateInput{Name: &newName}); err != nil {
 			t.Fatalf("UpdateGateway() error = %v", err)
@@ -281,8 +282,8 @@ func TestNonExposurePathsSkipProjectExposureScan(t *testing.T) {
 		if appStore.updateAppCalls != 1 || cfgStore.upsertCalls != 1 {
 			t.Fatalf("write calls = app:%d cfg:%d, want 1/1", appStore.updateAppCalls, cfgStore.upsertCalls)
 		}
-		if appStore.listApplicationsCalls != 1 {
-			t.Fatalf("ListApplications calls = %d, want 1 (post-write read only)", appStore.listApplicationsCalls)
+		if svcStore.listExposureServicesCalls != 1 {
+			t.Fatalf("ListServicesByProjectAndKindAndStatus calls = %d, want 1 (post-write read only)", svcStore.listExposureServicesCalls)
 		}
 	})
 }

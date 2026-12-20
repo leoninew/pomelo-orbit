@@ -217,14 +217,14 @@ certificatesResolvers:
 	if len(plan.Components[0].Mounts) != 5 {
 		t.Fatalf("mounts = %+v", plan.Components[0].Mounts)
 	}
-	hash, err := EffectiveServicePlanHash(plan)
+	hash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := enrichGatewayPlan(&plan); err != nil {
 		t.Fatal(err)
 	}
-	repeatedHash, err := EffectiveServicePlanHash(plan)
+	repeatedHash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		t.Fatal(err)
 	}

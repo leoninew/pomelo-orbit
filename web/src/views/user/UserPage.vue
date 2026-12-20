@@ -187,7 +187,7 @@
   import { useAuthStore } from '@/stores/auth';
   import UserConfirmDialog from './components/UserConfirmDialog.vue';
   import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
   import { userStatusLabelKey } from './userForm';
 
   const { t } = useI18n();

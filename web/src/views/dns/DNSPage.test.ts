@@ -3,7 +3,7 @@ import { createApp, h, nextTick, reactive, type FunctionalComponent, type SetupC
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordResp } from '@/gen/proto/orbit/v1/dns/dns';
 import i18n from '@/i18n';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import DNSPage from './DNSPage.vue';
 
 const {
@@ -48,14 +48,18 @@ vi.mock('@/stores/project', () => ({
   useProjectStore: () => projectStoreState,
 }));
 
-vi.mock('@/stores/storage', () => ({
-  useStorageStore: () => ({
-    getItem: (key: string) => (storageMap.has(key) ? storageMap.get(key) : null),
-    setItem: (key: string, value: unknown) => {
-      storageMap.set(key, value);
-    },
-  }),
-}));
+vi.mock('@/stores/storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/storage')>();
+  return {
+    ...actual,
+    useStorageStore: () => ({
+      getItem: (key: string) => (storageMap.has(key) ? storageMap.get(key) : null),
+      setItem: (key: string, value: unknown) => {
+        storageMap.set(key, value);
+      },
+    }),
+  };
+});
 
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({
@@ -63,23 +67,6 @@ vi.mock('@/composables/useToast', () => ({
     error: vi.fn(),
   }),
 }));
-
-vi.mock('@/utils/request', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/utils/request')>();
-  return {
-    ...actual,
-    ApiError: class ApiError extends Error {
-      constructor(
-        message: string,
-        public status?: number,
-        public code?: string
-      ) {
-        super(message);
-        this.name = 'ApiError';
-      }
-    },
-  };
-});
 
 vi.mock('@/components/ui/ComboboxSelect.vue', () => ({
   default: (props: Record<string, unknown>, { attrs }: SetupContext) => {

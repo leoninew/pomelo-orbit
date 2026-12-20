@@ -14,19 +14,6 @@ vi.mock('@/api/auth/auth', () => ({
   },
 }));
 
-vi.mock('@/utils/request', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number,
-      public code?: string
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  },
-}));
-
 const profile: UserInfoResp = {
   id: 'user-1',
   username: 'user',
@@ -175,5 +162,28 @@ describe('auth session', () => {
       { old_password: 'oldpass', new_password: 'newpass' },
       controller.signal
     );
+  });
+
+  it('degrades safely when localStorage throws SecurityError', () => {
+    const getSpy = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    const setSpy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    const removeSpy = vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+
+    try {
+      expect(() => store.setToken('token-y')).not.toThrow();
+      expect(store.syncToken()).toBeNull();
+      expect(() => store.clearToken()).not.toThrow();
+      expect(store.token).toBeNull();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
   });
 });

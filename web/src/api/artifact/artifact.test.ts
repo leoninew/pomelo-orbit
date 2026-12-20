@@ -58,5 +58,12 @@ describe('artifact API', () => {
     expect(request.get).toHaveBeenCalledWith('/api/ci/artifact/artifact-1', {
       params: { project_id: 'project-1' },
     });
+
+    const controller = new AbortController();
+    await artifactApi.get('project-1', 'art/1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/ci/artifact/art%2F1', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
   });
 });

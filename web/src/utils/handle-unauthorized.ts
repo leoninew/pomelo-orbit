@@ -1,8 +1,14 @@
-import router from '@/router';
+import type { Router } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useProjectStore } from '@/stores/project';
 import { useProjectInitializationStore } from '@/stores/projectInitialization';
 import { resolveLoginRedirect } from '@/utils/login-redirect';
+
+let registeredRouter: Router | null = null;
+
+export function registerUnauthorizedRouter(router: Router | null): void {
+  registeredRouter = router;
+}
 
 /**
  * 处理 401 未授权响应
@@ -16,6 +22,11 @@ export function handleUnauthorized(requestToken: string | null): boolean {
   authStore.clearToken();
   useProjectStore().clearProjects();
   useProjectInitializationStore().clear();
+
+  const router = registeredRouter;
+  if (!router) {
+    return true;
+  }
 
   const currentRoute = router.currentRoute.value;
   const redirect = resolveLoginRedirect(router, currentRoute.fullPath);

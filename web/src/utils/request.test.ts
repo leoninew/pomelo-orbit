@@ -14,7 +14,8 @@ vi.mock('@/utils/handle-unauthorized', () => ({
   handleUnauthorized,
 }));
 
-import request, { isAbortError, isHttpErrorResponse, toApiError } from '@/utils/request';
+import request from '@/utils/request';
+import { isAbortError, isHttpErrorResponse, toApiError } from '@/utils/api-error';
 
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import { readEventStream } from './sse-client';
 
 const { handleUnauthorized } = vi.hoisted(() => ({

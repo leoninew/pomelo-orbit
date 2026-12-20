@@ -16,7 +16,7 @@ import { useToast } from '@/composables/useToast';
 import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
 import { LogBuffer, LogReplayWindow } from '@/utils/log-buffer';
 import type { LogPatch } from '@/utils/log-buffer';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 
 const BATCH_INTERVAL = 100;
 const CLOSED_CACHE_LIMIT = 4;

@@ -42,12 +42,16 @@ vi.mock('@/stores/project', () => ({
   useProjectStore: () => projectStoreRef.current,
 }));
 
-vi.mock('@/stores/storage', () => ({
-  useStorageStore: () => ({
-    getItem: storageGetMock,
-    setItem: storageSetMock,
-  }),
-}));
+vi.mock('@/stores/storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/storage')>();
+  return {
+    ...actual,
+    useStorageStore: () => ({
+      getItem: storageGetMock,
+      setItem: storageSetMock,
+    }),
+  };
+});
 
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({

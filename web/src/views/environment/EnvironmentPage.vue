@@ -290,7 +290,7 @@
   } from '@/gen/proto/orbit/v1/environment/environment';
   import { useProjectStore } from '@/stores/project';
   import { projectPath } from '@/router/projectScope';
-  import { ApiError, isAbortError } from '@/utils/request';
+  import { ApiError, isAbortError } from '@/utils/api-error';
   import { formatTime } from '@/utils/time';
   import EnvironmentTerminalDrawer from '@/views/environment/components/EnvironmentTerminalDrawer.vue';
 

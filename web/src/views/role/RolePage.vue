@@ -144,7 +144,7 @@
   import { useAuthStore } from '@/stores/auth';
   import RoleDeleteDialog from './components/RoleDeleteDialog.vue';
   import RoleFormDialog from './components/RoleFormDialog.vue';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
   import type { RoleFormValue } from './roleForm';
 
   const { t } = useI18n();

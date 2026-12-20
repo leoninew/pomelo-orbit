@@ -1,6 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { ComboboxOption } from '@/components/ui/ComboboxSelect.vue';
-import { isAbortError } from '@/utils/request';
+import { isAbortError } from '@/utils/api-error';
 
 export interface RemoteSelectPage<TItem> {
   items: TItem[];

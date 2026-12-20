@@ -215,7 +215,7 @@
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useToast } from '@/composables/useToast';
   import runtimeConfig from '@/config';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
   import {
     emptyPasswordChangeErrors,
     emptyPasswordChangeInput,

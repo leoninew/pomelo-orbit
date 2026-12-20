@@ -30,22 +30,6 @@ const {
   },
 }));
 
-vi.mock('@/utils/request', () => {
-  class MockApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  }
-  return {
-    ApiError: MockApiError,
-    default: {},
-  };
-});
-
 vi.mock('vue-router', () => ({
   useRoute: () => routeRef.current,
   useRouter: () => ({
@@ -100,7 +84,7 @@ vi.mock('@/components/ui/AppDialog.vue', () => ({
     props.open ? h('div', { class: 'mock-dialog' }, [slots.default?.(), slots.footer?.()]) : null,
 }));
 
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import DeploymentDetail from './DeploymentDetail.vue';
 import { isTerminalDeploymentRefreshError, parseDeploymentPullPolicy } from './deploymentDetail';
 

@@ -1,5 +1,5 @@
 import type { AssistantMessage } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 
 export type AssistantConversationMessage = AssistantMessage & {
   id: string;

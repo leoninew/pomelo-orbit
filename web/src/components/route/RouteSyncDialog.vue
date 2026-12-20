@@ -136,7 +136,7 @@
   } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
   import { useToast } from '@/composables/useToast';
-  import { ApiError } from '@/utils/request';
+  import { ApiError } from '@/utils/api-error';
 
   type SyncStatus = 'pending' | 'processing' | 'completed' | 'failed';
   interface SyncRow extends RouteSyncPlanItemResp {

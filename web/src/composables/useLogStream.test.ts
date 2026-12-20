@@ -3,7 +3,7 @@ import { createApp, h, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogResource } from '@/api/log/log';
 import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import { provideLogStreamCache, useLogStream } from './useLogStream';
 
 const { mockReadLogStream, mockToastError } = vi.hoisted(() => ({
@@ -22,21 +22,6 @@ vi.mock('@/composables/useToast', () => ({
     error: mockToastError,
     success: vi.fn(),
   }),
-}));
-
-vi.mock('@/utils/request', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number,
-      public code?: string,
-      public requestId?: string,
-      public kind: 'api' | 'contract_mismatch' | 'network' = 'api'
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  },
 }));
 
 describe('useLogStream', () => {

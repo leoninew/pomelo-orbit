@@ -129,5 +129,12 @@ describe('Route API contract and timeouts', () => {
       },
       { params: { project_id: 'project-1' } }
     );
+
+    const controller = new AbortController();
+    await routeApi.get('project-1', 'route/1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/route/route%2F1', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
   });
 });

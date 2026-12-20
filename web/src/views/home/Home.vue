@@ -188,7 +188,7 @@
   import image2 from '@/assets/images/2.png';
   import image3 from '@/assets/images/3.png';
   import image4 from '@/assets/images/4.png';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   type SectionStatus = 'idle' | 'loading' | 'success' | 'error';
 

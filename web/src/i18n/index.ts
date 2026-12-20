@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n';
+import { getRawItem, setRawItem } from '@/stores/storage';
 import zhCN from './locales/zh-CN';
 import enUS from './locales/en-US';
 
@@ -13,8 +14,7 @@ function isLocale(value: string | null): value is Locale {
 }
 
 function getDefaultLocale(): Locale {
-  const savedLocale =
-    typeof localStorage === 'undefined' ? null : localStorage.getItem(LOCALE_STORAGE_KEY);
+  const savedLocale = getRawItem(LOCALE_STORAGE_KEY);
   if (isLocale(savedLocale)) {
     return savedLocale;
   }
@@ -60,9 +60,7 @@ export function onLocaleChange(listener: (locale: Locale) => void): () => void {
 
 export function setLocale(locale: Locale) {
   i18n.global.locale.value = locale;
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
-  }
+  setRawItem(LOCALE_STORAGE_KEY, locale);
   syncDocumentLocale(locale);
   for (const listener of localeListeners) {
     listener(locale);

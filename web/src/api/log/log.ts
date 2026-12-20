@@ -1,6 +1,6 @@
 import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import { readEventStream } from '@/utils/sse-client';
 
 export interface LogResource {

@@ -2,7 +2,7 @@ import runtimeConfig from '@/config';
 import { useAuthStore } from '@/stores/auth';
 import { EventStreamError, EventStreamParser } from '@/utils/event-stream';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
-import { ApiError, toApiError } from '@/utils/request';
+import { ApiError, toApiError } from '@/utils/api-error';
 
 export type EventStreamTimeout =
   | {

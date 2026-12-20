@@ -1,7 +1,7 @@
 import type { RunArchiveTargetResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
 import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
 import type { SnapshotStageResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 
 export function isTerminalPipelineRunPollError(error: unknown): boolean {
   if (error instanceof ApiError) {

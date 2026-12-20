@@ -86,7 +86,7 @@
     ServiceStatusCheckItemResp,
     ServiceStatusCheckPreviewResp,
   } from '@/gen/proto/orbit/v1/service/service';
-  import { ApiError } from '@/utils/request';
+  import { ApiError } from '@/utils/api-error';
   import ServiceStatusBadge from '@/components/service/ServiceStatusBadge.vue';
 
   type RowResult = 'pending' | 'processing' | 'completed' | 'failed' | 'unchanged';

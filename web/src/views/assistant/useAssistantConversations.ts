@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from 'vue';
 import { assistantApi } from '@/api/assistant/assistant';
 import type { AssistantConversation } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { isAbortError } from '@/utils/request';
+import { isAbortError } from '@/utils/api-error';
 import {
   attachMessageIds,
   formatAssistantError,

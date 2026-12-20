@@ -57,23 +57,6 @@ vi.mock('@/composables/useToast', () => ({
   }),
 }));
 
-vi.mock('@/utils/request', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/utils/request')>();
-  return {
-    ...actual,
-    ApiError: class ApiError extends Error {
-      constructor(
-        message: string,
-        public status?: number,
-        public code?: string
-      ) {
-        super(message);
-        this.name = 'ApiError';
-      }
-    },
-  };
-});
-
 async function flushMicrotasks() {
   await Promise.resolve();
   await nextTick();

@@ -2,13 +2,14 @@ import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref } from 'vue';
 import { authApi } from '@/api/auth/auth';
 import type { UserInfoResp } from '@/gen/proto/orbit/v1/auth/auth';
-import { ApiError } from '@/utils/request';
+import { getRawItem, getStorage, removeRawItem, setRawItem } from '@/stores/storage';
+import { ApiError } from '@/utils/api-error';
 
 const TOKEN_KEY = 'pomelo_orbit_token';
 export const AUTH_STATE_CHANGED_CODE = 'auth_state_changed';
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(localStorage.getItem(TOKEN_KEY));
+  const token = ref(getRawItem(TOKEN_KEY));
   const user = ref<UserInfoResp>();
   let fetchSeq = 0;
   let logoutInFlight: Promise<void> | undefined;
@@ -18,7 +19,7 @@ export const useAuthStore = defineStore('auth', () => {
   // Read storage before requests as well: a suspended tab may not have handled
   // the storage event yet when the user resumes it.
   function syncToken() {
-    const storedToken = localStorage.getItem(TOKEN_KEY);
+    const storedToken = getRawItem(TOKEN_KEY);
     if (token.value !== storedToken) {
       fetchSeq += 1;
       token.value = storedToken;
@@ -28,7 +29,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function onStorage(event: StorageEvent) {
-    if (event.storageArea === localStorage && (event.key === TOKEN_KEY || event.key === null)) {
+    const storage = getStorage();
+    if (
+      storage &&
+      event.storageArea === storage &&
+      (event.key === TOKEN_KEY || event.key === null)
+    ) {
       syncToken();
     }
   }
@@ -40,7 +46,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function setToken(newToken: string) {
-    localStorage.setItem(TOKEN_KEY, newToken);
+    setRawItem(TOKEN_KEY, newToken);
     syncToken();
   }
 
@@ -48,7 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
     fetchSeq += 1;
     token.value = null;
     user.value = undefined;
-    localStorage.removeItem(TOKEN_KEY);
+    removeRawItem(TOKEN_KEY);
   }
 
   async function login(

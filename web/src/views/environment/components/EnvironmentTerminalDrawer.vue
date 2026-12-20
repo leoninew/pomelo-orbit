@@ -88,7 +88,7 @@
   import AppDrawer from '@/components/ui/AppDrawer.vue';
   import { useTheme } from '@/composables/useTheme';
   import { buildApiUrl } from '@/config';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   const MIN_COLS = 1;
   const MAX_COLS = 500;

@@ -175,7 +175,7 @@
   import AppNavigationMenu from '@/components/ui/AppNavigationMenu.vue';
   import AppToolbar from '@/components/ui/AppToolbar.vue';
   import AppToolbarButton from '@/components/ui/AppToolbarButton.vue';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   const props = defineProps<{
     currentModule: PrimaryNavigationKey | null;

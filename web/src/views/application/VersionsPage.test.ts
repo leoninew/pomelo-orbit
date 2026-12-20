@@ -42,14 +42,18 @@ vi.mock('@/stores/project', () => ({
   useProjectStore: () => projectStoreRef.current,
 }));
 
-vi.mock('@/stores/storage', () => ({
-  useStorageStore: () => ({
-    getItem: (key: string) => storageMap.get(key) ?? null,
-    setItem: (key: string, value: unknown) => {
-      storageMap.set(key, value);
-    },
-  }),
-}));
+vi.mock('@/stores/storage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/storage')>();
+  return {
+    ...actual,
+    useStorageStore: () => ({
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: unknown) => {
+        storageMap.set(key, value);
+      },
+    }),
+  };
+});
 
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({

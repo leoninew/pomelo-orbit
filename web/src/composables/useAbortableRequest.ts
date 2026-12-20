@@ -1,5 +1,5 @@
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
-import { isAbortError } from '@/utils/request';
+import { isAbortError } from '@/utils/api-error';
 
 export type AsyncStatus = 'idle' | 'loading' | 'loaded' | 'error';
 

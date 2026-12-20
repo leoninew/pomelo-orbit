@@ -161,7 +161,7 @@
   import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
   import UserRolesCard from './components/UserRolesCard.vue';
   import UserRolesDialog from './components/UserRolesDialog.vue';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
   import { userStatusLabelKey } from './userForm';
 
   const props = defineProps<{ id: string }>();

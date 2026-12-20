@@ -77,7 +77,7 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import type { LoginHistoryResp } from '@/gen/proto/orbit/v1/auth/auth';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   const { t } = useI18n();
   const history = ref<LoginHistoryResp[]>([]);

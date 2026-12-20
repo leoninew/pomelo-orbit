@@ -2,23 +2,10 @@ import { ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantApi } from '@/api/assistant/assistant';
 import type { AssistantStreamEvent } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import type { AssistantScope } from './assistantScope';
 import type { AssistantConversationMessage } from './assistantTypes';
 import { useAssistantTurn } from './useAssistantTurn';
-
-vi.mock('@/utils/request', () => {
-  class MockApiError extends Error {
-    status?: number;
-    code?: string;
-    constructor(message: string, status?: number, code?: string) {
-      super(message);
-      this.status = status;
-      this.code = code;
-    }
-  }
-  return { ApiError: MockApiError, default: { get: vi.fn(), post: vi.fn() } };
-});
 
 vi.mock('@/api/assistant/assistant', () => ({
   assistantApi: {

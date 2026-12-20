@@ -4,7 +4,8 @@ import type {
   AssistantStreamEvent,
   AssistantTurnReq,
 } from '@/gen/proto/orbit/v1/assistant/assistant';
-import request, { ApiError } from '@/utils/request';
+import request from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import { readEventStream } from '@/utils/sse-client';
 
 const ASSISTANT_TIMEOUT = 600_000;

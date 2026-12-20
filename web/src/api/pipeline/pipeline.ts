@@ -24,95 +24,163 @@ export const pipelineApi = {
       per_page?: number;
       search?: string;
       kind?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<PipelinePaginatedResp> {
-    return request.get('/api/pipeline', { params: { project_id: projectId, ...params } });
+    return request.get('/api/pipeline', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
 
-  get(projectId: string, id: string): Promise<PipelineResp> {
-    return request.get(`/api/pipeline/${id}`, { params: { project_id: projectId } });
-  },
-
-  create(projectId: string, data: PipelineCreateReq): Promise<PipelineResp> {
-    return request.post('/api/pipeline', data, { params: { project_id: projectId } });
-  },
-
-  update(projectId: string, id: string, data: PipelineUpdateReq): Promise<PipelineResp> {
-    return request.put(`/api/pipeline/${id}`, data, { params: { project_id: projectId } });
-  },
-
-  delete(projectId: string, id: string): Promise<void> {
-    return request.delete(`/api/pipeline/${id}`, { params: { project_id: projectId } });
-  },
-
-  instantiate(projectId: string, id: string, data: PipelineInstantiateReq): Promise<PipelineResp> {
-    return request.post(`/api/pipeline/${id}/instantiate`, data, {
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<PipelineResp> {
+    return request.get(`/api/pipeline/${encodeURIComponent(id)}`, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  create(projectId: string, data: PipelineCreateReq, signal?: AbortSignal): Promise<PipelineResp> {
+    return request.post('/api/pipeline', data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  update(
+    projectId: string,
+    id: string,
+    data: PipelineUpdateReq,
+    signal?: AbortSignal
+  ): Promise<PipelineResp> {
+    return request.put(`/api/pipeline/${encodeURIComponent(id)}`, data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  delete(projectId: string, id: string, signal?: AbortSignal): Promise<void> {
+    return request.delete(`/api/pipeline/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  instantiate(
+    projectId: string,
+    id: string,
+    data: PipelineInstantiateReq,
+    signal?: AbortSignal
+  ): Promise<PipelineResp> {
+    return request.post(`/api/pipeline/${encodeURIComponent(id)}/instantiate`, data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 
   previewTemplateUpdate(
     projectId: string,
-    pipelineId: string
+    pipelineId: string,
+    signal?: AbortSignal
   ): Promise<PipelineTemplateUpdatePreviewResp> {
-    return request.get(`/api/pipeline/${pipelineId}/template-update-preview`, {
+    return request.get(`/api/pipeline/${encodeURIComponent(pipelineId)}/template-update-preview`, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 
   updateTemplate(
     projectId: string,
     pipelineId: string,
-    data: PipelineTemplateUpdateReq
+    data: PipelineTemplateUpdateReq,
+    signal?: AbortSignal
   ): Promise<PipelineResp> {
-    return request.post(`/api/pipeline/${pipelineId}/template-update`, data, {
+    return request.post(`/api/pipeline/${encodeURIComponent(pipelineId)}/template-update`, data, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 
-  importStage(projectId: string, id: string, data: PipelineStageImportReq): Promise<PipelineResp> {
-    return request.post(`/api/pipeline/${id}/stage`, data, { params: { project_id: projectId } });
+  importStage(
+    projectId: string,
+    id: string,
+    data: PipelineStageImportReq,
+    signal?: AbortSignal
+  ): Promise<PipelineResp> {
+    return request.post(`/api/pipeline/${encodeURIComponent(id)}/stage`, data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   updateStage(
     projectId: string,
     pipelineId: string,
     stageId: string,
-    data: PipelineStageNodeUpdateReq
+    data: PipelineStageNodeUpdateReq,
+    signal?: AbortSignal
   ): Promise<PipelineResp> {
-    return request.put(`/api/pipeline/${pipelineId}/stage/${stageId}`, data, {
-      params: { project_id: projectId },
-    });
+    return request.put(
+      `/api/pipeline/${encodeURIComponent(pipelineId)}/stage/${encodeURIComponent(stageId)}`,
+      data,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
-  deleteStage(projectId: string, pipelineId: string, stageId: string): Promise<PipelineResp> {
-    return request.delete(`/api/pipeline/${pipelineId}/stage/${stageId}`, {
-      params: { project_id: projectId },
-    });
+  deleteStage(
+    projectId: string,
+    pipelineId: string,
+    stageId: string,
+    signal?: AbortSignal
+  ): Promise<PipelineResp> {
+    return request.delete(
+      `/api/pipeline/${encodeURIComponent(pipelineId)}/stage/${encodeURIComponent(stageId)}`,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
   previewStageTemplateUpdate(
     projectId: string,
     pipelineId: string,
-    stageId: string
+    stageId: string,
+    signal?: AbortSignal
   ): Promise<PipelineStageTemplateUpdatePreviewResp> {
-    return request.get(`/api/pipeline/${pipelineId}/stage/${stageId}/template-update-preview`, {
-      params: { project_id: projectId },
-    });
+    return request.get(
+      `/api/pipeline/${encodeURIComponent(pipelineId)}/stage/${encodeURIComponent(stageId)}/template-update-preview`,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
   updateStageTemplate(
     projectId: string,
     pipelineId: string,
     stageId: string,
-    data: PipelineStageTemplateUpdateReq
+    data: PipelineStageTemplateUpdateReq,
+    signal?: AbortSignal
   ): Promise<PipelineResp> {
-    return request.post(`/api/pipeline/${pipelineId}/stage/${stageId}/template-update`, data, {
-      params: { project_id: projectId },
-    });
+    return request.post(
+      `/api/pipeline/${encodeURIComponent(pipelineId)}/stage/${encodeURIComponent(stageId)}/template-update`,
+      data,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
-  getSnapshot(projectId: string, id: string): Promise<PipelineSnapshotResp> {
-    return request.get(`/api/pipeline/snapshot/${id}`, { params: { project_id: projectId } });
+  getSnapshot(projectId: string, id: string, signal?: AbortSignal): Promise<PipelineSnapshotResp> {
+    return request.get(`/api/pipeline/snapshot/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 };

@@ -29,10 +29,3 @@ export const PERMISSIONS = {
  * 权限类型
  */
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
-
-/**
- * 检查是否为有效权限
- */
-export function isValidPermission(permission: string): permission is Permission {
-  return Object.values(PERMISSIONS).includes(permission as Permission);
-}

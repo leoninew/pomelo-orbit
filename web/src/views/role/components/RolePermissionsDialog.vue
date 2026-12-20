@@ -65,7 +65,7 @@
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import type { PermissionResp } from '@/gen/proto/orbit/v1/role/role';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   const props = defineProps<{
     open: boolean;

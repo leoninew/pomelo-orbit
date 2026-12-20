@@ -147,7 +147,7 @@
   import { projectPath } from '@/router/projectScope';
   import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
-  import { isAbortError } from '@/utils/request';
+  import { isAbortError } from '@/utils/api-error';
 
   const { t } = useI18n();
   const router = useRouter();

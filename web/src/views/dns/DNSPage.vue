@@ -188,7 +188,7 @@
   import { useProjectStore } from '@/stores/project';
   import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
-  import { ApiError, isAbortError } from '@/utils/request';
+  import { ApiError, isAbortError } from '@/utils/api-error';
   import DNSRecordDeleteDialog from './components/DNSRecordDeleteDialog.vue';
   import DNSRecordFormDialog, {
     type DNSRecordFormSubmitPayload,

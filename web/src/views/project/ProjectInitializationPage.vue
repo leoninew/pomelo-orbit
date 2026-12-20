@@ -169,7 +169,7 @@
     READY_INITIALIZATION_STATUS,
     useProjectInitializationStore,
   } from '@/stores/projectInitialization';
-  import { ApiError } from '@/utils/request';
+  import { ApiError } from '@/utils/api-error';
   import InitializationStepGateway from './components/InitializationStepGateway.vue';
   import InitializationStepProbe from './components/InitializationStepProbe.vue';
 

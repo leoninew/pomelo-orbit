@@ -26,7 +26,7 @@
   import { useToast } from '@/composables/useToast';
   import { useAuthStore } from '@/stores/auth';
   import { resolveLoginRedirect } from '@/utils/login-redirect';
-  import { ApiError, isAbortError } from '@/utils/request';
+  import { ApiError, isAbortError } from '@/utils/api-error';
   import { AUTH_STATE_CHANGED_CODE, isAuthStateChangedError } from './authErrors';
 
   const { t } = useI18n();

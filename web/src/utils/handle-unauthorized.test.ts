@@ -30,17 +30,17 @@ const { authStore, projectStore, projectInitializationStore, router } = vi.hoist
   },
 }));
 
-vi.mock('@/router', () => ({ default: router }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => authStore }));
 vi.mock('@/stores/project', () => ({ useProjectStore: () => projectStore }));
 vi.mock('@/stores/projectInitialization', () => ({
   useProjectInitializationStore: () => projectInitializationStore,
 }));
 
-import { handleUnauthorized } from './handle-unauthorized';
+import { handleUnauthorized, registerUnauthorizedRouter } from './handle-unauthorized';
 
 describe('handleUnauthorized', () => {
   beforeEach(() => {
+    registerUnauthorizedRouter(router as never);
     authStore.clearToken.mockReset();
     authStore.syncToken.mockReturnValue('current-token');
     projectStore.clearProjects.mockReset();
@@ -105,4 +105,13 @@ describe('handleUnauthorized', () => {
       expect(router.replace).not.toHaveBeenCalled();
     }
   );
+
+  it('clears session safely when no router is registered', () => {
+    registerUnauthorizedRouter(null);
+    expect(handleUnauthorized('current-token')).toBe(true);
+    expect(authStore.clearToken).toHaveBeenCalledTimes(1);
+    expect(projectStore.clearProjects).toHaveBeenCalledTimes(1);
+    expect(projectInitializationStore.clear).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 });

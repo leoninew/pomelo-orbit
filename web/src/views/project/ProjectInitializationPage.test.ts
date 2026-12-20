@@ -35,22 +35,10 @@ vi.mock('vue-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@/utils/request', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/utils/request')>();
-  class MockApiError extends Error {
-    code: string;
-    constructor(message: string, code = '') {
-      super(message);
-      this.code = code;
-    }
-  }
-  return {
-    ...actual,
-    ApiError: MockApiError,
-    default: { get: vi.fn(), post: vi.fn() },
-    remoteRequestConfig: vi.fn((config: Record<string, unknown>) => config),
-  };
-});
+vi.mock('@/utils/request', () => ({
+  default: { get: vi.fn(), post: vi.fn() },
+  remoteRequestConfig: vi.fn((config: Record<string, unknown>) => config),
+}));
 
 vi.mock('reka-ui', () => {
   const spanSlot = (_: unknown, { slots }: SetupContext) => h('span', slots.default?.());

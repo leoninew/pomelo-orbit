@@ -33,34 +33,6 @@ vi.mock('vue-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@/utils/request', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/utils/request')>();
-  class MockApiError extends Error {
-    status?: number;
-    code?: string;
-    requestId?: string;
-    kind?: string;
-    constructor(
-      message: string,
-      status?: number,
-      code?: string,
-      requestId?: string,
-      kind?: string
-    ) {
-      super(message);
-      this.status = status;
-      this.code = code;
-      this.requestId = requestId;
-      this.kind = kind;
-    }
-  }
-  return {
-    ...actual,
-    ApiError: MockApiError,
-    default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
-  };
-});
-
 vi.mock('@/api/assistant/assistant', () => ({
   assistantApi: {
     listConversations: vi.fn(),

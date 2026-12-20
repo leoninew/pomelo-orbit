@@ -20,13 +20,21 @@ export interface ArtifactListParams {
 }
 
 export const artifactApi = {
-  list(projectId: string, params?: ArtifactListParams): Promise<ArtifactPaginatedResp> {
+  list(
+    projectId: string,
+    params?: ArtifactListParams,
+    signal?: AbortSignal
+  ): Promise<ArtifactPaginatedResp> {
     return request.get(endpoint, {
       params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
     });
   },
 
-  get(projectId: string, id: string): Promise<ArtifactResp> {
-    return request.get(`${endpoint}/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<ArtifactResp> {
+    return request.get(`${endpoint}/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 };

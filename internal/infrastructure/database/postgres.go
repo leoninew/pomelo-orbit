@@ -23,6 +23,17 @@ type postgresPlaceholderConn struct {
 	driver.Conn
 }
 
+var (
+	_ driver.Conn               = (*postgresPlaceholderConn)(nil)
+	_ driver.ConnPrepareContext = (*postgresPlaceholderConn)(nil)
+	_ driver.ExecerContext      = (*postgresPlaceholderConn)(nil)
+	_ driver.QueryerContext     = (*postgresPlaceholderConn)(nil)
+	_ driver.ConnBeginTx        = (*postgresPlaceholderConn)(nil)
+	_ driver.Pinger             = (*postgresPlaceholderConn)(nil)
+	_ driver.SessionResetter    = (*postgresPlaceholderConn)(nil)
+	_ driver.Validator          = (*postgresPlaceholderConn)(nil)
+)
+
 func (c *postgresPlaceholderConn) Prepare(query string) (driver.Stmt, error) {
 	return c.Conn.Prepare(rebindPostgresPlaceholders(query))
 }
@@ -60,6 +71,20 @@ func (c *postgresPlaceholderConn) Ping(ctx context.Context) error {
 		return pinger.Ping(ctx)
 	}
 	return driver.ErrSkip
+}
+
+func (c *postgresPlaceholderConn) ResetSession(ctx context.Context) error {
+	if resetter, ok := c.Conn.(driver.SessionResetter); ok {
+		return resetter.ResetSession(ctx)
+	}
+	return nil
+}
+
+func (c *postgresPlaceholderConn) IsValid() bool {
+	if validator, ok := c.Conn.(driver.Validator); ok {
+		return validator.IsValid()
+	}
+	return true
 }
 
 func rebindPostgresPlaceholders(query string) string {

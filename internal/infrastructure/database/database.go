@@ -99,10 +99,12 @@ func openMySQL(parsed *url.URL, multiStatements bool) (*sql.DB, error) {
 		database.SetMaxOpenConns(2)
 		database.SetMaxIdleConns(1)
 		database.SetConnMaxLifetime(5 * time.Minute)
+		database.SetConnMaxIdleTime(2 * time.Minute)
 	} else {
 		database.SetMaxOpenConns(20)
 		database.SetMaxIdleConns(5)
 		database.SetConnMaxLifetime(30 * time.Minute)
+		database.SetConnMaxIdleTime(5 * time.Minute)
 	}
 	if err := database.Ping(); err != nil {
 		_ = database.Close()
@@ -120,6 +122,7 @@ func openPostgres(dsn string) (*sql.DB, error) {
 	database.SetMaxOpenConns(20)
 	database.SetMaxIdleConns(5)
 	database.SetConnMaxLifetime(30 * time.Minute)
+	database.SetConnMaxIdleTime(5 * time.Minute)
 	if err := database.Ping(); err != nil {
 		_ = database.Close()
 		return nil, fmt.Errorf("ping postgres database: %w", err)

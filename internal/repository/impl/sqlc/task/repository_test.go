@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	_ "modernc.org/sqlite"
 
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
@@ -421,5 +422,80 @@ func TestRepositoryClaimNextPreservesFIFOOrder(t *testing.T) {
 	second, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
 	if err != nil || second == nil || second.Id != "task-2" {
 		t.Fatalf("second claimed = %+v, err = %v, want task-2", second, err)
+	}
+}
+
+func TestRepositoryClaimNextEmptyQueueDoesNotBeginTransaction(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+
+	mock.ExpectQuery(`FROM background_task`).
+		WillReturnError(sql.ErrNoRows)
+
+	claimed, err := NewRepository(database).ClaimNext(context.Background(), "worker-1", "node-a", time.Minute)
+	if err != nil {
+		t.Fatalf("ClaimNext err = %v", err)
+	}
+	if claimed != nil {
+		t.Fatalf("expected nil task for empty queue, got %+v", claimed)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("sqlmock expectations: %v", err)
+	}
+}
+
+func TestRepositoryClaimNextRetriesAfterCASMiss(t *testing.T) {
+	database, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+
+	now := time.Now().UTC()
+	columns := []string{
+		"id", "task_type", "payload_json", "status", "attempts", "max_attempts",
+		"target_node_id", "locked_by", "locked_at", "heartbeat_at", "lease_expires_at",
+		"available_at", "entity_type", "entity_id", "started_at", "finished_at",
+		"error_message", "created_at", "updated_at",
+	}
+
+	mock.ExpectQuery(`FROM background_task`).
+		WillReturnRows(sqlmock.NewRows(columns).AddRow(
+			"task-1", status.TaskTypeDeploymentDeploy, `{}`, status.TaskPending, int64(0), int64(1),
+			"node-a", nil, nil, nil, nil, now, "", "", nil, nil, nil, now, now,
+		))
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE background_task`).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectCommit()
+
+	mock.ExpectQuery(`FROM background_task`).
+		WillReturnRows(sqlmock.NewRows(columns).AddRow(
+			"task-2", status.TaskTypeDeploymentDeploy, `{}`, status.TaskPending, int64(0), int64(1),
+			"node-a", nil, nil, nil, nil, now, "", "", nil, nil, nil, now, now,
+		))
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE background_task`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(`FROM background_task`).
+		WithArgs("task-2").
+		WillReturnRows(sqlmock.NewRows(columns).AddRow(
+			"task-2", status.TaskTypeDeploymentDeploy, `{}`, status.TaskRunning, int64(1), int64(1),
+			"node-a", "worker-1", now, now, now.Add(time.Minute), nil, "", "", now, nil, nil, now, now,
+		))
+	mock.ExpectCommit()
+
+	claimed, err := NewRepository(database).ClaimNext(context.Background(), "worker-1", "node-a", time.Minute)
+	if err != nil {
+		t.Fatalf("ClaimNext err = %v", err)
+	}
+	if claimed == nil || claimed.Id != "task-2" || claimed.Attempts != 1 {
+		t.Fatalf("claimed = %+v, want task-2 attempt 1", claimed)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("sqlmock expectations: %v", err)
 	}
 }

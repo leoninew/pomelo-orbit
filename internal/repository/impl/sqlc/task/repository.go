@@ -69,25 +69,27 @@ func (r Repository) Enqueue(ctx context.Context, id string, taskType string, pay
 
 func (r Repository) ClaimNext(ctx context.Context, workerId string, nodeId string, lockTimeout time.Duration) (*tasksvc.Task, error) {
 	normalizedNodeId := strings.ToLower(strings.TrimSpace(nodeId))
-	var claimed *tasksvc.Task
-	err := tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
-		q := r.q(txCtx)
-		for range maxClaimRetries {
-			attemptNow := time.Now().UTC()
+	q := r.q(ctx)
+	for range maxClaimRetries {
+		attemptNow := time.Now().UTC()
+		task, err := q.TaskToClaim(ctx, tasksqlc.TaskToClaimParams{
+			NodeId:        normalizedNodeId,
+			PendingStatus: status.TaskPending,
+			Now:           sql.NullTime{Time: attemptNow, Valid: true},
+			RunningStatus: status.TaskRunning,
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("select task to claim: %w", sqlcommon.TranslateError(err))
+		}
+
+		var claimed *tasksvc.Task
+		err = tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+			txQ := r.q(txCtx)
 			leaseExpiresAt := attemptNow.Add(lockTimeout)
-			task, err := q.TaskToClaim(txCtx, tasksqlc.TaskToClaimParams{
-				NodeId:        normalizedNodeId,
-				PendingStatus: status.TaskPending,
-				Now:           sql.NullTime{Time: attemptNow, Valid: true},
-				RunningStatus: status.TaskRunning,
-			})
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil
-			}
-			if err != nil {
-				return fmt.Errorf("select task to claim: %w", sqlcommon.TranslateError(err))
-			}
-			rows, err := q.ClaimTask(txCtx, tasksqlc.ClaimTaskParams{
+			rows, err := txQ.ClaimTask(txCtx, tasksqlc.ClaimTaskParams{
 				RunningStatus:  status.TaskRunning,
 				LockedBy:       sql.NullString{String: workerId, Valid: true},
 				LockedAt:       sql.NullTime{Time: attemptNow, Valid: true},
@@ -104,22 +106,24 @@ func (r Repository) ClaimNext(ctx context.Context, workerId string, nodeId strin
 				return fmt.Errorf("claim task %s: %w", task.Id, sqlcommon.TranslateError(err))
 			}
 			if rows == 0 {
-				continue
+				return nil
 			}
-			found, err := q.FindTaskById(txCtx, task.Id)
+			found, err := txQ.FindTaskById(txCtx, task.Id)
 			if err != nil {
 				return fmt.Errorf("load claimed task %s: %w", task.Id, sqlcommon.TranslateError(err))
 			}
 			converted := taskFromSQLC(found)
 			claimed = &converted
 			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		if claimed != nil {
+			return claimed, nil
+		}
 	}
-	return claimed, nil
+	return nil, nil
 }
 
 func (r Repository) RenewLease(ctx context.Context, taskId string, lockedBy string, attempts int, leaseDuration time.Duration) error {

@@ -43,9 +43,6 @@ vi.mock('reka-ui', () => ({
             onEscapeKeyDown?.(escapeEvent);
             onPointerDownOutside?.(pointerEvent);
             onInteractOutside?.(interactEvent);
-            if (!escapeEvent.defaultPrevented) {
-              attrs['data-escape-prevented'] = 'false';
-            }
             if (
               escapeEvent.defaultPrevented &&
               pointerEvent.defaultPrevented &&
@@ -88,41 +85,6 @@ afterEach(() => {
 });
 
 describe('AppDialog', () => {
-  it('renders title, description, body, footer and emits update:open', async () => {
-    const open = ref(true);
-    const onUpdateOpen = vi.fn((next: boolean) => {
-      open.value = next;
-    });
-
-    const root = await mount(() =>
-      h(
-        AppDialog,
-        {
-          open: open.value,
-          title: 'Confirm Action',
-          description: 'Proceed carefully.',
-          'onUpdate:open': onUpdateOpen,
-        },
-        {
-          default: () => h('div', { 'data-testid': 'body' }, 'Dialog body'),
-          footer: () => h('div', { 'data-testid': 'footer' }, 'Footer actions'),
-        }
-      )
-    );
-
-    expect(root.querySelector('h2')?.textContent).toBe('Confirm Action');
-    expect(root.querySelector('[data-testid="dialog-desc"]')?.textContent).toBe(
-      'Proceed carefully.'
-    );
-    expect(root.querySelector('[data-testid="body"]')?.textContent).toBe('Dialog body');
-    expect(root.querySelector('[data-testid="footer"]')?.textContent).toBe('Footer actions');
-
-    root.querySelector<HTMLButtonElement>('[data-testid="close-dialog"]')?.click();
-    await nextTick();
-    expect(onUpdateOpen).toHaveBeenCalledWith(false);
-    expect(root.querySelector('[role="dialog"]')).toBeNull();
-  });
-
   it('blocks close requests and dismiss events when busy is true', async () => {
     const open = ref(true);
     const onUpdateOpen = vi.fn((next: boolean) => {

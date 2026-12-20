@@ -6,7 +6,7 @@ import { getRawItem, getStorage, removeRawItem, setRawItem } from '@/stores/stor
 import { ApiError } from '@/utils/api-error';
 
 const TOKEN_KEY = 'pomelo_orbit_token';
-export const AUTH_STATE_CHANGED_CODE = 'auth_state_changed';
+const AUTH_STATE_CHANGED_CODE = 'auth_state_changed';
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getRawItem(TOKEN_KEY));

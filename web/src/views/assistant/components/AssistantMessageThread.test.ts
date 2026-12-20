@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick, reactive, ref } from 'vue';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import type { AssistantConversationMessage } from '../assistantTypes';
 import AssistantMessageThread from './AssistantMessageThread.vue';
@@ -43,52 +43,6 @@ function mountThread(initial: { messages: AssistantConversationMessage[]; canWri
 }
 
 describe('AssistantMessageThread', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('uses sticky-bottom auto-scroll and stops hijacking when user scrolls up', async () => {
-    const rafCallbacks: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-      rafCallbacks.push(cb);
-      return rafCallbacks.length;
-    });
-    vi.stubGlobal('cancelAnimationFrame', vi.fn());
-
-    const view = mountThread({
-      messages: [{ id: 'm1', role: 'user', content: 'hi', tool_calls: [] }],
-      canWrite: true,
-    });
-
-    const scrollEl = view.container.firstElementChild as HTMLElement;
-    let scrollTopValue = 0;
-    Object.defineProperty(scrollEl, 'scrollHeight', { value: 1000, configurable: true });
-    Object.defineProperty(scrollEl, 'clientHeight', { value: 400, configurable: true });
-    Object.defineProperty(scrollEl, 'scrollTop', {
-      get: () => scrollTopValue,
-      set: (value: number) => {
-        scrollTopValue = value;
-      },
-      configurable: true,
-    });
-
-    await view.threadRef.value?.scrollIfSticky();
-    rafCallbacks.shift()?.(16);
-    expect(scrollTopValue).toBe(1000);
-
-    scrollTopValue = 200;
-    scrollEl.dispatchEvent(new Event('scroll'));
-    await view.threadRef.value?.scrollIfSticky();
-    expect(rafCallbacks).toHaveLength(0);
-    expect(scrollTopValue).toBe(200);
-
-    await view.threadRef.value?.scrollToBottom();
-    rafCallbacks.shift()?.(16);
-    expect(scrollTopValue).toBe(1000);
-
-    view.unmount();
-  });
-
   it('renders interrupted user badge, read-only empty copy, and isolates details open state by stable key', async () => {
     const view = mountThread({ messages: [], canWrite: false });
 

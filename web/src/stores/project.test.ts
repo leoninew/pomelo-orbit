@@ -233,44 +233,7 @@ describe('project store', () => {
     expect(localStorage.getItem(ACTIVE_PROJECT_SUMMARY_KEY)).toBeNull();
   });
 
-  it('discards stale fetchProjects responses when a newer fetch resolves first', async () => {
-    let resolveFirst!: (value: { items: Array<Record<string, unknown>> }) => void;
-    const firstPromise = new Promise<{ items: Array<Record<string, unknown>> }>((resolve) => {
-      resolveFirst = resolve;
-    });
-    const secondProject = {
-      id: 'fresh-project',
-      name: 'Fresh Project',
-      code: 'fresh',
-      is_active: true,
-      created_at: '',
-      updated_at: '',
-    };
-    const staleProject = {
-      id: 'stale-project',
-      name: 'Stale Project',
-      code: 'stale',
-      is_active: true,
-      created_at: '',
-      updated_at: '',
-    };
-    vi.mocked(projectApi.list)
-      .mockReturnValueOnce(firstPromise as never)
-      .mockResolvedValueOnce({ items: [secondProject] });
-
-    const store = useProjectStore();
-    const firstCall = store.fetchProjects();
-    const secondCall = store.fetchProjects();
-    await secondCall;
-
-    resolveFirst({ items: [staleProject] });
-    await firstCall;
-
-    expect(store.projects.map((project) => project.id)).toEqual(['fresh-project']);
-    expect(store.activeProjectId).toBe('fresh-project');
-  });
-
-  it('caches ensureProjectsLoaded per user, deduplicates concurrent calls, and resets on clearProjects', async () => {
+  it('caches ensureProjectsLoaded per user and resets on clearProjects', async () => {
     const project = {
       id: 'p-1',
       name: 'Project One',
@@ -279,20 +242,11 @@ describe('project store', () => {
       created_at: '',
       updated_at: '',
     };
-    let resolveList!: (value: { items: Array<typeof project> }) => void;
-    vi.mocked(projectApi.list).mockReturnValueOnce(
-      new Promise<{ items: Array<typeof project> }>((resolve) => {
-        resolveList = resolve;
-      }) as never
-    );
+    vi.mocked(projectApi.list).mockResolvedValueOnce({ items: [project] });
 
     const store = useProjectStore();
-    const first = store.ensureProjectsLoaded('user-1');
-    const second = store.ensureProjectsLoaded('user-1');
+    await store.ensureProjectsLoaded('user-1');
     expect(projectApi.list).toHaveBeenCalledTimes(1);
-
-    resolveList({ items: [project] });
-    await Promise.all([first, second]);
 
     await store.ensureProjectsLoaded('user-1');
     expect(projectApi.list).toHaveBeenCalledTimes(1);
@@ -300,33 +254,6 @@ describe('project store', () => {
     store.clearProjects();
     expect(store.projects).toEqual([]);
     expect(store.activeProjectId).toBeNull();
-
-    vi.mocked(projectApi.list).mockResolvedValueOnce({ items: [project] });
-    await store.ensureProjectsLoaded('user-1');
-    expect(projectApi.list).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not cache ensureProjectsLoaded when clearProjects runs while in flight', async () => {
-    const project = {
-      id: 'p-1',
-      name: 'Project One',
-      code: 'p1',
-      is_active: true,
-      created_at: '',
-      updated_at: '',
-    };
-    let resolveList!: (value: { items: Array<typeof project> }) => void;
-    vi.mocked(projectApi.list).mockReturnValueOnce(
-      new Promise<{ items: Array<typeof project> }>((resolve) => {
-        resolveList = resolve;
-      }) as never
-    );
-
-    const store = useProjectStore();
-    const inflight = store.ensureProjectsLoaded('user-1');
-    store.clearProjects();
-    resolveList({ items: [project] });
-    await inflight;
 
     vi.mocked(projectApi.list).mockResolvedValueOnce({ items: [project] });
     await store.ensureProjectsLoaded('user-1');

@@ -276,7 +276,7 @@ const assistantNavigation: NavigationBranch[] = [
 ];
 
 /** Two-level secondary navigation keyed by scope. */
-export const secondaryNavigation: Record<NavigationScope, NavigationBranch[]> = {
+const secondaryNavigation: Record<NavigationScope, NavigationBranch[]> = {
   home: homeNavigation,
   settings: settingsNavigation,
   pipeline: pipelineNavigation,
@@ -337,7 +337,7 @@ export function getSecondaryNavigationTitle(
     : `${t(branch.labelKey)} ${t(leaf.labelKey)}`;
 }
 
-export const primaryNavigation = [
+const primaryNavigation = [
   {
     key: 'assistant',
     labelKey: 'nav.assistant',

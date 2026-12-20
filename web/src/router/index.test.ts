@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RouteLocationNormalizedGeneric } from 'vue-router';
-import { getNavigationScope } from '@/navigation';
 
 const { mockAuthStore, mockProjectStore, mockToastError } = vi.hoisted(() => ({
   mockAuthStore: {
@@ -23,6 +22,10 @@ const { mockAuthStore, mockProjectStore, mockToastError } = vi.hoisted(() => ({
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mockAuthStore }));
 vi.mock('@/stores/project', () => ({ useProjectStore: () => mockProjectStore }));
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ error: mockToastError }) }));
+vi.mock('@/views/home/Home.vue', () => ({ default: {} }));
+vi.mock('@/views/project/ProjectPage.vue', () => ({ default: {} }));
+vi.mock('@/views/repository/RepositoryPage.vue', () => ({ default: {} }));
+vi.mock('@/views/repository/RepositoryDetail.vue', () => ({ default: {} }));
 
 import router from './index';
 
@@ -95,10 +98,6 @@ describe('domain routes', () => {
     expect(router.resolve('/p/proj-1/artifact/42').meta.menuKey).toBe('artifacts');
     expect(router.resolve('/p/proj-1/routes').meta.menuKey).toBe('route');
     expect(router.resolve('/p/proj-1/route/traefik').meta.menuKey).toBe('traefikroutes');
-  });
-
-  it('places environment in the system management navigation scope', () => {
-    expect(getNavigationScope('/p/proj-1/environment')).toBe('settings');
   });
 
   it('redirects / to the active project root and falls back to /projects when no active projects exist', async () => {

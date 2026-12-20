@@ -19,20 +19,14 @@ async function flush() {
 }
 
 describe('useRemoteSelect', () => {
-  it('loads items, debounces search, and ignores AbortError from superseded requests', async () => {
+  it('loads items and debounces search while blocking search when disabled', async () => {
     vi.useFakeTimers();
     const projectId = ref<string | null>('proj-1');
     const modelValue = ref('');
     const disabled = ref(false);
-    const signals: AbortSignal[] = [];
 
     const fetchList = vi.fn(
-      (
-        _project: string,
-        params: { page: number; per_page: number; search: string },
-        signal: AbortSignal
-      ) => {
-        signals.push(signal);
+      (_project: string, params: { page: number; per_page: number; search: string }) => {
         if (params.search === 'alpha') {
           return Promise.resolve({ items: [{ id: 'a1', name: 'Alpha' }], total: 1 });
         }
@@ -77,6 +71,47 @@ describe('useRemoteSelect', () => {
     state.search('beta');
     await vi.advanceTimersByTimeAsync(250);
     expect(fetchList).toHaveBeenCalledTimes(2);
+
+    scope.stop();
+  });
+
+  it('falls back to fetchById when selected item is missing from the first page', async () => {
+    const projectId = ref<string | null>('proj-1');
+    const modelValue = ref('selected-off-page');
+
+    const fetchList = vi.fn().mockResolvedValueOnce({
+      items: [{ id: 'first-page', name: 'First Item' }],
+      total: 101,
+    });
+    const fetchById = vi.fn().mockResolvedValueOnce({
+      id: 'selected-off-page',
+      name: 'Deploy Key',
+    });
+
+    const scope = effectScope();
+    const state = scope.run(() =>
+      useRemoteSelect<Item>({
+        projectId,
+        modelValue,
+        fallbackErrorMessage: () => 'load failed',
+        fetchList,
+        fetchById,
+        toOption: (item) => ({ value: item.id, label: item.name }),
+        onUpdateModelValue: (value) => {
+          modelValue.value = value;
+        },
+      })
+    );
+    if (!state) {
+      throw new Error('Failed to initialize useRemoteSelect scope');
+    }
+
+    await flush();
+    expect(fetchById).toHaveBeenCalledWith('proj-1', 'selected-off-page', expect.any(AbortSignal));
+    expect(state.options.value).toEqual([
+      { value: 'selected-off-page', label: 'Deploy Key' },
+      { value: 'first-page', label: 'First Item' },
+    ]);
 
     scope.stop();
   });

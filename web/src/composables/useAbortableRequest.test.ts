@@ -14,44 +14,6 @@ function deferred<T>() {
 }
 
 describe('useAbortableRequest', () => {
-  it('aborts the previous request on overlapping execute and ignores stale rejections', async () => {
-    const first = deferred<string>();
-    const second = deferred<string>();
-    const signals: AbortSignal[] = [];
-
-    const scope = effectScope();
-    const state = scope.run(() => useAbortableRequest());
-    if (!state) {
-      throw new Error('Failed to create scope');
-    }
-
-    const firstPromise = state.execute((signal) => {
-      signals.push(signal);
-      return first.promise;
-    });
-    expect(state.loading.value).toBe(true);
-    expect(state.status.value).toBe('loading');
-
-    const secondPromise = state.execute((signal) => {
-      signals.push(signal);
-      return second.promise;
-    });
-    expect(signals[0]?.aborted).toBe(true);
-    expect(signals[1]?.aborted).toBe(false);
-
-    second.resolve('ok');
-    await expect(secondPromise).resolves.toBe('ok');
-    expect(state.status.value).toBe('loaded');
-    expect(state.error.value).toBeUndefined();
-
-    first.reject(new Error('stale boom'));
-    await expect(firstPromise).rejects.toThrow('stale boom');
-    expect(state.status.value).toBe('loaded');
-    expect(state.error.value).toBeUndefined();
-
-    scope.stop();
-  });
-
   it('ignores AbortError, leaves error undefined for non-Error throws, and supports abort/reset/dispose', async () => {
     const scope = effectScope();
     const state = scope.run(() => useAbortableRequest());

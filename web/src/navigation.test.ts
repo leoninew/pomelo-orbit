@@ -4,25 +4,13 @@ import {
   getNavigationScope,
   getPrimaryNavigationKey,
   getSecondaryNavigationTitle,
-  primaryNavigation,
   resolvePrimaryNavigation,
   resolveProjectSwitchTarget,
   resolveSecondaryNavigation,
-  secondaryNavigation,
 } from './navigation';
 
 describe('domain navigation declarations', () => {
-  it('places the assistant first in primary navigation', () => {
-    expect(primaryNavigation).toEqual([
-      expect.objectContaining({ key: 'assistant', path: '/assistant', labelKey: 'nav.assistant' }),
-      expect.objectContaining({ key: 'pipeline', path: '/repository' }),
-      expect.objectContaining({ key: 'deployment', path: '/applications' }),
-      expect.objectContaining({
-        key: 'settings',
-        labelKey: 'nav.systemManagement',
-        path: '/projects',
-      }),
-    ]);
+  it('classifies assistant primary key', () => {
     expect(getPrimaryNavigationKey('/p/proj-1/assistant')).toBe('assistant');
   });
 
@@ -86,50 +74,6 @@ describe('domain navigation declarations', () => {
     expect(getNavigationScope(path)).toBe(scope);
   });
 
-  it('groups continuous integration entries into code and pipeline', () => {
-    expect(secondaryNavigation.pipeline).toEqual([
-      expect.objectContaining({
-        key: 'code',
-        children: [
-          expect.objectContaining({ key: 'repository', path: '/repository' }),
-          expect.objectContaining({ key: 'artifact-registries', path: '/artifact-registry' }),
-          expect.objectContaining({ key: 'artifacts', path: '/artifact' }),
-          expect.objectContaining({ key: 'credentials', path: '/repository-credential' }),
-        ],
-      }),
-      expect.objectContaining({
-        key: 'pipeline',
-        children: [
-          expect.objectContaining({ key: 'pipelines', path: '/pipeline' }),
-          expect.objectContaining({ key: 'pipelinestages', path: '/pipeline-stage' }),
-          expect.objectContaining({ key: 'pipelineruns', path: '/pipeline-run' }),
-        ],
-      }),
-    ]);
-  });
-
-  it('groups continuous deployment entries into delivery and ingress flows', () => {
-    expect(secondaryNavigation.deployment).toEqual([
-      expect.objectContaining({
-        key: 'delivery',
-        children: [
-          expect.objectContaining({ key: 'applications', path: '/applications' }),
-          expect.objectContaining({ key: 'services', path: '/services' }),
-          expect.objectContaining({ key: 'deployments', path: '/deployments' }),
-        ],
-      }),
-      expect.objectContaining({
-        key: 'ingress',
-        children: [
-          expect.objectContaining({ key: 'gateway', path: '/gateway' }),
-          expect.objectContaining({ key: 'dns', path: '/dns' }),
-          expect.objectContaining({ key: 'route', path: '/routes' }),
-          expect.objectContaining({ key: 'traefikroutes', path: '/route/traefik' }),
-        ],
-      }),
-    ]);
-  });
-
   it('builds continuous integration and deployment titles from the selected menu path', () => {
     const labels: Record<string, string> = {
       'nav.groups.code': '集成资源',
@@ -150,35 +94,31 @@ describe('domain navigation declarations', () => {
     expect(getSecondaryNavigationTitle('pipeline', 'missing', t)).toBeNull();
   });
 
-  it('groups project resources before system management entries', () => {
-    expect(secondaryNavigation.settings).toEqual([
-      expect.objectContaining({
-        key: 'project',
-        children: [
-          expect.objectContaining({ key: 'projects', path: '/projects' }),
-          expect.objectContaining({ key: 'environment', path: '/environment' }),
-        ],
-      }),
-      expect.objectContaining({
-        key: 'admin',
-        children: [
-          expect.objectContaining({ key: 'users', path: '/users' }),
-          expect.objectContaining({ key: 'roles', path: '/roles' }),
-          expect.objectContaining({ key: 'loginhistory', path: '/login-history' }),
-          expect.objectContaining({ key: 'mcpAccessTokens', path: '/mcp-access-token' }),
-          expect.objectContaining({ key: 'settings', path: '/settings' }),
-        ],
-      }),
-    ]);
-  });
-
   it('keeps project environment accessible without system settings permission', () => {
-    const projectNavigation = secondaryNavigation.settings.find((entry) => entry.key === 'project');
-    const adminNavigation = secondaryNavigation.settings.find((entry) => entry.key === 'admin');
-    const environment = projectNavigation?.children.find((entry) => entry.key === 'environment');
-    const settings = adminNavigation?.children.find((entry) => entry.key === 'settings');
-    expect(environment?.permission).toBeUndefined();
-    expect(settings?.permission).toBe(PERMISSIONS.SETTING_READ);
+    const t = (key: string) => key;
+    const withoutSettings = resolveSecondaryNavigation('settings', {
+      t,
+      hasPermission: () => false,
+      projectId: 'proj-1',
+    });
+    const projectKeysWithout = withoutSettings
+      .find((entry) => entry.key === 'project')
+      ?.children.map((child) => child.key);
+    const adminKeysWithout = withoutSettings
+      .find((entry) => entry.key === 'admin')
+      ?.children.map((child) => child.key);
+    expect(projectKeysWithout).toContain('environment');
+    expect(adminKeysWithout).not.toContain('settings');
+
+    const withSettings = resolveSecondaryNavigation('settings', {
+      t,
+      hasPermission: (permission) => permission === PERMISSIONS.SETTING_READ,
+      projectId: 'proj-1',
+    });
+    const adminKeysWith = withSettings
+      .find((entry) => entry.key === 'admin')
+      ?.children.map((child) => child.key);
+    expect(adminKeysWith).toContain('settings');
   });
 
   it('resolves project switch targets for detail, list, initialization, and global routes', () => {

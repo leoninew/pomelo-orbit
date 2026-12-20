@@ -8,7 +8,7 @@ Draft
 
 ## Background and goals / 背景与目标
 
-- 现状（基线 `e4e13827`，承接 [20261215-registry-based-artifacts](../archive/specflow/intent/20261215-registry-based-artifacts.md) 与历史 [20261120-image-registry](./20261120-image-registry.md) 的 T04 规划）：CI 侧已具备全局制品仓库登记、托管镜像推送与基于制品仓库的制品记录沉淀能力，但 CD 部署侧仍未支持为项目环境配置私有制品仓库的拉取身份，也未在部署期自动执行隔离 `docker login` 拉取。私有仓库中的构建产物跨主机或无缓存部署时仍依赖宿主机手工预先登录。
+- 现状（基线 `e4e13827`，承接 [20261215-registry-based-artifacts](../archive/specflow/intent/20261215-registry-based-artifacts.md) 与历史 [20261120-image-registry](../archive/specflow/intent/20261120-image-registry.md) 的 T04 规划）：CI 侧已具备全局制品仓库登记、托管镜像推送与基于制品仓库的制品记录沉淀能力，但 CD 部署侧仍未支持为项目环境配置私有制品仓库的拉取身份，也未在部署期自动执行隔离 `docker login` 拉取。私有仓库中的构建产物跨主机或无缓存部署时仍依赖宿主机手工预先登录。
 - 目标：在不改变部署人员“选择应用版本与项目环境即可部署”使用体验的前提下，为项目环境建立与全局制品仓库的只读拉取凭据绑定能力，并在本机与 SSH（Linux/Windows）部署执行期使用短期、隔离的 Docker config 完成私有镜像拉取并在所有退出路径清理，闭环 `CI 推送 → 制品仓库沉淀 → 版本派生 → CD 私有镜像鉴权部署` 全链路。
 - 原则：直接实现当前设计，不添加新旧双轨兼容层；不修改已执行的数据库迁移；拉取凭据与流水线推送凭据保持配置隔离，不隐式借用制品仓库上的推送凭据；明文秘密不得进入命令行参数、部署日志、运行快照或宿主机持久化 `~/.docker/config.json`。
 
@@ -54,7 +54,7 @@ Draft
 
 ## Risks and review / 风险与审查记录
 
-- 确认与授权来源：Conflua 频道 `0SGBMEFXR02HR` 用户消息 `seq: 7`（采纳拆分为 2 组意图文档的意见），承接历史 `docs/intent/20261120-image-registry.md` 中尚未实施的 T04 目标。
+- 确认与授权来源：Conflua 频道 `0SGBMEFXR02HR` 用户消息 `seq: 7`（采纳拆分为 2 组意图文档的意见），承接历史 `docs/archive/specflow/intent/20261120-image-registry.md` 中尚未实施的 T04 目标。
 - 风险与关注点：
   - 本机与 SSH（Linux/Windows）上为 `docker compose` 注入临时 `DOCKER_CONFIG`（或 `--config`）时，需兼顾 Compose 插件与远程环境路径转义，并确保异常中断与超时取消路径均能清理临时目录。
   - 若同一环境配置了指向同一 `host` 但不同 `namespace` 的多个制品仓库，需在 Plan 阶段明确凭据冲突检测或按 host 去重约束。

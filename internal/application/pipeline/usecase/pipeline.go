@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
+	pipelineport "github.com/leoninew/pomelo-orbit/internal/application/pipeline/port"
 	pipelinevariable "github.com/leoninew/pomelo-orbit/internal/application/pipeline/rule/pipelinevariable"
 	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -23,6 +24,7 @@ type Service struct {
 	application  repository.ApplicationStore
 	repository   repository.RepositoryStore
 	registries   repository.ArtifactRegistryReader
+	transaction  pipelineport.TransactionRunner
 }
 
 func New(project repository.ProjectReader, pipeline repository.PipelineStore, pipelineRuns repository.PipelineRunActivityReader, application repository.ApplicationStore, repositories repository.RepositoryStore, registries repository.ArtifactRegistryReader, _ *slog.Logger) Service {
@@ -34,6 +36,18 @@ func New(project repository.ProjectReader, pipeline repository.PipelineStore, pi
 		repository:   repositories,
 		registries:   registries,
 	}
+}
+
+func (s Service) WithTransactionRunner(runner pipelineport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "pipeline transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 type pipelineDetailOptions struct {
@@ -240,28 +254,34 @@ func (s Service) DeletePipeline(ctx context.Context, userId string, projectId st
 	if err != nil {
 		return err
 	}
-	if pipeline.Kind == model.PipelineKindApplication {
-		if err := s.pipeline.LockApplicationPipeline(ctx, projectId, pipeline.Id); err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
-				return apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
+	deleteRecord := func(txCtx context.Context) error {
+		if err := s.pipeline.DeletePipeline(txCtx, projectId, pipeline.Id); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.New(apperror.KindValidation, "Pipeline is referenced and cannot be deleted")
 			}
-			return apperror.Wrap(apperror.KindInternal, "Failed to lock application pipeline", err)
+			return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline", err)
 		}
-		active, err := s.pipelineRuns.PipelineHasActiveRun(ctx, projectId, pipeline.Id)
-		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to check active pipeline runs", err)
-		}
-		if active {
-			return apperror.New(apperror.KindConflict, "Application pipeline has unfinished runs. Wait for them to finish or cancel them before deleting it.")
-		}
+		return nil
 	}
-	if err := s.pipeline.DeletePipeline(ctx, projectId, pipeline.Id); err != nil {
-		if errors.Is(err, repository.ErrReferenced) {
-			return apperror.New(apperror.KindValidation, "Pipeline is referenced and cannot be deleted")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to delete pipeline", err)
+	if pipeline.Kind == model.PipelineKindApplication {
+		return s.runInTransaction(ctx, func(txCtx context.Context) error {
+			if err := s.pipeline.LockApplicationPipeline(txCtx, projectId, pipeline.Id); err != nil {
+				if errors.Is(err, repository.ErrNotFound) {
+					return apperror.New(apperror.KindNotFound, "Pipeline "+pipeline.Id+" not found")
+				}
+				return apperror.Wrap(apperror.KindInternal, "Failed to lock application pipeline", err)
+			}
+			active, err := s.pipelineRuns.PipelineHasActiveRun(txCtx, projectId, pipeline.Id)
+			if err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to check active pipeline runs", err)
+			}
+			if active {
+				return apperror.New(apperror.KindConflict, "Application pipeline has unfinished runs. Wait for them to finish or cancel them before deleting it.")
+			}
+			return deleteRecord(txCtx)
+		})
 	}
-	return nil
+	return deleteRecord(ctx)
 }
 
 func (s Service) InstantiatePipeline(ctx context.Context, userId string, projectId string, templateId string, input pipelinedto.PipelineInstantiateInput) (pipelinedto.PipelineDetail, error) {
@@ -334,17 +354,22 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 	}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if _, err := GetOrCreatePipelineSnapshot(ctx, s.pipeline, projectId, template, model.Repository{}); err != nil {
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if _, err := GetOrCreatePipelineSnapshot(txCtx, s.pipeline, projectId, template, model.Repository{}); err != nil {
+			return err
+		}
+		if err := s.pipeline.CreateApplicationPipelineWithStages(txCtx, pipeline, stages); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+			}
+			if errors.Is(err, repository.ErrMissingReference) {
+				return apperror.New(apperror.KindValidation, "Archive registry does not exist")
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to instantiate pipeline", err)
+		}
+		return nil
+	}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
-	}
-	if err := s.pipeline.CreateApplicationPipelineWithStages(ctx, pipeline, stages); err != nil {
-		if errors.Is(err, repository.ErrDuplicate) {
-			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
-		}
-		if errors.Is(err, repository.ErrMissingReference) {
-			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
-		}
-		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to instantiate pipeline", err)
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
 		repo:      &repo,

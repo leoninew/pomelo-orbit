@@ -312,6 +312,7 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 	if configStore == nil {
 		configStore = gatewayrepo.NewRepository(database)
 	}
+	txRunner := databasetx.NewTransactionRunner(database)
 	return New(
 		projects,
 		environmentrepo.NewRepository(database),
@@ -319,8 +320,8 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 		configStore,
 		services,
 		deployments,
-		servicesvc.New(projects, applications, services, deployments),
-		databasetx.NewTransactionRunner(database),
+		servicesvc.New(projects, applications, services, deployments).WithTransactionRunner(txRunner),
+		txRunner,
 	).WithStaticConfigPath(testTraefikConfigPath), applications, services, database
 }
 

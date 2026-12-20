@@ -72,6 +72,12 @@ func (f *copyServiceStore) UpdateServiceDeploymentDirectory(_ context.Context, _
 	return nil
 }
 
+type serviceTestTxRunner struct{}
+
+func (serviceTestTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func TestCopyServicePreservesRawConfigurationAndSelectsVersion(t *testing.T) {
 	for _, all := range []bool{false, true} {
 		t.Run(map[bool]string{false: "latest", true: "all"}[all], func(t *testing.T) {
@@ -83,7 +89,7 @@ func TestCopyServicePreservesRawConfigurationAndSelectsVersion(t *testing.T) {
 			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: []model.VersionComponent{{Id: "new-latest-declaration", Name: "db"}}}, store, nil), &copyApplicationFake{result: applicationdto.ApplicationCopyResult{
 				Application: model.Application{Id: "new-app"}, LatestVersionId: "new-latest-version",
 				VersionIds: map[string]string{"old-version": "new-old-version"}, VersionComponentIds: map[string]string{"old-declaration": "new-old-declaration"},
-			}}, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}})
+			}}, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}}).WithTransactionRunner(serviceTestTxRunner{})
 			copied, err := copier.Copy(context.Background(), "user", "source", "source-service", servicedto.ServiceCopyInput{
 				TargetProjectId: "target", CopyAllVersions: all, DeploymentDirectory: "/custom/db", EnvironmentTargetRevision: 2,
 			})
@@ -128,7 +134,7 @@ func TestCopyServiceRejectsConflictAndLatestTopologyChange(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			store := &copyServiceStore{source: model.Service{Id: "source-service", ApplicationId: "source-app", VersionId: "old-version", Code: "db-default"}, exists: test.exists, components: []model.ServiceComponent{{Id: "source-component", ComponentName: "db", SourceVersionComponentId: "old-component"}}}
 			appCopier := &copyApplicationFake{result: applicationdto.ApplicationCopyResult{LatestVersionId: "latest"}}
-			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: test.declarations}, store, nil), appCopier, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}})
+			copier := NewCopyService(New(serviceCreateProjectFake{}, serviceApplicationFake{declarations: test.declarations}, store, nil), appCopier, copyEnvironmentFake{view: environmentdto.View{Platform: model.EnvironmentPlatformLinux, TargetRevision: 2}}).WithTransactionRunner(serviceTestTxRunner{})
 			_, err := copier.Copy(context.Background(), "user", "source", "source-service", servicedto.ServiceCopyInput{
 				TargetProjectId: "target", DeploymentDirectory: "/custom/db", EnvironmentTargetRevision: 2,
 			})

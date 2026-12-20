@@ -77,6 +77,12 @@ func (f *copyApplicationStore) CreateVersionWithVersionComponents(_ context.Cont
 	return nil
 }
 
+type passthroughTransactionRunner struct{}
+
+func (passthroughTransactionRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func TestCopyApplicationUsesSelectedVersionScopeAndRemapsLineage(t *testing.T) {
 	parentId := "version-parent"
 	artifactId := "artifact-source"
@@ -110,7 +116,7 @@ func TestCopyApplicationUsesSelectedVersionScopeAndRemapsLineage(t *testing.T) {
 				application: model.Application{Id: "application-source", Name: "Postgres", Code: "postgres", Kind: "standard"},
 				versions:    versions,
 			}
-			service := New(copyProjectReader{members: true}, store)
+			service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 			created, err := service.CopyApplication(context.Background(), "user-1", "source", "target", "application-source", test.all)
 			if err != nil {
 				t.Fatal(err)
@@ -168,7 +174,7 @@ func TestCopyApplicationRejectsTargetConflictBeforeWrites(t *testing.T) {
 				nameExists: test.nameExists,
 				codeExists: test.codeExists,
 			}
-			service := New(copyProjectReader{members: true}, store)
+			service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 			_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", false)
 			if !apperror.IsKind(err, apperror.KindConflict) {
 				t.Fatalf("copy error = %v, want conflict", err)
@@ -185,7 +191,7 @@ func TestCopyApplicationRejectsApplicationWithoutVersions(t *testing.T) {
 		store := &copyApplicationStore{
 			application: model.Application{Id: "application-source", Name: "Empty", Code: "empty", Kind: "standard"},
 		}
-		service := New(copyProjectReader{members: true}, store)
+		service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 		_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", copyAll)
 		if !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("copyAll=%v error = %v, want validation error", copyAll, err)

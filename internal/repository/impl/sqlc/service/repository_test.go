@@ -10,6 +10,7 @@ import (
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -195,5 +196,52 @@ func TestServiceListProjectionEmbedsAllServiceColumns(t *testing.T) {
 	}
 	if _, err := store.ServiceListItem(ctx, "project-embed", "missing-id"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("missing ServiceListItem error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestReplaceServiceEnvRollsBackAtomically(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, statement := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('project-env', 'Env Project', 'project-env')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-env', 'Env App', 'env-app', 'standard', 'project-env')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-env', 'app-env', 'v1', 'published')`,
+		`INSERT INTO service (id, project_id, application_id, version_id, code, status) VALUES ('svc-env', 'project-env', 'app-env', 'ver-env', 'env-main', 'stopped')`,
+	} {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := NewRepository(database)
+	if err := store.ReplaceServiceEnv(ctx, "project-env", "svc-env", []model.ServiceEnv{{Key: "KEEP", Value: "yes"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_bad_service_env BEFORE INSERT ON service_env
+		WHEN NEW.env_key = 'FAIL'
+		BEGIN SELECT RAISE(ABORT, 'forced env failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceServiceEnv(ctx, "project-env", "svc-env", []model.ServiceEnv{
+		{Key: "NEW", Value: "1"},
+		{Key: "FAIL", Value: "2"},
+	}); err == nil {
+		t.Fatal("expected ReplaceServiceEnv to fail on trigger")
+	}
+	env, err := store.ServiceEnvByService(ctx, "project-env", "svc-env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(env) != 1 || env[0].Key != "KEEP" || env[0].Value != "yes" {
+		t.Fatalf("service env was not rolled back: %+v", env)
 	}
 }

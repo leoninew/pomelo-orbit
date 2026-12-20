@@ -17,6 +17,7 @@ import (
 	repositorysvc "github.com/leoninew/pomelo-orbit/internal/application/repository/usecase"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	databasepkg "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
@@ -329,6 +330,6 @@ func newPipelineTemplateUpdateService(t *testing.T) (Service, repository.Pipelin
 		vcsrepo.NewRepository(database),
 		artifactregistryrepo.NewRepository(database),
 		nil,
-	)
+	).WithTransactionRunner(tx.NewTransactionRunner(database))
 	return service, pipelineStore, database
 }

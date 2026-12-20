@@ -14,6 +14,7 @@ import (
 	environmentsvc "github.com/leoninew/pomelo-orbit/internal/application/environment/usecase"
 	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	databasetx "github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/external/cloudflare"
 	environmentrunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/environment"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/forwardprocess"
@@ -55,7 +56,9 @@ func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProce
 	// These are the same application constructors used by WebAPI. No deployment
 	// runtime, worker, migrations, or browser transport is started for this entry.
 	environments := environmentsvc.New(stores.environment, stores.project, stores.environmentCredential,
-		a.cfg.Jwt.SecretKey, environmentrunner.NewProber(nil, sshrunner.NewEnvironmentProber()), a.logger).WithLocalDisplay(localEnvironmentDisplay(nodeId))
+		a.cfg.Jwt.SecretKey, environmentrunner.NewProber(nil, sshrunner.NewEnvironmentProber()), a.logger).
+		WithLocalDisplay(localEnvironmentDisplay(nodeId)).
+		WithTransactionRunner(databasetx.NewTransactionRunner(database))
 	terminal := environmentsvc.NewTerminalService(environments)
 	access := environmentsvc.NewAccessService(environments, stores.project, terminal)
 	runtime := sshrunner.NewRuntime()

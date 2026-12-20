@@ -530,7 +530,7 @@ func TestCreateServiceValidatesAndChecksConflictsOnce(t *testing.T) {
 		declarations: []model.VersionComponent{{Id: "vc-1", Name: "web", Image: "nginx:latest"}},
 	}
 	store := &spyServiceLifecycleStore{}
-	usecase := New(projects, apps, store, nil)
+	usecase := New(projects, apps, store, nil).WithTransactionRunner(serviceTestTxRunner{})
 
 	view, err := usecase.CreateService(context.Background(), "user-1", "project-1", servicedto.ServiceCreateInput{
 		ApplicationId: "app-1", VersionId: "ver-1", Code: "demo-main",

@@ -406,4 +406,25 @@ func TestUpdateVersionComponentBasicSingleSQLAndSelectiveSummaryRefresh(t *testi
 	if versionAfter.ComponentSummary != "SENTINEL" {
 		t.Fatalf("non-basic updates rewrote component_summary to %q, want SENTINEL", versionAfter.ComponentSummary)
 	}
+
+	// Verify UpdateVersionComponentBasic rolls back component and dependency updates if summary refresh fails.
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_version_summary_update BEFORE UPDATE ON version
+		WHEN NEW.id = 'version-1'
+		BEGIN SELECT RAISE(ABORT, 'forced version update failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateVersionComponentBasic(ctx, "project-1", model.VersionComponent{
+		Id: "comp-web", VersionId: "version-1", Name: "should-rollback", Image: "nginx:1.27", PullPolicy: "always",
+	}, "frontend"); err == nil {
+		t.Fatal("expected UpdateVersionComponentBasic to fail when version summary trigger aborts")
+	}
+	afterRollback, err := repo.VersionComponent(ctx, "project-1", "comp-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRollback.Name != "frontend" || afterRollback.Image != "nginx:1.26" {
+		t.Fatalf("component was not rolled back: %+v", afterRollback)
+	}
 }

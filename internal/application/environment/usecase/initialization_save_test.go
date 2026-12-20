@@ -16,6 +16,7 @@ func TestSaveInitializationPersistsSSHWithoutCreatingCredential(t *testing.T) {
 
 	view, err := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
+		WithTransactionRunner(accessTestTxRunner{}).
 		SaveInitialization(context.Background(), "user-1", projectId, environmentdto.InitializationInput{
 			TargetType:    model.EnvironmentTargetTypeSSH,
 			Platform:      model.EnvironmentPlatformLinux,
@@ -43,7 +44,8 @@ func TestPrepareSSHInitializationCreatesAndReusesAccessCredential(t *testing.T) 
 	credentials := &memoryEnvironmentCredentials{}
 	store := &memoryEnvironmentStore{credentials: credentials}
 	service := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Host: "orbit-control"})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Host: "orbit-control"}).
+		WithTransactionRunner(accessTestTxRunner{})
 	first, err := service.PrepareSSHInitialization(context.Background(), "user-1", projectId, environmentdto.InitializationInput{
 		TargetType:    model.EnvironmentTargetTypeSSH,
 		Platform:      model.EnvironmentPlatformLinux,
@@ -92,6 +94,7 @@ func TestPrepareSSHInitializationAcceptsWindowsTarget(t *testing.T) {
 	store := &memoryEnvironmentStore{credentials: credentials}
 	command, err := New(store, initializationProjectReader{}, credentials, testCredentialSecret, nil, nil).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
+		WithTransactionRunner(accessTestTxRunner{}).
 		PrepareSSHInitialization(context.Background(), "user-1", projectId, environmentdto.InitializationInput{
 			TargetType:    model.EnvironmentTargetTypeSSH,
 			Platform:      model.EnvironmentPlatformWindows,

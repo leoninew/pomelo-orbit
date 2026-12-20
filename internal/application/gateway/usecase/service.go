@@ -347,15 +347,27 @@ func (s Service) UpdateGateway(ctx context.Context, userId string, projectId str
 	if err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
-	if appDirty {
-		if err := s.application.UpdateApplication(ctx, projectId, app); err != nil {
-			return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to update gateway application", err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if appDirty {
+			if err := s.application.UpdateApplication(txCtx, projectId, app); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to update gateway application", err)
+			}
 		}
-	}
-	if err := s.config.UpsertGatewayConfig(ctx, cfg); err != nil {
-		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to update gateway config", err)
+		if err := s.config.UpsertGatewayConfig(txCtx, cfg); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to update gateway config", err)
+		}
+		return nil
+	}); err != nil {
+		return gatewaydto.GatewayView{}, err
 	}
 	return s.GatewayForUser(ctx, userId, projectId, applicationId)
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "gateway transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) loadProjectEnvironment(ctx context.Context, projectId string, notFoundErr error) (model.Environment, error) {

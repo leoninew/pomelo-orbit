@@ -168,13 +168,17 @@ func (r Repository) DeleteDeployment(ctx context.Context, projectId string, id s
 }
 
 func (r Repository) ClearProjectDeploymentHistory(ctx context.Context, projectId string) error {
-	if err := r.q(ctx).ClearProjectDeploymentRollbackReferences(ctx, projectScopeId(projectId)); err != nil {
-		return fmt.Errorf("clear project deployment rollback references: %w", translateWriteError(err))
-	}
-	if err := r.q(ctx).ClearProjectDeploymentHistory(ctx, projectScopeId(projectId)); err != nil {
-		return fmt.Errorf("clear project deployment history: %w", translateDeleteError(err))
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		scope := projectScopeId(projectId)
+		if err := q.ClearProjectDeploymentRollbackReferences(txCtx, scope); err != nil {
+			return fmt.Errorf("clear project deployment rollback references: %w", translateWriteError(err))
+		}
+		if err := q.ClearProjectDeploymentHistory(txCtx, scope); err != nil {
+			return fmt.Errorf("clear project deployment history: %w", translateDeleteError(err))
+		}
+		return nil
+	})
 }
 
 func (r Repository) CancelDeployment(ctx context.Context, projectId string, id string) (bool, error) {

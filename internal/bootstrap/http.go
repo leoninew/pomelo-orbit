@@ -5,10 +5,8 @@ import (
 	"log/slog"
 
 	transporthttp "github.com/leoninew/pomelo-orbit/internal/api/http"
-	transportmiddleware "github.com/leoninew/pomelo-orbit/internal/api/http/middleware"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/routes"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
-	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	orbitmcp "github.com/leoninew/pomelo-orbit/internal/api/mcp/orbit"
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
 	artifactregistrysvc "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/usecase"
@@ -62,7 +60,6 @@ func NewHTTPServer(cfg config.Config, logger *slog.Logger, database *sql.DB, tas
 }
 
 type applicationServices struct {
-	TransactionRunner            databasetx.TransactionRunner
 	AuthService                  authsvc.Service
 	GoogleAuthService            authsvc.GoogleService
 	RoleService                  rolesvc.Service
@@ -107,7 +104,6 @@ func newOrbitMCPServer(actorUserId string, projectId string, services applicatio
 
 func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies {
 	return orbitmcp.Dependencies{
-		TransactionRunner:  services.TransactionRunner,
 		Project:            services.ProjectService,
 		Repository:         services.RepositoryService,
 		Credential:         services.CredentialService,
@@ -145,14 +141,18 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	dockerPathResolver := dockerDaemonPathResolver()
 	localRuntime, runtime := newDeploymentRuntime(dockerPathResolver)
 	localDisplay := localEnvironmentDisplay(nodeId)
-	environmentService := environmentsvc.New(stores.environment, stores.project, stores.environmentCredential, cfg.Jwt.SecretKey, environmentrunner.NewProber(localRuntime, sshrunner.NewEnvironmentProber()), logger).WithLocalDisplay(localDisplay)
+	environmentService := environmentsvc.New(stores.environment, stores.project, stores.environmentCredential, cfg.Jwt.SecretKey, environmentrunner.NewProber(localRuntime, sshrunner.NewEnvironmentProber()), logger).
+		WithLocalDisplay(localDisplay).
+		WithTransactionRunner(transactionRunner)
 	projectService := projectsvc.New(stores.project, stores.user)
 	pipelineWorkspace := newPipelineWorkspace(cfg, stores, dockerPathResolver, nodeId)
 	localSource := repositorysource.New(dockerPathResolver)
 	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey, nodeId)
 	routeManager := traefik.NewRouteManager(targetResolver, runtime, routeSyncTimeouts(cfg.Route))
-	applicationService := applicationsvc.New(stores.project, stores.application, stores.service)
-	serviceService := servicesvc.New(stores.project, stores.application, stores.service, stores.deployment)
+	applicationService := applicationsvc.New(stores.project, stores.application, stores.service).
+		WithTransactionRunner(transactionRunner)
+	serviceService := servicesvc.New(stores.project, stores.application, stores.service, stores.deployment).
+		WithTransactionRunner(transactionRunner)
 	routeService := routesvc.New(
 		stores.project,
 		stores.application,
@@ -195,7 +195,8 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		dockerrunner.Commands{},
 	)
 	gatewayService := gatewayCore
-	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger)
+	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger).
+		WithTransactionRunner(transactionRunner)
 	pipelineRunService := pipelinerunsvc.New(
 		stores.artifactRegistry,
 		stores.artifactRegistry,
@@ -227,11 +228,10 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 
 	terminalService := environmentsvc.NewTerminalService(environmentService)
 	services := applicationServices{
-		TransactionRunner:            transactionRunner,
 		AuthService:                  authService,
 		GoogleAuthService:            googleAuthService,
 		RoleService:                  rolesvc.New(stores.role, stores.user),
-		UserService:                  usersvc.New(stores.user, stores.role, projectService),
+		UserService:                  usersvc.New(stores.user, stores.role, projectService).WithTransactionRunner(transactionRunner),
 		ProjectService:               projectService,
 		ProjectHandoverService:       projectHandoverService,
 		ProjectInitializationService: projectInitializationService,
@@ -253,7 +253,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		RouteService:       routeService,
 		ApplicationService: applicationService,
 		ServiceService:     serviceService,
-		ServiceCopyService: servicesvc.NewCopyService(serviceService, applicationService, environmentService),
+		ServiceCopyService: servicesvc.NewCopyService(serviceService, applicationService, environmentService).WithTransactionRunner(transactionRunner),
 		DeploymentService:  deploymentService,
 		ServiceStatusCheck: deploymentsvc.NewStatusCheckService(stores.project, stores.service, targetResolver, dockerrunner.NewInventory(runtime)),
 		GatewayService:     gatewayService,
@@ -275,30 +275,6 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) routes.Dependencies {
 	services := newApplicationServices(cfg, logger, database, taskRepo, nodeId)
 	return routes.Dependencies{
-		MutatingUnitOfWork: transportmiddleware.Transaction(
-			database,
-			transport.WriteError,
-			"/api/route",
-			"/api/route/:route_id",
-			"/api/route/sync/preview",
-			"/api/route/sync/confirm",
-			"/api/setting/config",
-			"/api/environment/access/:access_id/probe",
-			"/api/environment/terminal/ticket",
-			"/api/project-initialization/probe",
-			"/api/auth/login",
-			"/api/auth/logout",
-			"/api/auth/google/callback",
-			"/api/service/:service_id/preview",
-			"/api/service/status-check/preview",
-			"/api/version/:version_id/preview",
-			"/api/deployment/:deployment_id",
-			"/api/pipeline-run/:run_id",
-			"/api/repository",
-			"/api/repository/:repository_id",
-			"/api/dns/zone/:zone_id/record",
-			"/api/dns/zone/:zone_id/record/:record_id",
-		),
 		Authenticator:                security.New(logger, services.AuthService),
 		AuthService:                  services.AuthService,
 		GoogleAuthService:            services.GoogleAuthService,

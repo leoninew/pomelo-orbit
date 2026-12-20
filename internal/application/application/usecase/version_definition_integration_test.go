@@ -11,6 +11,7 @@ import (
 	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
@@ -33,7 +34,7 @@ func TestCreateVersionFromDefinitionCreatesMappedDraftVersion(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`); err != nil {
 		t.Fatal(err)
 	}
-	service := New(projectrepo.NewRepository(database), applicationrepo.NewRepository(database))
+	service := New(projectrepo.NewRepository(database), applicationrepo.NewRepository(database)).WithTransactionRunner(tx.NewTransactionRunner(database))
 	application, err := service.CreateApplication(ctx, "user-1", applicationdto.ApplicationCreateInput{
 		ProjectId: "project-1", Name: "Application", Code: "application", Kind: "standard",
 	})

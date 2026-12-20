@@ -24,7 +24,7 @@ func (rec *copyRecorder) Copy(ctx context.Context, actor, projectId, serviceId s
 
 func TestCopyServiceSeparatesSourceScopeFromDestination(t *testing.T) {
 	recorder := &copyRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Environment: missingEnvironmentService{}, ServiceCopy: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Environment: missingEnvironmentService{}, ServiceCopy: recorder}))
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_copy_service", Arguments: map[string]any{
 		"service_id": "source", "target_project_id": "other", "copy_all_versions": true, "deployment_directory": "/app/copy", "environment_target_revision": 9,
 	}})
@@ -32,7 +32,7 @@ func TestCopyServiceSeparatesSourceScopeFromDestination(t *testing.T) {
 		t.Fatalf("copy = %+v, %v", result, err)
 	}
 	want := servicedto.ServiceCopyInput{TargetProjectId: "other", CopyAllVersions: true, DeploymentDirectory: "/app/copy", EnvironmentTargetRevision: 9}
-	recorder.check(t, true, "source")
+	recorder.check(t, "source")
 	if recorder.input != want {
 		t.Fatalf("copy call = %+v", recorder)
 	}
@@ -46,10 +46,9 @@ func TestCopyServiceSeparatesSourceScopeFromDestination(t *testing.T) {
 func TestCopyServiceRejectedWhenScopeFixed(t *testing.T) {
 	recorder := &copyRecorder{}
 	session := connectInMemory(t, newScopedServer(t, Dependencies{
-		ScopeFixed:        true,
-		Environment:       missingEnvironmentService{},
-		ServiceCopy:       recorder,
-		TransactionRunner: markedTransaction{},
+		ScopeFixed:  true,
+		Environment: missingEnvironmentService{},
+		ServiceCopy: recorder,
 	}))
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_copy_service", Arguments: map[string]any{
 		"service_id": "source", "target_project_id": "other", "copy_all_versions": false, "deployment_directory": "/app/copy", "environment_target_revision": 1,
@@ -79,9 +78,9 @@ func (rec *statusCheckRecorder) ConfirmServiceStatusCheck(ctx context.Context, a
 
 func TestServiceStatusObservationAndConfirmation(t *testing.T) {
 	recorder := &statusCheckRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Gateway: missingGatewayService{}, ServiceStatusCheck: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Gateway: missingGatewayService{}, ServiceStatusCheck: recorder}))
 	preview := callToolOutput(t, session, "orbit_preview_service_status_check", nil)
-	recorder.check(t, false)
+	recorder.check(t)
 	items := preview["items"].([]any)
 	if preview["token"] != "reviewed" || len(items) != 1 {
 		t.Fatalf("preview = %v", preview)
@@ -91,7 +90,7 @@ func TestServiceStatusObservationAndConfirmation(t *testing.T) {
 		t.Fatalf("observation = %v", item)
 	}
 	confirmed := callToolOutput(t, session, "orbit_confirm_service_status_check", map[string]any{"token": preview["token"], "service_id": item["service_id"]})
-	recorder.check(t, true, "reviewed", "svc")
+	recorder.check(t, "reviewed", "svc")
 	checkWriteOutput(t, confirmed, "confirm_service_status_check", map[string]any{"service_id": "svc"})
 	if confirmed["status"] != "running" {
 		t.Fatalf("confirmation = %v", confirmed)

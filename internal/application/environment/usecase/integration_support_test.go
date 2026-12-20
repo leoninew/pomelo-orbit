@@ -13,6 +13,7 @@ import (
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	environmentcredentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment_credential"
@@ -74,5 +75,5 @@ func testConfigurationEnvironmentService(database *sql.DB) Service {
 		testCredentialSecret,
 		nil,
 		nil,
-	).WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: platform})
+	).WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: platform}).WithTransactionRunner(tx.NewTransactionRunner(database))
 }

@@ -61,13 +61,13 @@ func TestCIConfigReadOnlyCredentialMetadataWithoutEnvironment(t *testing.T) {
 		return structured
 	}
 	out := callMetadata("orbit_list_credentials", map[string]any{"page": 2, "per_page": 10, "search": "build", "type": "git"})
-	rec.check(t, false, "2", "10", "build", "git")
+	rec.check(t, "2", "10", "build", "git")
 	items := out["credentials"].([]any)
 	if len(out) != 4 || out["total"] != float64(22) || out["page"] != float64(2) || out["per_page"] != float64(10) || len(items) != 1 || !maps.Equal(items[0].(map[string]any), want) {
 		t.Fatal("list response does not match the paginated credential metadata contract")
 	}
 	out = callMetadata("orbit_get_credential", map[string]any{"credential_id": "cred"})
-	rec.check(t, false, "cred")
+	rec.check(t, "cred")
 	if len(out) != 1 || !maps.Equal(out["credential"].(map[string]any), want) {
 		t.Fatal("get response does not match the credential metadata contract")
 	}
@@ -110,17 +110,17 @@ func (rec *ciPipelineRecorder) ApplyPipelineStageTemplateUpdate(ctx context.Cont
 	return pipelinedto.PipelineDetail{Pipeline: model.Pipeline{Id: pipeline}}, nil
 }
 
-func TestCIConfigStagePreviewAndTransactionalUpdates(t *testing.T) {
+func TestCIConfigStagePreviewAndUpdates(t *testing.T) {
 	rec := &ciPipelineRecorder{}
-	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", TransactionRunner: markedTransaction{}, Pipeline: rec}, false)
+	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", Pipeline: rec}, false)
 	ids := map[string]any{"pipeline_id": "pipeline", "stage_id": "stage"}
 	preview := callToolOutput(t, session, "orbit_preview_pipeline_stage_template_update", ids)["preview"].(map[string]any)
-	rec.check(t, false, "pipeline", "stage")
+	rec.check(t, "pipeline", "stage")
 	args := maps.Clone(ids)
 	args["expected_source_template_stage_version"] = preview["expected_source_template_stage_version"]
 	args["target_template_stage_version"] = preview["target_template_stage_version"]
 	out := callToolOutput(t, session, "orbit_apply_pipeline_stage_template_update", args)
-	rec.check(t, true, "pipeline", "stage")
+	rec.check(t, "pipeline", "stage")
 	checkWriteOutput(t, out, "apply_pipeline_stage_template_update", ids)
 	if rec.apply.ExpectedSourceTemplateStageVersion != 3 || rec.apply.TargetTemplateStageVersion != 5 {
 		t.Fatalf("apply from preview: %+v", rec.apply)
@@ -129,7 +129,7 @@ func TestCIConfigStagePreviewAndTransactionalUpdates(t *testing.T) {
 	args["depends_on"] = []string{}
 	args["archive_bindings"] = []map[string]any{{"artifact_name": "image", "registry_id": "registry", "image_name": "service"}}
 	out = callToolOutput(t, session, "orbit_update_pipeline_stage_node", args)
-	rec.check(t, true, "pipeline", "stage")
+	rec.check(t, "pipeline", "stage")
 	checkWriteOutput(t, out, "update_pipeline_stage_node", ids)
 	if rec.update.Name != nil || rec.update.DependsOn == nil || len(*rec.update.DependsOn) != 0 || rec.update.ArchiveBindings == nil || len(*rec.update.ArchiveBindings) != 1 || (*rec.update.ArchiveBindings)[0] != (pipelinedto.ArchiveBinding{ArtifactName: "image", RegistryId: "registry", ImageName: "service"}) {
 		t.Fatalf("node update: %+v", rec.update)
@@ -137,7 +137,7 @@ func TestCIConfigStagePreviewAndTransactionalUpdates(t *testing.T) {
 }
 
 func TestCIConfigRejectsEmptyUpdates(t *testing.T) {
-	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", TransactionRunner: markedTransaction{}}, false)
+	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1"}, false)
 	for tool, ids := range map[string]map[string]any{
 		"orbit_update_repository":          {"repository_id": "repo"},
 		"orbit_update_artifact_registry":   {"registry_id": "registry"},
@@ -172,23 +172,23 @@ func (rec *ciRepositoryRecorder) DeleteRepository(ctx context.Context, actor, pr
 	return nil
 }
 
-func TestRepositoryCreateAndUpdateRunOutsideSQLTransaction(t *testing.T) {
+func TestRepositoryCRUDTools(t *testing.T) {
 	rec := &ciRepositoryRecorder{}
-	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", TransactionRunner: markedTransaction{}, Repository: rec}, false)
+	session := ciConfigSession(t, Dependencies{SelectedProjectId: "project-1", Repository: rec}, false)
 
 	created := callToolOutput(t, session, "orbit_create_repository", map[string]any{
 		"name": "Demo", "code": "demo", "repository_url": "https://example.test/demo.git",
 	})
-	rec.check(t, false, "demo")
+	rec.check(t, "demo")
 	checkWriteOutput(t, created, "create_repository", map[string]any{"repository_id": "repo-1"})
 
 	updated := callToolOutput(t, session, "orbit_update_repository", map[string]any{
 		"repository_id": "repo-1", "name": "Demo Updated",
 	})
-	rec.check(t, false, "repo-1")
+	rec.check(t, "repo-1")
 	checkWriteOutput(t, updated, "update_repository", map[string]any{"repository_id": "repo-1"})
 
 	deleted := callToolOutput(t, session, "orbit_delete_repository", map[string]any{"repository_id": "repo-1"})
-	rec.check(t, true, "repo-1")
+	rec.check(t, "repo-1")
 	checkWriteOutput(t, deleted, "delete_repository", map[string]any{"repository_id": "repo-1"})
 }

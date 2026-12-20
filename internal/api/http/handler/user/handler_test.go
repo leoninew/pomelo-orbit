@@ -209,7 +209,7 @@ func newTestUserRouter(t *testing.T) (*gin.Engine, *handlerUserStore, *handlerPr
 		return tok
 	}
 	auth := security.New(logger, authsvc.New(store, nil, tokens, logger, ""))
-	svc := usersvc.New(store, roleStore, projects)
+	svc := usersvc.New(store, roleStore, projects).WithTransactionRunner(handlerTxRunner{})
 	h := New(logger, svc, auth)
 
 	router := gin.New()
@@ -222,6 +222,12 @@ func newTestUserRouter(t *testing.T) (*gin.Engine, *handlerUserStore, *handlerPr
 	router.POST("/api/user/:user_id/enable", h.EnableUser)
 	router.DELETE("/api/user/:user_id", h.DeleteUser)
 	return router, store, projects, sign("user-admin"), sign("user-readonly"), sign("user-writer")
+}
+
+type handlerTxRunner struct{}
+
+func (handlerTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
 }
 
 type handlerProjectMembership struct {

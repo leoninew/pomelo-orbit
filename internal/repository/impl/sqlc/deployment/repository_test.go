@@ -276,6 +276,25 @@ func TestRepositoryCancelClearHistorySupersededAndReferencedDelete(t *testing.T)
 	if err := repo.DeleteDeployment(ctx, "project-1", "dep-other"); !errors.Is(err, repository.ErrReferenced) {
 		t.Fatalf("delete referenced deployment error = %v, want ErrReferenced", err)
 	}
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_deployment_delete BEFORE DELETE ON deployment
+		BEGIN SELECT RAISE(ABORT, 'forced delete failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ClearProjectDeploymentHistory(ctx, "project-1"); err == nil {
+		t.Fatal("expected ClearProjectDeploymentHistory to fail when delete trigger aborts")
+	}
+	var rollbackRef sql.NullString
+	if err := database.QueryRowContext(ctx, `SELECT rollback_from_deployment_id FROM deployment WHERE id = 'dep-rb'`).Scan(&rollbackRef); err != nil {
+		t.Fatal(err)
+	}
+	if !rollbackRef.Valid || rollbackRef.String != "dep-other" {
+		t.Fatalf("rollback_from_deployment_id was not rolled back: %+v", rollbackRef)
+	}
+	if _, err := database.ExecContext(ctx, `DROP TRIGGER fail_deployment_delete`); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.ClearProjectDeploymentHistory(ctx, "project-1"); err != nil {
 		t.Fatalf("clear project deployment history with rollback FK: %v", err)
 	}

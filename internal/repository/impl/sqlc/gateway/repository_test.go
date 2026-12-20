@@ -128,6 +128,30 @@ func TestUpsertGatewayConfigLifecycleAndNetworkNameConsistency(t *testing.T) {
 		t.Fatalf("CreatedAt changed on update: got %v, want %v", afterUpdate.CreatedAt, createdAt)
 	}
 
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_gw_binding_dns BEFORE INSERT ON gateway_acme_profile_version
+		WHEN NEW.profile = 'dns'
+		BEGIN SELECT RAISE(ABORT, 'forced binding failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceGatewayVersionBindings(ctx, "app-gw-1", []model.GatewayVersionBinding{
+		{Profile: "base", VersionId: "ver-http"},
+		{Profile: "dns", VersionId: "ver-dns"},
+	}); err == nil {
+		t.Fatal("expected ReplaceGatewayVersionBindings to fail on dns trigger")
+	}
+	afterFailedReplace, err := store.GatewayConfig(ctx, "app-gw-1")
+	if err != nil {
+		t.Fatalf("GatewayConfig() after failed replace error = %v", err)
+	}
+	if len(afterFailedReplace.VersionBindings) != 4 || afterFailedReplace.VersionBindings[0].VersionId != "ver-base" {
+		t.Fatalf("version bindings were not rolled back: %+v", afterFailedReplace.VersionBindings)
+	}
+	if _, err := database.ExecContext(ctx, `DROP TRIGGER fail_gw_binding_dns`); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := store.DeleteGatewayConfig(ctx, "app-gw-1"); err != nil {
 		t.Fatalf("DeleteGatewayConfig() error = %v", err)
 	}

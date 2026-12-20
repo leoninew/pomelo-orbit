@@ -27,7 +27,7 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		return map[string]any{"gateways": items}, nil
 	})
 
-	addExternalWriteTool(reg, "orbit_provision_gateway", "Prepare the selected Project's existing managed Gateway and return its stopped Service. Deploy it explicitly with orbit_deploy.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
+	addWriteTool(reg, "orbit_provision_gateway", "Prepare the selected Project's existing managed Gateway and return its stopped Service. Deploy it explicitly with orbit_deploy.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyGateway(ctx)
 		if err != nil {
 			return nil, err
@@ -194,7 +194,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		return map[string]any{"route": routeOutput(route)}, nil
 	})
 
-	addExternalWriteTool(reg, "orbit_create_route", "Create a custom Route using the Route form fields, including unified HTTPS configuration (https_mode: http, letsencrypt_http, letsencrypt_dns, mkcert, or manual with pem_content). HTTP accepts an optional path_prefix (default /) and optional strip_prefix (only when path_prefix is not /) and requires either a managed HTTP target (service_id, component_name, endpoint_protocol, endpoint_container_port) or custom target_url. TCP requires a managed TCP target and listen_port; it cannot use path_prefix, strip_prefix, target_url, or HTTPS.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_create_route", "Create a custom Route using the Route form fields, including unified HTTPS configuration (https_mode: http, letsencrypt_http, letsencrypt_dns, mkcert, or manual with pem_content). HTTP accepts an optional path_prefix (default /) and optional strip_prefix (only when path_prefix is not /) and requires either a managed HTTP target (service_id, component_name, endpoint_protocol, endpoint_container_port) or custom target_url. TCP requires a managed TCP target and listen_port; it cannot use path_prefix, strip_prefix, target_url, or HTTPS.", func(ctx context.Context, input struct {
 		Name                  string `json:"name"`
 		Protocol              string `json:"protocol"`
 		Domain                string `json:"domain"`
@@ -227,7 +227,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		return writeResult("create_route", map[string]string{"route_id": route.Id}, map[string]any{"route": routeOutput(route)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_update_route", "Update a custom Route with the Route form fields and unified HTTPS configuration (https_mode, pem_content, regenerate_cert). Supply only fields that change. To change an HTTP Route from a managed target to custom target_url, set service_id, component_name, and endpoint_protocol to empty strings; to switch protocol, provide the required target fields for the destination protocol (set strip_prefix=false when switching to TCP or path_prefix=/).", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_update_route", "Update a custom Route with the Route form fields and unified HTTPS configuration (https_mode, pem_content, regenerate_cert). Supply only fields that change. To change an HTTP Route from a managed target to custom target_url, set service_id, component_name, and endpoint_protocol to empty strings; to switch protocol, provide the required target fields for the destination protocol (set strip_prefix=false when switching to TCP or path_prefix=/).", func(ctx context.Context, input struct {
 		RouteId               string  `json:"route_id"`
 		Name                  *string `json:"name,omitempty"`
 		Protocol              *string `json:"protocol,omitempty"`
@@ -314,7 +314,7 @@ func (c *core) registerRouteTools(reg toolRegistry) {
 		return routeSyncPreviewOutput(projectId, preview), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_confirm_route_sync", "Confirm publishing or withdrawing a single reviewed Route using the frozen route_id, business_hash, and publication_hash. Set force_overwrite=true to overwrite files of the Route that were modified externally (still preserving backup for rollback and refusing unregistered or other-Route files).", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_confirm_route_sync", "Confirm publishing or withdrawing a single reviewed Route using the frozen route_id, business_hash, and publication_hash. Set force_overwrite=true to overwrite files of the Route that were modified externally (still preserving backup for rollback and refusing unregistered or other-Route files).", func(ctx context.Context, input struct {
 		RouteId         string `json:"route_id"`
 		BusinessHash    string `json:"business_hash"`
 		PublicationHash string `json:"publication_hash"`
@@ -397,7 +397,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"records": items, "total": result.Total, "page": result.Page, "per_page": result.PerPage}, nil
 	})
-	addExternalWriteTool(reg, "orbit_create_dns_record", "Create a Cloudflare A or CNAME record. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_create_dns_record", "Create a Cloudflare A or CNAME record. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
 		Name    string `json:"name"`
 		Type    string `json:"type"`
@@ -415,7 +415,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return writeResult("create_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": record.Id}, map[string]any{"record": dnsRecordOutput(record)}), nil
 	})
-	addExternalWriteTool(reg, "orbit_delete_dns_record", "Delete an existing Cloudflare A or CNAME record. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_delete_dns_record", "Delete an existing Cloudflare A or CNAME record. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id"`
 		RecordId string `json:"record_id"`
 	}) (map[string]any, error) {
@@ -428,7 +428,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return writeResult("delete_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, nil), nil
 	})
-	addExternalWriteTool(reg, "orbit_update_dns_record", "Modify an existing Cloudflare A or CNAME record's content, TTL and proxy status. Keeps name and type unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_update_dns_record", "Modify an existing Cloudflare A or CNAME record's content, TTL and proxy status. Keeps name and type unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id"`
 		RecordId string `json:"record_id"`
 		Content  string `json:"content"`

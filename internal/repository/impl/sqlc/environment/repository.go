@@ -308,28 +308,30 @@ func (r Repository) SetEnvironmentNodeAccess(ctx context.Context, binding model.
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	q := r.q(ctx)
-	rows, err := q.UpdateEnvironmentNodeAccess(ctx, environmentsqlc.UpdateEnvironmentNodeAccessParams{
-		AccessId:      binding.AccessId,
-		UpdatedAt:     now,
-		EnvironmentId: binding.EnvironmentId,
-		NodeId:        binding.NodeId,
-	})
-	if err != nil {
-		return fmt.Errorf("update environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
-	}
-	if rows > 0 {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		rows, err := q.UpdateEnvironmentNodeAccess(txCtx, environmentsqlc.UpdateEnvironmentNodeAccessParams{
+			AccessId:      binding.AccessId,
+			UpdatedAt:     now,
+			EnvironmentId: binding.EnvironmentId,
+			NodeId:        binding.NodeId,
+		})
+		if err != nil {
+			return fmt.Errorf("update environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+		}
+		if rows > 0 {
+			return nil
+		}
+		if err := q.InsertEnvironmentNodeAccess(txCtx, environmentsqlc.InsertEnvironmentNodeAccessParams{
+			EnvironmentId: binding.EnvironmentId,
+			NodeId:        binding.NodeId,
+			AccessId:      binding.AccessId,
+			UpdatedAt:     now,
+		}); err != nil {
+			return fmt.Errorf("insert environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
+		}
 		return nil
-	}
-	if err := q.InsertEnvironmentNodeAccess(ctx, environmentsqlc.InsertEnvironmentNodeAccessParams{
-		EnvironmentId: binding.EnvironmentId,
-		NodeId:        binding.NodeId,
-		AccessId:      binding.AccessId,
-		UpdatedAt:     now,
-	}); err != nil {
-		return fmt.Errorf("insert environment node access %s/%s: %w", binding.EnvironmentId, binding.NodeId, sqlcommon.TranslateError(err))
-	}
-	return nil
+	})
 }
 
 func (r Repository) DeleteEnvironmentNodeAccessByAccess(ctx context.Context, accessId string) error {

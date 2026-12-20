@@ -10,6 +10,7 @@ import (
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	environmentcredentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment_credential"
@@ -27,7 +28,8 @@ func TestInitializedLocalEnvironmentCanBeReadWithoutSSHConfiguration(t *testing.
 		workspaceRoot = `C:\orbit-workspace`
 	}
 	service := New(environmentrepo.NewRepository(database), projectStore, environmentcredentialrepo.NewRepository(database), testCredentialSecret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: platform})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: platform}).
+		WithTransactionRunner(tx.NewTransactionRunner(database))
 
 	created, err := service.SaveInitialization(context.Background(), "01KKX2YNPF6VJ9N7QYCWG61KVK", "01KRRKK0K3T519ZQZES3M4QA9Z", environmentdto.InitializationInput{
 		TargetType:    model.EnvironmentTargetTypeLocal,
@@ -60,10 +62,13 @@ func TestMultiAccessNodeIsolationLocalClaimAndDeleteGuards(t *testing.T) {
 	credRepo := environmentcredentialrepo.NewRepository(database)
 	projRepo := projectrepo.NewRepository(database)
 
+	runner := tx.NewTransactionRunner(database)
 	nodeA := New(envRepo, projRepo, credRepo, testCredentialSecret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: model.EnvironmentPlatformLinux})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-a", Platform: model.EnvironmentPlatformLinux}).
+		WithTransactionRunner(runner)
 	nodeB := New(envRepo, projRepo, credRepo, testCredentialSecret, nil, nil).
-		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-b", Platform: model.EnvironmentPlatformLinux})
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: "node-b", Platform: model.EnvironmentPlatformLinux}).
+		WithTransactionRunner(runner)
 
 	// 1. Node A initializes environment with local access; Node B has no active access yet.
 	viewA, err := nodeA.SaveInitialization(ctx, userId, projectId, environmentdto.InitializationInput{

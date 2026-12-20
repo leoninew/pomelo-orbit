@@ -2,45 +2,18 @@ package orbit
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestWriteToolDoesNotExposeSuccessBeforeCommit(t *testing.T) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "transaction-test", Version: "1"}, nil)
-	addWriteTool(toolRegistry{server: server, runner: failingToolCommit{}}, "write", "write", func(context.Context, struct{}) (map[string]any, error) {
-		return map[string]any{"saved": "uncommitted-result"}, nil
-	})
-	result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{Name: "write"})
-	if err != nil || !result.IsError {
-		t.Fatalf("expected commit failure, result=%+v err=%v", result, err)
-	}
-	for _, content := range result.Content {
-		if text, ok := content.(*mcp.TextContent); ok && strings.Contains(text.Text, "uncommitted-result") {
-			t.Fatal("commit failure exposed uncommitted success")
-		}
-	}
-}
-
-type failingToolCommit struct{}
-
-func (failingToolCommit) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
-	if err := fn(ctx); err != nil {
-		return err
-	}
-	return errors.New("commit failed")
-}
-
-func TestRegisterToolRecoversPanicAndRollsBackWriteTransaction(t *testing.T) {
+func TestRegisterToolRecoversPanic(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "panic-test", Version: "1"}, nil)
 	addReadTool(toolRegistry{server: server}, "panic_read", "panic read", func(context.Context, struct{}) (map[string]any, error) {
 		panic("secret read crash detail")
 	})
-	runner := &rollbackObservingRunner{}
-	addWriteTool(toolRegistry{server: server, runner: runner}, "panic_write", "panic write", func(context.Context, struct{}) (map[string]any, error) {
+	addWriteTool(toolRegistry{server: server}, "panic_write", "panic write", func(context.Context, struct{}) (map[string]any, error) {
 		panic("secret write crash detail")
 	})
 
@@ -61,25 +34,4 @@ func TestRegisterToolRecoversPanicAndRollsBackWriteTransaction(t *testing.T) {
 			t.Fatalf("%s leaked panic message: %q", toolName, text.Text)
 		}
 	}
-	if !runner.rolledBack {
-		t.Fatal("expected write transaction to roll back before registerTool recovered panic")
-	}
-}
-
-type rollbackObservingRunner struct {
-	rolledBack bool
-}
-
-func (r *rollbackObservingRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
-	committed := false
-	defer func() {
-		if !committed {
-			r.rolledBack = true
-		}
-	}()
-	if err := fn(ctx); err != nil {
-		return err
-	}
-	committed = true
-	return nil
 }

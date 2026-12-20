@@ -131,56 +131,62 @@ func (r Repository) ApplicationPipelineStages(ctx context.Context, projectId str
 	return result, nil
 }
 func (r Repository) CreateApplicationPipelineWithStages(ctx context.Context, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	if err := r.CreatePipeline(ctx, pipeline); err != nil {
-		return err
-	}
-	for _, stage := range stages {
-		if err := r.insertApplicationStage(ctx, stage); err != nil {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		if err := r.CreatePipeline(txCtx, pipeline); err != nil {
 			return err
 		}
-	}
-	return nil
+		for _, stage := range stages {
+			if err := r.insertApplicationStage(txCtx, stage); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 func (r Repository) UpdateApplicationPipelineWithStages(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	if err := r.UpdatePipeline(ctx, projectId, pipeline); err != nil {
-		return err
-	}
-	q := r.q(ctx)
-	if err := translateDeleteError(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
-		return err
-	}
-	for _, stage := range stages {
-		if err := r.insertApplicationStage(ctx, stage); err != nil {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		if err := r.UpdatePipeline(txCtx, projectId, pipeline); err != nil {
 			return err
 		}
-	}
-	return nil
+		q := r.q(txCtx)
+		if err := translateDeleteError(q.DeleteApplicationPipelineStages(txCtx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
+			return err
+		}
+		for _, stage := range stages {
+			if err := r.insertApplicationStage(txCtx, stage); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (r Repository) UpdateApplicationPipelineWithStagesIfVersion(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage, expectedVersion int) error {
-	rows, err := r.q(ctx).UpdateApplicationPipelineIfVersion(ctx, pipelinesqlc.UpdateApplicationPipelineIfVersionParams{
-		SourceTemplateName: nullString(pipeline.SourceTemplateName), SourceTemplateVersion: nullInt(pipeline.SourceTemplateVersion),
-		Name: pipeline.Name, Description: pipeline.Description, VariableDeclarations: pipeline.VariableDeclarations, Version: int64(pipeline.Version),
-		ApplicationId: nullString(pipeline.ApplicationId), ApplicationName: nullString(pipeline.ApplicationName), VersionForkStrategy: nullString(pipeline.VersionForkStrategy),
-		FixedVersionId: nullString(pipeline.FixedVersionId), FixedVersionLabel: nullString(pipeline.FixedVersionLabel), UpdatedAt: time.Now().UTC(),
-		Id: pipeline.Id, ProjectId: nullString(&projectId), ExpectedVersion: int64(expectedVersion),
-	})
-	if err != nil {
-		return translateWriteError(err)
-	}
-	if rows != 1 {
-		return repository.ErrStateConflict
-	}
-	q := r.q(ctx)
-	if err := translateDeleteError(q.DeleteApplicationPipelineStages(ctx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
-		return err
-	}
-	for _, stage := range stages {
-		if err := r.insertApplicationStage(ctx, stage); err != nil {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		rows, err := q.UpdateApplicationPipelineIfVersion(txCtx, pipelinesqlc.UpdateApplicationPipelineIfVersionParams{
+			SourceTemplateName: nullString(pipeline.SourceTemplateName), SourceTemplateVersion: nullInt(pipeline.SourceTemplateVersion),
+			Name: pipeline.Name, Description: pipeline.Description, VariableDeclarations: pipeline.VariableDeclarations, Version: int64(pipeline.Version),
+			ApplicationId: nullString(pipeline.ApplicationId), ApplicationName: nullString(pipeline.ApplicationName), VersionForkStrategy: nullString(pipeline.VersionForkStrategy),
+			FixedVersionId: nullString(pipeline.FixedVersionId), FixedVersionLabel: nullString(pipeline.FixedVersionLabel), UpdatedAt: time.Now().UTC(),
+			Id: pipeline.Id, ProjectId: nullString(&projectId), ExpectedVersion: int64(expectedVersion),
+		})
+		if err != nil {
+			return translateWriteError(err)
+		}
+		if rows != 1 {
+			return repository.ErrStateConflict
+		}
+		if err := translateDeleteError(q.DeleteApplicationPipelineStages(txCtx, pipelinesqlc.DeleteApplicationPipelineStagesParams{PipelineId: nullString(&pipeline.Id), ProjectId: nullString(&projectId)})); err != nil {
 			return err
 		}
-	}
-	return nil
+		for _, stage := range stages {
+			if err := r.insertApplicationStage(txCtx, stage); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (r Repository) insertApplicationStage(ctx context.Context, stage model.PipelineStage) error {
@@ -209,19 +215,21 @@ func (r Repository) insertApplicationStage(ctx context.Context, stage model.Pipe
 }
 
 func (r Repository) UpdateTemplatePipelineWithReferences(ctx context.Context, projectId string, pipeline model.Pipeline, references []model.PipelineStageReference) error {
-	if err := r.UpdatePipeline(ctx, projectId, pipeline); err != nil {
-		return err
-	}
-	q := r.q(ctx)
-	if err := translateDeleteError(q.DeleteTemplatePipelineStageReferences(ctx, pipeline.Id)); err != nil {
-		return err
-	}
-	for _, reference := range references {
-		if err := translateWriteError(q.InsertTemplatePipelineStageReference(ctx, referenceParams(reference))); err != nil {
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		if err := r.UpdatePipeline(txCtx, projectId, pipeline); err != nil {
 			return err
 		}
-	}
-	return nil
+		q := r.q(txCtx)
+		if err := translateDeleteError(q.DeleteTemplatePipelineStageReferences(txCtx, pipeline.Id)); err != nil {
+			return err
+		}
+		for _, reference := range references {
+			if err := translateWriteError(q.InsertTemplatePipelineStageReference(txCtx, referenceParams(reference))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 func (r Repository) LatestPipelineSnapshot(ctx context.Context, projectId string, pipelineId string) (model.PipelineSnapshot, error) {
 	item, err := r.q(ctx).LatestPipelineSnapshot(ctx, pipelinesqlc.LatestPipelineSnapshotParams{PipelineId: pipelineId, ProjectId: nullString(&projectId)})

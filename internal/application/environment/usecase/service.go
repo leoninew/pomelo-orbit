@@ -28,6 +28,7 @@ type Service struct {
 	environmentCredentials repository.EnvironmentCredentialStore
 	secretKey              string
 	prober                 environmentport.Prober
+	transaction            environmentport.TransactionRunner
 	localDisplay           environmentdto.LocalDisplaySnapshot
 	logger                 *slog.Logger
 }
@@ -37,6 +38,18 @@ func New(environments repository.EnvironmentStore, projects repository.ProjectRe
 		environments: environments, projects: projects, environmentCredentials: environmentCredentials,
 		secretKey: secretKey, prober: prober, logger: logger,
 	}
+}
+
+func (s Service) WithTransactionRunner(runner environmentport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "environment transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) WithLocalDisplay(snapshot environmentdto.LocalDisplaySnapshot) Service {
@@ -142,19 +155,24 @@ func (s Service) CreateAccessForUser(ctx context.Context, userId string, project
 	if err := validateEnvironmentAccess(access); err != nil {
 		return environmentdto.View{}, err
 	}
-	if err := s.environments.CreateEnvironmentAccess(ctx, access); err != nil {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
-	}
 	activate := true
 	if input.Activate != nil {
 		activate = *input.Activate
 	}
-	if activate && nodeId != "" {
-		if err := s.environments.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{
-			EnvironmentId: environment.Id, NodeId: nodeId, AccessId: access.Id, UpdatedAt: now,
-		}); err != nil {
-			return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.environments.CreateEnvironmentAccess(txCtx, access); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
 		}
+		if activate && nodeId != "" {
+			if err := s.environments.SetEnvironmentNodeAccess(txCtx, model.EnvironmentNodeAccess{
+				EnvironmentId: environment.Id, NodeId: nodeId, AccessId: access.Id, UpdatedAt: now,
+			}); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return environmentdto.View{}, err
 	}
 	return s.viewWithTargetWarnings(ctx, environment)
 }
@@ -220,23 +238,28 @@ func (s Service) DeleteAccessForUser(ctx context.Context, userId string, project
 	if err != nil {
 		return environmentdto.View{}, err
 	}
-	active, err := s.environments.HasActiveWorkForAccess(ctx, access.Id)
-	if err != nil {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check active work for environment access", err)
-	}
-	if active {
-		return environmentdto.View{}, apperror.New(apperror.KindConflict, "Cannot delete environment access while deployments or pipeline runs are active")
-	}
-	if err := s.environments.DeleteEnvironmentNodeAccessByAccess(ctx, access.Id); err != nil {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to remove environment node bindings", err)
-	}
-	if access.IsSSH() {
-		if err := s.deleteAccessCredential(ctx, access.Id); err != nil {
-			return environmentdto.View{}, err
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		active, err := s.environments.HasActiveWorkForAccess(txCtx, access.Id)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to check active work for environment access", err)
 		}
-	}
-	if err := s.environments.DeleteEnvironmentAccess(ctx, environment.Id, access.Id); err != nil {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to delete environment access", err)
+		if active {
+			return apperror.New(apperror.KindConflict, "Cannot delete environment access while deployments or pipeline runs are active")
+		}
+		if err := s.environments.DeleteEnvironmentNodeAccessByAccess(txCtx, access.Id); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to remove environment node bindings", err)
+		}
+		if access.IsSSH() {
+			if err := s.deleteAccessCredential(txCtx, access.Id); err != nil {
+				return err
+			}
+		}
+		if err := s.environments.DeleteEnvironmentAccess(txCtx, environment.Id, access.Id); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to delete environment access", err)
+		}
+		return nil
+	}); err != nil {
+		return environmentdto.View{}, err
 	}
 	return s.viewWithTargetWarnings(ctx, environment)
 }
@@ -261,21 +284,28 @@ func (s Service) activateAccess(ctx context.Context, environment model.Environme
 	if err != nil {
 		return environmentdto.View{}, err
 	}
+	var claimed bool
 	if access.IsLocal() {
-		claimed, err := s.claimLocalAccess(environment.Platform, &access, nodeId, apperror.KindValidation)
-		if err != nil {
-			return environmentdto.View{}, err
-		}
-		if claimed {
-			if err := s.environments.UpdateEnvironmentAccess(ctx, access); err != nil {
-				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to bind local environment access", err)
-			}
+		var claimErr error
+		claimed, claimErr = s.claimLocalAccess(environment.Platform, &access, nodeId, apperror.KindValidation)
+		if claimErr != nil {
+			return environmentdto.View{}, claimErr
 		}
 	}
-	if err := s.environments.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{
-		EnvironmentId: environment.Id, NodeId: nodeId, AccessId: access.Id, UpdatedAt: time.Now().UTC(),
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if claimed {
+			if err := s.environments.UpdateEnvironmentAccess(txCtx, access); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to bind local environment access", err)
+			}
+		}
+		if err := s.environments.SetEnvironmentNodeAccess(txCtx, model.EnvironmentNodeAccess{
+			EnvironmentId: environment.Id, NodeId: nodeId, AccessId: access.Id, UpdatedAt: time.Now().UTC(),
+		}); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+		}
+		return nil
 	}); err != nil {
-		return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+		return environmentdto.View{}, err
 	}
 	return s.viewWithTargetWarnings(ctx, environment)
 }
@@ -328,136 +358,140 @@ func (s Service) upsertInitialization(ctx context.Context, projectId string, inp
 	}
 
 	now := time.Now().UTC()
-	environment, err := s.environments.EnvironmentByProject(ctx, project.Id)
-	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-	}
-	creatingEnv := errors.Is(err, repository.ErrNotFound)
-	if creatingEnv {
-		environment = model.Environment{
-			Id: idutil.NewId(), ProjectId: project.Id, Code: project.Code,
-			Platform: platform, WorkspaceRoot: workspaceRoot, TargetRevision: 1,
-			CreatedAt: now, UpdatedAt: now,
+	var reloadedEnv model.Environment
+	var reloadedAccess model.EnvironmentAccess
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		environment, err := s.environments.EnvironmentByProject(txCtx, project.Id)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
 		}
-		if err := validateEnvironment(environment, false); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, err
+		creatingEnv := errors.Is(err, repository.ErrNotFound)
+		if creatingEnv {
+			environment = model.Environment{
+				Id: idutil.NewId(), ProjectId: project.Id, Code: project.Code,
+				Platform: platform, WorkspaceRoot: workspaceRoot, TargetRevision: 1,
+				CreatedAt: now, UpdatedAt: now,
+			}
+			if err := validateEnvironment(environment, false); err != nil {
+				return err
+			}
+			if err := s.environments.CreateEnvironment(txCtx, environment); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to create project environment", err)
+			}
+		} else {
+			previousEnv := environment
+			environment.Platform = platform
+			environment.WorkspaceRoot = workspaceRoot
+			if err := validateEnvironment(environment, false); err != nil {
+				return err
+			}
+			if previousEnv.Platform != environment.Platform || previousEnv.WorkspaceRoot != environment.WorkspaceRoot {
+				environment.TargetRevision++
+			}
+			if err := s.environments.UpdateEnvironment(txCtx, environment); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
+			}
 		}
-		if err := s.environments.CreateEnvironment(ctx, environment); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to create project environment", err)
-		}
-	} else {
-		previousEnv := environment
-		environment.Platform = platform
-		environment.WorkspaceRoot = workspaceRoot
-		if err := validateEnvironment(environment, false); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, err
-		}
-		if previousEnv.Platform != environment.Platform || previousEnv.WorkspaceRoot != environment.WorkspaceRoot {
-			environment.TargetRevision++
-		}
-		if err := s.environments.UpdateEnvironment(ctx, environment); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
-		}
-	}
 
-	existingAccesses, err := s.environments.ListEnvironmentAccesses(ctx, environment.Id)
-	if err != nil {
-		return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to list environment accesses", err)
-	}
-	var activeAccessId string
-	if nodeId != "" {
-		if binding, err := s.environments.EnvironmentNodeAccess(ctx, environment.Id, nodeId); err == nil {
-			activeAccessId = binding.AccessId
+		existingAccesses, err := s.environments.ListEnvironmentAccesses(txCtx, environment.Id)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to list environment accesses", err)
 		}
-	}
-	var targetAccess *model.EnvironmentAccess
-	for index := range existingAccesses {
-		if existingAccesses[index].Id == activeAccessId && existingAccesses[index].TargetType == targetType {
-			candidate := existingAccesses[index]
-			targetAccess = &candidate
-			break
+		var activeAccessId string
+		if nodeId != "" {
+			if binding, err := s.environments.EnvironmentNodeAccess(txCtx, environment.Id, nodeId); err == nil {
+				activeAccessId = binding.AccessId
+			}
 		}
-	}
-	if targetAccess == nil {
+		var targetAccess *model.EnvironmentAccess
 		for index := range existingAccesses {
-			if existingAccesses[index].TargetType == targetType {
+			if existingAccesses[index].Id == activeAccessId && existingAccesses[index].TargetType == targetType {
 				candidate := existingAccesses[index]
 				targetAccess = &candidate
 				break
 			}
 		}
-	}
+		if targetAccess == nil {
+			for index := range existingAccesses {
+				if existingAccesses[index].TargetType == targetType {
+					candidate := existingAccesses[index]
+					targetAccess = &candidate
+					break
+				}
+			}
+		}
 
-	accessName := strings.TrimSpace(input.AccessName)
-	if targetAccess == nil {
-		if accessName == "" {
-			accessName = defaultAccessName(targetType, existingAccesses)
-		}
-		if err := validateAccessName(accessName); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, err
-		}
-		if hasDuplicateAccessName(existingAccesses, accessName, "") {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.New(apperror.KindConflict, "Environment access name already exists")
-		}
-		access := model.EnvironmentAccess{
-			Id:            idutil.NewId(),
-			EnvironmentId: environment.Id,
-			Name:          accessName,
-			TargetType:    targetType,
-			Revision:      1,
-			CreatedAt:     now,
-			UpdatedAt:     now,
-		}
-		if targetType == model.EnvironmentTargetTypeLocal {
-			access.LocalNodeId = &nodeId
-		} else {
-			access.SSH = sshTargetFromInput(input.SSH)
-		}
-		if err := validateEnvironmentAccess(access); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, err
-		}
-		if err := s.environments.CreateEnvironmentAccess(ctx, access); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
-		}
-		targetAccess = &access
-	} else {
-		if accessName != "" {
+		accessName := strings.TrimSpace(input.AccessName)
+		if targetAccess == nil {
+			if accessName == "" {
+				accessName = defaultAccessName(targetType, existingAccesses)
+			}
 			if err := validateAccessName(accessName); err != nil {
-				return model.Environment{}, model.EnvironmentAccess{}, err
+				return err
 			}
-			if hasDuplicateAccessName(existingAccesses, accessName, targetAccess.Id) {
-				return model.Environment{}, model.EnvironmentAccess{}, apperror.New(apperror.KindConflict, "Environment access name already exists")
+			if hasDuplicateAccessName(existingAccesses, accessName, "") {
+				return apperror.New(apperror.KindConflict, "Environment access name already exists")
 			}
-			targetAccess.Name = accessName
-		}
-		if targetAccess.IsLocal() {
-			if _, err := s.claimLocalAccess(environment.Platform, targetAccess, nodeId, apperror.KindConflict); err != nil {
-				return model.Environment{}, model.EnvironmentAccess{}, err
+			access := model.EnvironmentAccess{
+				Id:            idutil.NewId(),
+				EnvironmentId: environment.Id,
+				Name:          accessName,
+				TargetType:    targetType,
+				Revision:      1,
+				CreatedAt:     now,
+				UpdatedAt:     now,
 			}
+			if targetType == model.EnvironmentTargetTypeLocal {
+				access.LocalNodeId = &nodeId
+			} else {
+				access.SSH = sshTargetFromInput(input.SSH)
+			}
+			if err := validateEnvironmentAccess(access); err != nil {
+				return err
+			}
+			if err := s.environments.CreateEnvironmentAccess(txCtx, access); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
+			}
+			targetAccess = &access
 		} else {
-			applySSHTargetUpdate(targetAccess, input.SSH)
+			if accessName != "" {
+				if err := validateAccessName(accessName); err != nil {
+					return err
+				}
+				if hasDuplicateAccessName(existingAccesses, accessName, targetAccess.Id) {
+					return apperror.New(apperror.KindConflict, "Environment access name already exists")
+				}
+				targetAccess.Name = accessName
+			}
+			if targetAccess.IsLocal() {
+				if _, err := s.claimLocalAccess(environment.Platform, targetAccess, nodeId, apperror.KindConflict); err != nil {
+					return err
+				}
+			} else {
+				applySSHTargetUpdate(targetAccess, input.SSH)
+			}
+			if err := validateEnvironmentAccess(*targetAccess); err != nil {
+				return err
+			}
+			if err := s.environments.UpdateEnvironmentAccess(txCtx, *targetAccess); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to update environment access", err)
+			}
 		}
-		if err := validateEnvironmentAccess(*targetAccess); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, err
-		}
-		if err := s.environments.UpdateEnvironmentAccess(ctx, *targetAccess); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to update environment access", err)
-		}
-	}
 
-	if nodeId != "" {
-		if err := s.environments.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{
-			EnvironmentId: environment.Id, NodeId: nodeId, AccessId: targetAccess.Id, UpdatedAt: now,
-		}); err != nil {
-			return model.Environment{}, model.EnvironmentAccess{}, apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+		if nodeId != "" {
+			if err := s.environments.SetEnvironmentNodeAccess(txCtx, model.EnvironmentNodeAccess{
+				EnvironmentId: environment.Id, NodeId: nodeId, AccessId: targetAccess.Id, UpdatedAt: now,
+			}); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to activate environment access", err)
+			}
 		}
-	}
-	reloadedEnv, err := s.environmentForProject(ctx, project.Id)
-	if err != nil {
-		return model.Environment{}, model.EnvironmentAccess{}, err
-	}
-	reloadedAccess, err := s.accessForEnvironment(ctx, reloadedEnv.Id, targetAccess.Id)
-	if err != nil {
+		reloadedEnv, err = s.environmentForProject(txCtx, project.Id)
+		if err != nil {
+			return err
+		}
+		reloadedAccess, err = s.accessForEnvironment(txCtx, reloadedEnv.Id, targetAccess.Id)
+		return err
+	}); err != nil {
 		return model.Environment{}, model.EnvironmentAccess{}, err
 	}
 	return reloadedEnv, reloadedAccess, nil

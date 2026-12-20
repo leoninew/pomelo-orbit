@@ -13,6 +13,7 @@ import (
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 
 	userdto "github.com/leoninew/pomelo-orbit/internal/application/user/dto"
+	userport "github.com/leoninew/pomelo-orbit/internal/application/user/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -23,9 +24,10 @@ import (
 var criticalAdminPermissions = []string{"role:write", "user:write"}
 
 type Service struct {
-	repo     repository.UserStore
-	roles    repository.RoleStore
-	projects projectMembershipDomain
+	repo        repository.UserStore
+	roles       repository.RoleStore
+	projects    projectMembershipDomain
+	transaction userport.TransactionRunner
 }
 
 type projectMembershipDomain interface {
@@ -34,6 +36,18 @@ type projectMembershipDomain interface {
 
 func New(repo repository.UserStore, roles repository.RoleStore, projects projectMembershipDomain) Service {
 	return Service{repo: repo, roles: roles, projects: projects}
+}
+
+func (s Service) WithTransactionRunner(runner userport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "user transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) List(ctx context.Context, page int, perPage int, search string) (repository.Page[userdto.ListItem], error) {
@@ -245,16 +259,18 @@ func (s Service) DeleteByActor(ctx context.Context, actor userdto.Actor, userId 
 			return err
 		}
 	}
-	if err := s.projects.RemoveUserFromAllProjects(ctx, user.Id); err != nil {
-		return err
-	}
-	if err := s.repo.DeleteUserRoles(ctx, user.Id); err != nil {
-		return mapWriteError(err, user.Id)
-	}
-	if err := s.repo.DeleteUser(ctx, user.Id); err != nil {
-		return mapWriteError(err, user.Id)
-	}
-	return nil
+	return s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.projects.RemoveUserFromAllProjects(txCtx, user.Id); err != nil {
+			return err
+		}
+		if err := s.repo.DeleteUserRoles(txCtx, user.Id); err != nil {
+			return mapWriteError(err, user.Id)
+		}
+		if err := s.repo.DeleteUser(txCtx, user.Id); err != nil {
+			return mapWriteError(err, user.Id)
+		}
+		return nil
+	})
 }
 
 func (s Service) update(ctx context.Context, user model.User, input userdto.UpdateInput) (model.User, error) {

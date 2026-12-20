@@ -9,6 +9,7 @@ import (
 
 	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
+	serviceport "github.com/leoninew/pomelo-orbit/internal/application/service/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
@@ -27,12 +28,25 @@ type Service struct {
 	application applicationReader
 	service     repository.ServiceStore
 	deployment  repository.DeploymentStore
+	transaction serviceport.TransactionRunner
 }
 
 var serviceEnvironmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func New(project repository.ProjectReader, application applicationReader, service repository.ServiceStore, deployment repository.DeploymentStore) Service {
 	return Service{project: project, application: application, service: service, deployment: deployment}
+}
+
+func (s Service) WithTransactionRunner(runner serviceport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "service transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) DeleteService(ctx context.Context, userId, projectId, serviceId string) error {
@@ -128,13 +142,18 @@ func (s Service) createValidatedService(ctx context.Context, projectId string, s
 		components[index].Id = idutil.NewId()
 		components[index].ServiceId = svc.Id
 	}
-	if err := s.service.CreateServiceWithComponents(ctx, projectId, svc, components); err != nil {
-		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to create service", err)
-	}
-	if len(env) > 0 {
-		if err := s.service.ReplaceServiceEnv(ctx, projectId, svc.Id, env); err != nil {
-			return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to save service environment", err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.service.CreateServiceWithComponents(txCtx, projectId, svc, components); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to create service", err)
 		}
+		if len(env) > 0 {
+			if err := s.service.ReplaceServiceEnv(txCtx, projectId, svc.Id, env); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to save service environment", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return servicedto.ServiceView{}, err
 	}
 	created, err := s.service.ServiceListItem(ctx, projectId, svc.Id)
 	if err != nil {

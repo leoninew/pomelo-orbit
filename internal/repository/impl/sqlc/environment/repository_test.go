@@ -3,6 +3,7 @@ package environmentrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	_ "modernc.org/sqlite"
 )
 
@@ -182,5 +184,12 @@ func TestEnvironmentNodeAccessAndSingleLocalConstraint(t *testing.T) {
 	list, err := repo.ListEnvironmentAccesses(ctx, env.Id)
 	if err != nil || len(list) != 3 || list[0].Id != localAccess.Id {
 		t.Fatalf("listed accesses = %+v, err=%v", list, err)
+	}
+	// Verify SetEnvironmentNodeAccess rolls back cleanly and preserves existing bindings on insert failure.
+	if err := repo.SetEnvironmentNodeAccess(ctx, model.EnvironmentNodeAccess{EnvironmentId: env.Id, NodeId: "node-c", AccessId: "missing-access"}); err == nil {
+		t.Fatal("expected SetEnvironmentNodeAccess to fail for missing access FK")
+	}
+	if _, err := repo.EnvironmentNodeAccess(ctx, env.Id, "node-c"); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("node-c binding after failed insert = %v, want ErrNotFound", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	applicationsqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/application"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dbmodel"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
@@ -41,7 +42,9 @@ func (r Repository) VersionComponent(ctx context.Context, projectId string, id s
 }
 
 func (r Repository) ReplaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error {
-	return r.replaceVersionComponents(ctx, projectId, versionId, components)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		return r.replaceVersionComponents(txCtx, projectId, versionId, components)
+	})
 }
 
 func (r Repository) replaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error {
@@ -68,18 +71,19 @@ func (r Repository) replaceVersionComponents(ctx context.Context, projectId stri
 }
 
 func (r Repository) CreateVersionComponent(ctx context.Context, projectId string, component model.VersionComponent) error {
-	q := r.q(ctx)
-	if _, err := r.Version(ctx, projectId, component.VersionId); err != nil {
-		return err
-	}
-	if err := insertVersionComponent(ctx, q, component, time.Now().UTC()); err != nil {
-		return err
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if _, err := r.Version(txCtx, projectId, component.VersionId); err != nil {
+			return err
+		}
+		if err := insertVersionComponent(txCtx, q, component, time.Now().UTC()); err != nil {
+			return err
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
 func (r Repository) UpdateVersionComponentBasic(ctx context.Context, projectId string, component model.VersionComponent, oldName string) error {
-	q := r.q(ctx)
 	now := time.Now().UTC()
 	entrypointJSON, err := commandJSON(component.Entrypoint)
 	if err != nil {
@@ -89,27 +93,30 @@ func (r Repository) UpdateVersionComponentBasic(ctx context.Context, projectId s
 	if err != nil {
 		return fmt.Errorf("encode component command: %w", err)
 	}
-	if err := q.UpdateVersionComponentBasic(ctx, applicationsqlc.UpdateVersionComponentBasicParams{
-		Name:           component.Name,
-		Image:          component.Image,
-		EntrypointJson: entrypointJSON,
-		CommandJson:    commandJSON,
-		PullPolicy:     component.PullPolicy,
-		RestartPolicy:  dbmodel.NullString(component.RestartPolicy),
-		UpdatedAt:      now,
-		Id:             component.Id,
-		ProjectId:      projectScopeId(projectId),
-	}); err != nil {
-		return fmt.Errorf("update version component %s: %w", component.Id, translateWriteError(err))
-	}
-	if oldName != component.Name {
-		if err := q.RenameVersionComponentDependencies(ctx, applicationsqlc.RenameVersionComponentDependenciesParams{
-			NewName: component.Name, VersionId: component.VersionId, OldName: oldName, ProjectId: projectScopeId(projectId),
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.UpdateVersionComponentBasic(txCtx, applicationsqlc.UpdateVersionComponentBasicParams{
+			Name:           component.Name,
+			Image:          component.Image,
+			EntrypointJson: entrypointJSON,
+			CommandJson:    commandJSON,
+			PullPolicy:     component.PullPolicy,
+			RestartPolicy:  dbmodel.NullString(component.RestartPolicy),
+			UpdatedAt:      now,
+			Id:             component.Id,
+			ProjectId:      projectScopeId(projectId),
 		}); err != nil {
-			return fmt.Errorf("rename version component dependencies: %w", translateWriteError(err))
+			return fmt.Errorf("update version component %s: %w", component.Id, translateWriteError(err))
 		}
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+		if oldName != component.Name {
+			if err := q.RenameVersionComponentDependencies(txCtx, applicationsqlc.RenameVersionComponentDependenciesParams{
+				NewName: component.Name, VersionId: component.VersionId, OldName: oldName, ProjectId: projectScopeId(projectId),
+			}); err != nil {
+				return fmt.Errorf("rename version component dependencies: %w", translateWriteError(err))
+			}
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
 func (r Repository) UpdateVersionComponentIdentity(ctx context.Context, projectId string, component model.VersionComponent) error {
@@ -156,22 +163,26 @@ func (r Repository) UpdateVersionComponentDevices(ctx context.Context, projectId
 }
 
 func (r Repository) updateVersionComponentConfig(ctx context.Context, projectId string, component model.VersionComponent, deleteConfig func(context.Context, *applicationsqlc.Queries, string) error, insertConfig func(context.Context, *applicationsqlc.Queries, model.VersionComponent) error) error {
-	q := r.q(ctx)
-	if err := q.TouchVersionComponent(ctx, applicationsqlc.TouchVersionComponentParams{UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("touch version component %s: %w", component.Id, translateWriteError(err))
-	}
-	if err := deleteConfig(ctx, q, component.Id); err != nil {
-		return err
-	}
-	return insertConfig(ctx, q, component)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.TouchVersionComponent(txCtx, applicationsqlc.TouchVersionComponentParams{UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("touch version component %s: %w", component.Id, translateWriteError(err))
+		}
+		if err := deleteConfig(txCtx, q, component.Id); err != nil {
+			return err
+		}
+		return insertConfig(txCtx, q, component)
+	})
 }
 
 func (r Repository) DeleteVersionComponent(ctx context.Context, projectId string, component model.VersionComponent) error {
-	q := r.q(ctx)
-	if err := q.DeleteVersionComponent(ctx, applicationsqlc.DeleteVersionComponentParams{Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete version component %s: %w", component.Id, translateDeleteError(err))
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.DeleteVersionComponent(txCtx, applicationsqlc.DeleteVersionComponentParams{Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete version component %s: %w", component.Id, translateDeleteError(err))
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
 func (r Repository) componentFromRow(ctx context.Context, q *applicationsqlc.Queries, row applicationsqlc.VersionComponent) (model.VersionComponent, error) {

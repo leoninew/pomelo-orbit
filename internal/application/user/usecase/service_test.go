@@ -103,7 +103,7 @@ func TestUserServicePrivilegeHierarchyAndLockoutGuards(t *testing.T) {
 			},
 		}
 		projects := &fakeProjectMembership{}
-		return store, roles, projects, New(store, roles, projects)
+		return store, roles, projects, New(store, roles, projects).WithTransactionRunner(userTestTxRunner{})
 	}
 
 	t.Run("user:write-only actor cannot modify, disable, or delete role:write user", func(t *testing.T) {
@@ -341,4 +341,10 @@ func (s *fakeUserStore) DeleteUser(_ context.Context, userId string) error {
 	s.deletedUserCalls++
 	delete(s.users, userId)
 	return nil
+}
+
+type userTestTxRunner struct{}
+
+func (userTestTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
+	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
@@ -21,6 +22,7 @@ type Service struct {
 	project     repository.ProjectReader
 	application repository.ApplicationStore
 	service     repository.ServiceReader
+	transaction applicationport.TransactionRunner
 }
 
 func New(project repository.ProjectReader, application repository.ApplicationStore, services ...repository.ServiceReader) Service {
@@ -29,6 +31,18 @@ func New(project repository.ProjectReader, application repository.ApplicationSto
 		svc.service = services[0]
 	}
 	return svc
+}
+
+func (s Service) WithTransactionRunner(runner applicationport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "application transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) ListApplications(ctx context.Context, userId string, projectId string, page int, perPage int, search string, kind string) (repository.Page[model.Application], error) {
@@ -64,16 +78,20 @@ func (s Service) CreateApplication(ctx context.Context, userId string, input app
 		return model.Application{}, err
 	}
 	app := model.Application{Id: idutil.NewId(), ProjectId: &projectId, Name: name, Code: code, Kind: kind}
-	if err := s.application.CreateApplication(ctx, app); err != nil {
-		if errors.Is(err, repository.ErrDuplicate) {
-			return model.Application{}, apperror.New(apperror.KindValidation, "Application name or code already exists")
-		}
-		return model.Application{}, apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
-	}
 	initialVersion := model.Version{Id: idutil.NewId(), ApplicationId: app.Id, Label: code, Status: status.VersionStatusUnpublished}
-	if err := s.application.CreateVersion(ctx, projectId, initialVersion); err != nil {
-		_ = s.application.DeleteApplication(ctx, projectId, app.Id)
-		return model.Application{}, versionWriteError("Failed to create initial version", initialVersion.Label, err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.application.CreateApplication(txCtx, app); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return apperror.New(apperror.KindValidation, "Application name or code already exists")
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
+		}
+		if err := s.application.CreateVersion(txCtx, projectId, initialVersion); err != nil {
+			return versionWriteError("Failed to create initial version", initialVersion.Label, err)
+		}
+		return nil
+	}); err != nil {
+		return model.Application{}, err
 	}
 	created, err := s.application.Application(ctx, projectId, app.Id)
 	if err != nil {
@@ -134,14 +152,18 @@ func (s Service) CreateApplicationFromDefinition(ctx context.Context, userId, pr
 	if err != nil {
 		return applicationdto.ApplicationDefinition{}, err
 	}
-	if err := s.application.CreateApplication(ctx, app); err != nil {
-		if errors.Is(err, repository.ErrDuplicate) {
-			return applicationdto.ApplicationDefinition{}, apperror.New(apperror.KindValidation, "Application name or code already exists")
+	var createdVersions []applicationdto.VersionDefinition
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.application.CreateApplication(txCtx, app); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return apperror.New(apperror.KindValidation, "Application name or code already exists")
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
 		}
-		return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create application", err)
-	}
-	createdVersions, err := s.persistDefinitionVersions(ctx, projectId, plan)
-	if err != nil {
+		var persistErr error
+		createdVersions, persistErr = s.persistDefinitionVersions(txCtx, projectId, plan)
+		return persistErr
+	}); err != nil {
 		return applicationdto.ApplicationDefinition{}, err
 	}
 	return applicationdto.ApplicationDefinition{Application: app, Versions: createdVersions}, nil

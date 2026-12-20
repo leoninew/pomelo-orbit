@@ -226,11 +226,6 @@ func (testDeploymentTransaction) RunInTransaction(ctx context.Context, fn func(c
 	return fn(ctx)
 }
 
-func (s *independentDeploymentStore) UpdateServiceStatus(_ context.Context, _, _, value string) error {
-	s.service.Status = value
-	return nil
-}
-
 type gatewayReadinessFake struct {
 	calls   int
 	gateway model.GatewayConfig

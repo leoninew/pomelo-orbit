@@ -1,7 +1,6 @@
 package credentialhandler
 
 import (
-	"math"
 	"net/http"
 	"strings"
 
@@ -19,7 +18,7 @@ func (h Handler) ListCredentials(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Query("page"), 1)
 	perPage := transport.QueryInt(c.Query("per_page"), 20)
-	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, projectId(c), page, perPage, c.Query("search"), strings.TrimSpace(c.Query("type")))
+	items, err := h.service.ListCredentials(c.Request.Context(), current.Id, transport.ProjectId(c), page, perPage, c.Query("search"), strings.TrimSpace(c.Query("type")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -30,10 +29,10 @@ func (h Handler) ListCredentials(c *gin.Context) {
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &credentialv1.CredentialPaginatedResp{
 		Items:   resp,
-		Total:   clampInt32(items.Total),
-		Page:    clampInt32(items.Page),
-		PerPage: clampInt32(items.PerPage),
-		Pages:   clampInt32(transport.PageCount(items.Total, items.PerPage)),
+		Total:   transport.ClampInt32(items.Total),
+		Page:    transport.ClampInt32(items.Page),
+		PerPage: transport.ClampInt32(items.PerPage),
+		Pages:   transport.ClampInt32(transport.PageCount(items.Total, items.PerPage)),
 	})
 }
 
@@ -48,7 +47,7 @@ func (h Handler) CreateCredential(c *gin.Context) {
 		return
 	}
 	created, err := h.service.CreateCredential(c.Request.Context(), current.Id, credentialdto.CredentialCreateInput{
-		ProjectId: projectId(c),
+		ProjectId: transport.ProjectId(c),
 		Name:      req.Name,
 		Type:      req.Type,
 		Subtype:   req.Subtype,
@@ -72,7 +71,7 @@ func (h Handler) ImportCredential(c *gin.Context) {
 		return
 	}
 	created, err := h.service.ImportCredential(c.Request.Context(), current.Id, credentialdto.CredentialImportInput{
-		ProjectId: projectId(c),
+		ProjectId: transport.ProjectId(c),
 		Version:   req.Version,
 		Name:      req.Name,
 		Type:      req.Type,
@@ -92,7 +91,7 @@ func (h Handler) GetCredential(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	credential, err := h.service.CredentialDetailForUser(c.Request.Context(), current.Id, projectId(c), credentialId(c))
+	credential, err := h.service.CredentialDetailForUser(c.Request.Context(), current.Id, transport.ProjectId(c), credentialId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -110,7 +109,7 @@ func (h Handler) UpdateCredential(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	updated, err := h.service.UpdateCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c), credentialdto.CredentialUpdateInput{
+	updated, err := h.service.UpdateCredential(c.Request.Context(), current.Id, transport.ProjectId(c), credentialId(c), credentialdto.CredentialUpdateInput{
 		Name: req.Name,
 		Data: req.Data,
 	})
@@ -126,7 +125,7 @@ func (h Handler) DeleteCredential(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c)); err != nil {
+	if err := h.service.DeleteCredential(c.Request.Context(), current.Id, transport.ProjectId(c), credentialId(c)); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
@@ -139,7 +138,7 @@ func (h Handler) ExportCredential(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	exported, err := h.service.ExportCredential(c.Request.Context(), current.Id, projectId(c), credentialId(c))
+	exported, err := h.service.ExportCredential(c.Request.Context(), current.Id, transport.ProjectId(c), credentialId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -153,20 +152,6 @@ func (h Handler) ExportCredential(c *gin.Context) {
 	})
 }
 
-func projectId(c *gin.Context) string {
-	return strings.TrimSpace(c.Query("project_id"))
-}
-
 func credentialId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("credential_id"))
-}
-
-func clampInt32(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-	return int32(value)
 }

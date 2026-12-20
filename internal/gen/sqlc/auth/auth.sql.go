@@ -186,32 +186,6 @@ func (q *Queries) MCPAccessTokenByHash(ctx context.Context, tokenHash string) (M
 	return i, err
 }
 
-const mCPAccessTokenForUser = `-- name: MCPAccessTokenForUser :one
-SELECT id, user_id, name, token_hash, encrypted_token, expires_at, created_at
-FROM mcp_access_token
-WHERE id = ? AND user_id = ?
-`
-
-type MCPAccessTokenForUserParams struct {
-	Id     string `db:"id"`
-	UserId string `db:"user_id"`
-}
-
-func (q *Queries) MCPAccessTokenForUser(ctx context.Context, arg MCPAccessTokenForUserParams) (MCPAccessToken, error) {
-	row := q.db.QueryRowContext(ctx, mCPAccessTokenForUser, arg.Id, arg.UserId)
-	var i MCPAccessToken
-	err := row.Scan(
-		&i.Id,
-		&i.UserId,
-		&i.Name,
-		&i.TokenHash,
-		&i.EncryptedToken,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const saveLoginHistory = `-- name: SaveLoginHistory :exec
 INSERT INTO login_history (id, user_id, username, ip_address, user_agent, login_at, success)
 VALUES (?, ?, ?, ?, ?, ?, ?)

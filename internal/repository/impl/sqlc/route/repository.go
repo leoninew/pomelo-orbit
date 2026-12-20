@@ -49,11 +49,15 @@ func (r Repository) ListRoutes(ctx context.Context, projectId string, page int, 
 	if err != nil {
 		return repository.Page[model.RouteView]{}, fmt.Errorf("count routes: %w", err)
 	}
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
+		return repository.Page[model.RouteView]{Items: []model.RouteView{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListRoutes(ctx, routesqlc.ListRoutesParams{
 		ProjectId:     sql.NullString{String: projectId, Valid: true},
 		EnabledFilter: enabledFilter,
 		SearchPattern: searchPattern,
-		Limit:         int32(perPage), Offset: int32((page - 1) * perPage),
+		Limit:         int32(perPage), Offset: offset,
 	})
 	if err != nil {
 		return repository.Page[model.RouteView]{}, fmt.Errorf("list routes: %w", err)

@@ -36,6 +36,5 @@ type ServiceStore interface {
 	ReplaceServiceEnv(ctx context.Context, projectId string, serviceId string, env []model.ServiceEnv) error
 	UpdateServiceComponentOverlay(ctx context.Context, projectId string, component model.ServiceComponent) error
 	DeleteService(ctx context.Context, projectId string, id string) error
-	UpdateServiceStatus(ctx context.Context, projectId string, id string, status string) error
 	UpdateServiceObservedStatus(ctx context.Context, baseline model.Service, environmentId string, targetRevision int64, status string) (bool, error)
 }

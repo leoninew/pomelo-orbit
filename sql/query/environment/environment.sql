@@ -1,9 +1,3 @@
--- name: EnvironmentById :one
-SELECT id, project_id, code, platform, workspace_root, target_revision,
-       gateway_application_id, created_at, updated_at
-FROM environment
-WHERE id = sqlc.arg(id);
-
 -- name: EnvironmentByProjectId :one
 SELECT id, project_id, code, platform, workspace_root, target_revision,
        gateway_application_id, created_at, updated_at

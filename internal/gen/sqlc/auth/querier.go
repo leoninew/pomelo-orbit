@@ -15,7 +15,6 @@ type Querier interface {
 	ListLoginHistory(ctx context.Context, arg ListLoginHistoryParams) ([]LoginHistory, error)
 	ListMCPAccessTokens(ctx context.Context, userID string) ([]MCPAccessToken, error)
 	MCPAccessTokenByHash(ctx context.Context, tokenHash string) (MCPAccessToken, error)
-	MCPAccessTokenForUser(ctx context.Context, arg MCPAccessTokenForUserParams) (MCPAccessToken, error)
 	SaveLoginHistory(ctx context.Context, arg SaveLoginHistoryParams) error
 }
 

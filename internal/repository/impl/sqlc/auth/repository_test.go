@@ -125,10 +125,6 @@ func TestAuthRepositoryMCPAccessTokenLifecycleAndOwnerIsolation(t *testing.T) {
 	if _, err := repo.MCPAccessTokenByHash(ctx, "missing-hash"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("missing hash err = %v, want ErrNotFound", err)
 	}
-	forUser, err := repo.MCPAccessTokenForUser(ctx, adminId, "pat-1")
-	if err != nil || forUser.Id != "pat-1" {
-		t.Fatalf("MCPAccessTokenForUser = %+v, err=%v", forUser, err)
-	}
 
 	// Owner-scoped delete prevents another user from revoking pat-1.
 	if err := repo.DeleteMCPAccessToken(ctx, "other-user", "pat-1"); !errors.Is(err, repository.ErrNotFound) {

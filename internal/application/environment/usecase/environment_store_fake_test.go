@@ -38,21 +38,6 @@ type memoryEnvironmentStore struct {
 	accessByTargetCalls int
 }
 
-func (s *memoryEnvironmentStore) Environment(_ context.Context, id string) (model.Environment, error) {
-	if s.envErr != nil {
-		return model.Environment{}, s.envErr
-	}
-	if s.hasPrimaryEnvironment() && s.environment.Id == id {
-		return s.environment, nil
-	}
-	for _, env := range s.environments {
-		if env.Id == id {
-			return env, nil
-		}
-	}
-	return model.Environment{}, repository.ErrNotFound
-}
-
 func (s *memoryEnvironmentStore) EnvironmentByProject(_ context.Context, projectId string) (model.Environment, error) {
 	s.envByProjectCalls++
 	if s.envErr != nil {

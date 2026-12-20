@@ -3,7 +3,6 @@ package authhandler
 import (
 	"context"
 	"log/slog"
-	"math"
 	"net"
 	"net/http"
 	"strings"
@@ -145,10 +144,10 @@ func (h Handler) ListLoginHistory(c *gin.Context) {
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &authv1.LoginHistoryPaginatedResp{
 		Items:   items,
-		Total:   clampInt32(history.Total),
-		Page:    clampInt32(history.Page),
-		PerPage: clampInt32(history.PerPage),
-		Pages:   clampInt32(transport.PageCount(history.Total, history.PerPage)),
+		Total:   transport.ClampInt32(history.Total),
+		Page:    transport.ClampInt32(history.Page),
+		PerPage: transport.ClampInt32(history.PerPage),
+		Pages:   transport.ClampInt32(transport.PageCount(history.Total, history.PerPage)),
 	})
 }
 
@@ -252,14 +251,4 @@ func clientIP(c *gin.Context) string {
 		return strings.TrimSpace(c.Request.RemoteAddr)
 	}
 	return host
-}
-
-func clampInt32(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-	return int32(value)
 }

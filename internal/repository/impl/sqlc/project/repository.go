@@ -3,7 +3,6 @@ package projectrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -93,14 +92,14 @@ func (r Repository) CreateProject(ctx context.Context, project model.Project, us
 			CreatedAt: project.CreatedAt,
 			UpdatedAt: project.UpdatedAt,
 		}); err != nil {
-			return fmt.Errorf("create project %s: %w", project.Code, translateWriteError(err))
+			return fmt.Errorf("create project %s: %w", project.Code, sqlcommon.TranslateWriteError(err))
 		}
 		if err := q.AddProjectMember(txCtx, projectsqlc.AddProjectMemberParams{
 			ProjectId: project.Id,
 			UserId:    userId,
 			CreatedAt: time.Now().UTC(),
 		}); err != nil {
-			return fmt.Errorf("add project creator %s/%s: %w", project.Id, userId, translateWriteError(err))
+			return fmt.Errorf("add project creator %s/%s: %w", project.Id, userId, sqlcommon.TranslateWriteError(err))
 		}
 		return nil
 	})
@@ -113,7 +112,7 @@ func (r Repository) UpdateProject(ctx context.Context, project model.Project) er
 		Id:        project.Id,
 	})
 	if err != nil {
-		return fmt.Errorf("update project %s: %w", project.Id, translateWriteError(err))
+		return fmt.Errorf("update project %s: %w", project.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -237,7 +236,7 @@ func (r Repository) AddProjectMember(ctx context.Context, projectId string, user
 			if sqlcommon.IsUniqueViolation(err) {
 				return nil
 			}
-			return fmt.Errorf("add project member %s/%s: %w", projectId, userId, translateWriteError(err))
+			return fmt.Errorf("add project member %s/%s: %w", projectId, userId, sqlcommon.TranslateWriteError(err))
 		}
 		return nil
 	})
@@ -270,17 +269,4 @@ func projectModel(id, name, code string, isActive bool, createdAt, updatedAt tim
 		CreatedAt: createdAt,
 		UpdatedAt: updatedAt,
 	}
-}
-
-func translateWriteError(err error) error {
-	if err == nil {
-		return nil
-	}
-	if sqlcommon.IsUniqueViolation(err) {
-		return errors.Join(repository.ErrDuplicate, err)
-	}
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return errors.Join(repository.ErrMissingReference, err)
-	}
-	return sqlcommon.TranslateError(err)
 }

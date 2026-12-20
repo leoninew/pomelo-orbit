@@ -10,7 +10,6 @@ import (
 // EnvironmentStore persists the physical Environment of each Project, its
 // access paths, and per-node active access bindings.
 type EnvironmentStore interface {
-	Environment(ctx context.Context, id string) (model.Environment, error)
 	EnvironmentByProject(ctx context.Context, projectId string) (model.Environment, error)
 	CreateEnvironment(ctx context.Context, environment model.Environment) error
 	UpdateEnvironment(ctx context.Context, environment model.Environment) error

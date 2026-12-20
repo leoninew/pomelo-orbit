@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"math"
 	"time"
 
 	authsqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/auth"
@@ -32,7 +31,7 @@ func (r Repository) q(ctx context.Context) *authsqlc.Queries {
 }
 
 func (r Repository) SaveLoginHistory(ctx context.Context, history model.LoginHistory) error {
-	loginAt := normalizeUTC(history.LoginAt, time.Now().UTC())
+	loginAt := dbmodel.NormalizeUTC(history.LoginAt, time.Now().UTC())
 	err := r.q(ctx).SaveLoginHistory(ctx, authsqlc.SaveLoginHistoryParams{
 		Id:        history.Id,
 		UserId:    history.UserId,
@@ -43,7 +42,7 @@ func (r Repository) SaveLoginHistory(ctx context.Context, history model.LoginHis
 		Success:   dbmodel.BoolInt(history.Success),
 	})
 	if err != nil {
-		return fmt.Errorf("save login history %s: %w", history.Id, translateWriteError(err))
+		return fmt.Errorf("save login history %s: %w", history.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -57,7 +56,7 @@ func (r Repository) ListLoginHistory(ctx context.Context, page int, perPage int,
 	if err != nil {
 		return repository.Page[model.LoginHistory]{}, fmt.Errorf("count login history: %w", sqlcommon.TranslateError(err))
 	}
-	offset, inRange := boundedPageOffset(page, perPage, total)
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
 	if !inRange {
 		return repository.Page[model.LoginHistory]{Items: []model.LoginHistory{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
@@ -85,7 +84,7 @@ func (r Repository) ListLoginHistory(ctx context.Context, page int, perPage int,
 }
 
 func (r Repository) CreateMCPAccessToken(ctx context.Context, token model.MCPAccessToken) error {
-	createdAt := normalizeUTC(token.CreatedAt, time.Now().UTC())
+	createdAt := dbmodel.NormalizeUTC(token.CreatedAt, time.Now().UTC())
 	var expiresAt *time.Time
 	if token.ExpiresAt != nil {
 		utc := token.ExpiresAt.UTC()
@@ -101,7 +100,7 @@ func (r Repository) CreateMCPAccessToken(ctx context.Context, token model.MCPAcc
 		CreatedAt:      createdAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create MCP access token %s: %w", token.Id, translateWriteError(err))
+		return fmt.Errorf("create MCP access token %s: %w", token.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -126,21 +125,13 @@ func (r Repository) MCPAccessTokenByHash(ctx context.Context, tokenHash string) 
 	return mcpAccessTokenFrom(row), nil
 }
 
-func (r Repository) MCPAccessTokenForUser(ctx context.Context, userId string, tokenId string) (model.MCPAccessToken, error) {
-	row, err := r.q(ctx).MCPAccessTokenForUser(ctx, authsqlc.MCPAccessTokenForUserParams{Id: tokenId, UserId: userId})
-	if err != nil {
-		return model.MCPAccessToken{}, fmt.Errorf("load MCP access token %s for user %s: %w", tokenId, userId, sqlcommon.TranslateError(err))
-	}
-	return mcpAccessTokenFrom(row), nil
-}
-
 func (r Repository) DeleteMCPAccessToken(ctx context.Context, userId string, tokenId string) error {
 	affected, err := r.q(ctx).DeleteMCPAccessToken(ctx, authsqlc.DeleteMCPAccessTokenParams{
 		Id:     tokenId,
 		UserId: userId,
 	})
 	if err != nil {
-		return fmt.Errorf("delete MCP access token %s: %w", tokenId, translateWriteError(err))
+		return fmt.Errorf("delete MCP access token %s: %w", tokenId, sqlcommon.TranslateWriteError(err))
 	}
 	if affected == 0 {
 		return fmt.Errorf("delete MCP access token %s: %w", tokenId, repository.ErrNotFound)
@@ -158,36 +149,4 @@ func mcpAccessTokenFrom(row authsqlc.MCPAccessToken) model.MCPAccessToken {
 		ExpiresAt:      dbmodel.TimePtr(row.ExpiresAt),
 		CreatedAt:      row.CreatedAt,
 	}
-}
-
-func boundedPageOffset(page, perPage int, total int64) (int32, bool) {
-	if total <= 0 {
-		return 0, false
-	}
-	pageIndex := int64(page - 1)
-	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
-		return 0, false
-	}
-	offset := pageIndex * int64(perPage)
-	if offset < 0 || offset > math.MaxInt32 || offset >= total {
-		return 0, false
-	}
-	return int32(offset), true
-}
-
-func normalizeUTC(value time.Time, fallback time.Time) time.Time {
-	if value.IsZero() {
-		return fallback.UTC()
-	}
-	return value.UTC()
-}
-
-func translateWriteError(err error) error {
-	if sqlcommon.IsUniqueViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrDuplicate, err)
-	}
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrMissingReference, err)
-	}
-	return sqlcommon.TranslateError(err)
 }

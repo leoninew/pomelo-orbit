@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/leoninew/pomelo-orbit/internal/api/http/security"
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	authsvc "github.com/leoninew/pomelo-orbit/internal/application/auth/usecase"
 	credentialsvc "github.com/leoninew/pomelo-orbit/internal/application/credential/usecase"
 	jwt "github.com/leoninew/pomelo-orbit/internal/auth/jwt"
@@ -209,14 +210,14 @@ func TestCredentialHandlersHTTPContract(t *testing.T) {
 }
 
 func TestClampInt32(t *testing.T) {
-	if got := clampInt32(-5); got != 0 {
-		t.Fatalf("clampInt32(-5) = %d, want 0", got)
+	if got := transport.ClampInt32(-5); got != 0 {
+		t.Fatalf("ClampInt32(-5) = %d, want 0", got)
 	}
-	if got := clampInt32(42); got != 42 {
-		t.Fatalf("clampInt32(42) = %d, want 42", got)
+	if got := transport.ClampInt32(42); got != 42 {
+		t.Fatalf("ClampInt32(42) = %d, want 42", got)
 	}
-	if got := clampInt32(math.MaxInt32); got != math.MaxInt32 {
-		t.Fatalf("clampInt32(MaxInt32) = %d, want MaxInt32", got)
+	if got := transport.ClampInt32(math.MaxInt32); got != math.MaxInt32 {
+		t.Fatalf("ClampInt32(MaxInt32) = %d, want MaxInt32", got)
 	}
 }
 

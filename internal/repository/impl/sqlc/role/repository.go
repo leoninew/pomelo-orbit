@@ -3,9 +3,7 @@ package rolerepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"math"
 	"time"
 
 	rolesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/role"
@@ -65,7 +63,7 @@ func (r Repository) ListRoles(ctx context.Context, page int, perPage int, search
 	if err != nil {
 		return repository.Page[model.Role]{}, fmt.Errorf("count roles: %w", sqlcommon.TranslateError(err))
 	}
-	offset, inRange := boundedPageOffset(page, perPage, total)
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
 	if !inRange {
 		return repository.Page[model.Role]{Items: []model.Role{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
@@ -96,8 +94,8 @@ func (r Repository) ListPermissions(ctx context.Context) ([]model.Permission, er
 			Code:        row.Code,
 			Name:        row.Name,
 			Description: dbmodel.StringPtr(row.Description),
-			CreatedAt:   utcTime(row.CreatedAt),
-			UpdatedAt:   utcTime(row.UpdatedAt),
+			CreatedAt:   dbmodel.UTCTime(row.CreatedAt),
+			UpdatedAt:   dbmodel.UTCTime(row.UpdatedAt),
 		})
 	}
 	return permissions, nil
@@ -140,8 +138,8 @@ func (r Repository) CreateRole(ctx context.Context, role model.Role, permissionC
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		now := time.Now().UTC()
-		createdAt := normalizeUTC(role.CreatedAt, now)
-		updatedAt := normalizeUTC(role.UpdatedAt, createdAt)
+		createdAt := dbmodel.NormalizeUTC(role.CreatedAt, now)
+		updatedAt := dbmodel.NormalizeUTC(role.UpdatedAt, createdAt)
 		if err := q.CreateRole(txCtx, rolesqlc.CreateRoleParams{
 			Id:          role.Id,
 			Code:        role.Code,
@@ -150,7 +148,7 @@ func (r Repository) CreateRole(ctx context.Context, role model.Role, permissionC
 			CreatedAt:   createdAt,
 			UpdatedAt:   updatedAt,
 		}); err != nil {
-			return fmt.Errorf("create role %s: %w", role.Code, translateWriteError(err))
+			return fmt.Errorf("create role %s: %w", role.Code, sqlcommon.TranslateWriteError(err))
 		}
 		return insertRolePermissions(txCtx, q, role.Id, permissionCodes, now)
 	})
@@ -159,7 +157,7 @@ func (r Repository) CreateRole(ctx context.Context, role model.Role, permissionC
 func (r Repository) UpdateRole(ctx context.Context, role model.Role, permissionCodes []string) error {
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
-		updatedAt := normalizeUTC(role.UpdatedAt, time.Now().UTC())
+		updatedAt := dbmodel.NormalizeUTC(role.UpdatedAt, time.Now().UTC())
 		affected, err := q.UpdateRole(txCtx, rolesqlc.UpdateRoleParams{
 			Code:        role.Code,
 			Name:        role.Name,
@@ -168,13 +166,13 @@ func (r Repository) UpdateRole(ctx context.Context, role model.Role, permissionC
 			Id:          role.Id,
 		})
 		if err != nil {
-			return fmt.Errorf("update role %s: %w", role.Id, translateWriteError(err))
+			return fmt.Errorf("update role %s: %w", role.Id, sqlcommon.TranslateWriteError(err))
 		}
 		if affected == 0 {
 			return fmt.Errorf("update role %s: %w", role.Id, repository.ErrNotFound)
 		}
 		if err := q.DeleteRolePermissions(txCtx, role.Id); err != nil {
-			return fmt.Errorf("delete role permissions %s: %w", role.Id, translateWriteError(err))
+			return fmt.Errorf("delete role permissions %s: %w", role.Id, sqlcommon.TranslateWriteError(err))
 		}
 		return insertRolePermissions(txCtx, q, role.Id, permissionCodes, updatedAt)
 	})
@@ -185,10 +183,7 @@ func (r Repository) DeleteRole(ctx context.Context, roleId string) error {
 		q := r.q(txCtx)
 		affected, err := q.DeleteRole(txCtx, roleId)
 		if err != nil {
-			if sqlcommon.IsForeignKeyViolation(err) {
-				return fmt.Errorf("delete role %s: %w: %w", roleId, repository.ErrReferenced, err)
-			}
-			return fmt.Errorf("delete role %s: %w", roleId, sqlcommon.TranslateError(err))
+			return fmt.Errorf("delete role %s: %w", roleId, sqlcommon.TranslateDeleteError(err))
 		}
 		if affected == 0 {
 			return fmt.Errorf("delete role %s: %w", roleId, repository.ErrNotFound)
@@ -222,7 +217,7 @@ func insertRolePermissions(ctx context.Context, q *rolesqlc.Queries, roleId stri
 			PermissionId: permissionId,
 			CreatedAt:    now,
 		}); err != nil {
-			return fmt.Errorf("insert role permission %s/%s: %w", roleId, code, translateWriteError(err))
+			return fmt.Errorf("insert role permission %s/%s: %w", roleId, code, sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -234,47 +229,7 @@ func roleFromSQLC(role rolesqlc.Role) model.Role {
 		Code:        role.Code,
 		Name:        role.Name,
 		Description: dbmodel.StringPtr(role.Description),
-		CreatedAt:   utcTime(role.CreatedAt),
-		UpdatedAt:   utcTime(role.UpdatedAt),
-	}
-}
-
-func boundedPageOffset(page, perPage int, total int64) (int32, bool) {
-	if total <= 0 {
-		return 0, false
-	}
-	pageIndex := int64(page - 1)
-	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
-		return 0, false
-	}
-	offset := pageIndex * int64(perPage)
-	if offset < 0 || offset > math.MaxInt32 || offset >= total {
-		return 0, false
-	}
-	return int32(offset), true
-}
-
-func normalizeUTC(value time.Time, fallback time.Time) time.Time {
-	if value.IsZero() {
-		return fallback.UTC()
-	}
-	return value.UTC()
-}
-
-func utcTime(value time.Time) time.Time {
-	if value.IsZero() {
-		return value
-	}
-	return value.UTC()
-}
-
-func translateWriteError(err error) error {
-	switch {
-	case sqlcommon.IsUniqueViolation(err):
-		return errors.Join(repository.ErrDuplicate, err)
-	case sqlcommon.IsForeignKeyViolation(err):
-		return errors.Join(repository.ErrMissingReference, err)
-	default:
-		return sqlcommon.TranslateError(err)
+		CreatedAt:   dbmodel.UTCTime(role.CreatedAt),
+		UpdatedAt:   dbmodel.UTCTime(role.UpdatedAt),
 	}
 }

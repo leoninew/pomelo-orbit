@@ -108,10 +108,6 @@ func (s fakeAuthStore) MCPAccessTokenByHash(context.Context, string) (model.MCPA
 	panic("unexpected call")
 }
 
-func (s fakeAuthStore) MCPAccessTokenForUser(context.Context, string, string) (model.MCPAccessToken, error) {
-	panic("unexpected call")
-}
-
 func (s fakeAuthStore) DeleteMCPAccessToken(context.Context, string, string) error {
 	panic("unexpected call")
 }

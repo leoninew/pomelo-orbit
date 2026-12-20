@@ -2,7 +2,6 @@ package userhandler
 
 import (
 	"log/slog"
-	"math"
 	"net/http"
 	"strings"
 
@@ -40,10 +39,10 @@ func (h Handler) ListUsers(c *gin.Context) {
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &userv1.UserPaginatedResp{
 		Items:   items,
-		Total:   clampInt32(users.Total),
-		Page:    clampInt32(users.Page),
-		PerPage: clampInt32(users.PerPage),
-		Pages:   clampInt32(transport.PageCount(users.Total, users.PerPage)),
+		Total:   transport.ClampInt32(users.Total),
+		Page:    transport.ClampInt32(users.Page),
+		PerPage: transport.ClampInt32(users.PerPage),
+		Pages:   transport.ClampInt32(transport.PageCount(users.Total, users.PerPage)),
 	})
 }
 
@@ -160,14 +159,4 @@ func (h Handler) DeleteUser(c *gin.Context) {
 
 func userId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("user_id"))
-}
-
-func clampInt32(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-	return int32(value)
 }

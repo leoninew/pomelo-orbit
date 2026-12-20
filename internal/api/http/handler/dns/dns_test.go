@@ -186,14 +186,14 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 }
 
 func TestClampInt32(t *testing.T) {
-	if got := clampInt32(-10); got != 0 {
-		t.Fatalf("clampInt32(-10) = %d, want 0", got)
+	if got := transport.ClampInt32(-10); got != 0 {
+		t.Fatalf("ClampInt32(-10) = %d, want 0", got)
 	}
-	if got := clampInt32(300); got != 300 {
-		t.Fatalf("clampInt32(300) = %d, want 300", got)
+	if got := transport.ClampInt32(300); got != 300 {
+		t.Fatalf("ClampInt32(300) = %d, want 300", got)
 	}
-	if got := clampInt32(math.MaxInt32); got != math.MaxInt32 {
-		t.Fatalf("clampInt32(MaxInt32) = %d, want MaxInt32", got)
+	if got := transport.ClampInt32(math.MaxInt32); got != math.MaxInt32 {
+		t.Fatalf("ClampInt32(MaxInt32) = %d, want MaxInt32", got)
 	}
 }
 

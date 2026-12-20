@@ -21,6 +21,33 @@ func TranslateError(err error) error {
 	return notFoundError{err: err}
 }
 
+// TranslateWriteError maps unique/PK and foreign-key constraint violations to
+// repository sentinel errors while preserving the original error cause.
+func TranslateWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if IsUniqueViolation(err) {
+		return errors.Join(repository.ErrDuplicate, err)
+	}
+	if IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrMissingReference, err)
+	}
+	return TranslateError(err)
+}
+
+// TranslateDeleteError maps foreign-key constraint violations on delete to
+// repository.ErrReferenced while preserving the original error cause.
+func TranslateDeleteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if IsForeignKeyViolation(err) {
+		return errors.Join(repository.ErrReferenced, err)
+	}
+	return TranslateError(err)
+}
+
 func IsUniqueViolation(err error) bool {
 	var mysqlErr *mysql.MySQLError
 	var postgresErr *pq.Error

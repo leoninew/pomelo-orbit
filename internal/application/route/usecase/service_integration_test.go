@@ -456,7 +456,7 @@ func TestRouteServiceCreatesAndSyncsTCPRouteWithoutServiceEnvironment(t *testing
 	if conflict != "" {
 		t.Fatalf("stopped service host endpoint conflict = %q, want none", conflict)
 	}
-	if err := servicerepo.NewRepository(database).UpdateServiceStatus(ctx, routeTestProjectId, target.Id, status.ServiceStatusRunning); err != nil {
+	if _, err := database.ExecContext(ctx, `UPDATE service SET status = ? WHERE id = ? AND project_id = ?`, status.ServiceStatusRunning, target.Id, routeTestProjectId); err != nil {
 		t.Fatal(err)
 	}
 	_, err = service.CreateRoute(ctx, routeTestUserId, routeTestProjectId, routedto.RouteCreateInput{
@@ -474,7 +474,7 @@ func TestRouteTCPPortConflictsUseEndpointOverlays(t *testing.T) {
 	ctx := context.Background()
 	target := seedTCPRouteTarget(t, database, routeTestProjectId, "01KROUTETARGETAPP00000000001", "01KROUTETARGETVERSION0000001", "01KROUTETARGETSERVICE0000001")
 	serviceRepo := servicerepo.NewRepository(database)
-	if err := serviceRepo.UpdateServiceStatus(ctx, routeTestProjectId, target.Id, status.ServiceStatusRunning); err != nil {
+	if _, err := database.ExecContext(ctx, `UPDATE service SET status = ? WHERE id = ? AND project_id = ?`, status.ServiceStatusRunning, target.Id, routeTestProjectId); err != nil {
 		t.Fatal(err)
 	}
 	components, err := serviceRepo.ServiceComponentsByService(ctx, routeTestProjectId, target.Id)

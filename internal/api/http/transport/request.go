@@ -3,6 +3,7 @@ package transport
 import (
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/protobuf/proto"
@@ -22,4 +23,9 @@ func QueryInt(value string, fallback int) int {
 		return fallback
 	}
 	return parsed
+}
+
+// ProjectId returns the trimmed project_id query parameter.
+func ProjectId(c *gin.Context) string {
+	return strings.TrimSpace(c.Query("project_id"))
 }

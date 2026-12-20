@@ -174,10 +174,6 @@ func (s *runtimeQueryStore) ServiceComponentsByService(context.Context, string, 
 	return s.serviceComponents, nil
 }
 
-func (s *runtimeQueryStore) UpdateServiceStatus(context.Context, string, string, string) error {
-	return nil
-}
-
 func (s *runtimeQueryStore) CreateDeployment(context.Context, string, model.Deployment) error {
 	return nil
 }

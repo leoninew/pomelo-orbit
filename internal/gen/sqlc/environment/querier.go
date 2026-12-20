@@ -18,7 +18,6 @@ type Querier interface {
 	DeleteEnvironmentNodeAccessByAccess(ctx context.Context, accessID string) error
 	EnvironmentAccessById(ctx context.Context, id string) (EnvironmentAccessByIdRow, error)
 	EnvironmentAccessByTarget(ctx context.Context, arg EnvironmentAccessByTargetParams) (EnvironmentAccessByTargetRow, error)
-	EnvironmentById(ctx context.Context, id string) (Environment, error)
 	EnvironmentByProjectId(ctx context.Context, projectID string) (Environment, error)
 	EnvironmentNodeAccessByKey(ctx context.Context, arg EnvironmentNodeAccessByKeyParams) (EnvironmentNodeAccess, error)
 	InsertEnvironmentNodeAccess(ctx context.Context, arg InsertEnvironmentNodeAccessParams) error

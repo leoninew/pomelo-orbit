@@ -31,14 +31,6 @@ func (r Repository) q(ctx context.Context) *environmentsqlc.Queries {
 	})
 }
 
-func (r Repository) Environment(ctx context.Context, id string) (model.Environment, error) {
-	row, err := r.q(ctx).EnvironmentById(ctx, id)
-	if err != nil {
-		return model.Environment{}, fmt.Errorf("load environment %s: %w", id, sqlcommon.TranslateError(err))
-	}
-	return environmentFrom(row), nil
-}
-
 func (r Repository) EnvironmentByProject(ctx context.Context, projectId string) (model.Environment, error) {
 	row, err := r.q(ctx).EnvironmentByProjectId(ctx, projectId)
 	if err != nil {

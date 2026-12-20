@@ -343,30 +343,6 @@ func (q *Queries) EnvironmentAccessByTarget(ctx context.Context, arg Environment
 	return i, err
 }
 
-const environmentById = `-- name: EnvironmentById :one
-SELECT id, project_id, code, platform, workspace_root, target_revision,
-       gateway_application_id, created_at, updated_at
-FROM environment
-WHERE id = ?
-`
-
-func (q *Queries) EnvironmentById(ctx context.Context, id string) (Environment, error) {
-	row := q.db.QueryRowContext(ctx, environmentById, id)
-	var i Environment
-	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.Code,
-		&i.Platform,
-		&i.WorkspaceRoot,
-		&i.TargetRevision,
-		&i.GatewayApplicationId,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const environmentByProjectId = `-- name: EnvironmentByProjectId :one
 SELECT id, project_id, code, platform, workspace_root, target_revision,
        gateway_application_id, created_at, updated_at

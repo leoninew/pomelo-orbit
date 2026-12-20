@@ -2,7 +2,6 @@ package rolehandler
 
 import (
 	"log/slog"
-	"math"
 	"net/http"
 	"strings"
 
@@ -40,10 +39,10 @@ func (h Handler) ListRoles(c *gin.Context) {
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, &rolev1.RolePaginatedResp{
 		Items:   items,
-		Total:   clampInt32(roles.Total),
-		Page:    clampInt32(roles.Page),
-		PerPage: clampInt32(roles.PerPage),
-		Pages:   clampInt32(transport.PageCount(roles.Total, roles.PerPage)),
+		Total:   transport.ClampInt32(roles.Total),
+		Page:    transport.ClampInt32(roles.Page),
+		PerPage: transport.ClampInt32(roles.PerPage),
+		Pages:   transport.ClampInt32(transport.PageCount(roles.Total, roles.PerPage)),
 	})
 }
 
@@ -123,14 +122,4 @@ func (h Handler) DeleteRole(c *gin.Context) {
 
 func roleId(c *gin.Context) string {
 	return strings.TrimSpace(c.Param("role_id"))
-}
-
-func clampInt32(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-	return int32(value)
 }

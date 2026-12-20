@@ -1610,27 +1610,3 @@ func (q *Queries) UpdateServiceObservedStatus(ctx context.Context, arg UpdateSer
 	}
 	return result.RowsAffected()
 }
-
-const updateServiceStatus = `-- name: UpdateServiceStatus :exec
-UPDATE service
-SET status = ?, updated_at = ?
-WHERE id = ?
-  AND project_id = ?
-`
-
-type UpdateServiceStatusParams struct {
-	Status    string    `db:"status"`
-	UpdatedAt time.Time `db:"updated_at"`
-	Id        string    `db:"id"`
-	ProjectId string    `db:"project_id"`
-}
-
-func (q *Queries) UpdateServiceStatus(ctx context.Context, arg UpdateServiceStatusParams) error {
-	_, err := q.db.ExecContext(ctx, updateServiceStatus,
-		arg.Status,
-		arg.UpdatedAt,
-		arg.Id,
-		arg.ProjectId,
-	)
-	return err
-}

@@ -60,3 +60,50 @@ func TestIsUniqueViolationDetectsSQLitePrimaryKey(t *testing.T) {
 		t.Fatal("unrelated error must not match IsUniqueViolation")
 	}
 }
+
+func TestTranslateWriteAndDeleteErrors(t *testing.T) {
+	if TranslateWriteError(nil) != nil || TranslateDeleteError(nil) != nil {
+		t.Fatal("nil errors must remain nil")
+	}
+
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if _, err := database.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE parent (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE child (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL REFERENCES parent(id))`,
+		`INSERT INTO parent (id) VALUES ('p1')`,
+		`INSERT INTO child (id, parent_id) VALUES ('c1', 'p1')`,
+	} {
+		if _, err := database.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, dupErr := database.Exec(`INSERT INTO parent (id) VALUES ('p1')`)
+	if translated := TranslateWriteError(dupErr); !errors.Is(translated, repository.ErrDuplicate) || !errors.Is(translated, dupErr) {
+		t.Fatalf("TranslateWriteError(dup) = %v, want ErrDuplicate wrapping cause", translated)
+	}
+
+	_, fkInsertErr := database.Exec(`INSERT INTO child (id, parent_id) VALUES ('c2', 'missing')`)
+	if translated := TranslateWriteError(fkInsertErr); !errors.Is(translated, repository.ErrMissingReference) || !errors.Is(translated, fkInsertErr) {
+		t.Fatalf("TranslateWriteError(fk) = %v, want ErrMissingReference wrapping cause", translated)
+	}
+
+	_, fkDeleteErr := database.Exec(`DELETE FROM parent WHERE id = 'p1'`)
+	if translated := TranslateDeleteError(fkDeleteErr); !errors.Is(translated, repository.ErrReferenced) || !errors.Is(translated, fkDeleteErr) {
+		t.Fatalf("TranslateDeleteError(fk) = %v, want ErrReferenced wrapping cause", translated)
+	}
+
+	if translated := TranslateWriteError(sql.ErrNoRows); !errors.Is(translated, repository.ErrNotFound) {
+		t.Fatalf("TranslateWriteError(ErrNoRows) = %v, want ErrNotFound", translated)
+	}
+	if translated := TranslateDeleteError(sql.ErrNoRows); !errors.Is(translated, repository.ErrNotFound) {
+		t.Fatalf("TranslateDeleteError(ErrNoRows) = %v, want ErrNotFound", translated)
+	}
+}

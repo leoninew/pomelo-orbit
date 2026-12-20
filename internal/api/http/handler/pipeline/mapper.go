@@ -4,7 +4,6 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
-	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	commonv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common"
 	pipelinev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/pipeline"
 )
@@ -15,27 +14,9 @@ func pipelineResponse(detail pipelinedto.PipelineDetail) *pipelinev1.PipelineRes
 	for _, node := range detail.StageNodes {
 		nodes = append(nodes, pipelineStageNodeResponse(node))
 	}
-	return &pipelinev1.PipelineResp{Id: item.Id, ProjectId: item.ProjectId, Kind: item.Kind, SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: transport.OptionalInt32(item.SourceTemplateVersion), ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: item.VersionForkStrategy, FixedVersionId: item.FixedVersionId, FixedVersionLabel: item.FixedVersionLabel, Name: item.Name, Description: item.Description, StageNodes: nodes, Variables: variableResponses(detail.Variables), Version: int32(item.Version), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
+	return &pipelinev1.PipelineResp{Id: item.Id, ProjectId: item.ProjectId, Kind: item.Kind, SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: transport.OptionalInt32(item.SourceTemplateVersion), ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: item.VersionForkStrategy, FixedVersionId: item.FixedVersionId, FixedVersionLabel: item.FixedVersionLabel, Name: item.Name, Description: item.Description, StageNodes: nodes, Variables: transport.VariableResponses(detail.Variables), Version: int32(item.Version), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }
 
-func variableResponses(items []variableview.View) []*commonv1.VariableResp {
-	result := make([]*commonv1.VariableResp, 0, len(items))
-	for _, item := range items {
-		var binding *commonv1.VariableStageBindingResp
-		if item.StageBinding != nil {
-			binding = &commonv1.VariableStageBindingResp{StageId: item.StageBinding.StageId, StageName: item.StageBinding.StageName}
-		}
-		result = append(result, &commonv1.VariableResp{Name: item.Name, Kind: string(item.Kind), Scope: item.Scope, StageBinding: binding, Configuration: variableConfigurationResponse(item.Configuration), GlobalConfiguration: variableConfigurationResponse(item.GlobalConfiguration), StageOverride: variableConfigurationResponse(item.StageOverride), TemplateConfiguration: variableConfigurationResponse(item.TemplateConfiguration), Editable: item.Editable})
-	}
-	return result
-}
-
-func variableConfigurationResponse(item *variableview.Configuration) *commonv1.VariableConfigurationResp {
-	if item == nil {
-		return nil
-	}
-	return &commonv1.VariableConfigurationResp{Description: item.Description, Default: transport.ProtoValue(item.Default), Value: transport.ProtoValue(item.Value), Secret: item.Secret, Editable: item.Editable}
-}
 func pipelineStageTemplateResponse(detail pipelinedto.PipelineStageTemplateDetail) *pipelinev1.PipelineStageResp {
 	item := detail.Stage
 	artifacts := make([]*pipelinev1.ArtifactConfigResp, 0, len(detail.Artifacts))
@@ -73,7 +54,7 @@ func pipelineSnapshotResponse(detail pipelinedto.PipelineSnapshotDetail) *pipeli
 		}
 		stages = append(stages, &pipelinev1.SnapshotStageResp{Id: stage.Id, Name: stage.Name, Image: stage.Image, DependsOn: stage.DependsOn, Script: stage.Script, Artifacts: artifacts, SortOrder: int32(stage.SortOrder), Description: stage.Description})
 	}
-	return &pipelinev1.PipelineSnapshotResp{Id: item.Id, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int32(item.PipelineVersion), SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: int32(item.SourceTemplateVersion), ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: item.VersionForkStrategy, FixedVersionId: item.FixedVersionId, FixedVersionLabel: item.FixedVersionLabel, StagesSnapshot: stages, Variables: variableResponses(detail.Variables), CreatedAt: transport.FormatTime(item.CreatedAt)}
+	return &pipelinev1.PipelineSnapshotResp{Id: item.Id, PipelineId: item.PipelineId, PipelineName: item.PipelineName, PipelineVersion: int32(item.PipelineVersion), SourcePipelineId: item.SourcePipelineId, SourceTemplateName: item.SourceTemplateName, SourceTemplateVersion: int32(item.SourceTemplateVersion), ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, RepositoryId: item.RepositoryId, RepositoryName: item.RepositoryName, VersionForkStrategy: item.VersionForkStrategy, FixedVersionId: item.FixedVersionId, FixedVersionLabel: item.FixedVersionLabel, StagesSnapshot: stages, Variables: transport.VariableResponses(detail.Variables), CreatedAt: transport.FormatTime(item.CreatedAt)}
 }
 
 func pipelineTemplateUpdatePreviewResponse(detail pipelinedto.PipelineTemplateUpdatePreview) *pipelinev1.PipelineTemplateUpdatePreviewResp {

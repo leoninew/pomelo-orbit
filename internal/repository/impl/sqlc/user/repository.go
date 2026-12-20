@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"math"
 	"time"
 
 	usersqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/user"
@@ -146,21 +145,14 @@ func (r Repository) ListUsers(ctx context.Context, page int, perPage int, search
 	if err != nil {
 		return repository.Page[model.User]{}, fmt.Errorf("count users: %w", sqlcommon.TranslateError(err))
 	}
-	if total == 0 {
-		return repository.Page[model.User]{Items: []model.User{}, Total: 0, Page: page, PerPage: perPage}, nil
-	}
-	pageIndex := int64(page - 1)
-	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
-		return repository.Page[model.User]{Items: []model.User{}, Total: int(total), Page: page, PerPage: perPage}, nil
-	}
-	offset := pageIndex * int64(perPage)
-	if offset >= total {
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
 		return repository.Page[model.User]{Items: []model.User{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
 	rows, err := q.ListUsers(ctx, usersqlc.ListUsersParams{
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage),
-		Offset:        int32(offset),
+		Offset:        offset,
 	})
 	if err != nil {
 		return repository.Page[model.User]{}, fmt.Errorf("list users: %w", sqlcommon.TranslateError(err))
@@ -239,7 +231,7 @@ func (r Repository) CreateUser(ctx context.Context, user model.User) error {
 		LastLoginAt:     dbmodel.NullTime(user.LastLoginAt),
 	})
 	if err != nil {
-		return fmt.Errorf("create user %s: %w", user.Username, translateWriteError(err))
+		return fmt.Errorf("create user %s: %w", user.Username, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -257,7 +249,7 @@ func (r Repository) UpdateUser(ctx context.Context, user model.User) error {
 		Id:              user.Id,
 	})
 	if err != nil {
-		return fmt.Errorf("update user %s: %w", user.Id, translateWriteError(err))
+		return fmt.Errorf("update user %s: %w", user.Id, sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("update user %s: %w", user.Id, repository.ErrNotFound)
@@ -272,7 +264,7 @@ func (r Repository) SetUserStatus(ctx context.Context, userId string, status str
 		Id:        userId,
 	})
 	if err != nil {
-		return fmt.Errorf("set user status %s: %w", userId, translateWriteError(err))
+		return fmt.Errorf("set user status %s: %w", userId, sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("set user status %s: %w", userId, repository.ErrNotFound)
@@ -284,7 +276,7 @@ func (r Repository) SetUserRoles(ctx context.Context, userId string, roleIds []s
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		if err := q.DeleteUserRoles(txCtx, userId); err != nil {
-			return fmt.Errorf("delete user roles %s: %w", userId, translateWriteError(err))
+			return fmt.Errorf("delete user roles %s: %w", userId, sqlcommon.TranslateWriteError(err))
 		}
 		now := time.Now().UTC()
 		for _, roleId := range roleIds {
@@ -293,7 +285,7 @@ func (r Repository) SetUserRoles(ctx context.Context, userId string, roleIds []s
 				RoleId:    roleId,
 				CreatedAt: now,
 			}); err != nil {
-				return fmt.Errorf("insert user role %s/%s: %w", userId, roleId, translateWriteError(err))
+				return fmt.Errorf("insert user role %s/%s: %w", userId, roleId, sqlcommon.TranslateWriteError(err))
 			}
 		}
 		rowsAffected, err := q.TouchUserUpdatedAt(txCtx, usersqlc.TouchUserUpdatedAtParams{
@@ -301,7 +293,7 @@ func (r Repository) SetUserRoles(ctx context.Context, userId string, roleIds []s
 			Id:        userId,
 		})
 		if err != nil {
-			return fmt.Errorf("touch user %s: %w", userId, translateWriteError(err))
+			return fmt.Errorf("touch user %s: %w", userId, sqlcommon.TranslateWriteError(err))
 		}
 		if rowsAffected == 0 {
 			return fmt.Errorf("touch user %s: %w", userId, repository.ErrNotFound)
@@ -313,7 +305,7 @@ func (r Repository) SetUserRoles(ctx context.Context, userId string, roleIds []s
 func (r Repository) DeleteUser(ctx context.Context, userId string) error {
 	rowsAffected, err := r.q(ctx).DeleteUser(ctx, userId)
 	if err != nil {
-		return fmt.Errorf("delete user %s: %w", userId, translateWriteError(err))
+		return fmt.Errorf("delete user %s: %w", userId, sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("delete user %s: %w", userId, repository.ErrNotFound)
@@ -323,7 +315,7 @@ func (r Repository) DeleteUser(ctx context.Context, userId string) error {
 
 func (r Repository) DeleteUserRoles(ctx context.Context, userId string) error {
 	if err := r.q(ctx).DeleteUserRoles(ctx, userId); err != nil {
-		return fmt.Errorf("delete user roles %s: %w", userId, translateWriteError(err))
+		return fmt.Errorf("delete user roles %s: %w", userId, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -336,7 +328,7 @@ func (r Repository) MarkUserLoggedIn(ctx context.Context, userId string) error {
 		Id:          userId,
 	})
 	if err != nil {
-		return fmt.Errorf("mark user logged in %s: %w", userId, translateWriteError(err))
+		return fmt.Errorf("mark user logged in %s: %w", userId, sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("mark user logged in %s: %w", userId, repository.ErrNotFound)
@@ -364,14 +356,4 @@ func userFromRow(
 		UpdatedAt:       updatedAt,
 		LastLoginAt:     dbmodel.TimePtr(lastLoginAt),
 	}
-}
-
-func translateWriteError(err error) error {
-	if sqlcommon.IsUniqueViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrDuplicate, err)
-	}
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrMissingReference, err)
-	}
-	return sqlcommon.TranslateError(err)
 }

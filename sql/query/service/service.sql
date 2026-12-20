@@ -34,12 +34,6 @@ SET version_id = sqlc.arg(version_id), updated_at = sqlc.arg(updated_at)
 WHERE service.id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
--- name: UpdateServiceStatus :exec
-UPDATE service
-SET status = sqlc.arg(status), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id)
-  AND project_id = sqlc.arg(project_id);
-
 -- name: DeleteService :exec
 DELETE FROM service
 WHERE id = sqlc.arg(id)

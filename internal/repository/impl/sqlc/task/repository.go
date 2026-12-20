@@ -62,7 +62,7 @@ func (r Repository) Enqueue(ctx context.Context, id string, taskType string, pay
 		UpdatedAt:    now,
 	})
 	if err != nil {
-		return fmt.Errorf("enqueue task: %w", translateWriteError(err))
+		return fmt.Errorf("enqueue task: %w", sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -244,16 +244,9 @@ func taskFromSQLC(task tasksqlc.BackgroundTask) tasksvc.Task {
 		StartedAt:      dbmodel.TimePtr(task.StartedAt),
 		FinishedAt:     dbmodel.TimePtr(task.FinishedAt),
 		ErrorMessage:   dbmodel.StringPtr(task.ErrorMessage),
-		CreatedAt:      utcTime(task.CreatedAt),
-		UpdatedAt:      utcTime(task.UpdatedAt),
+		CreatedAt:      dbmodel.UTCTime(task.CreatedAt),
+		UpdatedAt:      dbmodel.UTCTime(task.UpdatedAt),
 	}
-}
-
-func utcTime(value time.Time) time.Time {
-	if value.IsZero() {
-		return value
-	}
-	return value.UTC()
 }
 
 func truncateUTF8(value string, maxBytes int) string {
@@ -276,11 +269,4 @@ func retryDelay(attempts int) time.Duration {
 		return retryMaxDelay
 	}
 	return min(retryBaseDelay<<shift, retryMaxDelay)
-}
-
-func translateWriteError(err error) error {
-	if sqlcommon.IsUniqueViolation(err) {
-		return errors.Join(repository.ErrDuplicate, err)
-	}
-	return sqlcommon.TranslateError(err)
 }

@@ -71,13 +71,17 @@ func (r Repository) ListServicesByProject(ctx context.Context, projectId, applic
 	if err != nil {
 		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("count services by project: %w", sqlcommon.TranslateError(err))
 	}
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
+		return repository.Page[model.ServiceListItem]{Items: []model.ServiceListItem{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListServicesByProject(ctx, servicesqlc.ListServicesByProjectParams{
 		ProjectId:     params.ProjectId,
 		ApplicationId: applicationIdFilter,
 		Status:        serviceStatus,
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage),
-		Offset:        int32((page - 1) * perPage),
+		Offset:        offset,
 	})
 	if err != nil {
 		return repository.Page[model.ServiceListItem]{}, fmt.Errorf("list services by project: %w", sqlcommon.TranslateError(err))
@@ -126,7 +130,7 @@ func (r Repository) ServiceEnvByService(ctx context.Context, projectId, serviceI
 }
 
 func (r Repository) ServiceEnvByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceEnv, error) {
-	ids := uniqueIds(serviceIds)
+	ids := dbmodel.UniqueIds(serviceIds)
 	result := make(map[string][]model.ServiceEnv, len(ids))
 	if len(ids) == 0 {
 		return result, nil
@@ -170,7 +174,7 @@ func (r Repository) ServiceComponentsByService(ctx context.Context, projectId, s
 }
 
 func (r Repository) ServiceComponentsByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceComponent, error) {
-	ids := uniqueIds(serviceIds)
+	ids := dbmodel.UniqueIds(serviceIds)
 	result := make(map[string][]model.ServiceComponent, len(ids))
 	if len(ids) == 0 {
 		return result, nil
@@ -291,13 +295,6 @@ func (r Repository) DeleteService(ctx context.Context, projectId, id string) err
 	return nil
 }
 
-func (r Repository) UpdateServiceStatus(ctx context.Context, projectId, id, status string) error {
-	if err := r.q(ctx).UpdateServiceStatus(ctx, servicesqlc.UpdateServiceStatusParams{Status: status, UpdatedAt: time.Now().UTC(), Id: id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("update service status %s: %w", id, sqlcommon.TranslateError(err))
-	}
-	return nil
-}
-
 func (r Repository) insertService(ctx context.Context, projectId string, svc model.Service) error {
 	now := time.Now().UTC()
 	createdAt, updatedAt := svc.CreatedAt, svc.UpdatedAt
@@ -359,7 +356,7 @@ func hydrateServiceComponents(ctx context.Context, q *servicesqlc.Queries, rows 
 	for index := range items {
 		byId[items[index].Id] = &items[index]
 	}
-	componentIds := uniqueIds(rawIds)
+	componentIds := dbmodel.UniqueIds(rawIds)
 	envRows, err := q.ServiceComponentEnvByComponents(ctx, componentIds)
 	if err != nil {
 		return nil, fmt.Errorf("load service component env: %w", sqlcommon.TranslateError(err))
@@ -397,25 +394,6 @@ func hydrateServiceComponents(ctx context.Context, q *servicesqlc.Queries, rows 
 		}
 	}
 	return items, nil
-}
-
-func uniqueIds(values []string) []string {
-	if len(values) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(values))
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		if value == "" {
-			continue
-		}
-		if _, exists := seen[value]; exists {
-			continue
-		}
-		seen[value] = struct{}{}
-		result = append(result, value)
-	}
-	return result
 }
 
 func insertServiceComponent(ctx context.Context, q *servicesqlc.Queries, projectId string, component model.ServiceComponent) error {

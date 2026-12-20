@@ -71,7 +71,7 @@ func (r Repository) CreateDeploymentDialogueConversation(ctx context.Context, co
 		CreatedAt:       conversation.CreatedAt,
 		UpdatedAt:       conversation.UpdatedAt,
 	}); err != nil {
-		return fmt.Errorf("create deployment dialogue conversation: %w", translateWriteError(err))
+		return fmt.Errorf("create deployment dialogue conversation: %w", sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func (r Repository) CreateDeploymentDialogueMessage(ctx context.Context, project
 		ProjectId:      projectId,
 	})
 	if err != nil {
-		return fmt.Errorf("create deployment dialogue message: %w", translateWriteError(err))
+		return fmt.Errorf("create deployment dialogue message: %w", sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("create deployment dialogue message: %w", repository.ErrNotFound)
@@ -102,7 +102,7 @@ func (r Repository) TouchDeploymentDialogueConversation(ctx context.Context, pro
 		UpdatedAt: updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("touch deployment dialogue conversation %s: %w", id, translateWriteError(err))
+		return fmt.Errorf("touch deployment dialogue conversation %s: %w", id, sqlcommon.TranslateWriteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("touch deployment dialogue conversation %s: %w", id, repository.ErrNotFound)
@@ -117,14 +117,14 @@ func (r Repository) DeleteDeploymentDialogueConversation(ctx context.Context, pr
 			ConversationId: id,
 			ProjectId:      projectId,
 		}); err != nil {
-			return fmt.Errorf("delete deployment dialogue messages %s: %w", id, translateWriteError(err))
+			return fmt.Errorf("delete deployment dialogue messages %s: %w", id, sqlcommon.TranslateWriteError(err))
 		}
 		rowsAffected, err := q.DeleteDeploymentDialogueConversation(txCtx, dialoguesqlc.DeleteDeploymentDialogueConversationParams{
 			Id:        id,
 			ProjectId: projectId,
 		})
 		if err != nil {
-			return fmt.Errorf("delete deployment dialogue conversation %s: %w", id, translateWriteError(err))
+			return fmt.Errorf("delete deployment dialogue conversation %s: %w", id, sqlcommon.TranslateWriteError(err))
 		}
 		if rowsAffected == 0 {
 			return fmt.Errorf("delete deployment dialogue conversation %s: %w", id, repository.ErrNotFound)
@@ -153,14 +153,4 @@ func messageFrom(row dialoguesqlc.DeploymentDialogueMessage) model.DeploymentDia
 		ToolCallsJSON:  row.ToolCallsJson.String,
 		CreatedAt:      row.CreatedAt,
 	}
-}
-
-func translateWriteError(err error) error {
-	if sqlcommon.IsUniqueViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrDuplicate, err)
-	}
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return fmt.Errorf("%w: %w", repository.ErrMissingReference, err)
-	}
-	return sqlcommon.TranslateError(err)
 }

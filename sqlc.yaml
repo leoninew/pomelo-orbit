@@ -95,6 +95,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -107,6 +108,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -119,6 +121,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -170,6 +173,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -182,6 +186,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -194,6 +199,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -206,6 +212,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -218,6 +225,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -230,6 +238,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -242,6 +251,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
@@ -254,6 +264,7 @@ sql:
         emit_db_tags: true
         emit_json_tags: false
         emit_interface: true
+        omit_unused_structs: true
         rename: *go_identifier_renames
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"

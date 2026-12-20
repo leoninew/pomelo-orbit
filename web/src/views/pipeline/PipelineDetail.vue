@@ -243,7 +243,11 @@
       @saved="pipeline = $event"
     />
 
-    <AppDialog v-model:open="deleteOpen" :title="t('pipeline.deletePipelineTitle')">
+    <AppDialog
+      v-model:open="deleteOpen"
+      :title="t('pipeline.deletePipelineTitle')"
+      :busy="operating"
+    >
       <p class="text-sm text-muted-foreground">{{ t('pipeline.deleteDetailConfirm') }}</p>
       <p v-if="deleteError" class="app-field-error mt-3" role="alert">{{ deleteError }}</p>
       <template #footer>
@@ -691,21 +695,30 @@
     }
     deleteError.value = '';
     const projectId = projectStore.activeProjectId;
+    const currentPipelineId = pipelineId.value;
     if (!projectId) {
       deleteError.value = t('pipeline.selectProjectFirst');
       return;
     }
     localSaving.value = true;
     try {
-      await pipelineApi.delete(projectId, pipelineId.value);
-      if (!active) {
+      await pipelineApi.delete(projectId, currentPipelineId);
+      if (
+        !active ||
+        projectStore.activeProjectId !== projectId ||
+        pipelineId.value !== currentPipelineId
+      ) {
         return;
       }
       deleteOpen.value = false;
       toast.success(t('pipeline.toast.deleted'));
       await router.push(projectPath(projectId, '/pipeline'));
     } catch (reason) {
-      if (active) {
+      if (
+        active &&
+        projectStore.activeProjectId === projectId &&
+        pipelineId.value === currentPipelineId
+      ) {
         deleteError.value =
           reason instanceof Error ? reason.message : t('pipeline.toast.deleteFailed');
       }

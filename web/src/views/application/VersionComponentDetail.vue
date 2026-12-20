@@ -216,6 +216,7 @@
     <AppDialog
       v-model:open="deleteDialogOpen"
       :title="t('application.componentDetail.actions.delete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-muted-foreground">

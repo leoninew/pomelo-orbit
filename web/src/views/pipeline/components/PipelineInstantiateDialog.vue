@@ -575,14 +575,24 @@
             : undefined,
         artifact_bindings: bindings,
       });
-      if (!active) {
+      if (
+        !active ||
+        !props.open ||
+        props.projectId !== projectId ||
+        props.template?.id !== template.id
+      ) {
         return;
       }
       emit('update:open', false);
       toast.success(t('pipeline.toast.appPipelineCreated'));
       emit('created', pipeline);
     } catch (reason) {
-      if (active) {
+      if (
+        active &&
+        props.open &&
+        props.projectId === projectId &&
+        props.template?.id === template.id
+      ) {
         submitError.value =
           reason instanceof Error ? reason.message : t('pipeline.toast.createAppPipelineFailed');
       }

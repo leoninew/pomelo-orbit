@@ -117,7 +117,11 @@
           <div class="min-w-0">
             <dt>{{ t('route.fields.targetService') }}</dt>
             <dd>
-              <RouteTargetServiceLink :project-id="selectedProjectId()" :route="routeData" />
+              <RouteTargetServiceLink
+                v-if="projectStore.activeProjectId"
+                :project-id="projectStore.activeProjectId"
+                :route="routeData"
+              />
             </dd>
           </div>
           <div>
@@ -195,6 +199,7 @@
     <AppDialog
       v-model:open="isDeleteDialogOpen"
       :title="t('route.deleteRoute')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-foreground">
@@ -239,7 +244,7 @@
     ShieldOff,
     Trash2,
   } from '@lucide/vue';
-  import { computed, onMounted, ref } from 'vue';
+  import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { gatewayApi } from '@/api/gateway/gateway';
@@ -274,10 +279,10 @@
 
   const currentRoute = useRoute();
   const router = useRouter();
-  const routeId = currentRoute.params.id as string;
+  const routeId = computed(() => String(currentRoute.params.id ?? ''));
   const toast = useToast();
   const projectStore = useProjectStore();
-  provideLogStreamCache(() => `${projectStore.activeProjectId}:${routeId}`);
+  provideLogStreamCache(() => `${projectStore.activeProjectId ?? ''}:${routeId.value}`);
   const { t } = useI18n();
 
   const { loading: basicInfoLoading, execute } = useAbortableRequest();
@@ -291,12 +296,19 @@
   const gatewayForLogs = ref<GatewayResp>();
   const isGatewayLogsDrawerOpen = ref(false);
 
-  function selectedProjectId() {
-    const projectId = projectStore.activeProjectId;
-    if (!projectId) {
-      throw new Error(t('route.toast.selectProjectRequired'));
-    }
-    return projectId;
+  let active = true;
+  let loadRequestSeq = 0;
+
+  function isCurrentContext(projectId: string, targetRouteId: string) {
+    return active && projectStore.activeProjectId === projectId && routeId.value === targetRouteId;
+  }
+
+  function closeOverlays() {
+    isEditDialogOpen.value = false;
+    isDeleteDialogOpen.value = false;
+    isSyncDialogOpen.value = false;
+    isGatewayLogsDrawerOpen.value = false;
+    deleteSubmitError.value = '';
   }
 
   const savedCertificateLabel = computed(() =>
@@ -317,58 +329,101 @@
   });
 
   async function fetchRoute(refreshGateway = true) {
+    const requestSeq = ++loadRequestSeq;
+    const projectId = projectStore.activeProjectId;
+    const targetRouteId = routeId.value;
+    if (!projectId || !targetRouteId) {
+      routeData.value = undefined;
+      gatewayForLogs.value = undefined;
+      return;
+    }
     try {
       await execute(async () => {
-        const data = await routeApi.get(selectedProjectId(), routeId);
+        const data = await routeApi.get(projectId, targetRouteId);
+        if (!isCurrentContext(projectId, targetRouteId) || requestSeq !== loadRequestSeq) {
+          return;
+        }
         routeData.value = data;
         if (refreshGateway) {
-          await loadGatewayForLogs(data.gateway_application_id);
+          await loadGatewayForLogs(
+            projectId,
+            targetRouteId,
+            requestSeq,
+            data.gateway_application_id
+          );
         }
       });
     } catch {
+      if (!isCurrentContext(projectId, targetRouteId) || requestSeq !== loadRequestSeq) {
+        return;
+      }
       toast.error(t('route.toast.loadDetailFailed'));
-      void router.push(projectPath(selectedProjectId(), '/routes'));
+      await router.push(projectPath(projectId, '/routes'));
     }
   }
 
-  async function loadGatewayForLogs(applicationId: string) {
+  async function loadGatewayForLogs(
+    projectId: string,
+    targetRouteId: string,
+    requestSeq: number,
+    applicationId: string
+  ) {
     gatewayForLogs.value = undefined;
     if (!applicationId) {
       return;
     }
     try {
-      gatewayForLogs.value = await gatewayApi.get(selectedProjectId(), applicationId);
+      const gateway = await gatewayApi.get(projectId, applicationId);
+      if (!isCurrentContext(projectId, targetRouteId) || requestSeq !== loadRequestSeq) {
+        return;
+      }
+      gatewayForLogs.value = gateway;
     } catch {
       // Route detail remains available when its Gateway runtime is unavailable.
     }
   }
 
   function openEditModal() {
-    if (!routeData.value) {
+    if (!routeData.value || operating.value) {
       return;
     }
     isEditDialogOpen.value = true;
   }
 
   function openDeleteModal() {
+    if (!routeData.value || operating.value) {
+      return;
+    }
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
   }
 
   async function handleSetEnabled(enabled: boolean) {
+    if (operating.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const targetRouteId = routeId.value;
+    if (!projectId || !targetRouteId) {
+      return;
+    }
     try {
       await executeOp(async () => {
-        const projectId = selectedProjectId();
         if (enabled) {
-          await routeApi.enable(projectId, routeId);
-          toast.success(t('route.toast.enableSuccess'));
+          await routeApi.enable(projectId, targetRouteId);
         } else {
-          await routeApi.disable(projectId, routeId);
-          toast.success(t('route.toast.disableSuccess'));
+          await routeApi.disable(projectId, targetRouteId);
         }
+        if (!isCurrentContext(projectId, targetRouteId)) {
+          return;
+        }
+        toast.success(t(enabled ? 'route.toast.enableSuccess' : 'route.toast.disableSuccess'));
         await fetchRoute(false);
       });
     } catch (error) {
+      if (!isCurrentContext(projectId, targetRouteId)) {
+        return;
+      }
       toast.error(
         error instanceof Error
           ? error.message
@@ -378,25 +433,44 @@
   }
 
   async function handleDelete() {
+    if (operating.value) {
+      return;
+    }
+    const projectId = projectStore.activeProjectId;
+    const targetRouteId = routeId.value;
+    if (!projectId || !targetRouteId) {
+      return;
+    }
     deleteSubmitError.value = '';
     try {
       await executeOp(async () => {
-        await routeApi.delete(selectedProjectId(), routeId);
+        await routeApi.delete(projectId, targetRouteId);
+        if (!isCurrentContext(projectId, targetRouteId)) {
+          return;
+        }
+        isDeleteDialogOpen.value = false;
         toast.success(t('route.toast.deleteSuccess'));
-        void router.push(projectPath(selectedProjectId(), '/routes'));
+        await router.push(projectPath(projectId, '/routes'));
       });
     } catch (error) {
+      if (!isCurrentContext(projectId, targetRouteId)) {
+        return;
+      }
       deleteSubmitError.value =
         error instanceof Error ? error.message : t('route.toast.deleteFailed');
     }
   }
 
   function openSyncModal() {
+    if (operating.value) {
+      return;
+    }
     isSyncDialogOpen.value = true;
   }
 
   function goToRoutes() {
-    void router.push(projectPath(selectedProjectId(), '/routes'));
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/routes') : '/projects');
   }
 
   function handleFormSaved(updated: RouteResp, action: 'save' | 'saveAndSync') {
@@ -411,11 +485,25 @@
   }
 
   async function openGatewayLogs() {
-    if (!gatewayRuntimeLogTarget.value) {
+    if (!gatewayRuntimeLogTarget.value || operating.value) {
       return;
     }
     isGatewayLogsDrawerOpen.value = true;
   }
 
-  onMounted(fetchRoute);
+  watch(
+    () => [routeId.value, projectStore.activeProjectId] as const,
+    () => {
+      closeOverlays();
+      routeData.value = undefined;
+      gatewayForLogs.value = undefined;
+      void fetchRoute();
+    },
+    { immediate: true }
+  );
+
+  onUnmounted(() => {
+    active = false;
+    loadRequestSeq += 1;
+  });
 </script>

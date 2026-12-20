@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, h, nextTick, type App, type Slots } from 'vue';
+import { createApp, h, nextTick, ref, type App, type Slots } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
 import i18n from '@/i18n';
@@ -38,7 +38,19 @@ vi.mock('@/components/ui/AppDialog.vue', () => ({
 }));
 
 vi.mock('@/components/repository/RepositorySelect.vue', () => ({
-  default: () => h('div', { 'data-test': 'repo-select' }),
+  default: (
+    props: { modelValue?: string },
+    { emit }: { emit: (event: string, value: string) => void }
+  ) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        'data-test': 'repo-select',
+        onClick: () => emit('update:modelValue', 'repo-1'),
+      },
+      props.modelValue || 'select-repo'
+    ),
 }));
 
 vi.mock('@/components/ui/ComboboxSelect.vue', () => ({
@@ -132,15 +144,19 @@ async function flushPromises() {
   await nextTick();
 }
 
-function mountDialog(template: PipelineResp) {
+function mountDialog(
+  template: PipelineResp,
+  options?: { projectIdRef?: { value: string }; onCreated?: (pipeline: PipelineResp) => void }
+) {
   target = document.createElement('div');
   document.body.append(target);
   app = createApp({
     render: () =>
       h(PipelineInstantiateDialog, {
         open: true,
-        projectId: 'proj-1',
+        projectId: options?.projectIdRef ? options.projectIdRef.value : 'proj-1',
         template,
+        onCreated: options?.onCreated,
       }),
   }).use(i18n);
   app.mount(target);
@@ -227,5 +243,35 @@ describe('PipelineInstantiateDialog', () => {
     await flushPromises();
 
     expect(root.textContent).not.toContain(i18n.global.t('pipeline.validation.noAvailableVersion'));
+  });
+
+  it('ignores stale instantiate completion after projectId changes', async () => {
+    let resolveInstantiate!: (value: PipelineResp) => void;
+    instantiateMock.mockReturnValueOnce(
+      new Promise<PipelineResp>((resolve) => {
+        resolveInstantiate = resolve;
+      })
+    );
+    listAppsMock.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100, pages: 0 });
+
+    const projectId = ref('proj-1');
+    const onCreated = vi.fn();
+    const root = mountDialog(sampleTemplate(false), { projectIdRef: projectId, onCreated });
+    await flushPromises();
+
+    root.querySelector<HTMLButtonElement>('[data-test="repo-select"]')?.click();
+    await nextTick();
+
+    root.querySelector<HTMLFormElement>('form')?.dispatchEvent(new Event('submit'));
+    await nextTick();
+    expect(instantiateMock).toHaveBeenCalledTimes(1);
+
+    projectId.value = 'proj-2';
+    await flushPromises();
+
+    resolveInstantiate({ ...sampleTemplate(false), id: 'created-1' });
+    await flushPromises();
+
+    expect(onCreated).not.toHaveBeenCalled();
   });
 });

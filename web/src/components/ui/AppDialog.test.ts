@@ -26,14 +26,47 @@ vi.mock('reka-ui', () => ({
   DialogPortal: (_props: Record<string, unknown>, { slots }: SetupContext) =>
     h('div', slots.default?.()),
   DialogOverlay: () => h('div', { 'data-testid': 'dialog-overlay' }),
-  DialogContent: (_props: Record<string, unknown>, { attrs, slots }: SetupContext) =>
-    h('div', { role: 'dialog', ...attrs }, slots.default?.()),
+  DialogContent: (_props: Record<string, unknown>, { attrs, slots }: SetupContext) => {
+    const onEscapeKeyDown = attrs.onEscapeKeyDown as ((event: Event) => void) | undefined;
+    const onPointerDownOutside = attrs.onPointerDownOutside as ((event: Event) => void) | undefined;
+    const onInteractOutside = attrs.onInteractOutside as ((event: Event) => void) | undefined;
+    return h('div', { role: 'dialog', ...attrs }, [
+      h(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'trigger-dismiss',
+          onClick: () => {
+            const escapeEvent = new Event('keydown', { cancelable: true });
+            const pointerEvent = new Event('pointerdown', { cancelable: true });
+            const interactEvent = new Event('focusin', { cancelable: true });
+            onEscapeKeyDown?.(escapeEvent);
+            onPointerDownOutside?.(pointerEvent);
+            onInteractOutside?.(interactEvent);
+            if (!escapeEvent.defaultPrevented) {
+              attrs['data-escape-prevented'] = 'false';
+            }
+            if (
+              escapeEvent.defaultPrevented &&
+              pointerEvent.defaultPrevented &&
+              interactEvent.defaultPrevented
+            ) {
+              onDismissPrevented?.();
+            }
+          },
+        },
+        'dismiss'
+      ),
+      slots.default?.(),
+    ]);
+  },
   DialogTitle: (_props: Record<string, unknown>, { slots }: SetupContext) =>
     h('h2', slots.default?.()),
   DialogDescription: (_props: Record<string, unknown>, { slots }: SetupContext) =>
     h('p', { 'data-testid': 'dialog-desc' }, slots.default?.()),
 }));
 
+let onDismissPrevented: (() => void) | undefined;
 let app: App | undefined;
 let target: HTMLDivElement | undefined;
 
@@ -51,6 +84,7 @@ afterEach(() => {
   target?.remove();
   app = undefined;
   target = undefined;
+  onDismissPrevented = undefined;
 });
 
 describe('AppDialog', () => {
@@ -87,5 +121,31 @@ describe('AppDialog', () => {
     await nextTick();
     expect(onUpdateOpen).toHaveBeenCalledWith(false);
     expect(root.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('blocks close requests and dismiss events when busy is true', async () => {
+    const open = ref(true);
+    const onUpdateOpen = vi.fn((next: boolean) => {
+      open.value = next;
+    });
+    const preventedSpy = vi.fn();
+    onDismissPrevented = preventedSpy;
+
+    const root = await mount(() =>
+      h(AppDialog, {
+        open: open.value,
+        title: 'Deleting',
+        busy: true,
+        'onUpdate:open': onUpdateOpen,
+      })
+    );
+
+    root.querySelector<HTMLButtonElement>('[data-testid="close-dialog"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-testid="trigger-dismiss"]')?.click();
+    await nextTick();
+
+    expect(onUpdateOpen).not.toHaveBeenCalled();
+    expect(preventedSpy).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });

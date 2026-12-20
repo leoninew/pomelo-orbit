@@ -96,7 +96,7 @@
       />
     </div>
 
-    <AppDialog v-model:open="formOpen" :title="t('pipeline.stage.createTitle')">
+    <AppDialog v-model:open="formOpen" :title="t('pipeline.stage.createTitle')" :busy="operating">
       <form class="space-y-4" @submit.prevent="save">
         <div class="space-y-1.5">
           <label for="pipeline-stage-create-name" class="app-field-label">
@@ -146,7 +146,7 @@
       </template>
     </AppDialog>
 
-    <AppDialog v-model:open="deleteOpen" :title="t('pipeline.stage.deleteTitle')">
+    <AppDialog v-model:open="deleteOpen" :title="t('pipeline.stage.deleteTitle')" :busy="operating">
       <p class="text-sm text-muted-foreground">{{ t('pipeline.stage.deleteConfirm') }}</p>
       <p v-if="deleteError" class="app-field-error mt-3" role="alert">{{ deleteError }}</p>
       <template #footer>

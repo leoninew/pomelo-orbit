@@ -2,6 +2,7 @@
   <AppDialog
     v-model:open="isDeployDialogOpen"
     :title="t('gateway.deploy.dialogTitle')"
+    :busy="isBusy"
     width-class="w-[min(480px,calc(100vw-32px))]"
   >
     <form novalidate @submit.prevent="handleDeployOk">
@@ -39,6 +40,7 @@
   <AppDialog
     v-model:open="isStopDialogOpen"
     :title="t('gateway.stop.dialogTitle')"
+    :busy="isBusy"
     width-class="w-[min(420px,calc(100vw-32px))]"
   >
     <form novalidate @submit.prevent="handleStopOk">

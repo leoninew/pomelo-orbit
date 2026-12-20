@@ -180,7 +180,7 @@
     </div>
   </div>
 
-  <AppDialog v-model:open="createOpen" :title="t('pipeline.createTemplateTitle')">
+  <AppDialog v-model:open="createOpen" :title="t('pipeline.createTemplateTitle')" :busy="operating">
     <form class="space-y-4" @submit.prevent="createTemplate">
       <div class="space-y-1.5">
         <label for="pipeline-create-name" class="app-field-label block">
@@ -243,6 +243,7 @@
   <AppDialog
     v-model:open="deleteOpen"
     :title="t('pipeline.deleteConfirmTitle')"
+    :busy="operating"
     width-class="w-[min(420px,calc(100vw-32px))]"
   >
     <p class="text-sm text-foreground">{{ t('pipeline.deleteListConfirm') }}</p>
@@ -441,14 +442,14 @@
         description: createForm.description,
         variable_declarations: [],
       });
-      if (!active) {
+      if (!active || projectStore.activeProjectId !== projectId) {
         return;
       }
       createOpen.value = false;
       toast.success(t('pipeline.toast.templateCreated'));
       await router.push(projectPath(projectId, `/pipeline/${pipeline.id}`));
     } catch (reason) {
-      if (active) {
+      if (active && projectStore.activeProjectId === projectId) {
         createSubmitError.value =
           reason instanceof Error ? reason.message : t('pipeline.toast.createTemplateFailed');
       }
@@ -533,11 +534,12 @@
     if (operating.value) {
       return;
     }
+    const projectId = projectStore.activeProjectId;
     pendingDeleteId.value = pipeline.id;
     deleteError.value = '';
     (document.activeElement as HTMLElement)?.blur();
     await nextTick();
-    if (active) {
+    if (active && projectStore.activeProjectId === projectId) {
       deleteOpen.value = true;
     }
   }
@@ -555,7 +557,7 @@
     localOperating.value = true;
     try {
       await pipelineApi.delete(projectId, pendingDeleteId.value);
-      if (!active) {
+      if (!active || projectStore.activeProjectId !== projectId) {
         return;
       }
       toast.success(t('pipeline.toast.deleted'));
@@ -566,7 +568,7 @@
       }
       await fetchPipelines();
     } catch (reason) {
-      if (active) {
+      if (active && projectStore.activeProjectId === projectId) {
         deleteError.value =
           reason instanceof Error ? reason.message : t('pipeline.toast.deleteFailed');
       }

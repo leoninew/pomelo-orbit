@@ -212,6 +212,7 @@
     <AppDialog
       v-model:open="isDeleteDialogOpen"
       :title="t('project.environment.access.deleteTitle')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-foreground">

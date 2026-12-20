@@ -108,7 +108,11 @@
       />
     </div>
 
-    <AppDialog v-model:open="isCreateDialogOpen" :title="t('application.createApplication')">
+    <AppDialog
+      v-model:open="isCreateDialogOpen"
+      :title="t('application.createApplication')"
+      :busy="operating"
+    >
       <form novalidate @submit.prevent="handleCreateOk">
         <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
         <ApplicationFormFields
@@ -143,6 +147,7 @@
     <AppDialog
       v-model:open="isDeleteDialogOpen"
       :title="t('application.detail.dialog.confirmDelete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="mb-4 text-sm text-muted-foreground">

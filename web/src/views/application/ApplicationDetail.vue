@@ -15,6 +15,7 @@
           @search="handleVersionSearch"
         />
         <button
+          type="button"
           class="app-button-primary"
           :disabled="!application || operating"
           @click="openCreateVersionModal"
@@ -25,6 +26,7 @@
         <template v-if="!versionsOnly">
           <button
             v-if="application"
+            type="button"
             class="app-button"
             :disabled="operating"
             @click="openEditModal"
@@ -34,6 +36,7 @@
           </button>
           <button
             v-if="application"
+            type="button"
             :disabled="operating"
             class="app-button-danger"
             @click="openDeleteModal"
@@ -41,7 +44,7 @@
             <Trash2 class="size-4" />
             {{ t('common.delete') }}
           </button>
-          <button class="app-button" @click="goToApplications">
+          <button type="button" class="app-button" @click="goToApplications">
             <ArrowLeft class="size-4" />
             {{ t('common.back') }}
           </button>
@@ -56,7 +59,9 @@
         <AppLoadingState v-if="versionListLoading" size="section" />
         <div v-else-if="versionListError" class="py-8 text-center text-sm">
           <p class="text-destructive">{{ t('application.toast.loadVersionsFailed') }}</p>
-          <button class="app-button mt-3" @click="loadVersions()">{{ t('common.retry') }}</button>
+          <button type="button" class="app-button mt-3" @click="loadVersions()">
+            {{ t('common.retry') }}
+          </button>
         </div>
         <div
           v-else
@@ -88,6 +93,7 @@
               </p>
               <button
                 v-if="selection"
+                type="button"
                 class="app-button mt-3"
                 @click="loadVersionDetails(selection.versionId)"
               >
@@ -170,6 +176,7 @@
       v-if="!versionsOnly"
       v-model:open="isDeleteDialogOpen"
       :title="t('application.detail.dialog.confirmDelete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="mb-4 text-sm text-muted-foreground">
@@ -196,6 +203,7 @@
     <AppDialog
       :open="isDeleteVersionDialogOpen"
       :title="t('application.detail.dialog.deleteVersion')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
       @update:open="setDeleteVersionDialogOpen"
     >
@@ -243,6 +251,7 @@
     <AppDialog
       v-model:open="isComponentDeleteDialogOpen"
       :title="t('application.componentDetail.actions.delete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-muted-foreground">
@@ -351,9 +360,16 @@
 
   const basicInfoLoading = ref(false);
   const versionListLoading = ref(false);
+  let active = true;
   let appRequestSeq = 0;
   let versionsRequestSeq = 0;
   let detailGeneration = 0;
+
+  function isCurrentAppContext(projectId: string, currentAppId: string): boolean {
+    return (
+      active && projectStore.activeProjectId === projectId && applicationId.value === currentAppId
+    );
+  }
 
   const localOperating = ref(false);
   const editBusy = ref(false);
@@ -724,21 +740,30 @@
     }
     deleteApplicationError.value = '';
     const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
     if (!projectId) {
       deleteApplicationError.value = t('application.toast.selectProjectRequired');
       return;
     }
     localOperating.value = true;
     try {
-      await applicationApi.delete(projectId, applicationId.value);
+      await applicationApi.delete(projectId, currentAppId);
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       toast.success(t('application.toast.deleteSuccess'));
       isDeleteDialogOpen.value = false;
       await router.push(projectPath(projectId, '/applications'));
     } catch (error) {
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       deleteApplicationError.value =
         error instanceof Error ? error.message : t('application.toast.deleteFailed');
     } finally {
-      localOperating.value = false;
+      if (active) {
+        localOperating.value = false;
+      }
     }
   }
 
@@ -764,18 +789,28 @@
       return;
     }
     const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
     if (!projectId) {
       toast.error(t('application.toast.selectProjectRequired'));
       return;
     }
     localOperating.value = true;
     try {
-      updateVersion(await applicationApi.publishVersion(projectId, versionId));
+      const updated = await applicationApi.publishVersion(projectId, versionId);
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
+      updateVersion(updated);
       toast.success(t('application.toast.publishSuccess'));
     } catch (error) {
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('application.toast.publishFailed'));
     } finally {
-      localOperating.value = false;
+      if (active) {
+        localOperating.value = false;
+      }
     }
   }
 
@@ -784,18 +819,28 @@
       return;
     }
     const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
     if (!projectId) {
       toast.error(t('application.toast.selectProjectRequired'));
       return;
     }
     localOperating.value = true;
     try {
-      updateVersion(await applicationApi.unpublishVersion(projectId, versionId));
+      const updated = await applicationApi.unpublishVersion(projectId, versionId);
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
+      updateVersion(updated);
       toast.success(t('application.toast.unpublishSuccess'));
     } catch (error) {
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('application.toast.unpublishFailed'));
     } finally {
-      localOperating.value = false;
+      if (active) {
+        localOperating.value = false;
+      }
     }
   }
 
@@ -819,6 +864,7 @@
       return;
     }
     const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
     if (!projectId) {
       deleteVersionError.value = t('application.toast.selectProjectRequired');
       return;
@@ -826,16 +872,24 @@
     localOperating.value = true;
     try {
       await applicationApi.deleteVersion(projectId, target.id);
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       toast.success(t('application.toast.deleteVersionSuccess'));
       setDeleteVersionDialogOpen(false);
       delete versionDetails[target.id];
       delete versionDetailLoadState[target.id];
       await loadVersions();
     } catch (error) {
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       deleteVersionError.value =
         error instanceof Error ? error.message : t('application.toast.deleteVersionFailed');
     } finally {
-      localOperating.value = false;
+      if (active) {
+        localOperating.value = false;
+      }
     }
   }
 
@@ -909,6 +963,7 @@
     }
     componentDeleteError.value = '';
     const projectId = projectStore.activeProjectId;
+    const currentAppId = applicationId.value;
     if (!projectId) {
       componentDeleteError.value = t('application.toast.selectProjectRequired');
       return;
@@ -916,6 +971,9 @@
     localOperating.value = true;
     try {
       await applicationApi.deleteVersionComponent(projectId, versionId, target.id);
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       const components = versionDetails[versionId]?.components;
       if (components) {
         const index = components.findIndex((item) => item.id === target.id);
@@ -929,10 +987,15 @@
       cancelComponentDeletion();
       toast.success(t('application.toast.updateSuccess'));
     } catch (error) {
+      if (!isCurrentAppContext(projectId, currentAppId)) {
+        return;
+      }
       componentDeleteError.value =
         error instanceof Error ? error.message : t('application.toast.updateFailed');
     } finally {
-      localOperating.value = false;
+      if (active) {
+        localOperating.value = false;
+      }
     }
   }
 
@@ -959,6 +1022,7 @@
   );
 
   onUnmounted(() => {
+    active = false;
     appRequestSeq += 1;
     versionsRequestSeq += 1;
     detailGeneration += 1;

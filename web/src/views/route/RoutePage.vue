@@ -5,7 +5,7 @@
     @ready="fetchRoutes"
   >
     <div class="space-y-6">
-      <ToolbarRoot class="app-toolbar-simple" :aria-label="t('route.toolbar')">
+      <AppToolbar class="app-toolbar-simple" :aria-label="t('route.toolbar')">
         <div class="app-toolbar-row shrink-0">
           <label for="route-status-filter" class="sr-only">{{ t('route.filterStatus') }}</label>
           <SelectControl
@@ -45,7 +45,7 @@
             {{ t('route.addRoute') }}
           </button>
         </div>
-      </ToolbarRoot>
+      </AppToolbar>
 
       <div v-if="routeStatus === 'loading'" class="app-list-surface">
         <AppLoadingState />
@@ -229,7 +229,7 @@
   import { computed, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { routeApi } from '@/api/route/route';
   import RouteFormDialog from '@/components/route/RouteFormDialog.vue';
   import RouteProjectReadinessGate from '@/components/route/RouteProjectReadinessGate.vue';

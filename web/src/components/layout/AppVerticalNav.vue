@@ -22,21 +22,21 @@
 
     <!-- Expanded: true two-level menu (L1 expandable, L2 routes) -->
     <div v-else class="flex gap-3 md:block md:space-y-5">
-      <CollapsibleRoot
+      <AppCollapsible
         v-for="branch in items"
         :key="branch.key"
         class="min-w-[10rem] shrink-0 md:min-w-0"
         :open="isOpen(branch.key)"
+        :trigger-class="[
+          'app-nav-group-trigger flex w-full items-center gap-2 rounded-md px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          isBranchActive(branch)
+            ? 'text-foreground'
+            : 'text-muted-foreground hover:text-foreground',
+        ]"
+        content-class="overflow-hidden data-[state=closed]:animate-none"
         @update:open="(open) => setOpen(branch.key, open)"
       >
-        <CollapsibleTrigger
-          class="app-nav-group-trigger flex w-full items-center gap-2 rounded-md px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          :class="
-            isBranchActive(branch)
-              ? 'text-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-          "
-        >
+        <template #trigger>
           <component :is="branch.icon" class="size-4 shrink-0" aria-hidden="true" />
           <AppTruncatedText :text="branch.label" class="flex-1 text-left" as-child>
             <span>{{ branch.label }}</span>
@@ -46,37 +46,33 @@
             :class="isOpen(branch.key) ? 'rotate-0' : '-rotate-90'"
             aria-hidden="true"
           />
-        </CollapsibleTrigger>
+        </template>
 
-        <CollapsibleContent class="overflow-hidden data-[state=closed]:animate-none">
-          <div class="app-nav-children mt-1 space-y-0.5">
-            <RouterLink
-              v-for="child in branch.children"
-              :key="child.key"
-              :to="child.path"
-              class="app-nav-item relative flex h-9 items-center rounded-md pr-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              :data-active="selectedKey === child.key ? '' : undefined"
-              :aria-current="selectedKey === child.key ? 'page' : undefined"
-              :class="
-                selectedKey === child.key ? '' : 'text-muted-foreground hover:text-foreground'
-              "
-            >
-              <AppTruncatedText :text="child.label" as-child>
-                <span>{{ child.label }}</span>
-              </AppTruncatedText>
-            </RouterLink>
-          </div>
-        </CollapsibleContent>
-      </CollapsibleRoot>
+        <div class="app-nav-children mt-1 space-y-0.5">
+          <RouterLink
+            v-for="child in branch.children"
+            :key="child.key"
+            :to="child.path"
+            class="app-nav-item relative flex h-9 items-center rounded-md pr-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            :data-active="selectedKey === child.key ? '' : undefined"
+            :aria-current="selectedKey === child.key ? 'page' : undefined"
+            :class="selectedKey === child.key ? '' : 'text-muted-foreground hover:text-foreground'"
+          >
+            <AppTruncatedText :text="child.label" as-child>
+              <span>{{ child.label }}</span>
+            </AppTruncatedText>
+          </RouterLink>
+        </div>
+      </AppCollapsible>
     </div>
   </nav>
 </template>
 
 <script setup lang="ts">
   import { ChevronDown } from '@lucide/vue';
-  import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui';
   import { reactive, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import AppCollapsible from '@/components/ui/AppCollapsible.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import type { ResolvedNavigationBranch } from '@/navigation';
 

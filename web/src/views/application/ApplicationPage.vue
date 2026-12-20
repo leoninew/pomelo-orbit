@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('application.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('application.toolbar')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('application.searchPlaceholder')"
@@ -18,7 +18,7 @@
           {{ t('application.createApplication') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div v-if="loadStatus === 'loading'" class="app-list-surface">
       <AppLoadingState />
@@ -170,7 +170,7 @@
 
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';

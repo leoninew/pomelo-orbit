@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot
+    <AppToolbar
       class="app-toolbar-scroll flex items-center gap-6"
       :aria-label="t('service.toolbar')"
     >
@@ -24,29 +24,21 @@
         />
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-3">
-        <ToggleGroupRoot
+        <AppSegmentedControl
           v-model="viewMode"
-          type="single"
-          class="app-segmented-control"
           :aria-label="t('service.viewMode')"
+          :items="[
+            { value: 'card', ariaLabel: t('service.cardView'), title: t('service.cardView') },
+            { value: 'table', ariaLabel: t('service.tableView'), title: t('service.tableView') },
+          ]"
         >
-          <ToggleGroupItem
-            value="card"
-            class="app-segmented-item"
-            :aria-label="t('service.cardView')"
-            :title="t('service.cardView')"
-          >
+          <template #card>
             <LayoutGrid class="size-4" />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="table"
-            class="app-segmented-item"
-            :aria-label="t('service.tableView')"
-            :title="t('service.tableView')"
-          >
+          </template>
+          <template #table>
             <List class="size-4" />
-          </ToggleGroupItem>
-        </ToggleGroupRoot>
+          </template>
+        </AppSegmentedControl>
         <button
           type="button"
           class="app-button"
@@ -61,7 +53,7 @@
           {{ t('service.actions.create') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div v-if="loadStatus === 'loading'" class="app-list-surface">
       <AppLoadingState />
@@ -299,7 +291,8 @@
 
 <script setup lang="ts">
   import { LayoutGrid, List, Plus, RefreshCw } from '@lucide/vue';
-  import { ToggleGroupItem, ToggleGroupRoot, ToolbarRoot } from 'reka-ui';
+  import AppSegmentedControl from '@/components/ui/AppSegmentedControl.vue';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { serviceApi } from '@/api/service/service';

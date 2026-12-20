@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('userManagement.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('userManagement.toolbar')">
       <SearchControl
         v-model="searchText"
         class="shrink-0"
@@ -19,7 +19,7 @@
           {{ t('userManagement.create') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
@@ -171,7 +171,7 @@
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { userApi } from '@/api/user/user';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';

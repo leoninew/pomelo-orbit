@@ -3,7 +3,7 @@
     <h1 class="app-detail-page-title">
       {{ t('nav.versions') }}
     </h1>
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('application.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('application.toolbar')">
       <div class="app-toolbar-row">
         <ComboboxSelect
           :model-value="applicationId"
@@ -14,7 +14,7 @@
           @update:model-value="handleApplicationChange"
         />
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div v-if="loadingApplications" class="app-list-surface">
       <AppLoadingState />
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';

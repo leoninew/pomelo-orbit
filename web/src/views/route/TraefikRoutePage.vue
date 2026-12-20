@@ -5,7 +5,7 @@
     @ready="fetchRoutes"
   >
     <div class="space-y-6">
-      <ToolbarRoot class="app-toolbar-simple" :aria-label="t('traefikRoute.toolbar')">
+      <AppToolbar class="app-toolbar-simple" :aria-label="t('traefikRoute.toolbar')">
         <SearchControl
           v-model="searchText"
           :placeholder="t('traefikRoute.searchPlaceholder')"
@@ -13,7 +13,7 @@
           class="shrink-0"
           @search="handleSearch"
         />
-      </ToolbarRoot>
+      </AppToolbar>
 
       <div v-if="status === 'loading'" class="app-list-surface">
         <AppLoadingState />
@@ -127,7 +127,7 @@
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import type { TraefikRouterResp } from '@/gen/proto/orbit/v1/route/traefik';
   import { useProjectStore } from '@/stores/project';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
 
   const { t } = useI18n();
   const currentRoute = useRoute();

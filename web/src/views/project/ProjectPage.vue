@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('project.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('project.toolbar')">
       <div class="app-toolbar-row shrink-0">
         <label for="project-status-filter" class="sr-only">{{ t('project.filterStatus') }}</label>
         <SelectControl
@@ -35,7 +35,7 @@
           {{ t('project.createProject') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
@@ -184,7 +184,7 @@
   import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';

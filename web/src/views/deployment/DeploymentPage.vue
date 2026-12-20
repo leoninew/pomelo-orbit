@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('deployment.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('deployment.toolbar')">
       <div class="app-toolbar-row">
         <ComboboxSelect
           :model-value="query.application_id"
@@ -26,7 +26,7 @@
           <span>{{ t('nav.assistant') }}</span>
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <!-- Table Card -->
     <div class="app-list-surface">
@@ -155,7 +155,7 @@
 
 <script setup lang="ts">
   import { MessageSquareText } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';

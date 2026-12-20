@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('mcpAccessTokens.toolbarAriaLabel')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('mcpAccessTokens.toolbarAriaLabel')">
       <SearchControl
         v-model="searchText"
         class="shrink-0"
@@ -18,7 +18,7 @@
         <Plus class="size-4" aria-hidden="true" />
         {{ t('mcpAccessTokens.create') }}
       </button>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="app-list-surface">
       <AppLoadingState v-if="loading" />
@@ -142,7 +142,7 @@
 
 <script setup lang="ts">
   import { Plus, Trash2 } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { authApi } from '@/api/auth/auth';

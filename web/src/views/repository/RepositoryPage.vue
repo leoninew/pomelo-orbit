@@ -1,6 +1,6 @@
 <template>
   <div class="repository-workspace space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('repository.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('repository.toolbar')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('repository.searchPlaceholder')"
@@ -16,7 +16,7 @@
         <Plus class="size-4" />
         {{ t('common.create') }}
       </button>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="repository-data app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
@@ -179,7 +179,7 @@
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { repositoryApi } from '@/api/repository/repository';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';

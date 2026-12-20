@@ -31,14 +31,16 @@ export function isAbortError(error: unknown): boolean {
   if (axios.isCancel(error)) {
     return true;
   }
-  if (error instanceof DOMException && error.name === 'AbortError') {
-    return true;
-  }
   if (!error || typeof error !== 'object') {
     return false;
   }
-  const code = (error as { code?: unknown }).code;
-  return code === 'ERR_CANCELED' || code === 'request_aborted';
+  const { name, code } = error as { name?: unknown; code?: unknown };
+  return (
+    name === 'AbortError' ||
+    name === 'CanceledError' ||
+    code === 'ERR_CANCELED' ||
+    code === 'request_aborted'
+  );
 }
 
 export function isHttpErrorResponse(value: unknown): value is HttpErrorResponse {

@@ -99,7 +99,7 @@ describe('RepositoryCredentialSelect', () => {
     });
     await flush();
 
-    expect(credentialApi.get).toHaveBeenCalledWith('proj-1', 'c-selected');
+    expect(credentialApi.get).toHaveBeenCalledWith('proj-1', 'c-selected', expect.any(AbortSignal));
     expect(view.container.textContent).toContain('Deploy Key');
     expect(view.container.textContent).toContain('First Key');
     expect(view.container.firstElementChild?.getAttribute('data-disabled')).toBe('true');

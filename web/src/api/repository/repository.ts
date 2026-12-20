@@ -26,9 +26,10 @@ export const repositoryApi = {
     });
   },
 
-  get(projectId: string, id: string): Promise<RepositoryResp> {
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<RepositoryResp> {
     return request.get(`/api/repository/${encodeSegment(id)}`, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 

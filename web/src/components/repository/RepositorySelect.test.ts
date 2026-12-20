@@ -115,7 +115,6 @@ describe('RepositorySelect', () => {
     const view = mountSelect({
       modelValue: 'selected',
       projectId: 'project-a',
-      disabled: true,
     });
     await Promise.resolve();
     await nextTick();
@@ -134,7 +133,26 @@ describe('RepositorySelect', () => {
     expect(text).toContain('Foo Repo');
     const root = view.container.firstElementChild;
     expect(root?.getAttribute('data-filter-options')).toBe('false');
-    expect(root?.getAttribute('data-disabled')).toBe('true');
+    expect(root?.getAttribute('data-disabled')).toBe('false');
+    view.unmount();
+  });
+
+  it('forwards disabled state and blocks debounced search when disabled', async () => {
+    vi.useFakeTimers();
+    vi.mocked(repositoryApi.list).mockResolvedValueOnce(page([repository('first', 'First')], 1));
+
+    const view = mountSelect({
+      modelValue: '',
+      projectId: 'project-a',
+      disabled: true,
+    });
+    await Promise.resolve();
+    await nextTick();
+
+    expect(view.container.firstElementChild?.getAttribute('data-disabled')).toBe('true');
+    (view.container.querySelector('[data-trigger-search]') as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(repositoryApi.list).toHaveBeenCalledTimes(1);
     view.unmount();
   });
 

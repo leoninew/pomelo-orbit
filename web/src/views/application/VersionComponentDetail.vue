@@ -24,20 +24,16 @@
 
     <AppLoadingState v-if="loading" size="section" />
 
-    <TabsRoot
+    <AppTabs
       v-else-if="version && component"
       v-model="activeTab"
+      :items="tabItems"
+      :aria-label="t('application.componentDetail.title')"
+      scrollable
       class="flex min-w-0 flex-col gap-4"
+      content-class="flex flex-col gap-4 outline-none"
     >
-      <div class="overflow-x-auto border-b border-border">
-        <TabsList :aria-label="t('application.componentDetail.title')" class="flex min-w-max gap-1">
-          <TabsTrigger v-for="tab in tabs" :key="tab.id" :value="tab.id" class="app-tab">
-            {{ tab.label }}
-          </TabsTrigger>
-        </TabsList>
-      </div>
-
-      <TabsContent value="runtime" class="flex flex-col gap-4 outline-none">
+      <template #runtime>
         <DetailInfoCard
           :title="t('application.componentDetail.sections.basic')"
           :editable="canEdit"
@@ -118,9 +114,9 @@
           @saved="applyUpdatedComponent"
           @update:busy="sectionBusy = $event"
         />
-      </TabsContent>
+      </template>
 
-      <TabsContent value="connectivity" class="flex flex-col gap-4 outline-none">
+      <template #connectivity>
         <ComponentEndpointsSection
           :component="component"
           :project-id="projectStore.activeProjectId"
@@ -140,9 +136,9 @@
           @update:rows="environmentRows = $event"
           @save="persistEnvironment"
         />
-      </TabsContent>
+      </template>
 
-      <TabsContent value="mounts" class="flex flex-col gap-4 outline-none">
+      <template #mounts>
         <ComponentMountsSection
           :component="component"
           :project-id="projectStore.activeProjectId"
@@ -162,9 +158,9 @@
           @saved="applyUpdatedComponent"
           @update:busy="sectionBusy = $event"
         />
-      </TabsContent>
+      </template>
 
-      <TabsContent value="advanced" class="flex flex-col gap-4 outline-none">
+      <template #advanced>
         <ComponentResourcesSection
           :component="component"
           :project-id="projectStore.activeProjectId"
@@ -194,8 +190,8 @@
           @saved="applyUpdatedComponent"
           @update:busy="sectionBusy = $event"
         />
-      </TabsContent>
-    </TabsRoot>
+      </template>
+    </AppTabs>
 
     <ComponentBasicDialog
       v-model:open="basicDialogOpen"
@@ -240,7 +236,7 @@
 
 <script setup lang="ts">
   import { ArrowLeft, Trash2 } from '@lucide/vue';
-  import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
+  import AppTabs from '@/components/ui/AppTabs.vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -325,11 +321,11 @@
     ];
   });
 
-  const tabs = computed(() => [
-    { id: 'runtime' as const, label: t('application.componentDetail.tabs.runtime') },
-    { id: 'connectivity' as const, label: t('application.componentDetail.tabs.connectivity') },
-    { id: 'mounts' as const, label: t('application.componentDetail.tabs.mounts') },
-    { id: 'advanced' as const, label: t('application.componentDetail.tabs.advanced') },
+  const tabItems = computed(() => [
+    { value: 'runtime', label: t('application.componentDetail.tabs.runtime') },
+    { value: 'connectivity', label: t('application.componentDetail.tabs.connectivity') },
+    { value: 'mounts', label: t('application.componentDetail.tabs.mounts') },
+    { value: 'advanced', label: t('application.componentDetail.tabs.advanced') },
   ]);
 
   const dependencyNames = computed(() =>

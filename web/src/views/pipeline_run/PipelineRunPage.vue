@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('pipelineRun.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('pipelineRun.toolbar')">
       <div class="app-toolbar-row">
         <RepositorySelect
           :model-value="repositoryId"
@@ -17,7 +17,7 @@
           @search="handleSearch"
         />
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
       <p v-else-if="loadStatus === 'error'" class="py-16 text-center text-sm text-destructive">
@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';

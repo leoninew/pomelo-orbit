@@ -130,7 +130,10 @@ describe('HTTP error contract', () => {
     expect(caught).toBe(canceled);
     expect(isAbortError(caught)).toBe(true);
     expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
+    expect(isAbortError({ name: 'AbortError' })).toBe(true);
+    expect(isAbortError({ name: 'CanceledError' })).toBe(true);
     expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
+    expect(isAbortError({ code: 'request_aborted' })).toBe(true);
     expect(isAbortError(new Error('other'))).toBe(false);
     expect(handleUnauthorized).not.toHaveBeenCalled();
   });

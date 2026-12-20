@@ -20,6 +20,14 @@ import (
 )
 
 func Open(cfg config.DatabaseConfig) (*sql.DB, error) {
+	return open(cfg, false)
+}
+
+func OpenForMigrations(cfg config.DatabaseConfig) (*sql.DB, error) {
+	return open(cfg, true)
+}
+
+func open(cfg config.DatabaseConfig, forMigrations bool) (*sql.DB, error) {
 	parsed, err := cfg.ParseUrl()
 	if err != nil {
 		return nil, err
@@ -28,7 +36,7 @@ func Open(cfg config.DatabaseConfig) (*sql.DB, error) {
 	case config.DatabaseDriverSQLite:
 		return openSQLite(parsed)
 	case config.DatabaseDriverMySQL:
-		return openMySQL(parsed)
+		return openMySQL(parsed, forMigrations)
 	case config.DatabaseDriverPostgres:
 		return openPostgres(parsed.String())
 	default:
@@ -73,8 +81,8 @@ func configureSQLite(database *sql.DB) error {
 	return nil
 }
 
-func openMySQL(parsed *url.URL) (*sql.DB, error) {
-	dsn, err := mysqlDsn(parsed)
+func openMySQL(parsed *url.URL, multiStatements bool) (*sql.DB, error) {
+	dsn, err := mysqlDsn(parsed, multiStatements)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +95,15 @@ func openMySQL(parsed *url.URL) (*sql.DB, error) {
 		return nil, fmt.Errorf("create mysql connector: %w", err)
 	}
 	database := sql.OpenDB(mysqlModeConnector{Connector: connector})
-	database.SetMaxOpenConns(20)
-	database.SetMaxIdleConns(5)
-	database.SetConnMaxLifetime(30 * time.Minute)
+	if multiStatements {
+		database.SetMaxOpenConns(2)
+		database.SetMaxIdleConns(1)
+		database.SetConnMaxLifetime(5 * time.Minute)
+	} else {
+		database.SetMaxOpenConns(20)
+		database.SetMaxIdleConns(5)
+		database.SetConnMaxLifetime(30 * time.Minute)
+	}
 	if err := database.Ping(); err != nil {
 		_ = database.Close()
 		return nil, fmt.Errorf("ping mysql database: %w", err)
@@ -140,7 +154,7 @@ func (c mysqlModeConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	return connection, nil
 }
 
-func mysqlDsn(parsed *url.URL) (string, error) {
+func mysqlDsn(parsed *url.URL, multiStatements bool) (string, error) {
 	connection := gomysql.NewConfig()
 	if parsed.User != nil {
 		connection.User = parsed.User.Username()
@@ -161,7 +175,8 @@ func mysqlDsn(parsed *url.URL) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse mysql dsn: %w", err)
 	}
-	cfg.MultiStatements = true
+	cfg.ParseTime = true
+	cfg.MultiStatements = multiStatements
 	// A no-op UPDATE is used to lock a pipeline, so rows affected must mean matched rows.
 	cfg.ClientFoundRows = true
 	return cfg.FormatDSN(), nil

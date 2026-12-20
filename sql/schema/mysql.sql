@@ -469,7 +469,6 @@ CREATE TABLE IF NOT EXISTS version_component_mount (
     source_is_host_path BIGINT NOT NULL DEFAULT 0 CHECK (source_is_host_path IN (0, 1)),
     shared BIGINT NOT NULL DEFAULT 0 CHECK (shared IN (0, 1)),
     content TEXT,
-    content_masked BIGINT NOT NULL DEFAULT 0 CHECK (content_masked IN (0, 1)),
     mode TEXT NOT NULL DEFAULT '',
     ignore_if_exists BIGINT NOT NULL DEFAULT 0 CHECK (ignore_if_exists IN (0, 1)),
     position BIGINT NOT NULL CHECK (position >= 0),
@@ -606,7 +605,7 @@ CREATE TABLE IF NOT EXISTS service_component (
     container_user TEXT,
     group_add_json TEXT,
     pull_policy TEXT CHECK (pull_policy IS NULL OR pull_policy IN ('always', 'missing', 'never')),
-    restart_policy TEXT CHECK (restart_policy IS NULL OR restart_policy IN ('no', 'unless-stopped')),
+    restart_policy TEXT CHECK (restart_policy IS NULL OR restart_policy IN ('no', 'on-failure', 'always', 'unless-stopped')),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active')),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -633,7 +632,7 @@ CREATE TABLE IF NOT EXISTS service_component_env (
 CREATE TABLE IF NOT EXISTS service_component_mount (
     id TEXT PRIMARY KEY,
     service_component_id TEXT NOT NULL,
-    target TEXT NOT NULL,
+    target VARCHAR(512) NOT NULL,
     source TEXT,
     source_is_host_path BIGINT,
     content TEXT,
@@ -641,6 +640,7 @@ CREATE TABLE IF NOT EXISTS service_component_mount (
     ignore_if_exists BIGINT,
     read_only BIGINT,
     state TEXT NOT NULL CHECK (state IN ('override', 'deleted')),
+    UNIQUE (service_component_id, target),
     FOREIGN KEY (service_component_id) REFERENCES service_component(id) ON DELETE CASCADE
 );
 
@@ -686,7 +686,6 @@ CREATE TABLE IF NOT EXISTS deployment (
     application_name TEXT NOT NULL,
     operation_type TEXT NOT NULL,
     trigger_type TEXT NOT NULL,
-    env_file TEXT,
     status TEXT NOT NULL,
     started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at DATETIME,
@@ -736,7 +735,8 @@ CREATE TABLE IF NOT EXISTS route (
     project_id TEXT REFERENCES project(id),
     synced_config_hash VARCHAR(64) NOT NULL DEFAULT '',
     synced_at DATETIME NULL,
-    strip_prefix BOOLEAN NOT NULL DEFAULT 0
+    strip_prefix BOOLEAN NOT NULL DEFAULT 0,
+    revision BIGINT NOT NULL DEFAULT 1 CHECK (revision >= 1)
 );
 
 CREATE TABLE IF NOT EXISTS deployment_dialogue_conversation (

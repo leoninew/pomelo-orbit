@@ -13,6 +13,19 @@ func OpenDatabase(cfg config.Config) (*sql.DB, error) {
 	return db.Open(cfg.Database)
 }
 
+func OpenMigrationDatabase(cfg config.Config) (*sql.DB, error) {
+	return db.OpenForMigrations(cfg.Database)
+}
+
+func runStartupMigrations(cfg config.Config, logger *slog.Logger) error {
+	migrationDB, err := OpenMigrationDatabase(cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = migrationDB.Close() }()
+	return RunMigrations(migrationDB, cfg.Database.Driver(), logger)
+}
+
 func RunMigrations(database *sql.DB, driver string, logger *slog.Logger) error {
 	before, err := MigrationVersion(database, driver)
 	if err != nil {

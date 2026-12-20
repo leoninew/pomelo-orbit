@@ -1202,21 +1202,7 @@ WHERE component_id IN (/*SLICE:component_ids*/?)
 ORDER BY component_id, position
 `
 
-type VersionComponentMountsByComponentsRow struct {
-	ComponentId      string         `db:"component_id"`
-	SourceType       string         `db:"source_type"`
-	Source           string         `db:"source"`
-	Target           string         `db:"target"`
-	ReadOnly         int64          `db:"read_only"`
-	SourceIsHostPath int64          `db:"source_is_host_path"`
-	Shared           int64          `db:"shared"`
-	Content          sql.NullString `db:"content"`
-	Mode             string         `db:"mode"`
-	IgnoreIfExists   int64          `db:"ignore_if_exists"`
-	Position         int64          `db:"position"`
-}
-
-func (q *Queries) VersionComponentMountsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentMountsByComponentsRow, error) {
+func (q *Queries) VersionComponentMountsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentMount, error) {
 	query := versionComponentMountsByComponents
 	var queryParams []interface{}
 	if len(componentIds) > 0 {
@@ -1232,9 +1218,9 @@ func (q *Queries) VersionComponentMountsByComponents(ctx context.Context, compon
 		return nil, err
 	}
 	defer rows.Close()
-	var items []VersionComponentMountsByComponentsRow
+	var items []VersionComponentMount
 	for rows.Next() {
-		var i VersionComponentMountsByComponentsRow
+		var i VersionComponentMount
 		if err := rows.Scan(
 			&i.ComponentId,
 			&i.SourceType,

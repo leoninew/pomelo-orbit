@@ -59,7 +59,7 @@ type Querier interface {
 	VersionComponentEndpointsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentEndpoint, error)
 	VersionComponentEnvByComponents(ctx context.Context, componentIds []string) ([]VersionComponentEnv, error)
 	VersionComponentHealthchecksByComponents(ctx context.Context, componentIds []string) ([]VersionComponentHealthcheck, error)
-	VersionComponentMountsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentMountsByComponentsRow, error)
+	VersionComponentMountsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentMount, error)
 	VersionComponentResourcesByComponents(ctx context.Context, componentIds []string) ([]VersionComponentResource, error)
 	VersionComponentTmpfsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentTmpf, error)
 	VersionComponentUlimitsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentUlimit, error)

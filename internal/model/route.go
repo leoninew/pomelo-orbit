@@ -58,6 +58,7 @@ type Route struct {
 	CertType              string     `db:"cert_type"`
 	AcmeChallenge         string     `db:"acme_challenge"`
 	SyncedConfigHash      string     `db:"synced_config_hash"`
+	Revision              int64      `db:"revision"`
 	SyncedAt              *time.Time `db:"synced_at"`
 	GatewayApplicationId  string     `db:"-"`
 	HTTP01Available       bool       `db:"-"`

@@ -58,26 +58,41 @@ func TestMySQLModeConnectorConfiguresSession(t *testing.T) {
 }
 
 func TestMySQLDsnCountsMatchedRows(t *testing.T) {
-	parsed, err := url.Parse("mysql://user:p%40ss%3Aword@localhost/orbit?parseTime=true&loc=Asia%2FShanghai&timeout=5s")
+	parsed, err := url.Parse("mysql://user:p%40ss%3Aword@localhost/orbit?multiStatements=true&loc=Asia%2FShanghai&timeout=5s")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dsn, err := mysqlDsn(parsed)
+	runtimeDsn, err := mysqlDsn(parsed, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := gomysql.ParseDSN(dsn)
+	runtimeCfg, err := gomysql.ParseDSN(runtimeDsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.ClientFoundRows || !cfg.MultiStatements {
-		t.Fatal("expected matched-row semantics and multi-statement migrations")
+	if !runtimeCfg.ParseTime || !runtimeCfg.ClientFoundRows || runtimeCfg.MultiStatements {
+		t.Fatalf("unexpected runtime MySQL DSN flags: parseTime=%v clientFoundRows=%v multiStatements=%v", runtimeCfg.ParseTime, runtimeCfg.ClientFoundRows, runtimeCfg.MultiStatements)
 	}
-	if cfg.User != "user" || cfg.Passwd != "p@ss:word" || cfg.Addr != "localhost:3306" || cfg.DBName != "orbit" {
+	if runtimeCfg.User != "user" || runtimeCfg.Passwd != "p@ss:word" || runtimeCfg.Addr != "localhost:3306" || runtimeCfg.DBName != "orbit" {
 		t.Fatal("MySQL URL connection fields were not preserved")
 	}
-	if !cfg.ParseTime || cfg.Loc.String() != "Asia/Shanghai" || cfg.Timeout.String() != "5s" {
+	if runtimeCfg.Loc.String() != "Asia/Shanghai" || runtimeCfg.Timeout.String() != "5s" {
 		t.Fatal("MySQL URL options were not preserved")
+	}
+
+	migrationDsn, err := mysqlDsn(parsed, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrationCfg, err := gomysql.ParseDSN(migrationDsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !migrationCfg.ParseTime || !migrationCfg.ClientFoundRows || !migrationCfg.MultiStatements {
+		t.Fatalf("unexpected migration MySQL DSN flags: parseTime=%v clientFoundRows=%v multiStatements=%v", migrationCfg.ParseTime, migrationCfg.ClientFoundRows, migrationCfg.MultiStatements)
+	}
+	if migrationCfg.Loc.String() != "Asia/Shanghai" || migrationCfg.Timeout.String() != "5s" {
+		t.Fatal("MySQL URL options were not preserved for migrations")
 	}
 }
 

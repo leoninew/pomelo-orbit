@@ -230,9 +230,12 @@ func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if loaded.Revision != 1 {
+		t.Fatalf("initial Revision = %d, want 1", loaded.Revision)
+	}
 
 	syncedAt := time.Now().UTC().Truncate(time.Second)
-	ok, err := store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt, "hash-1", syncedAt)
+	ok, err := store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.Revision, "hash-1", syncedAt)
 	if err != nil || !ok {
 		t.Fatalf("UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
 	}
@@ -240,25 +243,49 @@ func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterBaseline.SyncedConfigHash != "hash-1" || afterBaseline.SyncedAt == nil || !afterBaseline.UpdatedAt.Equal(loaded.UpdatedAt) {
+	if afterBaseline.SyncedConfigHash != "hash-1" || afterBaseline.SyncedAt == nil || afterBaseline.Revision != 1 || !afterBaseline.UpdatedAt.Equal(loaded.UpdatedAt) {
 		t.Fatalf("afterBaseline = %+v", afterBaseline)
 	}
 
-	// Stale expectedUpdatedAt must not overwrite baseline.
-	ok, err = store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt.Add(-time.Minute), "hash-stale", syncedAt)
+	// Stale expectedRevision must not overwrite baseline.
+	ok, err = store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.Revision+1, "hash-stale", syncedAt)
 	if err != nil || ok {
 		t.Fatalf("stale UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
 	}
 
-	// UpdateRouteIfUnchanged rejects domain mismatch and accepts matching domain + updated_at.
+	// UpdateRouteIfUnchanged rejects domain mismatch and stale revision, accepts match and increments revision to 2.
 	candidate := afterBaseline
 	candidate.Domain = "new.example.test"
-	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "wrong.example.test", afterBaseline.UpdatedAt)
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "wrong.example.test", afterBaseline.Revision)
 	if err != nil || ok {
 		t.Fatalf("mismatched domain UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
 	}
-	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.UpdatedAt)
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.Revision+1)
+	if err != nil || ok {
+		t.Fatalf("stale revision UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
+	}
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.Revision)
 	if err != nil || !ok {
 		t.Fatalf("matching UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
+	}
+	afterCAS, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterCAS.Revision != 2 || afterCAS.Domain != "new.example.test" {
+		t.Fatalf("afterCAS = %+v, want revision=2 domain=new.example.test", afterCAS)
+	}
+
+	// UpdateRoute increments revision to 3.
+	afterCAS.PathPrefix = "/v2"
+	if err := store.UpdateRoute(ctx, "proj-1", afterCAS); err != nil {
+		t.Fatalf("UpdateRoute error = %v", err)
+	}
+	afterUpdate, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterUpdate.Revision != 3 || afterUpdate.PathPrefix != "/v2" {
+		t.Fatalf("afterUpdate = %+v, want revision=3 path_prefix=/v2", afterUpdate)
 	}
 }

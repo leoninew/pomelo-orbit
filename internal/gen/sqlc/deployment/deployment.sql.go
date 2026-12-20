@@ -388,7 +388,7 @@ func (q *Queries) DeleteDeployment(ctx context.Context, arg DeleteDeploymentPara
 }
 
 const deploymentById = `-- name: DeploymentById :one
-SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.id = ?
   AND d.project_id = ?
@@ -409,7 +409,6 @@ func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) 
 		&i.ApplicationName,
 		&i.OperationType,
 		&i.TriggerType,
-		&i.EnvFile,
 		&i.Status,
 		&i.StartedAt,
 		&i.FinishedAt,
@@ -540,7 +539,7 @@ func (q *Queries) LatestSuccessfulDeploymentPlanHashesByServices(ctx context.Con
 }
 
 const listDeployments = `-- name: ListDeployments :many
-SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.project_id = ?
   AND (
@@ -602,7 +601,6 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 			&i.ApplicationName,
 			&i.OperationType,
 			&i.TriggerType,
-			&i.EnvFile,
 			&i.Status,
 			&i.StartedAt,
 			&i.FinishedAt,

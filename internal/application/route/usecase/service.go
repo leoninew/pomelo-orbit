@@ -375,7 +375,7 @@ func (s Service) UpdateRoute(ctx context.Context, userId, projectId, routeId str
 		if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 			return model.RouteView{}, err
 		}
-		saved, err := s.route.UpdateRouteIfUnchanged(ctx, projectId, route, original.Domain, original.UpdatedAt)
+		saved, err := s.route.UpdateRouteIfUnchanged(ctx, projectId, route, original.Domain, original.Revision)
 		if err != nil {
 			return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route", err)
 		}
@@ -790,6 +790,7 @@ func cloneRouteDefinition(input model.Route) model.Route {
 	copy.CertPEM = cloneString(input.CertPEM)
 	copy.CertKey = cloneString(input.CertKey)
 	copy.SyncedConfigHash = ""
+	copy.Revision = 0
 	copy.SyncedAt = nil
 	return copy
 }

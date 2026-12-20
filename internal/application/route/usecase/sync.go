@@ -112,7 +112,7 @@ func (s Service) ConfirmRouteSync(ctx context.Context, userId string, projectId 
 		err = publishErr
 	}
 	if err == nil && !plan.deleted {
-		if _, baseErr := s.route.UpdateRouteSyncBaseline(ctx, projectId, plan.route.Id, plan.route.UpdatedAt, model.RouteConfigHash(plan.route), time.Now().UTC()); baseErr != nil {
+		if _, baseErr := s.route.UpdateRouteSyncBaseline(ctx, projectId, plan.route.Id, plan.route.Revision, model.RouteConfigHash(plan.route), time.Now().UTC()); baseErr != nil {
 			err = apperror.Wrap(apperror.KindInternal, "Failed to update route sync baseline", baseErr)
 		}
 	}

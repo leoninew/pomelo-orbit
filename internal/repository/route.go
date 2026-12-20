@@ -17,7 +17,7 @@ type RouteStore interface {
 	RouteByProjectAndDomain(ctx context.Context, projectId string, domain string) (model.Route, error)
 	CreateRoute(ctx context.Context, route model.Route) error
 	UpdateRoute(ctx context.Context, projectId string, route model.Route) error
-	UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error)
-	UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedUpdatedAt time.Time, syncedConfigHash string, syncedAt time.Time) (bool, error)
+	UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedRevision int64) (bool, error)
+	UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedRevision int64, syncedConfigHash string, syncedAt time.Time) (bool, error)
 	DeleteRoute(ctx context.Context, projectId, id string) error
 }

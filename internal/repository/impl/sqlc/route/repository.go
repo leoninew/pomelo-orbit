@@ -154,15 +154,15 @@ func (r Repository) UpdateRoute(ctx context.Context, projectId string, route mod
 	return nil
 }
 
-func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error) {
+func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedRevision int64) (bool, error) {
 	rows, err := r.q(ctx).UpdateRouteIfUnchanged(ctx, routesqlc.UpdateRouteIfUnchangedParams{
 		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl,
 		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
 		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
-		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
-		ExpectedDomain:    expectedDomain,
-		ExpectedUpdatedAt: expectedUpdatedAt,
+		ProjectId:        sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedDomain:   expectedDomain,
+		ExpectedRevision: expectedRevision,
 	})
 	if err != nil {
 		return false, fmt.Errorf("update route %s: %w", route.Id, err)
@@ -170,13 +170,13 @@ func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string
 	return rows == 1, nil
 }
 
-func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedUpdatedAt time.Time, syncedConfigHash string, syncedAt time.Time) (bool, error) {
+func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedRevision int64, syncedConfigHash string, syncedAt time.Time) (bool, error) {
 	rows, err := r.q(ctx).UpdateRouteSyncBaseline(ctx, routesqlc.UpdateRouteSyncBaselineParams{
-		SyncedConfigHash:  syncedConfigHash,
-		SyncedAt:          sql.NullTime{Time: syncedAt.UTC(), Valid: true},
-		Id:                routeId,
-		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
-		ExpectedUpdatedAt: expectedUpdatedAt,
+		SyncedConfigHash: syncedConfigHash,
+		SyncedAt:         sql.NullTime{Time: syncedAt.UTC(), Valid: true},
+		Id:               routeId,
+		ProjectId:        sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedRevision: expectedRevision,
 	})
 	if err != nil {
 		return false, fmt.Errorf("update route sync baseline %s: %w", routeId, err)
@@ -213,6 +213,7 @@ func routeFromModel(row routesqlc.Route) model.Route {
 		CertType:              row.CertType,
 		AcmeChallenge:         row.AcmeChallenge,
 		SyncedConfigHash:      row.SyncedConfigHash,
+		Revision:              row.Revision,
 		SyncedAt:              dbmodel.TimePtr(row.SyncedAt),
 		CreatedAt:             row.CreatedAt,
 		UpdatedAt:             row.UpdatedAt,

@@ -58,7 +58,6 @@ type Deployment struct {
 	ApplicationName           string         `db:"application_name"`
 	OperationType             string         `db:"operation_type"`
 	TriggerType               string         `db:"trigger_type"`
-	EnvFile                   sql.NullString `db:"env_file"`
 	Status                    string         `db:"status"`
 	StartedAt                 time.Time      `db:"started_at"`
 	FinishedAt                sql.NullTime   `db:"finished_at"`
@@ -468,6 +467,7 @@ type Route struct {
 	SyncedConfigHash      string         `db:"synced_config_hash"`
 	SyncedAt              sql.NullTime   `db:"synced_at"`
 	StripPrefix           bool           `db:"strip_prefix"`
+	Revision              int64          `db:"revision"`
 }
 
 type Service struct {
@@ -657,7 +657,6 @@ type VersionComponentMount struct {
 	SourceIsHostPath int64          `db:"source_is_host_path"`
 	Shared           int64          `db:"shared"`
 	Content          sql.NullString `db:"content"`
-	ContentMasked    int64          `db:"content_masked"`
 	Mode             string         `db:"mode"`
 	IgnoreIfExists   int64          `db:"ignore_if_exists"`
 	Position         int64          `db:"position"`

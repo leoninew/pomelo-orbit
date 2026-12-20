@@ -216,7 +216,7 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
@@ -229,7 +229,7 @@
   const projectStore = useProjectStore();
   const artifactId = computed(() => String(route.params.id ?? ''));
   const artifact = ref<ArtifactResp>();
-  const { loading, execute } = useStatusAsync();
+  const { loading, execute } = useAbortableRequest();
   let requestId = 0;
 
   const hasVersionLineage = computed(

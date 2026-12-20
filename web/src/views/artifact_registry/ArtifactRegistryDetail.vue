@@ -254,7 +254,7 @@
   import { projectPath } from '@/router/projectScope';
   import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
-  import { isAbortError } from './artifactRegistryForm';
+  import { isAbortError } from '@/utils/request';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();

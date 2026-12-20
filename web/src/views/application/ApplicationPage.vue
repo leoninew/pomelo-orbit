@@ -184,7 +184,7 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import type { AsyncStatus } from '@/composables/useStatusAsync';
+  import type { AsyncStatus } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type {
     ApplicationCreateReq,

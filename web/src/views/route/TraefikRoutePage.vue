@@ -124,7 +124,7 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import type { TraefikRouterResp } from '@/gen/proto/orbit/v1/route/traefik';
   import { useProjectStore } from '@/stores/project';
   import AppToolbar from '@/components/ui/AppToolbar.vue';
@@ -132,7 +132,7 @@
   const { t } = useI18n();
   const currentRoute = useRoute();
   const projectStore = useProjectStore();
-  const { status, error, execute } = useStatusAsync();
+  const { status, error, execute } = useAbortableRequest();
   const routes = ref<TraefikRouterResp[]>([]);
   const searchText = ref('');
   const appliedSearch = ref('');
@@ -164,7 +164,7 @@
         }
       });
     } catch {
-      // The page renders the error state from useStatusAsync.
+      // The page renders the error state from useAbortableRequest.
     }
   }
 

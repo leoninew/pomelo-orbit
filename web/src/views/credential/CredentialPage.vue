@@ -184,12 +184,12 @@
   import CredentialFormDialog, {
     type CredentialFormSubmitPayload,
   } from './components/CredentialFormDialog.vue';
+  import { isAbortError } from '@/utils/request';
   import CredentialImportDialog from './components/CredentialImportDialog.vue';
   import {
     credentialSubtypeLabel,
     credentialTypeLabel,
     getCredentialTypeOptions,
-    isAbortError,
     parseCredentialImportJson,
     type CredentialType,
   } from './credentialForm';

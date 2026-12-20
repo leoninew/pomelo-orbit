@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   emptyPasswordChangeInput,
   hasPasswordChangeErrors,
-  isAbortError,
   PASSWORD_MAX_LENGTH,
   validatePasswordChangeForm,
 } from './passwordChangeForm';
@@ -55,12 +54,5 @@ describe('passwordChangeForm', () => {
       confirm_password: 'abcd',
     });
     expect(mismatched.confirm_password).toBe('settings.passwordDialog.passwordMismatch');
-  });
-
-  it('detects AbortError and canceled axios errors', () => {
-    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
-    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
-    expect(isAbortError({ code: 'request_aborted' })).toBe(true);
-    expect(isAbortError(new Error('network'))).toBe(false);
   });
 });

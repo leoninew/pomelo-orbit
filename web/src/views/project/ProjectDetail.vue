@@ -148,7 +148,7 @@
   import AppBadge from '@/components/ui/AppBadge.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
@@ -165,7 +165,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let projectRequestSeq = 0;

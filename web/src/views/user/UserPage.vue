@@ -180,20 +180,21 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { UserListResp, UserResp } from '@/gen/proto/orbit/v1/user/user';
   import { useAuthStore } from '@/stores/auth';
   import UserConfirmDialog from './components/UserConfirmDialog.vue';
   import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
-  import { isAbortError, userStatusLabelKey } from './userForm';
+  import { isAbortError } from '@/utils/request';
+  import { userStatusLabelKey } from './userForm';
 
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchSeq = 0;

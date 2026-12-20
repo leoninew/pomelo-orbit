@@ -112,8 +112,8 @@
     ArtifactRegistryCreateReq,
     ArtifactRegistryResp,
   } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
+  import { isAbortError } from '@/utils/request';
   import {
-    isAbortError,
     validateArtifactRegistryForm,
     type ArtifactRegistryFormErrors,
   } from './artifactRegistryForm';

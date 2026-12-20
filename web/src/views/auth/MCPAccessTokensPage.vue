@@ -156,7 +156,7 @@
   import SelectControl, { type SelectOption } from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
   import type { MCPAccessTokenResp } from '@/gen/proto/orbit/v1/auth/auth';
-  import { isAbortError } from './authErrors';
+  import { isAbortError } from '@/utils/request';
   import MCPAccessTokenValue from './components/MCPAccessTokenValue.vue';
 
   const { t } = useI18n();

@@ -278,7 +278,7 @@
   import AppTooltip from '@/components/ui/AppTooltip.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type {
     EnvironmentAccessCreateReq,
@@ -298,8 +298,8 @@
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOperation } = useStatusAsync();
+  const { loading, execute, abort } = useAbortableRequest();
+  const { loading: operating, execute: executeOperation } = useAbortableRequest();
 
   const environment = ref<EnvironmentResp>();
   const loadError = ref('');
@@ -325,7 +325,6 @@
   const showTerminal = ref(false);
 
   let active = true;
-  let fetchAbort: AbortController | undefined;
   let sshCommandSeq = 0;
 
   function isCurrentProject(projectId: string): boolean {
@@ -389,18 +388,15 @@
   });
 
   async function fetchEnvironment() {
-    fetchAbort?.abort();
-    fetchAbort = undefined;
+    abort();
     resetPageTransientState();
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
       return;
     }
-    const controller = new AbortController();
-    fetchAbort = controller;
     try {
-      await execute(async () => {
-        const result = await projectEnvironmentApi.get(projectId, controller.signal);
+      await execute(async (signal) => {
+        const result = await projectEnvironmentApi.get(projectId, signal);
         if (isCurrentProject(projectId)) {
           environment.value = result;
         }
@@ -419,10 +415,6 @@
       }
       loadError.value =
         error instanceof Error ? error.message : t('project.environment.loadFailed');
-    } finally {
-      if (fetchAbort === controller) {
-        fetchAbort = undefined;
-      }
     }
   }
 
@@ -703,7 +695,6 @@
   onBeforeUnmount(() => {
     active = false;
     sshCommandSeq += 1;
-    fetchAbort?.abort();
-    fetchAbort = undefined;
+    abort();
   });
 </script>

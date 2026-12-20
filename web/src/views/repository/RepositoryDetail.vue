@@ -199,7 +199,7 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { VariableDeclarationReq, VariableResp } from '@/gen/proto/orbit/v1/common/common';
   import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
@@ -228,7 +228,7 @@
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchRequestSeq = 0;

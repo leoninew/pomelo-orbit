@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isAbortError,
   ROLE_CODE_MAX_LENGTH,
   ROLE_DESCRIPTION_MAX_LENGTH,
   ROLE_NAME_MAX_LENGTH,
@@ -61,11 +60,5 @@ describe('validateRoleForm', () => {
       name: 'roleManagement.nameTooLong',
       description: 'roleManagement.descriptionTooLong',
     });
-  });
-
-  it('detects abort errors cleanly', () => {
-    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
-    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
-    expect(isAbortError(new Error('other'))).toBe(false);
   });
 });

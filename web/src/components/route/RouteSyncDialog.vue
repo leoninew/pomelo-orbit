@@ -129,7 +129,7 @@
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTooltip from '@/components/ui/AppTooltip.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import type {
     RouteSyncPlanItemResp,
     RouteSyncPreviewResp,
@@ -159,8 +159,8 @@
   const { t, te } = useI18n();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading: previewLoading, execute: executePreview } = useStatusAsync();
-  const { loading: syncOperating, execute: executeSync } = useStatusAsync();
+  const { loading: previewLoading, execute: executePreview } = useAbortableRequest();
+  const { loading: syncOperating, execute: executeSync } = useAbortableRequest();
   const preview = ref<RouteSyncPreviewResp>();
   const previewError = ref('');
   const needsFreshPreview = ref(false);

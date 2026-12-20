@@ -263,7 +263,7 @@
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import { provideLogStreamCache } from '@/composables/useLogStream';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { MANAGED_GATEWAY_COMPONENT_NAME } from '@/constants/gateway';
   import type { GatewayResp } from '@/gen/proto/orbit/v1/gateway/gateway';
@@ -280,8 +280,8 @@
   provideLogStreamCache(() => `${projectStore.activeProjectId}:${routeId}`);
   const { t } = useI18n();
 
-  const { loading: basicInfoLoading, execute } = useStatusAsync();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: basicInfoLoading, execute } = useAbortableRequest();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   const routeData = ref<RouteResp>();
   const isEditDialogOpen = ref(false);

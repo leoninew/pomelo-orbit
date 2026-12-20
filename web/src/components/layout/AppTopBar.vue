@@ -175,7 +175,7 @@
   import AppNavigationMenu from '@/components/ui/AppNavigationMenu.vue';
   import AppToolbar from '@/components/ui/AppToolbar.vue';
   import AppToolbarButton from '@/components/ui/AppToolbarButton.vue';
-  import { isAbortError } from './passwordChangeForm';
+  import { isAbortError } from '@/utils/request';
 
   const props = defineProps<{
     currentModule: PrimaryNavigationKey | null;

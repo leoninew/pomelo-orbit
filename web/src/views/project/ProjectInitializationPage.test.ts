@@ -23,15 +23,20 @@ const { routerPush, routerReplace, routeState, toastSuccess, toastError, toastWa
 
 const reactiveRoute = reactive(routeState);
 
-vi.mock('vue-router', () => ({
-  useRoute: () => reactiveRoute,
-  useRouter: () => ({
-    push: routerPush,
-    replace: routerReplace,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRoute: () => reactiveRoute,
+    useRouter: () => ({
+      push: routerPush,
+      replace: routerReplace,
+    }),
+  };
+});
 
-vi.mock('@/utils/request', () => {
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
   class MockApiError extends Error {
     code: string;
     constructor(message: string, code = '') {
@@ -40,6 +45,7 @@ vi.mock('@/utils/request', () => {
     }
   }
   return {
+    ...actual,
     ApiError: MockApiError,
     default: { get: vi.fn(), post: vi.fn() },
     remoteRequestConfig: vi.fn((config: Record<string, unknown>) => config),

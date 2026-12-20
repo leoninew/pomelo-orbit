@@ -160,8 +160,8 @@
   import type { TurnstileConfigResp } from '@/gen/proto/orbit/v1/auth/auth';
   import { useAuthStore } from '@/stores/auth';
   import { resolveLoginRedirect } from '@/utils/login-redirect';
-  import { ApiError } from '@/utils/request';
-  import { isAbortError, isAuthStateChangedError } from './authErrors';
+  import { ApiError, isAbortError } from '@/utils/request';
+  import { isAuthStateChangedError } from './authErrors';
 
   const TURNSTILE_SCRIPT_ID = 'cloudflare-turnstile-script';
   const TURNSTILE_SCRIPT_SRC =

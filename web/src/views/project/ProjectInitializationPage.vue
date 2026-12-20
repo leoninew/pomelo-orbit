@@ -157,7 +157,7 @@
   import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import {
     defaultReadyRedirect,
@@ -178,7 +178,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOperation } = useStatusAsync();
+  const { loading: operating, execute: executeOperation } = useAbortableRequest();
 
   let active = true;
   let loadRequestSeq = 0;

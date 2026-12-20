@@ -188,12 +188,11 @@
   import { useProjectStore } from '@/stores/project';
   import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
-  import { ApiError } from '@/utils/request';
+  import { ApiError, isAbortError } from '@/utils/request';
   import DNSRecordDeleteDialog from './components/DNSRecordDeleteDialog.vue';
   import DNSRecordFormDialog, {
     type DNSRecordFormSubmitPayload,
   } from './components/DNSRecordFormDialog.vue';
-  import { isAbortError } from './dnsRecordForm';
   import { dnsZoneIdKey, resolveDNSZoneId } from './dnsZone';
 
   const { t } = useI18n();

@@ -14,15 +14,23 @@ const { routerPush, toastSuccess, toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({
-    push: routerPush,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: routerPush,
+    }),
+  };
+});
 
-vi.mock('@/utils/request', () => ({
-  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  };
+});
 
 vi.mock('reka-ui', () => ({
   ToolbarRoot: (_: unknown, { slots }: SetupContext) =>

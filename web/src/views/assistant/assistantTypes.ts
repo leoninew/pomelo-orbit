@@ -29,21 +29,6 @@ export function attachMessageIds(
   }));
 }
 
-export function isAbortError(error: unknown): boolean {
-  if (error instanceof ApiError && error.code === 'request_aborted') {
-    return true;
-  }
-  if (error instanceof DOMException && error.name === 'AbortError') {
-    return true;
-  }
-  return Boolean(
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'ERR_CANCELED'
-  );
-}
-
 export function formatAssistantError(
   error: unknown,
   t: (key: string) => string,

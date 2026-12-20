@@ -128,7 +128,8 @@
   import CredentialFormDialog, {
     type CredentialFormSubmitPayload,
   } from './components/CredentialFormDialog.vue';
-  import { credentialSubtypeLabel, credentialTypeLabel, isAbortError } from './credentialForm';
+  import { isAbortError } from '@/utils/request';
+  import { credentialSubtypeLabel, credentialTypeLabel } from './credentialForm';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();

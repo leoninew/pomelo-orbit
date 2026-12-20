@@ -240,7 +240,7 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
@@ -267,7 +267,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   onUnmounted(() => {

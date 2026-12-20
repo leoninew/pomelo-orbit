@@ -20,16 +20,24 @@ const { routerPush, routeState, toastSuccess, toastError } = vi.hoisted(() => ({
 
 const reactiveRoute = reactive(routeState);
 
-vi.mock('vue-router', () => ({
-  useRoute: () => reactiveRoute,
-  useRouter: () => ({
-    push: routerPush,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRoute: () => reactiveRoute,
+    useRouter: () => ({
+      push: routerPush,
+    }),
+  };
+});
 
-vi.mock('@/utils/request', () => ({
-  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  };
+});
 
 vi.mock('@/api/repository/repository', () => ({
   repositoryApi: {

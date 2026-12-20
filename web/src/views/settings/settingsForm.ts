@@ -11,14 +11,6 @@ export type SettingFieldErrorKey = 'integerRequired' | 'booleanRequired' | 'dura
 const INTEGER_PATTERN = /^[+-]?\d+$/;
 const GO_DURATION_PATTERN = /^[+-]?(?:0|(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))+)$/;
 
-export function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const maybeError = error as { code?: unknown; name?: unknown };
-  return maybeError.code === 'ERR_CANCELED' || maybeError.name === 'AbortError';
-}
-
 export function isRevisionConflictError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;

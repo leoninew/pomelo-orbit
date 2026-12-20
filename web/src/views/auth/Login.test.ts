@@ -22,18 +22,22 @@ const {
 
 vi.mock('/logo-128.png', () => ({ default: '/logo-128.png' }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({
-    push: mockRouterPush,
-    resolve: (path: string) => ({
-      fullPath: path,
-      matched: [{ meta: {} }],
-      name: 'Home',
-      query: {},
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: mockRouterPush,
+      resolve: (path: string) => ({
+        fullPath: path,
+        matched: [{ meta: {} }],
+        name: 'Home',
+        query: {},
+      }),
     }),
-  }),
-  useRoute: () => ({ query: {} }),
-}));
+    useRoute: () => ({ query: {} }),
+  };
+});
 
 vi.mock('@/api/auth/auth', () => ({
   authApi: {
@@ -55,18 +59,22 @@ vi.mock('@/composables/useToast', () => ({
   }),
 }));
 
-vi.mock('@/utils/request', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number,
-      public code?: string
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  },
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    ApiError: class ApiError extends Error {
+      constructor(
+        message: string,
+        public status?: number,
+        public code?: string
+      ) {
+        super(message);
+        this.name = 'ApiError';
+      }
+    },
+  };
+});
 
 vi.mock('@/components/ui/AppInput.vue', () => ({
   default: (props: Record<string, unknown>, { attrs, slots }: SetupContext) => {

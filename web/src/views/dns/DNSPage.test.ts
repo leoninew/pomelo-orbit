@@ -64,18 +64,22 @@ vi.mock('@/composables/useToast', () => ({
   }),
 }));
 
-vi.mock('@/utils/request', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number,
-      public code?: string
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  },
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    ApiError: class ApiError extends Error {
+      constructor(
+        message: string,
+        public status?: number,
+        public code?: string
+      ) {
+        super(message);
+        this.name = 'ApiError';
+      }
+    },
+  };
+});
 
 vi.mock('@/components/ui/ComboboxSelect.vue', () => ({
   default: (props: Record<string, unknown>, { attrs }: SetupContext) => {

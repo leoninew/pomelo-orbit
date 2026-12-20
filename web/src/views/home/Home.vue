@@ -188,6 +188,7 @@
   import image2 from '@/assets/images/2.png';
   import image3 from '@/assets/images/3.png';
   import image4 from '@/assets/images/4.png';
+  import { isAbortError } from '@/utils/request';
 
   type SectionStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -258,17 +259,6 @@
       },
     ];
   });
-
-  function isAbortError(error: unknown): boolean {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      return true;
-    }
-    if (!error || typeof error !== 'object') {
-      return false;
-    }
-    const code = (error as { code?: unknown }).code;
-    return code === 'ERR_CANCELED' || code === 'request_aborted';
-  }
 
   function errorMessage(error: unknown, fallback: string): string {
     return error instanceof Error && error.message ? error.message : fallback;

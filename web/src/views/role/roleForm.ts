@@ -27,14 +27,6 @@ export function runeLength(value: string): number {
   return Array.from(value).length;
 }
 
-export function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const maybeError = error as { code?: unknown; name?: unknown };
-  return maybeError.code === 'ERR_CANCELED' || maybeError.name === 'AbortError';
-}
-
 export function validateRoleForm(
   form: RoleFormState,
   t: RoleTranslateFn = (key) => key

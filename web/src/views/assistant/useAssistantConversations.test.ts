@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantApi } from '@/api/assistant/assistant';
@@ -7,7 +8,8 @@ import type {
 } from '@/gen/proto/orbit/v1/assistant/assistant';
 import { useAssistantConversations } from './useAssistantConversations';
 
-vi.mock('@/utils/request', () => {
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
   class MockApiError extends Error {
     status?: number;
     code?: string;
@@ -17,7 +19,11 @@ vi.mock('@/utils/request', () => {
       this.code = code;
     }
   }
-  return { ApiError: MockApiError, default: { get: vi.fn(), delete: vi.fn() } };
+  return {
+    ...actual,
+    ApiError: MockApiError,
+    default: { get: vi.fn(), delete: vi.fn() },
+  };
 });
 
 vi.mock('@/api/assistant/assistant', () => ({

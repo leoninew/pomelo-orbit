@@ -193,7 +193,7 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
@@ -217,7 +217,7 @@
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
   const storageStore = useStorageStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchRequestSeq = 0;

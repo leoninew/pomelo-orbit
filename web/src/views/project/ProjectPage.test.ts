@@ -20,18 +20,26 @@ const { routerPush, routerReplace, routeState, toastSuccess, toastError } = vi.h
 
 const reactiveRoute = reactive(routeState);
 
-vi.mock('vue-router', () => ({
-  useRoute: () => reactiveRoute,
-  useRouter: () => ({
-    push: routerPush,
-    replace: routerReplace,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRoute: () => reactiveRoute,
+    useRouter: () => ({
+      push: routerPush,
+      replace: routerReplace,
+    }),
+  };
+});
 
-vi.mock('@/utils/request', () => ({
-  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
-  remoteRequestConfig: vi.fn((config: Record<string, unknown>) => config),
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    remoteRequestConfig: vi.fn((config: Record<string, unknown>) => config),
+  };
+});
 
 vi.mock('reka-ui', () => ({
   ToolbarRoot: (_: unknown, { slots }: SetupContext) =>

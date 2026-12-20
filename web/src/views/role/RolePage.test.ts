@@ -26,9 +26,10 @@ const {
   deleteDialogProps: { current: {} as Record<string, unknown> },
 }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mockRouterPush }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return { ...actual, useRouter: () => ({ push: mockRouterPush }) };
+});
 
 vi.mock('@/api/role/role', () => ({
   roleApi: {

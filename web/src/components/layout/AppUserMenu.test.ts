@@ -28,11 +28,15 @@ const {
 
 vi.mock('/logo-128.png', () => ({ default: '/logo-128.png' }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({
-    replace: mockRouterReplace,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRouter: () => ({
+      replace: mockRouterReplace,
+    }),
+  };
+});
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({

@@ -219,7 +219,7 @@
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import SensitiveValue from '@/components/ui/SensitiveValue.vue';
   import { provideLogStreamCache } from '@/composables/useLogStream';
-  import type { AsyncStatus } from '@/composables/useStatusAsync';
+  import type { AsyncStatus } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { MANAGED_GATEWAY_COMPONENT_NAME } from '@/constants/gateway';
   import type { GatewayResp } from '@/gen/proto/orbit/v1/gateway/gateway';

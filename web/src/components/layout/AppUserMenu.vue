@@ -215,11 +215,11 @@
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useToast } from '@/composables/useToast';
   import runtimeConfig from '@/config';
+  import { isAbortError } from '@/utils/request';
   import {
     emptyPasswordChangeErrors,
     emptyPasswordChangeInput,
     hasPasswordChangeErrors,
-    isAbortError,
     validatePasswordChangeForm,
     type PasswordChangeField,
   } from './passwordChangeForm';

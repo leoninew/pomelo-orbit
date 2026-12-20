@@ -16,13 +16,18 @@ const { routerPush, toastSuccess, toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({
-    push: routerPush,
-  }),
-}));
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: routerPush,
+    }),
+  };
+});
 
-vi.mock('@/utils/request', () => {
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
   class MockApiError extends Error {
     code?: string;
     constructor(message: string, _status?: number, code?: string) {
@@ -30,7 +35,11 @@ vi.mock('@/utils/request', () => {
       this.code = code;
     }
   }
-  return { ApiError: MockApiError, default: { get: vi.fn(), put: vi.fn(), delete: vi.fn() } };
+  return {
+    ...actual,
+    ApiError: MockApiError,
+    default: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  };
 });
 
 vi.mock('@/api/user/user', () => ({

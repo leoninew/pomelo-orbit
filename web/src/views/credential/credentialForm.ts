@@ -42,14 +42,6 @@ export interface CredentialFormErrors {
   data: string;
 }
 
-export function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const maybeError = error as { code?: unknown; name?: unknown };
-  return maybeError.code === 'ERR_CANCELED' || maybeError.name === 'AbortError';
-}
-
 export function isCredentialType(type: string): type is CredentialType {
   return Object.prototype.hasOwnProperty.call(CREDENTIAL_TYPE_KEYS, type);
 }

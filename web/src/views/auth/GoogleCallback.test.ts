@@ -20,18 +20,22 @@ const {
   mockToastSuccess: vi.fn(),
 }));
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({
-    push: mockRouterPush,
-    replace: mockRouterReplace,
-    resolve: (path: string) => ({
-      fullPath: path,
-      matched: [{ meta: {} }],
-      name: 'Home',
-      query: {},
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>();
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: mockRouterPush,
+      replace: mockRouterReplace,
+      resolve: (path: string) => ({
+        fullPath: path,
+        matched: [{ meta: {} }],
+        name: 'Home',
+        query: {},
+      }),
     }),
-  }),
-}));
+  };
+});
 
 vi.mock('@/api/auth/auth', () => ({
   authApi: {
@@ -53,18 +57,22 @@ vi.mock('@/composables/useToast', () => ({
   }),
 }));
 
-vi.mock('@/utils/request', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      message: string,
-      public status?: number,
-      public code?: string
-    ) {
-      super(message);
-      this.name = 'ApiError';
-    }
-  },
-}));
+vi.mock('@/utils/request', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/request')>();
+  return {
+    ...actual,
+    ApiError: class ApiError extends Error {
+      constructor(
+        message: string,
+        public status?: number,
+        public code?: string
+      ) {
+        super(message);
+        this.name = 'ApiError';
+      }
+    },
+  };
+});
 
 async function flushMicrotasks() {
   await Promise.resolve();

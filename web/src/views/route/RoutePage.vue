@@ -245,7 +245,7 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
@@ -264,8 +264,8 @@
   const currentRoute = useRoute();
   const projectStore = useProjectStore();
   const storageStore = useStorageStore();
-  const { status: routeStatus, error: routeError, execute: executeRoutes } = useStatusAsync();
-  const { loading: routeOperating, execute: executeRouteOperation } = useStatusAsync();
+  const { status: routeStatus, error: routeError, execute: executeRoutes } = useAbortableRequest();
+  const { loading: routeOperating, execute: executeRouteOperation } = useAbortableRequest();
 
   const routes = ref<RouteResp[]>([]);
   const statusFilter = ref<RouteStatusFilter>('enabled');

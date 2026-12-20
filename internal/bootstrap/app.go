@@ -56,11 +56,12 @@ func (a App) RunWorker(ctx context.Context) error {
 	taskRepo := taskrepo.NewRepository(database)
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
-		WorkerId:      a.cfg.Worker.Id,
-		NodeId:        nodeId,
-		PollInterval:  a.cfg.Worker.PollInterval,
-		LeaseDuration: a.cfg.Worker.LeaseDuration,
-		Concurrency:   a.cfg.Worker.Concurrency,
+		WorkerId:          a.cfg.Worker.Id,
+		NodeId:            nodeId,
+		PollInterval:      a.cfg.Worker.PollInterval,
+		LeaseDuration:     a.cfg.Worker.LeaseDuration,
+		HeartbeatInterval: a.cfg.Worker.HeartbeatInterval,
+		Concurrency:       a.cfg.Worker.Concurrency,
 	})
 	return backgroundWorker.Run(ctx)
 }
@@ -140,11 +141,12 @@ func (a App) Serve(ctx context.Context) error {
 	}
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
-		WorkerId:      a.cfg.Worker.Id,
-		NodeId:        nodeId,
-		PollInterval:  a.cfg.Worker.PollInterval,
-		LeaseDuration: a.cfg.Worker.LeaseDuration,
-		Concurrency:   a.cfg.Worker.Concurrency,
+		WorkerId:          a.cfg.Worker.Id,
+		NodeId:            nodeId,
+		PollInterval:      a.cfg.Worker.PollInterval,
+		LeaseDuration:     a.cfg.Worker.LeaseDuration,
+		HeartbeatInterval: a.cfg.Worker.HeartbeatInterval,
+		Concurrency:       a.cfg.Worker.Concurrency,
 	})
 
 	return runHTTPServerAndWorker(ctx, a.logger, server.Addr(), httpServer, backgroundWorker)

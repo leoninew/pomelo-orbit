@@ -104,6 +104,7 @@ deployment:
 worker:
   id: default
   poll_interval: 1s
-  lease_duration: 1h5m
+  lease_duration: 30s
+  heartbeat_interval: 10s
   max_attempts: 1
   concurrency: 2

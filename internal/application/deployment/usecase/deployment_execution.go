@@ -17,20 +17,20 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func (s ExecutionService) ExecuteApplicationDeploy(ctx context.Context, projectId, applicationId, deploymentId string, forceRecreate bool) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "deploy", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationDeploy(ctx context.Context, projectId, applicationId, deploymentId string, forceRecreate bool, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "deploy", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeUp(ctx, projectId, app, deployment, forceRecreate)
 	})
 }
 
-func (s ExecutionService) ExecuteApplicationRestart(ctx context.Context, projectId, applicationId, deploymentId string) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "restart", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationRestart(ctx context.Context, projectId, applicationId, deploymentId string, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "restart", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeUp(ctx, projectId, app, deployment, false)
 	})
 }
 
-func (s ExecutionService) ExecuteApplicationStop(ctx context.Context, projectId, applicationId, deploymentId string, removeVolumes bool) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "stop", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationStop(ctx context.Context, projectId, applicationId, deploymentId string, removeVolumes bool, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "stop", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeStop(ctx, projectId, app, deployment, removeVolumes)
 	})
 }

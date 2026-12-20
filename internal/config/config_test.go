@@ -99,8 +99,8 @@ func TestLoadDefaultConfigFile(t *testing.T) {
 	if cfg.Route != (RouteConfig{GatewayLockTimeout: 30 * time.Second, StateLoadTimeout: 60 * time.Second, FilePublicationTimeout: 60 * time.Second, ApiRequestTimeout: 3 * time.Second, ReloadTimeout: 5 * time.Second, ConfigurationMatchTimeout: 10 * time.Second, RecoveryTimeout: 10 * time.Second}) {
 		t.Fatalf("unexpected route timeouts: %+v", cfg.Route)
 	}
-	if cfg.Worker.LeaseDuration != time.Hour+5*time.Minute {
-		t.Fatalf("unexpected worker lease duration: %s", cfg.Worker.LeaseDuration)
+	if cfg.Worker.LeaseDuration != 30*time.Second || cfg.Worker.HeartbeatInterval != 10*time.Second {
+		t.Fatalf("unexpected worker lease/heartbeat: lease=%s heartbeat=%s", cfg.Worker.LeaseDuration, cfg.Worker.HeartbeatInterval)
 	}
 	if cfg.Worker.MaxAttempts != 1 {
 		t.Fatalf("unexpected worker max attempts: %d", cfg.Worker.MaxAttempts)
@@ -216,8 +216,8 @@ worker:
 	if cfg.Worker.PollInterval != time.Second {
 		t.Fatalf("unexpected poll interval from defaults: %s", cfg.Worker.PollInterval)
 	}
-	if cfg.Worker.LeaseDuration != time.Hour+5*time.Minute {
-		t.Fatalf("unexpected lease duration from defaults: %s", cfg.Worker.LeaseDuration)
+	if cfg.Worker.LeaseDuration != 30*time.Second || cfg.Worker.HeartbeatInterval != 10*time.Second {
+		t.Fatalf("unexpected lease/heartbeat from defaults: lease=%s heartbeat=%s", cfg.Worker.LeaseDuration, cfg.Worker.HeartbeatInterval)
 	}
 	if cfg.PipelineRun.ExecutionTimeout != time.Hour {
 		t.Fatalf("unexpected pipeline execution timeout from defaults: %s", cfg.PipelineRun.ExecutionTimeout)
@@ -466,13 +466,19 @@ func TestLoadConfigRejectsInvalidPipelineExecutionTimeout(t *testing.T) {
 			want: "pipeline_run.execution_timeout must be positive",
 		},
 		{
-			name: "lease does not exceed timeout",
-			content: `pipeline_run:
-  execution_timeout: 1h
-worker:
-  lease_duration: 1h
+			name: "non-positive heartbeat",
+			content: `worker:
+  heartbeat_interval: 0s
 `,
-			want: "worker.lease_duration must exceed pipeline_run.execution_timeout",
+			want: "worker.heartbeat_interval must be positive",
+		},
+		{
+			name: "heartbeat not less than lease",
+			content: `worker:
+  lease_duration: 30s
+  heartbeat_interval: 30s
+`,
+			want: "worker.heartbeat_interval must be less than worker.lease_duration",
 		},
 	}
 
@@ -1025,7 +1031,8 @@ deployment:
 worker:
   id: ""
   poll_interval: 1s
-  lease_duration: 1h5m
+  lease_duration: 30s
+  heartbeat_interval: 10s
   max_attempts: 1
   concurrency: 1
 `

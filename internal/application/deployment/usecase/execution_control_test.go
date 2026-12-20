@@ -39,7 +39,7 @@ func TestDeploymentExecutionTimeoutReleasesWaitAndPreservesTerminalResult(t *tes
 		release := make(chan struct{})
 		var releaseOnce sync.Once
 		defer releaseOnce.Do(func() { close(release) })
-		err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "stop", func(ctx context.Context, _ model.Application, _ model.Deployment) error {
+		err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "stop", 1, func(ctx context.Context, _ model.Application, _ model.Deployment) error {
 			setDeploymentStage(ctx, "compose_stop")
 			<-release
 			return nil
@@ -78,7 +78,7 @@ func TestPreBeginExecutionFailureFaultsWaitingDeploymentAndReturnsError(t *testi
 				beginErr:         tc.beginErr,
 			}
 			service := NewExecutionService(store, slog.New(slog.DiscardHandler), nil, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, nil, nil)
-			err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", func(context.Context, model.Application, model.Deployment) error {
+			err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", 1, func(context.Context, model.Application, model.Deployment) error {
 				t.Fatal("body must not run when pre-begin fails")
 				return nil
 			})
@@ -112,7 +112,7 @@ func TestCancellationWaitsBrieflyForBodyBeforeReconcilingService(t *testing.T) {
 		observer := &reconcileOrderObserver{onObserve: func() { bodyExitedAtReconcile = bodyExited }}
 		service := NewExecutionService(store, slog.New(slog.DiscardHandler), staticTargetResolver{target: target}, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, observer, nil)
 
-		err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", func(ctx context.Context, _ model.Application, _ model.Deployment) error {
+		err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", 1, func(ctx context.Context, _ model.Application, _ model.Deployment) error {
 			store.setStatus(status.WorkStatusCanceled)
 			<-ctx.Done()
 			time.Sleep(10 * time.Millisecond)
@@ -126,6 +126,49 @@ func TestCancellationWaitsBrieflyForBodyBeforeReconcilingService(t *testing.T) {
 			t.Fatal("reconcileCanceledService ran before canceled body finished within grace window")
 		}
 	})
+}
+
+func TestInterruptedDeploymentSelfHealsWithoutReplayingBody(t *testing.T) {
+	store := &controlExecutionStore{
+		current:          "deployment-1",
+		deploymentStatus: status.WorkStatusRunning,
+		beginResult:      false,
+		beginOverride:    true,
+	}
+	service := NewExecutionService(store, slog.New(slog.DiscardHandler), nil, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, nil, nil)
+
+	err := service.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", 2, func(context.Context, model.Application, model.Deployment) error {
+		t.Fatal("reclaimed running deployment must not replay external body")
+		return nil
+	})
+	if err == nil || !errors.Is(err, errDeploymentInterrupted) {
+		t.Fatalf("err = %v, want errDeploymentInterrupted", err)
+	}
+	completions := store.results()
+	if len(completions) != 1 || completions[0].status != status.WorkStatusFaulted || completions[0].message != deploymentInterruptedMessage {
+		t.Fatalf("completions = %+v, want faulted with interrupted message %q", completions, deploymentInterruptedMessage)
+	}
+	if store.serviceStatus != status.ServiceStatusFaulted {
+		t.Fatalf("serviceStatus = %q, want faulted", store.serviceStatus)
+	}
+
+	// On first attempt (not a reclaim), already-running deployment is skipped cleanly.
+	skipStore := &controlExecutionStore{
+		current:          "deployment-1",
+		deploymentStatus: status.WorkStatusRunning,
+		beginResult:      false,
+		beginOverride:    true,
+	}
+	skipService := NewExecutionService(skipStore, slog.New(slog.DiscardHandler), nil, nil, nil, 5*time.Millisecond, time.Second, 200*time.Millisecond, controlTransaction{}, nil, nil, nil, nil)
+	if err := skipService.executeDeployment(context.Background(), "project-1", "app-1", "deployment-1", "deploy", 1, func(context.Context, model.Application, model.Deployment) error {
+		t.Fatal("already-running deployment must not replay body")
+		return nil
+	}); err != nil {
+		t.Fatalf("attempt=1 skipped err = %v, want nil", err)
+	}
+	if len(skipStore.results()) != 0 {
+		t.Fatalf("attempt=1 skip must not fault deployment: %+v", skipStore.results())
+	}
 }
 
 type reconcileOrderObserver struct {
@@ -148,6 +191,8 @@ type controlExecutionStore struct {
 	baseDeployment   *model.Deployment
 	appErr           error
 	beginErr         error
+	beginOverride    bool
+	beginResult      bool
 	serviceStatus    string
 	mu               sync.Mutex
 	completions      []controlCompletion
@@ -188,6 +233,9 @@ func (s *controlExecutionStore) Service(context.Context, string, string) (model.
 func (s *controlExecutionStore) BeginDeployment(context.Context, string, string) (bool, error) {
 	if s.beginErr != nil {
 		return false, s.beginErr
+	}
+	if s.beginOverride {
+		return s.beginResult, nil
 	}
 	s.setStatus(status.WorkStatusRunning)
 	return true, nil

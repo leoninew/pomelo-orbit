@@ -19,7 +19,7 @@ func NewPipelineRunDispatcher(tasks tasksvc.Service) PipelineRunDispatcher {
 }
 
 func (d PipelineRunDispatcher) DispatchPipelineRun(ctx context.Context, input pipelinerundto.PipelineRunDispatchInput) error {
-	_, err := d.tasks.EnqueueTyped(ctx, status.TaskTypePipelineRunExecute, PipelineRunExecutePayload{
+	_, err := d.tasks.EnqueueEntity(ctx, status.TaskTypePipelineRunExecute, "pipeline_run", input.PipelineRunId, PipelineRunExecutePayload{
 		PipelineRunId: input.PipelineRunId,
 		ProjectId:     input.ProjectId,
 	})
@@ -36,7 +36,7 @@ func NewDeploymentDispatcher(tasks tasksvc.Service) DeploymentDispatcher {
 }
 
 func (d DeploymentDispatcher) DispatchDeploy(ctx context.Context, input deploymentdto.DeployDispatchInput) error {
-	_, err := d.tasks.EnqueueTyped(ctx, status.TaskTypeDeploymentDeploy, DeploymentDeployPayload{
+	_, err := d.tasks.EnqueueEntity(ctx, status.TaskTypeDeploymentDeploy, "deployment", input.DeploymentId, DeploymentDeployPayload{
 		ProjectId:     input.ProjectId,
 		ApplicationId: input.ApplicationId,
 		DeploymentId:  input.DeploymentId,
@@ -46,7 +46,7 @@ func (d DeploymentDispatcher) DispatchDeploy(ctx context.Context, input deployme
 }
 
 func (d DeploymentDispatcher) DispatchRestart(ctx context.Context, input deploymentdto.RestartDispatchInput) error {
-	_, err := d.tasks.EnqueueTyped(ctx, status.TaskTypeDeploymentRestart, DeploymentRestartPayload{
+	_, err := d.tasks.EnqueueEntity(ctx, status.TaskTypeDeploymentRestart, "deployment", input.DeploymentId, DeploymentRestartPayload{
 		ProjectId:     input.ProjectId,
 		ApplicationId: input.ApplicationId,
 		DeploymentId:  input.DeploymentId,
@@ -55,7 +55,7 @@ func (d DeploymentDispatcher) DispatchRestart(ctx context.Context, input deploym
 }
 
 func (d DeploymentDispatcher) DispatchStop(ctx context.Context, input deploymentdto.StopDispatchInput) error {
-	_, err := d.tasks.EnqueueTyped(ctx, status.TaskTypeDeploymentStop, DeploymentStopPayload{
+	_, err := d.tasks.EnqueueEntity(ctx, status.TaskTypeDeploymentStop, "deployment", input.DeploymentId, DeploymentStopPayload{
 		ProjectId:     input.ProjectId,
 		ApplicationId: input.ApplicationId,
 		DeploymentId:  input.DeploymentId,

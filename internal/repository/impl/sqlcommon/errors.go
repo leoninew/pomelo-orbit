@@ -27,7 +27,7 @@ func IsUniqueViolation(err error) bool {
 	var sqliteErr *sqlite.Error
 	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 ||
 		errors.As(err, &postgresErr) && postgresErr.Code == "23505" ||
-		errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+		errors.As(err, &sqliteErr) && (sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY)
 }
 
 func IsForeignKeyViolation(err error) bool {

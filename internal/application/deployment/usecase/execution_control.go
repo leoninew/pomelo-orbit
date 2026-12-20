@@ -12,10 +12,13 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
+const deploymentInterruptedMessage = "Previous deployment execution was interrupted; deploy again"
+
 var (
-	errDeploymentSuperseded = errors.New("deployment superseded by a newer Service operation")
-	errDeploymentCanceled   = errors.New("deployment canceled")
-	errDeploymentSkipped    = errors.New("deployment no longer executable")
+	errDeploymentSuperseded  = errors.New("deployment superseded by a newer Service operation")
+	errDeploymentCanceled    = errors.New("deployment canceled")
+	errDeploymentSkipped     = errors.New("deployment no longer executable")
+	errDeploymentInterrupted = errors.New("deployment execution interrupted")
 )
 
 type deploymentBody func(context.Context, model.Application, model.Deployment) error
@@ -36,7 +39,7 @@ func (e *deploymentSupersededError) Error() string {
 
 func (*deploymentSupersededError) Unwrap() error { return errDeploymentSuperseded }
 
-func (s ExecutionService) executeDeployment(ctx context.Context, projectId, applicationId, deploymentId, operation string, body deploymentBody) error {
+func (s ExecutionService) executeDeployment(ctx context.Context, projectId, applicationId, deploymentId, operation string, attempt int, body deploymentBody) error {
 	started := time.Now()
 	if s.executionStore == nil {
 		return errors.New("deployment execution store is not configured")
@@ -72,6 +75,18 @@ func (s ExecutionService) executeDeployment(ctx context.Context, projectId, appl
 			return
 		}
 		if !begun {
+			if attempt > 1 {
+				current, loadErr := s.executionStore.Deployment(executionCtx, projectId, deploymentId)
+				if loadErr != nil {
+					done <- loadErr
+					return
+				}
+				if current.Status == status.WorkStatusRunning {
+					// A reclaimed task cannot safely replay external compose side effects.
+					done <- errDeploymentInterrupted
+					return
+				}
+			}
 			done <- errDeploymentSkipped
 			return
 		}
@@ -116,7 +131,7 @@ func (s ExecutionService) executeDeployment(ctx context.Context, projectId, appl
 			s.warnExecution(projectId, serviceId, deploymentId, "runtime_exit_unconfirmed", err, time.Since(started))
 		}
 	}
-	if executionErr != nil {
+	if executionErr != nil && !errors.Is(executionErr, errDeploymentInterrupted) {
 		executionErr = fmt.Errorf("deployment stage %s: %w", stage.Load(), executionErr)
 	}
 	cancel(executionErr)
@@ -296,6 +311,9 @@ func (s ExecutionService) finishDeployment(ctx context.Context, projectId, deplo
 	}
 	if executionErr != nil {
 		serviceState, deploymentState, message = status.ServiceStatusFaulted, status.WorkStatusFaulted, executionErr.Error()
+		if errors.Is(executionErr, errDeploymentInterrupted) {
+			message = deploymentInterruptedMessage
+		}
 	}
 	if s.transactionRunner == nil {
 		return errors.Join(executionErr, errors.New("deployment transaction runner is not configured"))

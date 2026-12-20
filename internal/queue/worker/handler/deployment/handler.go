@@ -11,9 +11,9 @@ import (
 )
 
 type ApplicationDeployer interface {
-	ExecuteApplicationDeploy(ctx context.Context, projectId string, applicationId string, deploymentId string, forceRecreate bool) error
-	ExecuteApplicationRestart(ctx context.Context, projectId string, applicationId string, deploymentId string) error
-	ExecuteApplicationStop(ctx context.Context, projectId string, applicationId string, deploymentId string, removeVolumes bool) error
+	ExecuteApplicationDeploy(ctx context.Context, projectId string, applicationId string, deploymentId string, forceRecreate bool, attempt int) error
+	ExecuteApplicationRestart(ctx context.Context, projectId string, applicationId string, deploymentId string, attempt int) error
+	ExecuteApplicationStop(ctx context.Context, projectId string, applicationId string, deploymentId string, removeVolumes bool, attempt int) error
 }
 
 type Handler struct {
@@ -44,7 +44,7 @@ func (h Handler) Handle(ctx context.Context, item tasksvc.Task) error {
 		if err != nil {
 			return err
 		}
-		return h.deployer.ExecuteApplicationDeploy(ctx, projectId, applicationId, deploymentId, payload.ForceRecreate)
+		return h.deployer.ExecuteApplicationDeploy(ctx, projectId, applicationId, deploymentId, payload.ForceRecreate, item.Attempts)
 	case "restart":
 		var payload dispatch.DeploymentRestartPayload
 		if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
@@ -54,7 +54,7 @@ func (h Handler) Handle(ctx context.Context, item tasksvc.Task) error {
 		if err != nil {
 			return err
 		}
-		return h.deployer.ExecuteApplicationRestart(ctx, projectId, applicationId, deploymentId)
+		return h.deployer.ExecuteApplicationRestart(ctx, projectId, applicationId, deploymentId, item.Attempts)
 	case "stop":
 		var payload dispatch.DeploymentStopPayload
 		if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
@@ -64,7 +64,7 @@ func (h Handler) Handle(ctx context.Context, item tasksvc.Task) error {
 		if err != nil {
 			return err
 		}
-		return h.deployer.ExecuteApplicationStop(ctx, projectId, applicationId, deploymentId, payload.RemoveVolumes)
+		return h.deployer.ExecuteApplicationStop(ctx, projectId, applicationId, deploymentId, payload.RemoveVolumes, item.Attempts)
 	default:
 		return fmt.Errorf("unsupported deployment task operation: %s", h.operation)
 	}

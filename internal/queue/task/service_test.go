@@ -21,11 +21,11 @@ type taskRepositoryStub struct {
 	lastFindId string
 }
 
-func (s *taskRepositoryStub) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error {
+func (s *taskRepositoryStub) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string, entityType string, entityId string) error {
 	if s.enqueueErr != nil {
 		return s.enqueueErr
 	}
-	s.task = Task{Id: id, TaskType: taskType, PayloadJSON: payloadJSON, MaxAttempts: maxAttempts, TargetNodeId: targetNodeId}
+	s.task = Task{Id: id, TaskType: taskType, PayloadJSON: payloadJSON, MaxAttempts: maxAttempts, TargetNodeId: targetNodeId, EntityType: entityType, EntityId: entityId}
 	return nil
 }
 
@@ -43,7 +43,7 @@ func TestCreateGeneratesULIDAndAppliesNodeIdWithoutReadback(t *testing.T) {
 	repo := &taskRepositoryStub{}
 	service := New(repo, 2, "Node-A")
 
-	task, err := service.Create(context.Background(), CreateInput{TaskType: "test"})
+	task, err := service.Create(context.Background(), CreateInput{TaskType: "test", EntityType: " deployment ", EntityId: " dep-1 "})
 	if err != nil {
 		t.Fatalf("create task: %v", err)
 	}
@@ -58,6 +58,9 @@ func TestCreateGeneratesULIDAndAppliesNodeIdWithoutReadback(t *testing.T) {
 	}
 	if task.TargetNodeId != "node-a" {
 		t.Fatalf("target_node_id = %q, want %q", task.TargetNodeId, "node-a")
+	}
+	if task.EntityType != "deployment" || task.EntityId != "dep-1" || task.AvailableAt == nil {
+		t.Fatalf("unexpected entity/available_at fields: %+v", task)
 	}
 	if task.CreatedAt.IsZero() || task.UpdatedAt.IsZero() {
 		t.Fatalf("expected UTC timestamps, got created=%v updated=%v", task.CreatedAt, task.UpdatedAt)

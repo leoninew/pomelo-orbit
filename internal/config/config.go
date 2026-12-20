@@ -149,11 +149,12 @@ type RouteConfig struct {
 }
 
 type WorkerConfig struct {
-	Id            string        `mapstructure:"id" yaml:"id"`
-	PollInterval  time.Duration `mapstructure:"poll_interval" yaml:"poll_interval"`
-	LeaseDuration time.Duration `mapstructure:"lease_duration" yaml:"lease_duration"`
-	MaxAttempts   int           `mapstructure:"max_attempts" yaml:"max_attempts"`
-	Concurrency   int           `mapstructure:"concurrency" yaml:"concurrency"`
+	Id                string        `mapstructure:"id" yaml:"id"`
+	PollInterval      time.Duration `mapstructure:"poll_interval" yaml:"poll_interval"`
+	LeaseDuration     time.Duration `mapstructure:"lease_duration" yaml:"lease_duration"`
+	HeartbeatInterval time.Duration `mapstructure:"heartbeat_interval" yaml:"heartbeat_interval"`
+	MaxAttempts       int           `mapstructure:"max_attempts" yaml:"max_attempts"`
+	Concurrency       int           `mapstructure:"concurrency" yaml:"concurrency"`
 }
 
 type PipelineRunConfig struct {
@@ -335,6 +336,12 @@ func (c Config) Validate() error {
 	if c.Worker.LeaseDuration <= 0 {
 		return errors.New("worker.lease_duration must be positive")
 	}
+	if c.Worker.HeartbeatInterval <= 0 {
+		return errors.New("worker.heartbeat_interval must be positive")
+	}
+	if c.Worker.HeartbeatInterval >= c.Worker.LeaseDuration {
+		return errors.New("worker.heartbeat_interval must be less than worker.lease_duration")
+	}
 	if c.PipelineRun.ExecutionTimeout <= 0 {
 		return errors.New("pipeline_run.execution_timeout must be positive")
 	}
@@ -352,12 +359,6 @@ func (c Config) Validate() error {
 	}
 	if err := validateOrbitConfig(c.Orbit); err != nil {
 		return err
-	}
-	if c.Worker.LeaseDuration <= c.PipelineRun.ExecutionTimeout {
-		return errors.New("worker.lease_duration must exceed pipeline_run.execution_timeout")
-	}
-	if c.Worker.LeaseDuration <= c.Deployment.ExecutionTimeout {
-		return errors.New("worker.lease_duration must exceed deployment.execution_timeout")
 	}
 	if c.Worker.MaxAttempts < 1 {
 		return errors.New("worker.max_attempts must be at least 1")

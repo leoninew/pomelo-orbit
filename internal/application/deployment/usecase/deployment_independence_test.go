@@ -81,7 +81,7 @@ func TestStopUsesSavedVolumeOptionAndServiceScope(t *testing.T) {
 			if err := setDeploymentOptions(&store.deployment, options); err != nil {
 				t.Fatal(err)
 			}
-			if err := service.ExecuteApplicationStop(context.Background(), "project-1", store.application.Id, store.deployment.Id, false); err != nil {
+			if err := service.ExecuteApplicationStop(context.Background(), "project-1", store.application.Id, store.deployment.Id, false, 1); err != nil {
 				t.Fatal(err)
 			}
 			if !runtime.stopped || runtime.removeVolumes != removeVolumes || runtime.scope.Project != store.service.Code || runtime.scope.Location.Directory != store.service.DeploymentDirectory {
@@ -100,9 +100,9 @@ func executeIndependentDeployment(service ExecutionService, operation string) er
 		return err
 	}
 	if operation == "restart" {
-		return service.ExecuteApplicationRestart(context.Background(), "project-1", "app-1", deployment.Id)
+		return service.ExecuteApplicationRestart(context.Background(), "project-1", "app-1", deployment.Id, 1)
 	}
-	return service.ExecuteApplicationDeploy(context.Background(), "project-1", "app-1", deployment.Id, false)
+	return service.ExecuteApplicationDeploy(context.Background(), "project-1", "app-1", deployment.Id, false, 1)
 }
 
 func independentDeploymentTestService(t *testing.T, gateway bool) (ExecutionService, *independentDeploymentStore, *gatewayDeploymentRuntimeFake, *gatewayReadinessFake) {

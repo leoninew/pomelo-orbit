@@ -154,7 +154,7 @@ func TestLifecycleOperationsUseHistoricalDirectoriesWithCurrentTarget(t *testing
 					t.Fatalf("deployment=%+v service=%+v", store.deployment, store.service)
 				}
 				if operation == "stop" {
-					err = executor.ExecuteApplicationStop(context.Background(), "project-1", "app-1", store.deployment.Id, false)
+					err = executor.ExecuteApplicationStop(context.Background(), "project-1", "app-1", store.deployment.Id, false, 1)
 				} else {
 					err = executeIndependentDeployment(executor, operation)
 				}

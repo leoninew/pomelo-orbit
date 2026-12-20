@@ -40,12 +40,3 @@ export interface DeploymentPaginatedResp {
   per_page: number;
   pages: number;
 }
-
-export interface ApplicationDeployTaskReq {
-}
-
-export interface ApplicationRestartTaskReq {
-}
-
-export interface ApplicationStopTaskReq {
-}

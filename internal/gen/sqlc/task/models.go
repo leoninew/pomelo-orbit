@@ -10,18 +10,23 @@ import (
 )
 
 type BackgroundTask struct {
-	Id           string         `db:"id"`
-	TaskType     string         `db:"task_type"`
-	PayloadJson  string         `db:"payload_json"`
-	Status       string         `db:"status"`
-	Attempts     int64          `db:"attempts"`
-	MaxAttempts  int64          `db:"max_attempts"`
-	TargetNodeId string         `db:"target_node_id"`
-	LockedBy     sql.NullString `db:"locked_by"`
-	LockedAt     sql.NullTime   `db:"locked_at"`
-	StartedAt    sql.NullTime   `db:"started_at"`
-	FinishedAt   sql.NullTime   `db:"finished_at"`
-	ErrorMessage sql.NullString `db:"error_message"`
-	CreatedAt    time.Time      `db:"created_at"`
-	UpdatedAt    time.Time      `db:"updated_at"`
+	Id             string         `db:"id"`
+	TaskType       string         `db:"task_type"`
+	PayloadJson    string         `db:"payload_json"`
+	Status         string         `db:"status"`
+	Attempts       int64          `db:"attempts"`
+	MaxAttempts    int64          `db:"max_attempts"`
+	TargetNodeId   string         `db:"target_node_id"`
+	LockedBy       sql.NullString `db:"locked_by"`
+	LockedAt       sql.NullTime   `db:"locked_at"`
+	HeartbeatAt    sql.NullTime   `db:"heartbeat_at"`
+	LeaseExpiresAt sql.NullTime   `db:"lease_expires_at"`
+	AvailableAt    sql.NullTime   `db:"available_at"`
+	EntityType     string         `db:"entity_type"`
+	EntityID       string         `db:"entity_id"`
+	StartedAt      sql.NullTime   `db:"started_at"`
+	FinishedAt     sql.NullTime   `db:"finished_at"`
+	ErrorMessage   sql.NullString `db:"error_message"`
+	CreatedAt      time.Time      `db:"created_at"`
+	UpdatedAt      time.Time      `db:"updated_at"`
 }

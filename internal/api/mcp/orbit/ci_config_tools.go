@@ -34,7 +34,7 @@ func (c *core) registerRepositoryTools(reg toolRegistry) {
 		}
 		return map[string]any{"repository": repositoryDetailOutput(detail)}, nil
 	}))
-	addExternalWriteTool(reg, "orbit_create_repository", "Create a shared repository for use by pipelines across Projects.", memberScoped(c, func(ctx context.Context, actor, project string, input repositoryCreateInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_create_repository", "Create a shared repository for use by pipelines across Projects.", memberScoped(c, func(ctx context.Context, actor, project string, input repositoryCreateInput) (map[string]any, error) {
 		detail, err := c.deps.Repository.CreateRepository(ctx, actor, repositorydto.RepositoryCreateInput{
 			ProjectId: project, Name: input.Name, Code: input.Code, RepositoryType: input.RepositoryType, RepositoryUrl: input.RepositoryUrl,
 			GitCredentialId: input.GitCredentialId, DefaultBranch: input.DefaultBranch, VariableOverrides: mapItems(input.VariableOverrides, repositoryVariableFields.declaration),
@@ -44,7 +44,7 @@ func (c *core) registerRepositoryTools(reg toolRegistry) {
 		}
 		return writeResult("create_repository", map[string]string{"repository_id": detail.Repository.Id}, map[string]any{"repository": repositoryDetailOutput(detail)}), nil
 	}))
-	addExternalWriteTool(reg, "orbit_update_repository", "Update a shared repository. Supplied variable_overrides replace its overrides.", memberScoped(c, func(ctx context.Context, actor, project string, input repositoryUpdateInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_update_repository", "Update a shared repository. Supplied variable_overrides replace its overrides.", memberScoped(c, func(ctx context.Context, actor, project string, input repositoryUpdateInput) (map[string]any, error) {
 		if input.Name == nil && input.RepositoryType == nil && input.RepositoryUrl == nil && input.GitCredentialId == nil && input.DefaultBranch == nil && input.VariableOverrides == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one repository field must be supplied")
 		}

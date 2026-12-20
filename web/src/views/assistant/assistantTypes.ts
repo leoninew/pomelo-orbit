@@ -1,5 +1,5 @@
 import type { AssistantMessage } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 
 export type AssistantConversationMessage = AssistantMessage & {
   id: string;
@@ -27,21 +27,6 @@ export function attachMessageIds(
     ...message,
     id: `${conversationId}:${index}:${createAssistantClientId('msg')}`,
   }));
-}
-
-export function isAbortError(error: unknown): boolean {
-  if (error instanceof ApiError && error.code === 'request_aborted') {
-    return true;
-  }
-  if (error instanceof DOMException && error.name === 'AbortError') {
-    return true;
-  }
-  return Boolean(
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'ERR_CANCELED'
-  );
 }
 
 export function formatAssistantError(

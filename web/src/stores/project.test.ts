@@ -233,40 +233,30 @@ describe('project store', () => {
     expect(localStorage.getItem(ACTIVE_PROJECT_SUMMARY_KEY)).toBeNull();
   });
 
-  it('discards stale fetchProjects responses when a newer fetch resolves first', async () => {
-    let resolveFirst!: (value: { items: Array<Record<string, unknown>> }) => void;
-    const firstPromise = new Promise<{ items: Array<Record<string, unknown>> }>((resolve) => {
-      resolveFirst = resolve;
-    });
-    const secondProject = {
-      id: 'fresh-project',
-      name: 'Fresh Project',
-      code: 'fresh',
+  it('caches ensureProjectsLoaded per user and resets on clearProjects', async () => {
+    const project = {
+      id: 'p-1',
+      name: 'Project One',
+      code: 'p1',
       is_active: true,
       created_at: '',
       updated_at: '',
     };
-    const staleProject = {
-      id: 'stale-project',
-      name: 'Stale Project',
-      code: 'stale',
-      is_active: true,
-      created_at: '',
-      updated_at: '',
-    };
-    vi.mocked(projectApi.list)
-      .mockReturnValueOnce(firstPromise as never)
-      .mockResolvedValueOnce({ items: [secondProject] });
+    vi.mocked(projectApi.list).mockResolvedValueOnce({ items: [project] });
 
     const store = useProjectStore();
-    const firstCall = store.fetchProjects();
-    const secondCall = store.fetchProjects();
-    await secondCall;
+    await store.ensureProjectsLoaded('user-1');
+    expect(projectApi.list).toHaveBeenCalledTimes(1);
 
-    resolveFirst({ items: [staleProject] });
-    await firstCall;
+    await store.ensureProjectsLoaded('user-1');
+    expect(projectApi.list).toHaveBeenCalledTimes(1);
 
-    expect(store.projects.map((project) => project.id)).toEqual(['fresh-project']);
-    expect(store.activeProjectId).toBe('fresh-project');
+    store.clearProjects();
+    expect(store.projects).toEqual([]);
+    expect(store.activeProjectId).toBeNull();
+
+    vi.mocked(projectApi.list).mockResolvedValueOnce({ items: [project] });
+    await store.ensureProjectsLoaded('user-1');
+    expect(projectApi.list).toHaveBeenCalledTimes(2);
   });
 });

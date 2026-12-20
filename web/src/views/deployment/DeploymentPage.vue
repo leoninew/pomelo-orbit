@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('deployment.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('deployment.toolbar')">
       <div class="app-toolbar-row">
         <ComboboxSelect
           :model-value="query.application_id"
@@ -17,16 +17,16 @@
           @search="handleSearch"
         />
         <button
-          v-if="canReadAssistant"
+          v-if="canReadAssistant && projectStore.activeProjectId"
           class="app-button"
           type="button"
-          @click="router.push('/assistant?scope=cd')"
+          @click="openAssistant"
         >
           <MessageSquareText :size="16" aria-hidden="true" />
           <span>{{ t('nav.assistant') }}</span>
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <!-- Table Card -->
     <div class="app-list-surface">
@@ -52,14 +52,23 @@
           <tbody>
             <tr v-for="deployment in deployments" :key="deployment.id">
               <td class="break-all">
-                <router-link :to="`/deployment/${deployment.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/deployment/${deployment.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ deployment.id }}
                 </router-link>
               </td>
               <td>
                 <router-link
-                  v-if="deployment.service_id"
-                  :to="`/service/${deployment.service_id}`"
+                  v-if="deployment.service_id && projectStore.activeProjectId"
+                  :to="
+                    projectPath(projectStore.activeProjectId, `/service/${deployment.service_id}`)
+                  "
                   class="app-link"
                 >
                   {{
@@ -146,7 +155,7 @@
 
 <script setup lang="ts">
   import { MessageSquareText } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -167,6 +176,7 @@
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { isComplete, statusTone } from '@/utils/status';
   import { formatDuration } from '@/utils/time';
 
@@ -292,6 +302,17 @@
     pagination.pageSize = pageSize;
     pagination.current = 1;
     void fetchDeployments();
+  }
+
+  function openAssistant() {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      return;
+    }
+    void router.push({
+      path: projectPath(projectId, '/assistant'),
+      query: { scope: 'cd' },
+    });
   }
 
   function openDeleteDialog(deployment: DeploymentResp) {

@@ -135,6 +135,9 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 	acmeProfile := strings.TrimSpace(input.AcmeProfile)
 	acmeEmail := strings.TrimSpace(input.AcmeEmail)
 	dnsToken := strings.TrimSpace(input.DNSApiToken)
+	if input.UseDefaultDNSApiToken && dnsToken == "" {
+		dnsToken = strings.TrimSpace(s.defaults.Gateway.DNSApiToken)
+	}
 	if _, err := s.gateways.CreateGateway(ctx, userId, projectId, gatewaydto.GatewayCreateInput{
 		Code:                    gatewaysvc.ManagedGatewayCode(),
 		Name:                    gatewaysvc.ManagedGatewayName(),
@@ -168,7 +171,7 @@ func (s Service) defaultValues() initdto.Defaults {
 		TLSMode:                 s.defaults.Gateway.TLSMode,
 		AcmeProfile:             s.defaults.Gateway.AcmeProfile,
 		AcmeEmail:               s.defaults.Gateway.AcmeEmail,
-		DNSApiToken:             s.defaults.Gateway.DNSApiToken,
+		HasDefaultDNSApiToken:   strings.TrimSpace(s.defaults.Gateway.DNSApiToken) != "",
 		LocalNodeId:             s.localDisplay.NodeId,
 		LocalPlatform:           s.localDisplay.Platform,
 		LocalHost:               s.localDisplay.Host,

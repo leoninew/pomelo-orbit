@@ -29,7 +29,7 @@
           <button
             type="button"
             class="home-view-all app-link inline-flex items-center gap-1"
-            @click="router.push('/pipeline-run')"
+            @click="openSection('/pipeline-run')"
           >
             {{ t('common.viewAll') }}
             <ArrowRight class="size-4" aria-hidden="true" />
@@ -97,7 +97,7 @@
           <button
             type="button"
             class="home-view-all app-link inline-flex items-center gap-1"
-            @click="router.push('/deployments')"
+            @click="openSection('/deployments')"
           >
             {{ t('common.viewAll') }}
             <ArrowRight class="size-4" aria-hidden="true" />
@@ -179,6 +179,7 @@
   import { useToast } from '@/composables/useToast';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
   import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import { statusTone } from '@/utils/status';
@@ -187,6 +188,7 @@
   import image2 from '@/assets/images/2.png';
   import image3 from '@/assets/images/3.png';
   import image4 from '@/assets/images/4.png';
+  import { isAbortError } from '@/utils/api-error';
 
   type SectionStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -219,51 +221,44 @@
 
   const cardImages = [image1, image2, image3, image4];
 
-  const overviewCards = computed(() => [
-    {
-      key: 'repositories',
-      label: t('home.repositories'),
-      value: pipelineStats.projectCount,
-      description: t('home.repositoriesDesc'),
-      path: '/repository',
-      accent: 'brand',
-    },
-    {
-      key: 'todayBuilds',
-      label: t('home.todayBuilds'),
-      value: pipelineStats.todayRuns,
-      description: t('home.todayBuildsDesc'),
-      path: '/pipeline-run',
-      accent: 'info',
-    },
-    {
-      key: 'applications',
-      label: t('home.applications'),
-      value: deploymentStats.applicationCount,
-      description: t('home.applicationsDesc'),
-      path: '/applications',
-      accent: 'success',
-    },
-    {
-      key: 'todayDeploys',
-      label: t('home.todayDeploys'),
-      value: deploymentStats.todayDeploys,
-      description: t('home.todayDeploysDesc'),
-      path: '/deployments',
-      accent: 'warning',
-    },
-  ]);
-
-  function isAbortError(error: unknown): boolean {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      return true;
-    }
-    if (!error || typeof error !== 'object') {
-      return false;
-    }
-    const code = (error as { code?: unknown }).code;
-    return code === 'ERR_CANCELED' || code === 'request_aborted';
-  }
+  const overviewCards = computed(() => {
+    const projectId = projectStore.activeProjectId;
+    const to = (subPath: string) => (projectId ? projectPath(projectId, subPath) : '/projects');
+    return [
+      {
+        key: 'repositories',
+        label: t('home.repositories'),
+        value: pipelineStats.projectCount,
+        description: t('home.repositoriesDesc'),
+        path: to('/repository'),
+        accent: 'brand',
+      },
+      {
+        key: 'todayBuilds',
+        label: t('home.todayBuilds'),
+        value: pipelineStats.todayRuns,
+        description: t('home.todayBuildsDesc'),
+        path: to('/pipeline-run'),
+        accent: 'info',
+      },
+      {
+        key: 'applications',
+        label: t('home.applications'),
+        value: deploymentStats.applicationCount,
+        description: t('home.applicationsDesc'),
+        path: to('/applications'),
+        accent: 'success',
+      },
+      {
+        key: 'todayDeploys',
+        label: t('home.todayDeploys'),
+        value: deploymentStats.todayDeploys,
+        description: t('home.todayDeploysDesc'),
+        path: to('/deployments'),
+        accent: 'warning',
+      },
+    ];
+  });
 
   function errorMessage(error: unknown, fallback: string): string {
     return error instanceof Error && error.message ? error.message : fallback;
@@ -415,7 +410,11 @@
     deploysError.value = '';
 
     try {
-      await projectStore.fetchProjects(controller.signal);
+      if (authStore.user?.id) {
+        await projectStore.ensureProjectsLoaded(authStore.user.id);
+      } else {
+        await projectStore.fetchProjects(controller.signal);
+      }
     } catch (error) {
       if (!active || seq !== projectsSeq || isAbortError(error)) {
         return;
@@ -440,18 +439,25 @@
     await loadProjectOverview(projectStore.activeProjectId);
   }
 
+  function openSection(subPath: string) {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, subPath) : '/projects');
+  }
+
   function openRepository(repositoryId?: string) {
-    if (!repositoryId) {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId || !repositoryId) {
       return;
     }
-    void router.push(`/repository/${encodeURIComponent(repositoryId)}`);
+    void router.push(projectPath(projectId, `/repository/${encodeURIComponent(repositoryId)}`));
   }
 
   function openApplication(applicationId?: string) {
-    if (!applicationId) {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId || !applicationId) {
       return;
     }
-    void router.push(`/application/${encodeURIComponent(applicationId)}`);
+    void router.push(projectPath(projectId, `/application/${encodeURIComponent(applicationId)}`));
   }
 
   function retryBuilds() {

@@ -47,8 +47,11 @@ export const applicationApi = {
     });
   },
 
-  get(projectId: string, id: string): Promise<ApplicationResp> {
-    return request.get(`/api/application/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<ApplicationResp> {
+    return request.get(`/api/application/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   create(projectId: string, data: ApplicationCreateReq): Promise<ApplicationResp> {
@@ -80,21 +83,27 @@ export const applicationApi = {
   getStatus(
     projectId: string,
     id: string,
-    params?: { service_id?: string }
+    params?: { service_id?: string },
+    signal?: AbortSignal
   ): Promise<ApplicationStatusResp> {
     return request.get(
-      `/api/application/${id}/status`,
-      remoteRequestConfig({ params: { project_id: projectId, ...params } })
+      `/api/application/${encodeURIComponent(id)}/status`,
+      remoteRequestConfig({
+        params: { project_id: projectId, ...params },
+        ...(signal ? { signal } : {}),
+      })
     );
   },
 
   listVersions(
     projectId: string,
     id: string,
-    params?: { page?: number; per_page?: number; search?: string }
+    params?: { page?: number; per_page?: number; search?: string },
+    signal?: AbortSignal
   ): Promise<VersionPaginatedResp> {
-    return request.get(`/api/application/${id}/version`, {
+    return request.get(`/api/application/${encodeURIComponent(id)}/version`, {
       params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
     });
   },
 
@@ -104,8 +113,11 @@ export const applicationApi = {
     });
   },
 
-  getVersion(projectId: string, versionId: string): Promise<VersionResp> {
-    return request.get(`/api/version/${versionId}`, { params: { project_id: projectId } });
+  getVersion(projectId: string, versionId: string, signal?: AbortSignal): Promise<VersionResp> {
+    return request.get(`/api/version/${encodeURIComponent(versionId)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   previewVersion(
@@ -121,11 +133,16 @@ export const applicationApi = {
   getVersionComponent(
     projectId: string,
     versionId: string,
-    componentId: string
+    componentId: string,
+    signal?: AbortSignal
   ): Promise<VersionComponentResp> {
-    return request.get(`/api/version/${versionId}/component/${componentId}`, {
-      params: { project_id: projectId },
-    });
+    return request.get(
+      `/api/version/${encodeURIComponent(versionId)}/component/${encodeURIComponent(componentId)}`,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
   createVersionComponent(

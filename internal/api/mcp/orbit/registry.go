@@ -41,12 +41,11 @@ func (options SessionOptions) validate() error {
 
 type toolRegistry struct {
 	server   *mcp.Server
-	runner   TransactionRunner
 	readOnly bool
 }
 
 func (c *core) registerTools(server *mcp.Server, options SessionOptions) {
-	reg := toolRegistry{server: server, runner: c.deps.TransactionRunner, readOnly: options.ReadOnly}
+	reg := toolRegistry{server: server, readOnly: options.ReadOnly}
 	enabled := func(set Toolset) bool { return options.Toolsets == nil || slices.Contains(options.Toolsets, set) }
 	if enabled(ToolsetCore) {
 		c.registerCoreTools(reg)
@@ -85,28 +84,10 @@ func addReadTool[Input any](reg toolRegistry, name, description string, handle t
 	registerTool(reg.server, name, description, handle)
 }
 
-func addExternalWriteTool[Input any](reg toolRegistry, name, description string, handle toolHandler[Input]) {
+func addWriteTool[Input any](reg toolRegistry, name, description string, handle toolHandler[Input]) {
 	if !reg.readOnly {
 		registerTool(reg.server, name, description, handle)
 	}
-}
-
-func addWriteTool[Input any](reg toolRegistry, name, description string, handle toolHandler[Input]) {
-	if reg.readOnly {
-		return
-	}
-	registerTool(reg.server, name, description, func(ctx context.Context, input Input) (map[string]any, error) {
-		if reg.runner == nil {
-			return nil, apperror.New(apperror.KindInternal, "MCP write transaction runner is not configured")
-		}
-		var output map[string]any
-		err := reg.runner.RunInTransaction(ctx, func(txCtx context.Context) error {
-			var err error
-			output, err = handle(txCtx, input)
-			return err
-		})
-		return output, err
-	})
 }
 
 func registerTool[Input any](server *mcp.Server, name, description string, handle toolHandler[Input]) {

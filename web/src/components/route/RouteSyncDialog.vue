@@ -129,14 +129,14 @@
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTooltip from '@/components/ui/AppTooltip.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import type {
     RouteSyncPlanItemResp,
     RouteSyncPreviewResp,
   } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
   import { useToast } from '@/composables/useToast';
-  import { ApiError } from '@/utils/request';
+  import { ApiError } from '@/utils/api-error';
 
   type SyncStatus = 'pending' | 'processing' | 'completed' | 'failed';
   interface SyncRow extends RouteSyncPlanItemResp {
@@ -159,8 +159,8 @@
   const { t, te } = useI18n();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading: previewLoading, execute: executePreview } = useStatusAsync();
-  const { loading: syncOperating, execute: executeSync } = useStatusAsync();
+  const { loading: previewLoading, execute: executePreview } = useAbortableRequest();
+  const { loading: syncOperating, execute: executeSync } = useAbortableRequest();
   const preview = ref<RouteSyncPreviewResp>();
   const previewError = ref('');
   const needsFreshPreview = ref(false);

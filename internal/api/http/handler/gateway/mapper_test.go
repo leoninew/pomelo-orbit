@@ -125,6 +125,9 @@ func TestGatewayResponseMapsFullAndMinimalViews(t *testing.T) {
 	if gotFull.DeploymentDirectory != "/srv/deploy" || gotFull.DirectoryTargetRevision != 2 || gotFull.RuntimeDirectory != "/srv/runtime" || gotFull.RuntimeTargetRevision != 3 {
 		t.Fatalf("full GatewayResp directories = %v", gotFull)
 	}
+	if !gotFull.HasDnsApiToken {
+		t.Fatalf("full GatewayResp HasDnsApiToken = false, want true")
+	}
 	if len(gotFull.VersionBindings) != 2 || gotFull.VersionBindings[1].Profile != "dns" || gotFull.VersionBindings[1].VersionId != "ver-dns" {
 		t.Fatalf("full GatewayResp bindings = %+v", gotFull.VersionBindings)
 	}
@@ -133,7 +136,7 @@ func TestGatewayResponseMapsFullAndMinimalViews(t *testing.T) {
 	}
 
 	gotMinimal := &responses[1]
-	if gotMinimal.ProjectId != "" || gotMinimal.ServiceId != "" || len(gotMinimal.Exposures) != 0 || len(gotMinimal.VersionBindings) != 0 {
+	if gotMinimal.ProjectId != "" || gotMinimal.ServiceId != "" || gotMinimal.HasDnsApiToken || len(gotMinimal.Exposures) != 0 || len(gotMinimal.VersionBindings) != 0 {
 		t.Fatalf("minimal GatewayResp = %v", gotMinimal)
 	}
 }

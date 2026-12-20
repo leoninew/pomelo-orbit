@@ -129,7 +129,7 @@
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { ProjectMemberResp } from '@/gen/proto/orbit/v1/project/project';
@@ -145,7 +145,7 @@
   const { t } = useI18n();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let membersRequestSeq = 0;

@@ -87,3 +87,19 @@ func Int64Ptr(value sql.NullInt64) *int64 {
 	}
 	return &value.Int64
 }
+
+// NormalizeUTC returns fallback (in UTC) when value is zero, otherwise value in UTC.
+func NormalizeUTC(value, fallback time.Time) time.Time {
+	if value.IsZero() {
+		return fallback.UTC()
+	}
+	return value.UTC()
+}
+
+// UTCTime converts non-zero timestamps to UTC while preserving zero values.
+func UTCTime(value time.Time) time.Time {
+	if value.IsZero() {
+		return value
+	}
+	return value.UTC()
+}

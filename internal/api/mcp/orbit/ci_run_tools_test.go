@@ -110,7 +110,7 @@ func (rec *ciRunRecorder) StageLog(ctx context.Context, actor, project, runId, s
 func ciRunSession(t *testing.T, environment EnvironmentService, runs PipelineRunService) *mcp.ClientSession {
 	t.Helper()
 	server, err := NewServer(Dependencies{ActorUserId: "actor", SelectedProjectId: "project-1", Project: &readyProjectService{},
-		TransactionRunner: markedTransaction{}, PipelineRun: runs, Environment: environment}, SessionOptions{Toolsets: []Toolset{ToolsetCIRun}})
+		PipelineRun: runs, Environment: environment}, SessionOptions{Toolsets: []Toolset{ToolsetCIRun}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,19 +122,19 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 	session := ciRunSession(t, missingEnvironmentService{}, rec)
 	runId := map[string]any{"run_id": "run"}
 	list := callToolOutput(t, session, "orbit_list_pipeline_runs", map[string]any{"pipeline_id": "pipeline", "repository_id": "repo", "date_from": "2026-01-01T00:00:00Z", "date_to": "2026-12-01T00:00:00Z", "page": 2, "per_page": 3})
-	rec.check(t, false)
+	rec.check(t)
 	wantFilter := pipelinerundto.PipelineRunListInput{ProjectId: "project-1", PipelineId: "pipeline", RepositoryId: "repo", DateFrom: "2026-01-01T00:00:00Z", DateTo: "2026-12-01T00:00:00Z", Page: 2, PerPage: 3}
 	if rec.runFilter != wantFilter || list["page"] != float64(2) || list["per_page"] != float64(3) || list["total"] != float64(4) || list["runs"].([]any)[0].(map[string]any)["id"] != "run" {
 		t.Fatalf("run list = %#v, filter = %+v", list, rec.runFilter)
 	}
 	run := callToolOutput(t, session, "orbit_get_pipeline_run", runId)["run"].(map[string]any)
-	rec.check(t, false, "run")
+	rec.check(t, "run")
 	stage := run["stages"].([]any)[0].(map[string]any)
 	if run["pipeline_id"] != "pipeline" || run["status"] != status.WorkStatusRunning || stage["id"] != "stage-run" || stage["stage_id"] != "build" {
 		t.Fatalf("run detail = %#v", run)
 	}
 	runOutputs := callToolOutput(t, session, "orbit_list_pipeline_run_artifacts", runId)
-	rec.check(t, false, "run")
+	rec.check(t, "run")
 	items := runOutputs["artifacts"].([]any)
 	outputs := runOutputs["outputs"].([]any)
 	if len(items) != 2 || items[0].(map[string]any)["pipeline_run_id"] != "run" || items[0].(map[string]any)["pipeline_run_exists"] != true ||
@@ -149,7 +149,7 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 		}
 	}
 	list = callToolOutput(t, session, "orbit_list_artifacts", map[string]any{"storage_type": "registry", "artifact_registry_id": "reg-1", "pipeline_id": "pipeline", "repository_id": "repo", "image_name": "api", "page": 1, "per_page": 10, "search": "image"})
-	rec.check(t, false)
+	rec.check(t)
 	wantArtifacts := pipelinerundto.ArtifactListInput{ProjectId: "project-1", StorageType: "registry", ArtifactRegistryId: "reg-1", PipelineId: "pipeline", RepositoryId: "repo", ImageName: "api", Search: "image", Page: 1, PerPage: 10}
 	listedArtifact := list["artifacts"].([]any)[0].(map[string]any)
 	if rec.artifactFilter != wantArtifacts || listedArtifact["id"] != "artifact" || listedArtifact["storage_type"] != model.ArtifactStorageTypeRegistry ||
@@ -158,13 +158,13 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 		t.Fatalf("artifact list = %#v, filter = %+v", list, rec.artifactFilter)
 	}
 	artifact := callToolOutput(t, session, "orbit_get_artifact", map[string]any{"artifact_id": "artifact"})["artifact"].(map[string]any)
-	rec.check(t, false, "artifact")
+	rec.check(t, "artifact")
 	if artifact["id"] != "artifact" || artifact["storage_type"] != model.ArtifactStorageTypeRegistry || artifact["pipeline_run_id"] != "run" || artifact["pipeline_run_exists"] != false ||
 		artifact["registry_host"] != "reg.example" || artifact["registry_namespace"] != "team" || artifact["image_name"] != "api" || artifact["tag"] != "run-1" {
 		t.Fatalf("artifact = %#v", artifact)
 	}
 	deleted := callToolOutput(t, session, "orbit_delete_pipeline_run", runId)
-	rec.check(t, false, "run")
+	rec.check(t, "run")
 	checkWriteOutput(t, deleted, "delete_pipeline_run", runId)
 }
 
@@ -173,26 +173,26 @@ func TestCIRunExecutionWithoutGateway(t *testing.T) {
 	session := ciRunSession(t, &environmentToolService{environment: readyEnvironmentView("project-1")}, rec)
 	runId := map[string]any{"run_id": "run"}
 	started := callToolOutput(t, session, "orbit_trigger_pipeline", map[string]any{"pipeline_id": "pipeline", "repository_ref": "main"})
-	rec.check(t, false, "pipeline", "main")
+	rec.check(t, "pipeline", "main")
 	checkWriteOutput(t, started, "trigger_pipeline", map[string]any{"run_id": "run", "pipeline_id": "pipeline"})
 	retried := callToolOutput(t, session, "orbit_retry_pipeline_run", runId)
-	rec.check(t, false, "run")
+	rec.check(t, "run")
 	checkWriteOutput(t, retried, "retry_pipeline_run", map[string]any{"source_run_id": "run", "run_id": "retry", "pipeline_id": "pipeline"})
 	if started["run"].(map[string]any)["id"] != "run" || retried["run"].(map[string]any)["id"] != "retry" {
 		t.Fatalf("start/retry run = %#v / %#v", started, retried)
 	}
 	waited := callToolOutput(t, session, "orbit_wait_pipeline_run", map[string]any{"run_id": "retry", "timeout_seconds": 12})
-	rec.check(t, false, "retry")
+	rec.check(t, "retry")
 	if rec.timeout == nil || *rec.timeout != 12*time.Second || len(waited) != 4 || waited["run_id"] != "retry" || waited["timed_out"] != true || waited["status"] != status.WorkStatusRunning || waited["run"].(map[string]any)["id"] != "retry" {
 		t.Fatalf("wait = %#v, timeout = %v", waited, rec.timeout)
 	}
 	log := callToolOutput(t, session, "orbit_pipeline_stage_log", map[string]any{"run_id": "retry", "stage_run_id": "stage-run", "offset": 4, "max_bytes": 8})
-	rec.check(t, false, "retry", "stage-run")
+	rec.check(t, "retry", "stage-run")
 	if rec.offset != 4 || rec.maxBytes != 8 || !maps.Equal(log, map[string]any{"logs": "日志", "offset": float64(10), "truncated": true, "is_complete": true, "status": status.WorkStatusFaulted}) {
 		t.Fatalf("stage log = %#v, requested offset/limit = %d/%d", log, rec.offset, rec.maxBytes)
 	}
 	canceled := callToolOutput(t, session, "orbit_cancel_pipeline_run", runId)
-	rec.check(t, false, "run")
+	rec.check(t, "run")
 	checkWriteOutput(t, canceled, "cancel_pipeline_run", runId)
 }
 

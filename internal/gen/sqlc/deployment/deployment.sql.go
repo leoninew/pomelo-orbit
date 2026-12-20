@@ -8,8 +8,63 @@ package deployment
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
+
+const activeDeploymentServiceIds = `-- name: ActiveDeploymentServiceIds :many
+SELECT s.id
+FROM service s
+INNER JOIN deployment d ON d.id = s.current_deployment_id
+WHERE s.project_id = ?
+  AND s.id IN (/*SLICE:service_ids*/?)
+  AND d.project_id = s.project_id
+  AND d.service_id = s.id
+  AND d.status IN (?, ?)
+`
+
+type ActiveDeploymentServiceIdsParams struct {
+	ProjectId     string   `db:"project_id"`
+	ServiceIds    []string `db:"service_ids"`
+	WaitingStatus string   `db:"waiting_status"`
+	RunningStatus string   `db:"running_status"`
+}
+
+func (q *Queries) ActiveDeploymentServiceIds(ctx context.Context, arg ActiveDeploymentServiceIdsParams) ([]string, error) {
+	query := activeDeploymentServiceIds
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ProjectId)
+	if len(arg.ServiceIds) > 0 {
+		for _, v := range arg.ServiceIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", strings.Repeat(",?", len(arg.ServiceIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.WaitingStatus)
+	queryParams = append(queryParams, arg.RunningStatus)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const beginDeployment = `-- name: BeginDeployment :execrows
 UPDATE deployment
@@ -333,7 +388,7 @@ func (q *Queries) DeleteDeployment(ctx context.Context, arg DeleteDeploymentPara
 }
 
 const deploymentById = `-- name: DeploymentById :one
-SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.id = ?
   AND d.project_id = ?
@@ -354,7 +409,6 @@ func (q *Queries) DeploymentById(ctx context.Context, arg DeploymentByIdParams) 
 		&i.ApplicationName,
 		&i.OperationType,
 		&i.TriggerType,
-		&i.EnvFile,
 		&i.Status,
 		&i.StartedAt,
 		&i.FinishedAt,
@@ -423,8 +477,69 @@ func (q *Queries) LatestSuccessfulDeploymentPlanHash(ctx context.Context, arg La
 	return effective_plan_hash, err
 }
 
+const latestSuccessfulDeploymentPlanHashesByServices = `-- name: LatestSuccessfulDeploymentPlanHashesByServices :many
+SELECT s.id AS service_id, d.effective_plan_hash
+FROM service s
+INNER JOIN deployment d ON d.id = (
+  SELECT d2.id
+  FROM deployment d2
+  WHERE d2.service_id = s.id
+    AND d2.project_id = s.project_id
+    AND d2.status = 'ran_to_completion'
+    AND d2.effective_plan_hash IS NOT NULL
+  ORDER BY d2.finished_at DESC, d2.id DESC
+  LIMIT 1
+)
+WHERE s.project_id = ?
+  AND s.id IN (/*SLICE:service_ids*/?)
+`
+
+type LatestSuccessfulDeploymentPlanHashesByServicesParams struct {
+	ProjectId  string   `db:"project_id"`
+	ServiceIds []string `db:"service_ids"`
+}
+
+type LatestSuccessfulDeploymentPlanHashesByServicesRow struct {
+	ServiceId         string         `db:"service_id"`
+	EffectivePlanHash sql.NullString `db:"effective_plan_hash"`
+}
+
+func (q *Queries) LatestSuccessfulDeploymentPlanHashesByServices(ctx context.Context, arg LatestSuccessfulDeploymentPlanHashesByServicesParams) ([]LatestSuccessfulDeploymentPlanHashesByServicesRow, error) {
+	query := latestSuccessfulDeploymentPlanHashesByServices
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ProjectId)
+	if len(arg.ServiceIds) > 0 {
+		for _, v := range arg.ServiceIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", strings.Repeat(",?", len(arg.ServiceIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:service_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestSuccessfulDeploymentPlanHashesByServicesRow
+	for rows.Next() {
+		var i LatestSuccessfulDeploymentPlanHashesByServicesRow
+		if err := rows.Scan(&i.ServiceId, &i.EffectivePlanHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDeployments = `-- name: ListDeployments :many
-SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.env_file, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
+SELECT d.working_directory, d.id, d.application_id, d.application_name, d.operation_type, d.trigger_type, d.status, d.started_at, d.finished_at, d.duration_ms, d.log_text, d.error_message, d.is_rollback, d.rollback_from_deployment_id, d.project_id, d.version_id, d.service_id, d.environment_id, d.environment_target_type, d.environment_target_revision, d.environment_access_id, d.environment_access_revision, d.ssh_credential_id, d.ssh_credential_revision, d.gateway_application_id, d.options_json, d.effective_plan_hash, d.command_text
 FROM deployment d
 WHERE d.project_id = ?
   AND (
@@ -486,7 +601,6 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 			&i.ApplicationName,
 			&i.OperationType,
 			&i.TriggerType,
-			&i.EnvFile,
 			&i.Status,
 			&i.StartedAt,
 			&i.FinishedAt,

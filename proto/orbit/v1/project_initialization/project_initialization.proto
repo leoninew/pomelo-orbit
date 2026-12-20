@@ -14,13 +14,14 @@ message ProjectInitializationDefaults {
   string tls_mode = 7;
   string acme_profile = 8;
   string acme_email = 9;
-  string dns_api_token = 10;
+  reserved 10;
   string local_platform = 11;
   string local_host = 12;
   string local_username = 13;
   string rest_api_host_url = 14;
   string external_domain = 15;
   string local_node_id = 16;
+  bool has_default_dns_api_token = 17;
 }
 
 message ProjectInitializationGatewaySnapshot {
@@ -68,4 +69,5 @@ message ProjectInitializationGatewayReq {
   string dns_api_token = 9;
   string rest_api_host_url = 10;
   string external_domain = 11;
+  bool use_default_dns_api_token = 12;
 }

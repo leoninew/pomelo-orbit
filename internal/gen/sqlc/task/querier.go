@@ -15,6 +15,8 @@ type Querier interface {
 	FailExpiredTasks(ctx context.Context, arg FailExpiredTasksParams) (int64, error)
 	FailTask(ctx context.Context, arg FailTaskParams) (int64, error)
 	FindTaskById(ctx context.Context, id string) (BackgroundTask, error)
+	PruneCompletedTasks(ctx context.Context, arg PruneCompletedTasksParams) (int64, error)
+	RenewTaskLease(ctx context.Context, arg RenewTaskLeaseParams) (int64, error)
 	TaskToClaim(ctx context.Context, arg TaskToClaimParams) (BackgroundTask, error)
 }
 

@@ -320,13 +320,13 @@
   import { PERMISSIONS } from '@/constants/permissions';
   import type { ConfigItemResp, SystemConfigResp } from '@/gen/proto/orbit/v1/settings/settings';
   import { useAuthStore } from '@/stores/auth';
+  import { isAbortError } from '@/utils/api-error';
   import SettingResetDialog from './components/SettingResetDialog.vue';
   import {
     buildSettingsUpdatePayload,
     createSettingDraft,
     displayConfigValue,
     hasDisplayableSecret,
-    isAbortError,
     isDraftDirty,
     isRevisionConflictError,
     type SettingDraft,

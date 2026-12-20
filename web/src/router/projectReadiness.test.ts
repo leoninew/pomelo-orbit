@@ -3,10 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectInitializationApi } from '@/api/project/initialization';
 import type { ProjectInitializationStatusResp } from '@/gen/proto/orbit/v1/project_initialization/project_initialization';
 import {
-  DEFAULT_READY_REDIRECT,
+  defaultReadyRedirect,
   ensureProjectExecutionReady,
   isExecutionEnvironmentReady,
-  isProjectInitializationPath,
   resolveInitializationCompletionRedirect,
 } from './projectReadiness';
 
@@ -17,13 +16,9 @@ vi.mock('@/api/project/initialization', () => ({
 afterEach(() => vi.clearAllMocks());
 
 describe('project readiness routing', () => {
-  it('recognizes the wizard path', () => {
-    expect(isProjectInitializationPath('/project/abc/initialization')).toBe(true);
-    expect(isProjectInitializationPath('/gateway')).toBe(false);
-  });
-
   it('opens the initialized gateway detail after setup completes', () => {
-    expect(resolveInitializationCompletionRedirect()).toBe(DEFAULT_READY_REDIRECT);
+    expect(defaultReadyRedirect('proj-1')).toBe('/p/proj-1/gateway');
+    expect(resolveInitializationCompletionRedirect('proj-1')).toBe('/p/proj-1/gateway');
   });
 
   it('requires an environment for CI and also a gateway for CD, regardless of probe history', () => {
@@ -45,7 +40,7 @@ describe('project readiness routing', () => {
 
   it('checks live status before every execution and redirects the correct project if unready', async () => {
     const router = {
-      currentRoute: { value: { fullPath: '/pipeline' } },
+      currentRoute: { value: { fullPath: '/p/project-a/pipeline' } },
       push: vi.fn().mockResolvedValue(undefined),
     } as unknown as Router;
     vi.mocked(projectInitializationApi.getStatus)
@@ -56,7 +51,7 @@ describe('project readiness routing', () => {
     expect(router.push).toHaveBeenCalledWith({
       name: 'ProjectInitialization',
       params: { id: 'project-a' },
-      query: { purpose: 'ci', returnTo: '/pipeline' },
+      query: { purpose: 'ci', returnTo: '/p/project-a/pipeline' },
     });
     expect(await ensureProjectExecutionReady('project-a', router, 'ci')).toBe(true);
     expect(projectInitializationApi.getStatus).toHaveBeenCalledTimes(2);
@@ -65,7 +60,7 @@ describe('project readiness routing', () => {
 
   it('redirects CD to initialization when the gateway is missing', async () => {
     const router = {
-      currentRoute: { value: { fullPath: '/service/42' } },
+      currentRoute: { value: { fullPath: '/p/project-b/service/42' } },
       push: vi.fn().mockResolvedValue(undefined),
     } as unknown as Router;
     vi.mocked(projectInitializationApi.getStatus).mockResolvedValue({
@@ -76,18 +71,22 @@ describe('project readiness routing', () => {
     expect(router.push).toHaveBeenCalledWith({
       name: 'ProjectInitialization',
       params: { id: 'project-b' },
-      query: { purpose: 'cd', returnTo: '/service/42' },
+      query: { purpose: 'cd', returnTo: '/p/project-b/service/42' },
     });
   });
 
   it('accepts only internal return routes outside the initialization wizard', () => {
-    expect(resolveInitializationCompletionRedirect('/pipeline-run/42')).toBe('/pipeline-run/42');
-    expect(resolveInitializationCompletionRedirect('//external.test')).toBe(DEFAULT_READY_REDIRECT);
-    expect(resolveInitializationCompletionRedirect('https://external.test')).toBe(
-      DEFAULT_READY_REDIRECT
+    expect(resolveInitializationCompletionRedirect('proj-1', '/p/proj-1/pipeline-run/42')).toBe(
+      '/p/proj-1/pipeline-run/42'
     );
-    expect(resolveInitializationCompletionRedirect('/project/a/initialization')).toBe(
-      DEFAULT_READY_REDIRECT
+    expect(resolveInitializationCompletionRedirect('proj-1', '//external.test')).toBe(
+      '/p/proj-1/gateway'
+    );
+    expect(resolveInitializationCompletionRedirect('proj-1', 'https://external.test')).toBe(
+      '/p/proj-1/gateway'
+    );
+    expect(resolveInitializationCompletionRedirect('proj-1', '/project/a/initialization')).toBe(
+      '/p/proj-1/gateway'
     );
   });
 });

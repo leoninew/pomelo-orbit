@@ -63,7 +63,7 @@ func TestOpenCLIWiresDNSAndProjectResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores := newDomainStores(database)
+	stores := newDomainStores(database, cfg.Jwt.SecretKey)
 	ctx := context.Background()
 	admin, err := stores.user.UserByEmail(ctx, "admin@lvh.me")
 	if err != nil {

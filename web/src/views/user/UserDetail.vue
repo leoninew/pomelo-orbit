@@ -151,7 +151,7 @@
   import AppBadge from '@/components/ui/AppBadge.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { UserResp } from '@/gen/proto/orbit/v1/user/user';
@@ -161,14 +161,15 @@
   import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
   import UserRolesCard from './components/UserRolesCard.vue';
   import UserRolesDialog from './components/UserRolesDialog.vue';
-  import { isAbortError, userStatusLabelKey } from './userForm';
+  import { isAbortError } from '@/utils/api-error';
+  import { userStatusLabelKey } from './userForm';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchSeq = 0;

@@ -15,6 +15,7 @@ import (
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 	rolerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/role"
 	userrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/user"
@@ -189,7 +190,7 @@ func newUserIntegrationService(t *testing.T) (Service, *sql.DB) {
 		projectrepo.NewRepository(database),
 		userStore,
 	)
-	return New(userStore, rolerepo.NewRepository(database), projectService), database
+	return New(userStore, rolerepo.NewRepository(database), projectService).WithTransactionRunner(tx.NewTransactionRunner(database)), database
 }
 
 func stringPtr(value string) *string {

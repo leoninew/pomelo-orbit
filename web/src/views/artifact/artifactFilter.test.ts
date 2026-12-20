@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyRegistryFilter,
   applyStorageTypeFilter,
+  ARTIFACT_STORAGE_TYPE_OPTIONS,
   createDefaultArtifactFilter,
   toArtifactListFilterParams,
 } from './artifactFilter';
@@ -48,6 +49,10 @@ describe('artifact filter helpers', () => {
   });
 
   it('omits storage_type by default so all image artifacts are queried', () => {
+    expect(ARTIFACT_STORAGE_TYPE_OPTIONS).toEqual([
+      { value: 'registry', labelKey: 'artifact.storageTypes.registry' },
+      { value: 'local', labelKey: 'artifact.storageTypes.local' },
+    ]);
     expect(toArtifactListFilterParams(createDefaultArtifactFilter())).toEqual({
       storage_type: undefined,
       artifact_registry_id: undefined,

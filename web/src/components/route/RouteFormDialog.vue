@@ -141,14 +141,12 @@
 
       <template v-if="form.protocol === 'http'">
         <label class="flex cursor-pointer items-center gap-3">
-          <SwitchRoot
+          <AppSwitch
             :model-value="form.custom_target"
-            class="app-switch-root"
             :disabled="saving"
+            :aria-label="t('route.advancedCustomTarget')"
             @update:model-value="setCustomTarget"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
+          />
           <span class="text-sm text-foreground">{{ t('route.advancedCustomTarget') }}</span>
         </label>
 
@@ -259,14 +257,11 @@
 
       <div class="border-t border-border pt-4">
         <label class="flex cursor-pointer items-center gap-3">
-          <SwitchRoot
+          <AppSwitch
             :model-value="form.enabled"
-            class="app-switch-root"
             :disabled="saving"
             @update:model-value="form.enabled = $event"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
+          />
           <span class="text-sm text-foreground">{{ t('route.fields.enabledOnSave') }}</span>
         </label>
       </div>
@@ -316,7 +311,7 @@
   import { Info, LoaderCircle, Upload } from '@lucide/vue';
   import { computed, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { SwitchRoot, SwitchThumb } from 'reka-ui';
+  import AppSwitch from '@/components/ui/AppSwitch.vue';
   import { routeApi } from '@/api/route/route';
   import { traefikRouteApi } from '@/api/route/traefik';
   import RouteCertificateSummaryCard from '@/components/route/RouteCertificateSummaryCard.vue';

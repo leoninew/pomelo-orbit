@@ -84,13 +84,13 @@ func (rec *routeSecurityRecorder) TraefikRouteConfig(ctx context.Context, actor,
 
 func TestRouteHTTPSAndTraefikContracts(t *testing.T) {
 	recorder := &routeSecurityRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder}))
 	ids := map[string]any{"route_id": "route"}
 
 	created := callToolOutput(t, session, "orbit_create_route", map[string]any{
 		"name": "api", "protocol": "http", "domain": "api.example.test", "target_url": "http://app:8080", "https_mode": "mkcert",
 	})
-	recorder.check(t, false, "api", "mkcert")
+	recorder.check(t, "api", "mkcert")
 	checkWriteOutput(t, created, "create_route", ids)
 	if route := created["route"].(map[string]any); route["https_enabled"] != true || route["sync_status"] != "not_synced" {
 		t.Fatalf("create_route = %v", route)
@@ -99,7 +99,7 @@ func TestRouteHTTPSAndTraefikContracts(t *testing.T) {
 	updated := callToolOutput(t, session, "orbit_update_route", map[string]any{
 		"route_id": "route", "https_mode": "letsencrypt_dns",
 	})
-	recorder.check(t, false, "route", "letsencrypt_dns")
+	recorder.check(t, "route", "letsencrypt_dns")
 	checkWriteOutput(t, updated, "update_route", ids)
 	route := updated["route"].(map[string]any)
 	if route["cert_type"] != "letsencrypt" || route["acme_challenge"] != "dns" || route["http01_available"] != false || route["dns01_available"] != true || route["acme_challenge_hint"] != "Use DNS" {
@@ -107,11 +107,11 @@ func TestRouteHTTPSAndTraefikContracts(t *testing.T) {
 	}
 
 	deleted := callToolOutput(t, session, "orbit_delete_route", ids)
-	recorder.check(t, true, "route")
+	recorder.check(t, "route")
 	checkWriteOutput(t, deleted, "delete_route", ids)
 
 	routes := callToolOutput(t, session, "orbit_list_traefik_routes", nil)["routes"].([]any)
-	recorder.check(t, false)
+	recorder.check(t)
 	if len(routes) != 1 {
 		t.Fatalf("Traefik routes = %v", routes)
 	}
@@ -121,13 +121,13 @@ func TestRouteHTTPSAndTraefikContracts(t *testing.T) {
 	}
 
 	config := callToolOutput(t, session, "orbit_get_traefik_route_config", nil)
-	recorder.check(t, false)
+	recorder.check(t)
 	if config["dashboard_domain"] != "dashboard.example.test" || config["https_enabled"] != true || config["internal_domain"] != "internal.test" || config["external_domain"] != "example.test" || config["http01_available"] != true || config["dns01_available"] != false || config["acme_challenge_hint"] != "DNS token missing" {
 		t.Fatalf("Traefik config = %v", config)
 	}
 
 	status := callToolOutput(t, session, "orbit_check_route_status", nil)
-	recorder.check(t, false)
+	recorder.check(t)
 	items := status["items"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["runtime_status"] != "consistent" {
 		t.Fatalf("check route status = %v", status)
@@ -136,7 +136,7 @@ func TestRouteHTTPSAndTraefikContracts(t *testing.T) {
 
 func TestRouteCreateAndUpdateForwardPEMWithoutEchoingIt(t *testing.T) {
 	recorder := &routeSecurityRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder}))
 	const pemBundle = "-----BEGIN CERTIFICATE-----\nsample cert\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nsample secret key\n-----END PRIVATE KEY-----"
 	args := map[string]any{
 		"route_id": "route", "https_mode": "manual", "pem_content": pemBundle,
@@ -145,7 +145,7 @@ func TestRouteCreateAndUpdateForwardPEMWithoutEchoingIt(t *testing.T) {
 	if err != nil || result.IsError {
 		t.Fatalf("orbit_update_route rejected PEM: err=%v res=%+v", err, result)
 	}
-	recorder.check(t, false, "route", "manual")
+	recorder.check(t, "route", "manual")
 	if recorder.pem != pemBundle {
 		t.Fatal("PEM bundle was not forwarded intact")
 	}
@@ -166,7 +166,7 @@ func TestRouteCreateAndUpdateForwardPEMWithoutEchoingIt(t *testing.T) {
 
 func TestUpdateRouteRejectsEmptyUpdate(t *testing.T) {
 	recorder := &routeSecurityRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Route: recorder}))
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name:      "orbit_update_route",
 		Arguments: map[string]any{"route_id": "route-1"},

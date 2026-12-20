@@ -51,7 +51,7 @@
         >
           {{ t('assistant.investigateWithAI') }}
         </button>
-        <button type="button" class="app-button" @click="router.push('/pipeline-run')">
+        <button type="button" class="app-button" @click="goToPipelineRuns">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -70,7 +70,14 @@
           <div>
             <dt>{{ t('pipelineRun.fields.pipeline') }}</dt>
             <dd>
-              <router-link :to="`/pipeline/${run.pipeline_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/pipeline/${run.pipeline_id}`)
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ run.pipeline_name }}
               </router-link>
             </dd>
@@ -78,7 +85,14 @@
           <div>
             <dt>{{ t('pipelineRun.fields.repository') }}</dt>
             <dd>
-              <router-link :to="`/repository/${run.repository_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/repository/${run.repository_id}`)
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ run.repository_name }}
               </router-link>
             </dd>
@@ -135,7 +149,14 @@
           <div v-if="run.environment_id">
             <dt>{{ t('pipelineRun.fields.executionEnvironment') }}</dt>
             <dd>
-              <router-link to="/environment" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, '/environment')
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ t('nav.environment') }}
               </router-link>
               <span v-if="run.environment_target_type" class="text-muted-foreground">
@@ -146,7 +167,17 @@
           <div>
             <dt>{{ t('pipelineRun.fields.snapshot') }}</dt>
             <dd>
-              <router-link :to="`/pipeline/snapshot/${run.snapshot_id}`" class="app-link break-all">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/pipeline/snapshot/${run.snapshot_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link break-all"
+              >
                 {{ run.snapshot_id }}
               </router-link>
             </dd>
@@ -154,7 +185,14 @@
           <div v-if="run.retry_of">
             <dt>{{ t('pipelineRun.fields.retryOf') }}</dt>
             <dd>
-              <router-link :to="`/pipeline-run/${run.retry_of}`" class="app-link break-all">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/pipeline-run/${run.retry_of}`)
+                    : '/projects'
+                "
+                class="app-link break-all"
+              >
                 {{ run.retry_of }}
               </router-link>
             </dd>
@@ -178,6 +216,7 @@
       </DetailInfoCard>
 
       <PipelineRunOutputsSection
+        :project-id="projectStore.activeProjectId ?? ''"
         :context-key="contextKey"
         :artifacts="artifacts"
         :outputs="outputs"
@@ -236,6 +275,7 @@
   import { ensureProjectExecutionReady } from '@/router/projectReadiness';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
   import PipelineRunActionDialogs from './components/PipelineRunActionDialogs.vue';
@@ -422,7 +462,7 @@
       }
       loadStatus.value = 'error';
       toast.error(t('pipelineRun.toast.loadDetailFailed'));
-      await router.push('/pipeline-run');
+      await router.push(projectPath(projectId, '/pipeline-run'));
       return undefined;
     }
   }
@@ -495,9 +535,18 @@
     }
   }
 
+  function goToPipelineRuns() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/pipeline-run') : '/projects');
+  }
+
   function investigateRun(currentRun: PipelineRunResp) {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      return;
+    }
     void router.push({
-      path: '/assistant',
+      path: projectPath(projectId, '/assistant'),
       query: {
         scope: 'ci',
         readonly: '1',
@@ -534,7 +583,7 @@
         return;
       }
       toast.success(t('pipelineRun.toast.retrySuccess'));
-      await router.push(`/pipeline-run/${newRun.id}`);
+      await router.push(projectPath(projectId, `/pipeline-run/${newRun.id}`));
     } catch (error) {
       if (requestSeq === retryRequestSeq && isCurrentContext(projectId, currentRunId)) {
         toast.error(error instanceof Error ? error.message : t('pipelineRun.toast.retryFailed'));
@@ -641,7 +690,7 @@
       showLogsDrawer.value = false;
       isDeleteDialogOpen.value = false;
       toast.success(t('pipelineRun.toast.deleteSuccess'));
-      await router.replace('/pipeline-run');
+      await router.replace(projectPath(projectId, '/pipeline-run'));
     } catch (error) {
       if (requestSeq === deleteRequestSeq && isCurrentContext(projectId, currentRunId)) {
         deleteSubmitError.value =

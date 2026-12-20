@@ -9,6 +9,7 @@ import (
 
 	pipelinevariable "github.com/leoninew/pomelo-orbit/internal/application/pipeline/rule/pipelinevariable"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -20,7 +21,7 @@ func (s Service) ListPipelineRuns(ctx context.Context, userId string, input pipe
 	if projectId == "" {
 		return repository.Page[pipelinerundto.PipelineRunDetail]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return repository.Page[pipelinerundto.PipelineRunDetail]{}, err
 	}
 	from, err := parseOptionalRunTime(input.DateFrom, "date_from")
@@ -72,7 +73,7 @@ func (s Service) loadPipelineRunForUser(ctx context.Context, userId string, proj
 	if projectId == "" {
 		return model.PipelineRun{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return model.PipelineRun{}, err
 	}
 	run, err := s.pipelineRuns.PipelineRun(ctx, projectId, runId)

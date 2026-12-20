@@ -52,17 +52,6 @@ function isRegistryHost(value: string): boolean {
   );
 }
 
-export function isAbortError(error: unknown): boolean {
-  if (error instanceof DOMException && error.name === 'AbortError') {
-    return true;
-  }
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const code = (error as { code?: unknown }).code;
-  return code === 'ERR_CANCELED' || code === 'request_aborted';
-}
-
 export function validateArtifactRegistryForm(
   form: ArtifactRegistryCreateReq,
   t: (key: string) => string = (key) => key

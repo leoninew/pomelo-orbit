@@ -11,99 +11,61 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-const gatewayExposureAppPageSize = 100
-
 func (s Service) listActiveGatewayExposures(ctx context.Context, projectId string, gateway *model.GatewayConfig) ([]gatewaydto.GatewayExposureItem, error) {
-	var items []gatewaydto.GatewayExposureItem
-	seen := 0
-	for page := 1; ; page++ {
-		apps, err := s.application.ListApplications(ctx, projectId, page, gatewayExposureAppPageSize, "", status.ApplicationKindStandard)
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to list applications for exposures", err)
-		}
-		if len(apps.Items) == 0 {
-			break
-		}
-		for _, app := range apps.Items {
-			appItems, err := s.listApplicationGatewayExposures(ctx, projectId, app, gateway)
-			if err != nil {
-				return nil, err
-			}
-			items = append(items, appItems...)
-		}
-		seen += len(apps.Items)
-		if seen >= apps.Total {
-			break
-		}
-	}
-	return items, nil
-}
-
-func (s Service) listApplicationGatewayExposures(ctx context.Context, projectId string, app model.Application, gateway *model.GatewayConfig) ([]gatewaydto.GatewayExposureItem, error) {
-	services, err := s.service.ListServicesByApplication(ctx, projectId, app.Id)
+	services, err := s.service.ListServicesByProjectAndKindAndStatus(ctx, projectId, status.ApplicationKindStandard, status.ServiceStatusRunning)
 	if err != nil {
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list services", err)
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list services for exposures", err)
+	}
+	if len(services) == 0 {
+		return nil, nil
+	}
+	serviceIds := make([]string, 0, len(services))
+	versionIds := make([]string, 0, len(services))
+	seenVersions := make(map[string]struct{}, len(services))
+	for _, item := range services {
+		serviceIds = append(serviceIds, item.Id)
+		if _, exists := seenVersions[item.VersionId]; !exists {
+			seenVersions[item.VersionId] = struct{}{}
+			versionIds = append(versionIds, item.VersionId)
+		}
+	}
+	declarationsByVersion, err := s.application.VersionComponentsByVersions(ctx, projectId, versionIds)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
+	}
+	overlaysByService, err := s.service.ServiceComponentsByServices(ctx, projectId, serviceIds)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list service components", err)
 	}
 	var items []gatewaydto.GatewayExposureItem
-	for _, service := range services {
-		if !isActiveServiceStatus(service.Status) {
-			continue
+	for _, item := range services {
+		service := item.Service()
+		itemProjectId := item.ProjectId
+		app := model.Application{
+			Id:        item.ApplicationId,
+			ProjectId: &itemProjectId,
+			Name:      item.ApplicationName,
+			Code:      item.ApplicationCode,
+			Kind:      item.ApplicationKind,
 		}
-		declarations, err := s.application.VersionComponentsByVersion(ctx, projectId, service.VersionId)
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
-		}
-		overlays, err := s.service.ServiceComponentsByService(ctx, projectId, service.Id)
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to list service components", err)
-		}
-		plan, err := buildGatewayEffectivePlan(app, service, declarations, overlays, gateway)
+		components, err := model.BuildEffectiveServiceEndpoints(service, declarationsByVersion[service.VersionId], overlaysByService[service.Id])
 		if err != nil {
 			return nil, apperror.Wrap(apperror.KindInternal, "Failed to resolve service endpoints", err)
 		}
-		for _, component := range plan.Components {
+		for _, component := range components {
 			for _, endpoint := range component.Endpoints {
 				if endpoint.Mode == "internal" {
 					continue
 				}
-				item, err := buildGatewayExposureItem(app, service, component, endpoint, gateway)
+				exposure, err := buildGatewayExposureItem(app, service, component, endpoint, gateway)
 				if err != nil {
 					return nil, err
 				}
-				items = append(items, item)
+				items = append(items, exposure)
 			}
 		}
 	}
 	return items, nil
-}
-
-func buildGatewayEffectivePlan(app model.Application, service model.Service, declarations []model.VersionComponent, overlays []model.ServiceComponent, gateway *model.GatewayConfig) (model.EffectiveServicePlan, error) {
-	bySource := make(map[string]model.ServiceComponent, len(overlays))
-	for _, overlay := range overlays {
-		bySource[overlay.SourceVersionComponentId] = overlay
-	}
-	plan := model.EffectiveServicePlan{
-		Application: app,
-		Version:     model.Version{Id: service.VersionId},
-		Service:     service,
-		Gateway:     gateway,
-		Components:  make([]model.EffectiveServiceComponent, 0, len(declarations)),
-	}
-	for _, declaration := range declarations {
-		overlay, ok := bySource[declaration.Id]
-		if !ok {
-			return plan, fmt.Errorf("service component mapping missing for %s", declaration.Name)
-		}
-		endpoints, err := model.MergeServiceComponentEndpoints(declaration, overlay)
-		if err != nil {
-			return plan, err
-		}
-		plan.Components = append(plan.Components, model.EffectiveServiceComponent{
-			Name:      declaration.Name,
-			Endpoints: endpoints,
-		})
-	}
-	return plan, nil
 }
 
 func buildGatewayExposureItem(app model.Application, service model.Service, component model.EffectiveServiceComponent, endpoint model.VersionComponentEndpoint, gateway *model.GatewayConfig) (gatewaydto.GatewayExposureItem, error) {
@@ -154,8 +116,4 @@ func buildGatewayExposureItem(app model.Application, service model.Service, comp
 		Protocol: endpoint.Protocol, Access: access, ContainerPort: endpoint.ContainerPort,
 		ListenPort: listen, PublicHost: publicHost, InternalDns: internal, ClientHint: clientHint,
 	}, nil
-}
-
-func isActiveServiceStatus(value string) bool {
-	return strings.TrimSpace(value) == status.ServiceStatusRunning
 }

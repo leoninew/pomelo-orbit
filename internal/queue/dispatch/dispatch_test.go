@@ -22,6 +22,9 @@ func TestPipelineRunDispatcherPreservesTaskContract(t *testing.T) {
 	if repo.taskType != status.TaskTypePipelineRunExecute {
 		t.Fatalf("unexpected task type: %q", repo.taskType)
 	}
+	if repo.entityType != "pipeline_run" || repo.entityId != "run-1" {
+		t.Fatalf("unexpected entity metadata: type=%q id=%q", repo.entityType, repo.entityId)
+	}
 	assertPayloadJSON(t, repo.payloadJSON, `{"pipeline_run_id":"run-1","project_id":"project-1"}`)
 }
 
@@ -73,6 +76,7 @@ func TestDeploymentDispatcherPreservesTaskContracts(t *testing.T) {
 		name     string
 		dispatch func(DeploymentDispatcher) error
 		taskType string
+		entityId string
 		payload  string
 	}{
 		{
@@ -81,6 +85,7 @@ func TestDeploymentDispatcherPreservesTaskContracts(t *testing.T) {
 				return d.DispatchDeploy(context.Background(), deploymentdto.DeployDispatchInput{ProjectId: "project-1", ApplicationId: "app-1", DeploymentId: "deploy-1", ForceRecreate: true})
 			},
 			taskType: status.TaskTypeDeploymentDeploy,
+			entityId: "deploy-1",
 			payload:  `{"application_id":"app-1","deployment_id":"deploy-1","force_recreate":true,"project_id":"project-1"}`,
 		},
 		{
@@ -89,6 +94,7 @@ func TestDeploymentDispatcherPreservesTaskContracts(t *testing.T) {
 				return d.DispatchRestart(context.Background(), deploymentdto.RestartDispatchInput{ProjectId: "project-1", ApplicationId: "app-1", DeploymentId: "restart-1"})
 			},
 			taskType: status.TaskTypeDeploymentRestart,
+			entityId: "restart-1",
 			payload:  `{"application_id":"app-1","deployment_id":"restart-1","project_id":"project-1"}`,
 		},
 		{
@@ -97,6 +103,7 @@ func TestDeploymentDispatcherPreservesTaskContracts(t *testing.T) {
 				return d.DispatchStop(context.Background(), deploymentdto.StopDispatchInput{ProjectId: "project-1", ApplicationId: "app-1", DeploymentId: "stop-1", RemoveVolumes: true})
 			},
 			taskType: status.TaskTypeDeploymentStop,
+			entityId: "stop-1",
 			payload:  `{"application_id":"app-1","deployment_id":"stop-1","remove_volumes":true,"project_id":"project-1"}`,
 		},
 	}
@@ -109,6 +116,9 @@ func TestDeploymentDispatcherPreservesTaskContracts(t *testing.T) {
 			}
 			if repo.taskType != test.taskType {
 				t.Fatalf("unexpected task type: got %q want %q", repo.taskType, test.taskType)
+			}
+			if repo.entityType != "deployment" || repo.entityId != test.entityId {
+				t.Fatalf("unexpected entity metadata: type=%q id=%q want deployment/%s", repo.entityType, repo.entityId, test.entityId)
 			}
 			assertPayloadJSON(t, repo.payloadJSON, test.payload)
 		})
@@ -144,18 +154,22 @@ type recordingTaskRepository struct {
 	payloadJSON  string
 	maxAttempts  int
 	targetNodeId string
+	entityType   string
+	entityId     string
 	enqueueErr   error
 }
 
-func (r *recordingTaskRepository) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error {
+func (r *recordingTaskRepository) Enqueue(_ context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string, entityType string, entityId string) error {
 	r.id = id
 	r.taskType = taskType
 	r.payloadJSON = payloadJSON
 	r.maxAttempts = maxAttempts
 	r.targetNodeId = targetNodeId
+	r.entityType = entityType
+	r.entityId = entityId
 	return r.enqueueErr
 }
 
 func (r *recordingTaskRepository) FindById(_ context.Context, id string) (*tasksvc.Task, error) {
-	return &tasksvc.Task{Id: id, TaskType: r.taskType, PayloadJSON: r.payloadJSON, MaxAttempts: r.maxAttempts, TargetNodeId: r.targetNodeId}, nil
+	return &tasksvc.Task{Id: id, TaskType: r.taskType, PayloadJSON: r.payloadJSON, MaxAttempts: r.maxAttempts, TargetNodeId: r.targetNodeId, EntityType: r.entityType, EntityId: r.entityId}, nil
 }

@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, type Ref } from 'vue';
 import { assistantApi } from '@/api/assistant/assistant';
 import type { AssistantToolCall } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 import { nowUTC } from '@/utils/time';
 import { newAssistantConversationId } from './assistantConversationId';
 import { toolsetsForScope, type AssistantScope } from './assistantScope';

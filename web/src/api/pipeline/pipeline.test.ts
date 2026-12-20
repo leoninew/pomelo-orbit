@@ -64,5 +64,12 @@ describe('pipelineApi', () => {
       },
       { params: { project_id: 'proj-1' } }
     );
+
+    const controller = new AbortController();
+    await pipelineApi.get('proj-1', 'pipe/1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/pipeline/pipe%2F1', {
+      params: { project_id: 'proj-1' },
+      signal: controller.signal,
+    });
   });
 });

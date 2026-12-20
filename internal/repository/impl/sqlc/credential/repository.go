@@ -5,12 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"time"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	repositorycredentialsqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/repository_credential"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -50,7 +46,7 @@ func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, 
 	if err != nil {
 		return repository.Page[model.Credential]{}, fmt.Errorf("count credentials: %w", sqlcommon.TranslateError(err))
 	}
-	offset, inRange := boundedPageOffset(page, perPage, total)
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
 	if !inRange {
 		return repository.Page[model.Credential]{Items: []model.Credential{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
@@ -71,8 +67,8 @@ func (r Repository) ListCredentials(ctx context.Context, page int, perPage int, 
 			Type:      row.Type,
 			Subtype:   row.Subtype,
 			Revision:  row.Revision,
-			CreatedAt: utcTime(row.CreatedAt),
-			UpdatedAt: utcTime(row.UpdatedAt),
+			CreatedAt: dbmodel.UTCTime(row.CreatedAt),
+			UpdatedAt: dbmodel.UTCTime(row.UpdatedAt),
 		})
 	}
 	return repository.Page[model.Credential]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
@@ -123,8 +119,8 @@ func (r Repository) GitCredentialName(ctx context.Context, id string) (*string, 
 
 func (r Repository) CreateCredential(ctx context.Context, credential model.Credential) error {
 	now := time.Now().UTC()
-	createdAt := normalizeUTC(credential.CreatedAt, now)
-	updatedAt := normalizeUTC(credential.UpdatedAt, createdAt)
+	createdAt := dbmodel.NormalizeUTC(credential.CreatedAt, now)
+	updatedAt := dbmodel.NormalizeUTC(credential.UpdatedAt, createdAt)
 	err := r.q(ctx).CreateRepositoryCredential(ctx, repositorycredentialsqlc.CreateRepositoryCredentialParams{
 		Id:            credential.Id,
 		Name:          credential.Name,
@@ -136,13 +132,13 @@ func (r Repository) CreateCredential(ctx context.Context, credential model.Crede
 		UpdatedAt:     updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create credential %s: %w", credential.Name, translateWriteError(err))
+		return fmt.Errorf("create credential %s: %w", credential.Name, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) UpdateCredential(ctx context.Context, credential model.Credential) error {
-	updatedAt := normalizeUTC(credential.UpdatedAt, time.Now().UTC())
+	updatedAt := dbmodel.NormalizeUTC(credential.UpdatedAt, time.Now().UTC())
 	affected, err := r.q(ctx).UpdateRepositoryCredential(ctx, repositorycredentialsqlc.UpdateRepositoryCredentialParams{
 		Name:          credential.Name,
 		EncryptedData: credential.EncryptedData,
@@ -151,7 +147,7 @@ func (r Repository) UpdateCredential(ctx context.Context, credential model.Crede
 		Id:            credential.Id,
 	})
 	if err != nil {
-		return fmt.Errorf("update credential %s: %w", credential.Id, translateWriteError(err))
+		return fmt.Errorf("update credential %s: %w", credential.Id, sqlcommon.TranslateWriteError(err))
 	}
 	if affected == 0 {
 		return fmt.Errorf("update credential %s: %w", credential.Id, repository.ErrNotFound)
@@ -162,10 +158,7 @@ func (r Repository) UpdateCredential(ctx context.Context, credential model.Crede
 func (r Repository) DeleteCredential(ctx context.Context, id string) error {
 	affected, err := r.q(ctx).DeleteRepositoryCredential(ctx, id)
 	if err != nil {
-		if sqlcommon.IsForeignKeyViolation(err) {
-			return fmt.Errorf("delete credential %s: %w: %w", id, repository.ErrReferenced, err)
-		}
-		return fmt.Errorf("delete credential %s: %w", id, sqlcommon.TranslateError(err))
+		return fmt.Errorf("delete credential %s: %w", id, sqlcommon.TranslateDeleteError(err))
 	}
 	if affected == 0 {
 		return fmt.Errorf("delete credential %s: %w", id, repository.ErrNotFound)
@@ -181,55 +174,7 @@ func credentialFrom(id string, name, typ, subtype, encryptedData string, revisio
 		Subtype:       subtype,
 		EncryptedData: encryptedData,
 		Revision:      revision,
-		CreatedAt:     utcTime(createdAt),
-		UpdatedAt:     utcTime(updatedAt),
-	}
-}
-
-func boundedPageOffset(page, perPage int, total int64) (int32, bool) {
-	if total <= 0 {
-		return 0, false
-	}
-	pageIndex := int64(page - 1)
-	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
-		return 0, false
-	}
-	offset := pageIndex * int64(perPage)
-	if offset < 0 || offset > math.MaxInt32 || offset >= total {
-		return 0, false
-	}
-	return int32(offset), true
-}
-
-func normalizeUTC(value time.Time, fallback time.Time) time.Time {
-	if value.IsZero() {
-		return fallback.UTC()
-	}
-	return value.UTC()
-}
-
-func utcTime(value time.Time) time.Time {
-	if value.IsZero() {
-		return value
-	}
-	return value.UTC()
-}
-
-func isUniqueOrPrimaryKeyViolation(err error) bool {
-	if sqlcommon.IsUniqueViolation(err) {
-		return true
-	}
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
-}
-
-func translateWriteError(err error) error {
-	switch {
-	case isUniqueOrPrimaryKeyViolation(err):
-		return errors.Join(repository.ErrDuplicate, err)
-	case sqlcommon.IsForeignKeyViolation(err):
-		return errors.Join(repository.ErrMissingReference, err)
-	default:
-		return sqlcommon.TranslateError(err)
+		CreatedAt:     dbmodel.UTCTime(createdAt),
+		UpdatedAt:     dbmodel.UTCTime(updatedAt),
 	}
 }

@@ -5,24 +5,25 @@
         <SelectControl
           :model-value="kind"
           :options="pipelineKindOptions"
-          placeholder="筛选流水线类型"
+          :placeholder="t('pipeline.filterKind')"
           width-class="w-40 shrink-0"
           @update:model-value="updatePipelineKind"
         />
         <SearchControl
           v-model="search"
-          placeholder="搜索流水线"
+          :placeholder="t('pipeline.searchPlaceholder')"
           :loading="loadStatus === 'loading'"
           class="shrink-0"
           @search="searchPipelines"
         />
         <button
+          type="button"
           class="app-button-primary ml-auto shrink-0"
           :disabled="operating"
           @click="openCreateDialog"
         >
           <Plus class="size-4" />
-          新建模板
+          {{ t('pipeline.createTemplate') }}
         </button>
       </div>
     </div>
@@ -30,7 +31,7 @@
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
       <p v-else-if="loadStatus === 'error'" class="py-16 text-center text-sm text-destructive">
-        {{ loadError || '加载流水线失败' }}
+        {{ loadError || t('pipeline.toast.loadFailed') }}
       </p>
       <AppEmptyState v-else-if="pipelines.length === 0" />
       <div v-else class="overflow-x-auto">
@@ -46,20 +47,27 @@
           </colgroup>
           <thead>
             <tr>
-              <th>名称</th>
-              <th>类型</th>
-              <th>代码仓库</th>
-              <th>应用</th>
-              <th>版本</th>
-              <th>更新时间</th>
-              <th>操作</th>
+              <th>{{ t('common.name') }}</th>
+              <th>{{ t('common.type') }}</th>
+              <th>{{ t('pipeline.fields.repository') }}</th>
+              <th>{{ t('pipeline.fields.application') }}</th>
+              <th>{{ t('pipeline.fields.version') }}</th>
+              <th>{{ t('common.updatedAt') }}</th>
+              <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="pipeline in pipelines" :key="pipeline.id">
               <td>
                 <AppTruncatedText :text="pipeline.name" as-child>
-                  <router-link :to="`/pipeline/${pipeline.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/pipeline/${pipeline.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ pipeline.name }}
                   </router-link>
                 </AppTruncatedText>
@@ -69,18 +77,32 @@
                   :tone="pipeline.kind === 'template' ? 'info' : 'success'"
                   variant="category"
                 >
-                  {{ pipeline.kind === 'template' ? '模板' : '应用' }}
+                  {{
+                    pipeline.kind === 'template'
+                      ? t('pipeline.kind.template')
+                      : t('pipeline.kind.application')
+                  }}
                 </AppBadge>
               </td>
               <td class="text-foreground">
                 <template v-if="pipeline.kind === 'application' && pipeline.repository_id">
                   <AppTruncatedText :text="pipeline.repository_name" as-child>
-                    <router-link :to="`/repository/${pipeline.repository_id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(
+                              projectStore.activeProjectId,
+                              `/repository/${pipeline.repository_id}`
+                            )
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ pipeline.repository_name }}
                     </router-link>
                   </AppTruncatedText>
                 </template>
-                <span v-else class="text-muted-foreground">未绑定</span>
+                <span v-else class="text-muted-foreground">{{ t('pipeline.fields.unbound') }}</span>
               </td>
               <td class="text-foreground">
                 <template
@@ -91,12 +113,22 @@
                   "
                 >
                   <AppTruncatedText :text="pipeline.application_name" as-child>
-                    <router-link :to="`/application/${pipeline.application_id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(
+                              projectStore.activeProjectId,
+                              `/application/${pipeline.application_id}`
+                            )
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ pipeline.application_name }}
                     </router-link>
                   </AppTruncatedText>
                 </template>
-                <span v-else class="text-muted-foreground">未绑定</span>
+                <span v-else class="text-muted-foreground">{{ t('pipeline.fields.unbound') }}</span>
               </td>
               <td>
                 <AppBadge>v{{ pipeline.version }}</AppBadge>
@@ -106,23 +138,30 @@
               </td>
               <td class="app-table-actions">
                 <div class="flex items-center gap-3 whitespace-nowrap">
-                  <button class="app-link" :disabled="operating" @click="openEditDialog(pipeline)">
-                    编辑
+                  <button
+                    type="button"
+                    class="app-link"
+                    :disabled="operating"
+                    @click="openEditDialog(pipeline)"
+                  >
+                    {{ t('common.edit') }}
                   </button>
                   <button
                     v-if="pipeline.kind === 'template'"
+                    type="button"
                     class="app-link"
                     :disabled="operating"
                     @click="openInstantiateDialog(pipeline)"
                   >
-                    复用
+                    {{ t('pipeline.actions.reuse') }}
                   </button>
                   <button
+                    type="button"
                     class="app-link-danger"
                     :disabled="operating"
                     @click="openDeleteDialog(pipeline)"
                   >
-                    删除
+                    {{ t('common.delete') }}
                   </button>
                 </div>
               </td>
@@ -141,11 +180,11 @@
     </div>
   </div>
 
-  <AppDialog v-model:open="createOpen" title="创建流水线模板">
+  <AppDialog v-model:open="createOpen" :title="t('pipeline.createTemplateTitle')" :busy="operating">
     <form class="space-y-4" @submit.prevent="createTemplate">
       <div class="space-y-1.5">
         <label for="pipeline-create-name" class="app-field-label block">
-          名称
+          {{ t('common.name') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -167,7 +206,9 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-create-description" class="app-field-label block">说明</label>
+        <label for="pipeline-create-description" class="app-field-label block">
+          {{ t('pipeline.fields.description') }}
+        </label>
         <AppInput
           id="pipeline-create-description"
           v-model="createForm.description"
@@ -201,10 +242,11 @@
 
   <AppDialog
     v-model:open="deleteOpen"
-    title="确认删除"
+    :title="t('pipeline.deleteConfirmTitle')"
+    :busy="operating"
     width-class="w-[min(420px,calc(100vw-32px))]"
   >
-    <p class="text-sm text-foreground">确定要删除这个流水线吗？此操作不可恢复。</p>
+    <p class="text-sm text-foreground">{{ t('pipeline.deleteListConfirm') }}</p>
     <p v-if="deleteError" class="app-field-error mt-3" role="alert">{{ deleteError }}</p>
     <template #footer>
       <AppDialogActions
@@ -220,6 +262,7 @@
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
   import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -236,9 +279,11 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import PipelineEditDialog from './components/PipelineEditDialog.vue';
   import PipelineInstantiateDialog from './components/PipelineInstantiateDialog.vue';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const toast = useToast();
@@ -254,10 +299,10 @@
   const pipelines = ref<PipelineResp[]>([]);
   const search = ref('');
   const kind = ref<'' | 'template' | 'application'>('');
-  const pipelineKindOptions = [
-    { value: 'template', label: '模板' },
-    { value: 'application', label: '应用' },
-  ];
+  const pipelineKindOptions = computed(() => [
+    { value: 'template', label: t('pipeline.kind.template') },
+    { value: 'application', label: t('pipeline.kind.application') },
+  ]);
   const pagination = reactive({ current: 1, pageSize: 20, total: 0 });
   const createOpen = ref(false);
   const editOpen = ref(false);
@@ -320,7 +365,7 @@
       if (!active || requestSeq !== loadRequestSeq || projectStore.activeProjectId !== projectId) {
         return;
       }
-      const message = reason instanceof Error ? reason.message : '加载流水线失败';
+      const message = reason instanceof Error ? reason.message : t('pipeline.toast.loadFailed');
       loadError.value = message;
       loadStatus.value = 'error';
       toast.error(message);
@@ -379,14 +424,14 @@
       return;
     }
     const trimmedName = createForm.name.trim();
-    createNameError.value = trimmedName ? '' : '请输入模板名称';
+    createNameError.value = trimmedName ? '' : t('pipeline.validation.templateNameRequired');
     createSubmitError.value = '';
     if (createNameError.value) {
       return;
     }
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      createSubmitError.value = '请先选择项目';
+      createSubmitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     localOperating.value = true;
@@ -397,15 +442,16 @@
         description: createForm.description,
         variable_declarations: [],
       });
-      if (!active) {
+      if (!active || projectStore.activeProjectId !== projectId) {
         return;
       }
       createOpen.value = false;
-      toast.success('模板已创建');
-      await router.push(`/pipeline/${pipeline.id}`);
+      toast.success(t('pipeline.toast.templateCreated'));
+      await router.push(projectPath(projectId, `/pipeline/${pipeline.id}`));
     } catch (reason) {
-      if (active) {
-        createSubmitError.value = reason instanceof Error ? reason.message : '创建模板失败';
+      if (active && projectStore.activeProjectId === projectId) {
+        createSubmitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.createTemplateFailed');
       }
     } finally {
       if (active) {
@@ -417,7 +463,7 @@
   async function loadAndOpenInstantiate(templateId: string, requireTemplate = false) {
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      toast.error('请先选择项目');
+      toast.error(t('pipeline.selectProjectFirst'));
       return;
     }
     const requestSeq = ++instantiateLoadSeq;
@@ -432,7 +478,7 @@
         return;
       }
       if (requireTemplate && detail.kind !== 'template') {
-        throw new Error('只能从模板创建应用流水线');
+        throw new Error(t('pipeline.validation.onlyTemplateCanInstantiate'));
       }
       selectedTemplate.value = detail;
       instantiateOpen.value = true;
@@ -442,7 +488,9 @@
         requestSeq === instantiateLoadSeq &&
         projectStore.activeProjectId === projectId
       ) {
-        toast.error(reason instanceof Error ? reason.message : '加载模板失败');
+        toast.error(
+          reason instanceof Error ? reason.message : t('pipeline.toast.loadTemplateFailed')
+        );
       }
     } finally {
       if (active && requestSeq === instantiateLoadSeq) {
@@ -475,21 +523,23 @@
   }
 
   async function handlePipelineInstantiated(pipeline: PipelineResp) {
-    if (!active) {
+    const projectId = projectStore.activeProjectId;
+    if (!active || !projectId) {
       return;
     }
-    await router.push(`/pipeline/${pipeline.id}`);
+    await router.push(projectPath(projectId, `/pipeline/${pipeline.id}`));
   }
 
   async function openDeleteDialog(pipeline: PipelineResp) {
     if (operating.value) {
       return;
     }
+    const projectId = projectStore.activeProjectId;
     pendingDeleteId.value = pipeline.id;
     deleteError.value = '';
     (document.activeElement as HTMLElement)?.blur();
     await nextTick();
-    if (active) {
+    if (active && projectStore.activeProjectId === projectId) {
       deleteOpen.value = true;
     }
   }
@@ -501,16 +551,16 @@
     deleteError.value = '';
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      deleteError.value = '请先选择项目';
+      deleteError.value = t('pipeline.selectProjectFirst');
       return;
     }
     localOperating.value = true;
     try {
       await pipelineApi.delete(projectId, pendingDeleteId.value);
-      if (!active) {
+      if (!active || projectStore.activeProjectId !== projectId) {
         return;
       }
-      toast.success('流水线已删除');
+      toast.success(t('pipeline.toast.deleted'));
       deleteOpen.value = false;
       pendingDeleteId.value = '';
       if (pipelines.value.length === 1 && pagination.current > 1) {
@@ -518,8 +568,9 @@
       }
       await fetchPipelines();
     } catch (reason) {
-      if (active) {
-        deleteError.value = reason instanceof Error ? reason.message : '删除流水线失败';
+      if (active && projectStore.activeProjectId === projectId) {
+        deleteError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.deleteFailed');
       }
     } finally {
       if (active) {

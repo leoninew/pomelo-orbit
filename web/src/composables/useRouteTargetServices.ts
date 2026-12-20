@@ -1,7 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref } from 'vue';
 import { serviceApi } from '@/api/service/service';
 import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
-import { isAbortError } from '@/utils/request';
+import { isAbortError } from '@/utils/api-error';
 
 const pageSize = 100;
 

@@ -21,53 +21,101 @@ export const routeApi = {
       per_page?: number;
       search?: string;
       status?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<RoutePaginatedResp> {
-    return request.get('/api/route', { params: { project_id: projectId, ...params } });
-  },
-
-  get(projectId: string, id: string): Promise<RouteResp> {
-    return request.get(`/api/route/${id}`, { params: { project_id: projectId } });
-  },
-
-  create(projectId: string, data: RouteCreateReq): Promise<RouteResp> {
-    return request.post('/api/route', data, { params: { project_id: projectId } });
-  },
-
-  update(projectId: string, id: string, data: RouteUpdateReq): Promise<RouteResp> {
-    return request.put(`/api/route/${id}`, data, { params: { project_id: projectId } });
-  },
-
-  delete(projectId: string, id: string): Promise<void> {
-    return request.delete(`/api/route/${id}`, { params: { project_id: projectId } });
-  },
-
-  enable(projectId: string, id: string): Promise<RouteEnableResp> {
-    return request.post(`/api/route/${id}/enable`, {}, { params: { project_id: projectId } });
-  },
-
-  disable(projectId: string, id: string): Promise<RouteDisableResp> {
-    return request.post(`/api/route/${id}/disable`, {}, { params: { project_id: projectId } });
-  },
-
-  checkStatus(projectId: string): Promise<RouteStatusCheckResp> {
-    return request.get(
-      '/api/route/status-check',
-      remoteRequestConfig({ params: { project_id: projectId } })
-    );
-  },
-
-  previewSync(projectId: string, data: RouteSyncPreviewReq): Promise<RouteSyncPreviewResp> {
-    return request.post('/api/route/sync/preview', data, {
-      params: { project_id: projectId },
-      timeout: 0,
+    return request.get('/api/route', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
     });
   },
 
-  confirmSync(projectId: string, data: RouteSyncConfirmReq): Promise<RouteSyncConfirmResp> {
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<RouteResp> {
+    return request.get(`/api/route/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  create(projectId: string, data: RouteCreateReq, signal?: AbortSignal): Promise<RouteResp> {
+    return request.post('/api/route', data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  update(
+    projectId: string,
+    id: string,
+    data: RouteUpdateReq,
+    signal?: AbortSignal
+  ): Promise<RouteResp> {
+    return request.put(`/api/route/${encodeURIComponent(id)}`, data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  delete(projectId: string, id: string, signal?: AbortSignal): Promise<void> {
+    return request.delete(`/api/route/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  enable(projectId: string, id: string, signal?: AbortSignal): Promise<RouteEnableResp> {
+    return request.post(
+      `/api/route/${encodeURIComponent(id)}/enable`,
+      {},
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
+  },
+
+  disable(projectId: string, id: string, signal?: AbortSignal): Promise<RouteDisableResp> {
+    return request.post(
+      `/api/route/${encodeURIComponent(id)}/disable`,
+      {},
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
+  },
+
+  checkStatus(projectId: string, signal?: AbortSignal): Promise<RouteStatusCheckResp> {
+    return request.get(
+      '/api/route/status-check',
+      remoteRequestConfig({
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      })
+    );
+  },
+
+  previewSync(
+    projectId: string,
+    data: RouteSyncPreviewReq,
+    signal?: AbortSignal
+  ): Promise<RouteSyncPreviewResp> {
+    return request.post('/api/route/sync/preview', data, {
+      params: { project_id: projectId },
+      timeout: 0,
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  confirmSync(
+    projectId: string,
+    data: RouteSyncConfirmReq,
+    signal?: AbortSignal
+  ): Promise<RouteSyncConfirmResp> {
     return request.post('/api/route/sync/confirm', data, {
       params: { project_id: projectId },
       timeout: 0,
+      ...(signal ? { signal } : {}),
     });
   },
 };

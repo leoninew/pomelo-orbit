@@ -138,15 +138,12 @@
           >
             {{ t('project.handoverModeNew') }}
           </button>
-          <SwitchRoot
+          <AppSwitch
             :model-value="handoverMode === 'replace'"
-            class="app-switch-root"
             :disabled="operating"
             :aria-label="t('project.handoverMode')"
             @update:model-value="setHandoverMode"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
+          />
           <button
             type="button"
             class="text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
@@ -236,14 +233,14 @@
   import { FileUp, X } from '@lucide/vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { SwitchRoot, SwitchThumb } from 'reka-ui';
+  import AppSwitch from '@/components/ui/AppSwitch.vue';
   import { projectApi } from '@/api/project/project';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppInput from '@/components/ui/AppInput.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
@@ -270,7 +267,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   onUnmounted(() => {

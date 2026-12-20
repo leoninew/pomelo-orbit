@@ -65,17 +65,17 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateRoute :exec
 UPDATE route
-SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(domain), path_prefix = sqlc.arg(path_prefix), strip_prefix = sqlc.arg(strip_prefix), target_url = sqlc.arg(target_url), listen_port = sqlc.arg(listen_port), service_id = sqlc.arg(service_id), component_name = sqlc.arg(component_name), endpoint_protocol = sqlc.arg(endpoint_protocol), endpoint_container_port = sqlc.arg(endpoint_container_port), enabled = sqlc.arg(enabled), https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key), cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), updated_at = sqlc.arg(updated_at)
+SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(domain), path_prefix = sqlc.arg(path_prefix), strip_prefix = sqlc.arg(strip_prefix), target_url = sqlc.arg(target_url), listen_port = sqlc.arg(listen_port), service_id = sqlc.arg(service_id), component_name = sqlc.arg(component_name), endpoint_protocol = sqlc.arg(endpoint_protocol), endpoint_container_port = sqlc.arg(endpoint_container_port), enabled = sqlc.arg(enabled), https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key), cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), revision = revision + 1, updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id);
 
 -- name: UpdateRouteIfUnchanged :execrows
 UPDATE route
-SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(domain), path_prefix = sqlc.arg(path_prefix), strip_prefix = sqlc.arg(strip_prefix), target_url = sqlc.arg(target_url), listen_port = sqlc.arg(listen_port), service_id = sqlc.arg(service_id), component_name = sqlc.arg(component_name), endpoint_protocol = sqlc.arg(endpoint_protocol), endpoint_container_port = sqlc.arg(endpoint_container_port), enabled = sqlc.arg(enabled), https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key), cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), updated_at = sqlc.arg(updated_at)
+SET name = sqlc.arg(name), protocol = sqlc.arg(protocol), domain = sqlc.arg(domain), path_prefix = sqlc.arg(path_prefix), strip_prefix = sqlc.arg(strip_prefix), target_url = sqlc.arg(target_url), listen_port = sqlc.arg(listen_port), service_id = sqlc.arg(service_id), component_name = sqlc.arg(component_name), endpoint_protocol = sqlc.arg(endpoint_protocol), endpoint_container_port = sqlc.arg(endpoint_container_port), enabled = sqlc.arg(enabled), https_enabled = sqlc.arg(https_enabled), cert_pem = sqlc.arg(cert_pem), cert_key = sqlc.arg(cert_key), cert_type = sqlc.arg(cert_type), acme_challenge = sqlc.arg(acme_challenge), revision = revision + 1, updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id)
   AND domain = sqlc.arg(expected_domain)
-  AND updated_at = sqlc.arg(expected_updated_at);
+  AND revision = sqlc.arg(expected_revision);
 
 -- name: UpdateRouteSyncBaseline :execrows
 UPDATE route
@@ -83,7 +83,7 @@ SET synced_config_hash = sqlc.arg(synced_config_hash),
     synced_at = sqlc.arg(synced_at)
 WHERE id = sqlc.arg(id)
   AND project_id = sqlc.arg(project_id)
-  AND updated_at = sqlc.arg(expected_updated_at);
+  AND revision = sqlc.arg(expected_revision);
 
 -- name: DeleteRoute :exec
 DELETE FROM route

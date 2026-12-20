@@ -26,13 +26,7 @@ func New(cfg config.Config, logger *slog.Logger) App {
 }
 
 func (a App) Migrate() error {
-	database, err := OpenDatabase(a.cfg)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = database.Close() }()
-
-	return RunMigrations(database, a.cfg.Database.Driver(), a.logger)
+	return runStartupMigrations(a.cfg, a.logger)
 }
 
 func (a App) RunWorker(ctx context.Context) error {
@@ -43,24 +37,24 @@ func (a App) RunWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := runStartupMigrations(a.cfg, a.logger); err != nil {
+		return err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = database.Close() }()
 
-	if err := RunMigrations(database, a.cfg.Database.Driver(), a.logger); err != nil {
-		return err
-	}
-
 	taskRepo := taskrepo.NewRepository(database)
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
-		WorkerId:      a.cfg.Worker.Id,
-		NodeId:        nodeId,
-		PollInterval:  a.cfg.Worker.PollInterval,
-		LeaseDuration: a.cfg.Worker.LeaseDuration,
-		Concurrency:   a.cfg.Worker.Concurrency,
+		WorkerId:          a.cfg.Worker.Id,
+		NodeId:            nodeId,
+		PollInterval:      a.cfg.Worker.PollInterval,
+		LeaseDuration:     a.cfg.Worker.LeaseDuration,
+		HeartbeatInterval: a.cfg.Worker.HeartbeatInterval,
+		Concurrency:       a.cfg.Worker.Concurrency,
 	})
 	return backgroundWorker.Run(ctx)
 }
@@ -121,15 +115,14 @@ func (a App) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := runStartupMigrations(a.cfg, a.logger); err != nil {
+		return err
+	}
 	database, err := OpenDatabase(a.cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = database.Close() }()
-
-	if err := RunMigrations(database, a.cfg.Database.Driver(), a.logger); err != nil {
-		return err
-	}
 
 	taskRepo := taskrepo.NewRepository(database)
 	server := NewHTTPServer(a.cfg, a.logger, database, taskRepo, nodeId)
@@ -137,14 +130,16 @@ func (a App) Serve(ctx context.Context) error {
 		Addr:              server.Addr(),
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{
-		WorkerId:      a.cfg.Worker.Id,
-		NodeId:        nodeId,
-		PollInterval:  a.cfg.Worker.PollInterval,
-		LeaseDuration: a.cfg.Worker.LeaseDuration,
-		Concurrency:   a.cfg.Worker.Concurrency,
+		WorkerId:          a.cfg.Worker.Id,
+		NodeId:            nodeId,
+		PollInterval:      a.cfg.Worker.PollInterval,
+		LeaseDuration:     a.cfg.Worker.LeaseDuration,
+		HeartbeatInterval: a.cfg.Worker.HeartbeatInterval,
+		Concurrency:       a.cfg.Worker.Concurrency,
 	})
 
 	return runHTTPServerAndWorker(ctx, a.logger, server.Addr(), httpServer, backgroundWorker)

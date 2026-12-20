@@ -167,6 +167,16 @@ VALUES (?, ?, ?);
 DELETE FROM project_member
 WHERE project_id = ? AND user_id = ?;
 
+-- name: CountSoleMemberProjectsByUser :one
+SELECT COUNT(*)
+FROM project_member pm
+WHERE pm.user_id = sqlc.arg(user_id)
+  AND (
+    SELECT COUNT(*)
+    FROM project_member pm2
+    WHERE pm2.project_id = pm.project_id
+  ) <= 1;
+
 -- name: RemoveUserFromAllProjects :exec
 DELETE FROM project_member
 WHERE user_id = ?;

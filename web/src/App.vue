@@ -49,7 +49,7 @@
           :class="isAssistant ? 'overflow-visible' : 'overflow-x-hidden overflow-y-auto'"
         >
           <div class="min-h-0 flex-1">
-            <RouterView />
+            <RouterView :key="workspaceViewKey" />
           </div>
         </main>
       </div>
@@ -79,11 +79,13 @@
     resolveSecondaryNavigation,
   } from '@/navigation';
   import { useAuthStore } from '@/stores/auth';
+  import { useProjectStore } from '@/stores/project';
 
   const DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
 
   const route = useRoute();
   const authStore = useAuthStore();
+  const projectStore = useProjectStore();
   const { t } = useI18n({ useScope: 'global' });
   useTheme();
 
@@ -118,6 +120,9 @@
   const selectedKey = computed(() => (route.meta.menuKey as string) ?? '');
   const currentPrimaryModule = computed(() => getPrimaryNavigationKey(route.path));
   const isAssistant = computed(() => route.name === 'Assistant');
+  const workspaceViewKey = computed(() =>
+    route.meta.projectScoped ? `project:${String(route.params.projectId ?? '')}` : 'global'
+  );
 
   const sidebarItems = computed(() => {
     if (!currentScope.value) {
@@ -126,6 +131,7 @@
     return resolveSecondaryNavigation(currentScope.value, {
       hasPermission: (permission) => authStore.hasPermission(permission),
       t: (key) => t(key),
+      projectId: projectStore.activeProjectId,
     });
   });
 

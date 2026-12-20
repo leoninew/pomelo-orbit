@@ -154,7 +154,7 @@ func TestLifecycleOperationsUseHistoricalDirectoriesWithCurrentTarget(t *testing
 					t.Fatalf("deployment=%+v service=%+v", store.deployment, store.service)
 				}
 				if operation == "stop" {
-					err = executor.ExecuteApplicationStop(context.Background(), "project-1", "app-1", store.deployment.Id, false)
+					err = executor.ExecuteApplicationStop(context.Background(), "project-1", "app-1", store.deployment.Id, false, 1)
 				} else {
 					err = executeIndependentDeployment(executor, operation)
 				}
@@ -286,7 +286,7 @@ func TestDeploymentDirectoryBindingFollowsPreparation(t *testing.T) {
 
 func TestComposeMapsEachRelativeBindSource(t *testing.T) {
 	_, store, _, _ := independentDeploymentTestService(t, true)
-	plan, _, err := BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

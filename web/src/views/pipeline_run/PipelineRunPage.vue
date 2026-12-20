@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('pipelineRun.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('pipelineRun.toolbar')">
       <div class="app-toolbar-row">
         <RepositorySelect
           :model-value="repositoryId"
@@ -17,7 +17,7 @@
           @search="handleSearch"
         />
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
       <p v-else-if="loadStatus === 'error'" class="py-16 text-center text-sm text-destructive">
@@ -41,17 +41,41 @@
           <tbody>
             <tr v-for="run in runs" :key="run.id">
               <td class="break-all">
-                <router-link :to="`/pipeline-run/${run.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/pipeline-run/${run.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.id }}
                 </router-link>
               </td>
               <td>
-                <router-link :to="`/pipeline/${run.pipeline_id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/pipeline/${run.pipeline_id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.pipeline_name }}
                 </router-link>
               </td>
               <td>
-                <router-link :to="`/repository/${run.repository_id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(
+                          projectStore.activeProjectId,
+                          `/repository/${run.repository_id}`
+                        )
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.repository_name }}
                 </router-link>
               </td>
@@ -119,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -136,6 +160,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { isComplete, statusTone } from '@/utils/status';
   import { formatDuration } from '@/utils/time';
 

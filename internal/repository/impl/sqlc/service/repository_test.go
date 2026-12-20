@@ -10,6 +10,7 @@ import (
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -195,5 +196,131 @@ func TestServiceListProjectionEmbedsAllServiceColumns(t *testing.T) {
 	}
 	if _, err := store.ServiceListItem(ctx, "project-embed", "missing-id"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("missing ServiceListItem error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestReplaceServiceEnvRollsBackAtomically(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, statement := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('project-env', 'Env Project', 'project-env')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-env', 'Env App', 'env-app', 'standard', 'project-env')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-env', 'app-env', 'v1', 'published')`,
+		`INSERT INTO service (id, project_id, application_id, version_id, code, status) VALUES ('svc-env', 'project-env', 'app-env', 'ver-env', 'env-main', 'stopped')`,
+	} {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := NewRepository(database)
+	if err := store.ReplaceServiceEnv(ctx, "project-env", "svc-env", []model.ServiceEnv{{Key: "KEEP", Value: "yes"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_bad_service_env BEFORE INSERT ON service_env
+		WHEN NEW.env_key = 'FAIL'
+		BEGIN SELECT RAISE(ABORT, 'forced env failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceServiceEnv(ctx, "project-env", "svc-env", []model.ServiceEnv{
+		{Key: "NEW", Value: "1"},
+		{Key: "FAIL", Value: "2"},
+	}); err == nil {
+		t.Fatal("expected ReplaceServiceEnv to fail on trigger")
+	}
+	env, err := store.ServiceEnvByService(ctx, "project-env", "svc-env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(env) != 1 || env[0].Key != "KEEP" || env[0].Value != "yes" {
+		t.Fatalf("service env was not rolled back: %+v", env)
+	}
+}
+
+func TestServiceBatchQueriesAndProjectKindStatusFilter(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('p1', 'P1', 'p1')`,
+		`INSERT INTO project (id, name, code) VALUES ('p2', 'P2', 'p2')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-1', 'App1', 'app1', 'standard', 'p1')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-2', 'App2', 'app2', 'standard', 'p1')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-gw', 'GW', 'gw', 'gateway', 'p1')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-p2', 'Other', 'other', 'standard', 'p2')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('v1', 'app-1', 'v1', 'published')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('v2', 'app-2', 'v2', 'published')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('v-gw', 'app-gw', 'v1', 'published')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('v-p2', 'app-p2', 'v1', 'published')`,
+		`INSERT INTO version_component (id, version_id, name, image, pull_policy) VALUES ('vc1', 'v1', 'web', 'nginx', 'missing')`,
+		`INSERT INTO version_component (id, version_id, name, image, pull_policy) VALUES ('vc2', 'v2', 'api', 'api', 'missing')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := NewRepository(database)
+	emptyEnv, err := store.ServiceEnvByServices(ctx, "p1", nil)
+	if err != nil || len(emptyEnv) != 0 {
+		t.Fatalf("empty ServiceEnvByServices = %+v err=%v", emptyEnv, err)
+	}
+	emptyComp, err := store.ServiceComponentsByServices(ctx, "p1", []string{""})
+	if err != nil || len(emptyComp) != 0 {
+		t.Fatalf("empty ServiceComponentsByServices = %+v err=%v", emptyComp, err)
+	}
+	mode := "gateway"
+	for _, svc := range []model.Service{
+		{Id: "s1b", ProjectId: "p1", ApplicationId: "app-1", VersionId: "v1", Code: "b-svc", Status: "running"},
+		{Id: "s1a", ProjectId: "p1", ApplicationId: "app-1", VersionId: "v1", Code: "a-svc", Status: "running"},
+		{Id: "s2", ProjectId: "p1", ApplicationId: "app-2", VersionId: "v2", Code: "c-svc", Status: "running"},
+		{Id: "s-stop", ProjectId: "p1", ApplicationId: "app-1", VersionId: "v1", Code: "z-stop", Status: "stopped"},
+		{Id: "s-gw", ProjectId: "p1", ApplicationId: "app-gw", VersionId: "v-gw", Code: "gw", Status: "running"},
+		{Id: "s-p2", ProjectId: "p2", ApplicationId: "app-p2", VersionId: "v-p2", Code: "other", Status: "running"},
+	} {
+		var comps []model.ServiceComponent
+		if svc.Id == "s1a" {
+			comps = []model.ServiceComponent{{
+				Id: "sc1a", ServiceId: "s1a", SourceVersionComponentId: "vc1", ComponentName: "web", Status: "active",
+				Env:       []model.ServiceComponentEnv{{Key: "E", State: model.ServiceComponentOverlayDeleted}},
+				Endpoints: []model.ServiceComponentEndpoint{{Protocol: "http", ContainerPort: 80, Mode: &mode, State: model.ServiceComponentOverlayOverride}},
+			}}
+		}
+		if err := store.CreateServiceWithComponents(ctx, svc.ProjectId, svc, comps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.ReplaceServiceEnv(ctx, "p1", "s1a", []model.ServiceEnv{{Key: "FOO", Value: "bar"}}); err != nil {
+		t.Fatal(err)
+	}
+	filtered, err := store.ListServicesByProjectAndKindAndStatus(ctx, "p1", "standard", "running")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered) != 3 || filtered[0].Id != "s2" || filtered[1].Id != "s1a" || filtered[2].Id != "s1b" {
+		t.Fatalf("unexpected filtered/ordered services: %+v", filtered)
+	}
+	envs, err := store.ServiceEnvByServices(ctx, "p1", []string{"s1a", "s1a", "s-p2"})
+	if err != nil || len(envs) != 1 || envs["s1a"][0].Value != "bar" {
+		t.Fatalf("ServiceEnvByServices = %+v err=%v", envs, err)
+	}
+	comps, err := store.ServiceComponentsByServices(ctx, "p1", []string{"s1a", "s-p2"})
+	if err != nil || len(comps) != 1 || len(comps["s1a"][0].Endpoints) != 1 || len(comps["s1a"][0].Env) != 1 {
+		t.Fatalf("ServiceComponentsByServices = %+v err=%v", comps, err)
 	}
 }

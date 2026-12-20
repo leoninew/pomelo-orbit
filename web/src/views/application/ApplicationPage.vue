@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('application.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('application.toolbar')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('application.searchPlaceholder')"
@@ -18,7 +18,7 @@
           {{ t('application.createApplication') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div v-if="loadStatus === 'loading'" class="app-list-surface">
       <AppLoadingState />
@@ -55,7 +55,14 @@
             <tr v-for="app in applications" :key="app.id">
               <td class="min-w-0">
                 <AppTruncatedText :text="app.name" as-child>
-                  <router-link :to="`/application/${app.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/application/${app.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ app.name }}
                   </router-link>
                 </AppTruncatedText>
@@ -101,7 +108,11 @@
       />
     </div>
 
-    <AppDialog v-model:open="isCreateDialogOpen" :title="t('application.createApplication')">
+    <AppDialog
+      v-model:open="isCreateDialogOpen"
+      :title="t('application.createApplication')"
+      :busy="operating"
+    >
       <form novalidate @submit.prevent="handleCreateOk">
         <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
         <ApplicationFormFields
@@ -136,6 +147,7 @@
     <AppDialog
       v-model:open="isDeleteDialogOpen"
       :title="t('application.detail.dialog.confirmDelete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="mb-4 text-sm text-muted-foreground">
@@ -163,7 +175,7 @@
 
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
@@ -177,13 +189,14 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import type { AsyncStatus } from '@/composables/useStatusAsync';
+  import type { AsyncStatus } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type {
     ApplicationCreateReq,
     ApplicationResp,
   } from '@/gen/proto/orbit/v1/application/application';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { applicationKindTone } from '@/utils/status';
   import ApplicationEditDialog from '@/views/application/components/ApplicationEditDialog.vue';
   import ApplicationFormFields from '@/views/application/components/ApplicationFormFields.vue';
@@ -362,7 +375,7 @@
       });
       toast.success(t('application.toast.createSuccess'));
       isCreateDialogOpen.value = false;
-      await router.push(`/application/${created.id}`);
+      await router.push(projectPath(projectId, `/application/${created.id}`));
     } catch (error) {
       createSubmitError.value =
         error instanceof Error ? error.message : t('application.toast.createFailed');

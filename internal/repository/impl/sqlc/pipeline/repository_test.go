@@ -265,6 +265,57 @@ func TestListPipelinesAndStageTemplatesUseTrimmedSearchPattern(t *testing.T) {
 		t.Fatalf("padded search stages = %+v", trimmedStages)
 	}
 }
+
+func TestUpdateApplicationPipelineWithStagesIfVersionRollsBackAtomically(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	store := NewRepository(database)
+	ctx := context.Background()
+	projectId := "project-tx"
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-tx', 'TX', 'tx')`); err != nil {
+		t.Fatal(err)
+	}
+	pipeline := model.Pipeline{
+		Id: "pipe-tx", ProjectId: &projectId, Kind: model.PipelineKindApplication,
+		Name: "Original", VariableDeclarations: "[]", Version: 1,
+	}
+	initialStage := model.PipelineStage{
+		Id: "stage-old", ProjectId: projectId, PipelineId: &pipeline.Id,
+		Kind: model.PipelineStageKindApplication, Name: "Old", Image: "alpine", Script: "echo old",
+	}
+	if err := store.CreateApplicationPipelineWithStages(ctx, pipeline, []model.PipelineStage{initialStage}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_stage_insert BEFORE INSERT ON pipeline_stage
+		BEGIN SELECT RAISE(ABORT, 'forced stage insert failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	updated := pipeline
+	updated.Name = "Renamed"
+	updated.Version = 2
+	err := store.UpdateApplicationPipelineWithStagesIfVersion(ctx, projectId, updated, []model.PipelineStage{{
+		Id: "stage-new", ProjectId: projectId, PipelineId: &pipeline.Id,
+		Kind: model.PipelineStageKindApplication, Name: "New", Image: "alpine", Script: "echo new",
+	}}, 1)
+	if err == nil {
+		t.Fatal("expected UpdateApplicationPipelineWithStagesIfVersion to fail on trigger")
+	}
+	gotPipeline, err := store.Pipeline(ctx, projectId, pipeline.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPipeline.Name != "Original" || gotPipeline.Version != 1 {
+		t.Fatalf("pipeline header was not rolled back: %+v", gotPipeline)
+	}
+	gotStages, err := store.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotStages) != 1 || gotStages[0].Id != "stage-old" {
+		t.Fatalf("pipeline stages were not rolled back: %+v", gotStages)
+	}
+}
 func openRepositoryTestDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")

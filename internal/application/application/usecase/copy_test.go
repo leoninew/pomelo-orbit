@@ -53,6 +53,19 @@ func (f *copyApplicationStore) VersionComponentsByVersion(_ context.Context, _, 
 	return nil, repository.ErrNotFound
 }
 
+func (f *copyApplicationStore) VersionComponentsByVersions(_ context.Context, _ string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	result := make(map[string][]model.VersionComponent, len(versionIds))
+	for _, id := range versionIds {
+		for _, version := range f.versions {
+			if version.Version.Id == id {
+				result[id] = version.Components
+				break
+			}
+		}
+	}
+	return result, nil
+}
+
 func (f *copyApplicationStore) ApplicationByProjectAndName(context.Context, string, string) (model.Application, error) {
 	if f.nameExists {
 		return model.Application{Name: f.application.Name}, nil
@@ -75,6 +88,12 @@ func (f *copyApplicationStore) CreateApplication(_ context.Context, app model.Ap
 func (f *copyApplicationStore) CreateVersionWithVersionComponents(_ context.Context, _ string, version model.Version, components []model.VersionComponent) error {
 	f.created = append(f.created, applicationdto.VersionDefinition{Version: version, Components: components})
 	return nil
+}
+
+type passthroughTransactionRunner struct{}
+
+func (passthroughTransactionRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
 }
 
 func TestCopyApplicationUsesSelectedVersionScopeAndRemapsLineage(t *testing.T) {
@@ -110,7 +129,7 @@ func TestCopyApplicationUsesSelectedVersionScopeAndRemapsLineage(t *testing.T) {
 				application: model.Application{Id: "application-source", Name: "Postgres", Code: "postgres", Kind: "standard"},
 				versions:    versions,
 			}
-			service := New(copyProjectReader{members: true}, store)
+			service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 			created, err := service.CopyApplication(context.Background(), "user-1", "source", "target", "application-source", test.all)
 			if err != nil {
 				t.Fatal(err)
@@ -168,7 +187,7 @@ func TestCopyApplicationRejectsTargetConflictBeforeWrites(t *testing.T) {
 				nameExists: test.nameExists,
 				codeExists: test.codeExists,
 			}
-			service := New(copyProjectReader{members: true}, store)
+			service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 			_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", false)
 			if !apperror.IsKind(err, apperror.KindConflict) {
 				t.Fatalf("copy error = %v, want conflict", err)
@@ -185,7 +204,7 @@ func TestCopyApplicationRejectsApplicationWithoutVersions(t *testing.T) {
 		store := &copyApplicationStore{
 			application: model.Application{Id: "application-source", Name: "Empty", Code: "empty", Kind: "standard"},
 		}
-		service := New(copyProjectReader{members: true}, store)
+		service := New(copyProjectReader{members: true}, store).WithTransactionRunner(passthroughTransactionRunner{})
 		_, err := service.CopyApplication(t.Context(), "user-1", "source", "target", "application-source", copyAll)
 		if !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("copyAll=%v error = %v, want validation error", copyAll, err)

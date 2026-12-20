@@ -5,7 +5,6 @@ import {
   createSettingDraft,
   displayConfigValue,
   hasDisplayableSecret,
-  isAbortError,
   isDraftDirty,
   isRevisionConflictError,
   isValidGoDuration,
@@ -146,9 +145,7 @@ describe('settingsForm', () => {
     expect(payload.fieldErrors).toEqual({});
   });
 
-  it('detects abort and revision conflict errors', () => {
-    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
-    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
+  it('detects revision conflict errors', () => {
     expect(isRevisionConflictError({ code: 'settings_revision_conflict' })).toBe(true);
     expect(isRevisionConflictError({ status: 409 })).toBe(true);
     expect(isRevisionConflictError(new Error('other'))).toBe(false);

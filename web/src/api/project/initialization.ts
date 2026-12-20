@@ -7,42 +7,57 @@ import type {
 import request, { remoteRequestConfig } from '@/utils/request';
 
 export const projectInitializationApi = {
-  getStatus(projectId: string): Promise<ProjectInitializationStatusResp> {
-    return request.get('/api/project-initialization', { params: { project_id: projectId } });
+  getStatus(projectId: string, signal?: AbortSignal): Promise<ProjectInitializationStatusResp> {
+    return request.get('/api/project-initialization', {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   saveEnvironment(
     projectId: string,
-    data: ProjectInitializationEnvironmentReq
+    data: ProjectInitializationEnvironmentReq,
+    signal?: AbortSignal
   ): Promise<ProjectInitializationStatusResp> {
     return request.post('/api/project-initialization/environment', data, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 
   prepareSSHEnvironment(
     projectId: string,
-    data: ProjectInitializationEnvironmentReq
+    data: ProjectInitializationEnvironmentReq,
+    signal?: AbortSignal
   ): Promise<ProjectInitializationSSHCommandResp> {
     return request.post('/api/project-initialization/environment/ssh-command', data, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 
-  probeEnvironment(projectId: string): Promise<ProjectInitializationStatusResp> {
+  probeEnvironment(
+    projectId: string,
+    signal?: AbortSignal
+  ): Promise<ProjectInitializationStatusResp> {
     return request.post(
       '/api/project-initialization/probe',
       undefined,
-      remoteRequestConfig({ params: { project_id: projectId } })
+      remoteRequestConfig({
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      })
     );
   },
 
   createGateway(
     projectId: string,
-    data: ProjectInitializationGatewayReq
+    data: ProjectInitializationGatewayReq,
+    signal?: AbortSignal
   ): Promise<ProjectInitializationStatusResp> {
     return request.post('/api/project-initialization/gateway', data, {
       params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
     });
   },
 };

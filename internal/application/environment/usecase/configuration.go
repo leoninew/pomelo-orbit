@@ -82,42 +82,50 @@ func (s Service) SaveTargetDefinitionForHandover(ctx context.Context, userId str
 		return environmentdto.TargetDefinition{}, err
 	}
 
-	if creating {
-		if err := s.environments.CreateEnvironment(ctx, environment); err != nil {
-			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create project environment", err)
-		}
-	} else {
-		oldAccesses, err := s.environments.ListEnvironmentAccesses(ctx, environment.Id)
-		if err != nil {
-			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list existing environment accesses", err)
-		}
-		for _, old := range oldAccesses {
-			if err := s.environments.DeleteEnvironmentNodeAccessByAccess(ctx, old.Id); err != nil {
-				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to clear environment node bindings", err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if creating {
+			if err := s.environments.CreateEnvironment(txCtx, environment); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to create project environment", err)
 			}
-			if old.IsSSH() {
-				if err := s.deleteAccessCredential(ctx, old.Id); err != nil {
-					return environmentdto.TargetDefinition{}, err
+		} else {
+			oldAccesses, err := s.environments.ListEnvironmentAccesses(txCtx, environment.Id)
+			if err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to list existing environment accesses", err)
+			}
+			for _, old := range oldAccesses {
+				if err := s.environments.DeleteEnvironmentNodeAccessByAccess(txCtx, old.Id); err != nil {
+					return apperror.Wrap(apperror.KindInternal, "Failed to clear environment node bindings", err)
+				}
+				if old.IsSSH() {
+					if err := s.deleteAccessCredential(txCtx, old.Id); err != nil {
+						return err
+					}
+				}
+				if err := s.environments.DeleteEnvironmentAccess(txCtx, environment.Id, old.Id); err != nil {
+					if errors.Is(err, repository.ErrReferenced) {
+						return apperror.Wrap(apperror.KindConflict, "Cannot remove existing environment access because it is still referenced by other resources", err)
+					}
+					return apperror.Wrap(apperror.KindInternal, "Failed to remove existing environment access", err)
 				}
 			}
-			if err := s.environments.DeleteEnvironmentAccess(ctx, environment.Id, old.Id); err != nil {
-				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to remove existing environment access", err)
+			if err := s.environments.UpdateEnvironment(txCtx, environment); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
 			}
 		}
-		if err := s.environments.UpdateEnvironment(ctx, environment); err != nil {
-			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to update project environment", err)
-		}
-	}
 
-	for _, item := range prepared {
-		if err := s.environments.CreateEnvironmentAccess(ctx, item.access); err != nil {
-			return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
-		}
-		if item.credential != nil {
-			if err := s.environmentCredentials.CreateEnvironmentCredential(ctx, *item.credential); err != nil {
-				return environmentdto.TargetDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create environment credential", err)
+		for _, item := range prepared {
+			if err := s.environments.CreateEnvironmentAccess(txCtx, item.access); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to create environment access", err)
+			}
+			if item.credential != nil {
+				if err := s.environmentCredentials.CreateEnvironmentCredential(txCtx, *item.credential); err != nil {
+					return apperror.Wrap(apperror.KindInternal, "Failed to create environment credential", err)
+				}
 			}
 		}
+		return nil
+	}); err != nil {
+		return environmentdto.TargetDefinition{}, err
 	}
 
 	return s.configurationFromEnvironment(ctx, environment)

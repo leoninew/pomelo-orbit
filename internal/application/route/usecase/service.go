@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
 	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -58,21 +59,7 @@ func (s Service) ensureProjectMembership(ctx context.Context, projectId string, 
 }
 
 func (s Service) projectForMember(ctx context.Context, projectId string, userId string) (model.Project, error) {
-	project, err := s.project.Project(ctx, projectId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return model.Project{}, apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return model.Project{}, apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return project, nil
+	return projectaccess.LoadForMember(ctx, s.project, projectId, userId)
 }
 
 func (s Service) resolveGatewayForRender(ctx context.Context, projectId string) (*model.GatewayConfig, error) {
@@ -375,7 +362,7 @@ func (s Service) UpdateRoute(ctx context.Context, userId, projectId, routeId str
 		if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 			return model.RouteView{}, err
 		}
-		saved, err := s.route.UpdateRouteIfUnchanged(ctx, projectId, route, original.Domain, original.UpdatedAt)
+		saved, err := s.route.UpdateRouteIfUnchanged(ctx, projectId, route, original.Domain, original.Revision)
 		if err != nil {
 			return model.RouteView{}, apperror.Wrap(apperror.KindInternal, "Failed to update route", err)
 		}
@@ -418,6 +405,9 @@ func (s Service) RemoveRoute(ctx context.Context, userId, projectId, routeId str
 
 func (s Service) removeRoute(ctx context.Context, projectId, routeId string) error {
 	if err := s.route.DeleteRoute(ctx, projectId, routeId); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete route because it is still referenced by other resources", err)
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete route", err)
 	}
 	return nil
@@ -790,6 +780,7 @@ func cloneRouteDefinition(input model.Route) model.Route {
 	copy.CertPEM = cloneString(input.CertPEM)
 	copy.CertKey = cloneString(input.CertKey)
 	copy.SyncedConfigHash = ""
+	copy.Revision = 0
 	copy.SyncedAt = nil
 	return copy
 }

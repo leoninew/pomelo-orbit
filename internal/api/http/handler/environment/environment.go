@@ -15,7 +15,7 @@ func (h Handler) GetProjectEnvironment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := h.service.EnvironmentForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")))
+	item, err := h.service.EnvironmentForUser(c.Request.Context(), current.Id, transport.ProjectId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -33,7 +33,7 @@ func (h Handler) UpdateProjectEnvironment(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.UpdateEnvironmentForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), environmentdto.UpdateEnvironmentInput{
+	item, err := h.service.UpdateEnvironmentForUser(c.Request.Context(), current.Id, transport.ProjectId(c), environmentdto.UpdateEnvironmentInput{
 		Platform:      req.Platform,
 		WorkspaceRoot: req.WorkspaceRoot,
 	})
@@ -54,7 +54,7 @@ func (h Handler) CreateEnvironmentAccess(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.CreateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), createAccessInput(&req))
+	item, err := h.service.CreateAccessForUser(c.Request.Context(), current.Id, transport.ProjectId(c), createAccessInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -72,7 +72,7 @@ func (h Handler) UpdateEnvironmentAccess(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	item, err := h.service.UpdateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")), updateAccessInput(&req))
+	item, err := h.service.UpdateAccessForUser(c.Request.Context(), current.Id, transport.ProjectId(c), strings.TrimSpace(c.Param("access_id")), updateAccessInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -85,7 +85,7 @@ func (h Handler) DeleteEnvironmentAccess(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := h.service.DeleteAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	item, err := h.service.DeleteAccessForUser(c.Request.Context(), current.Id, transport.ProjectId(c), strings.TrimSpace(c.Param("access_id")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -98,7 +98,7 @@ func (h Handler) ActivateEnvironmentAccess(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := h.service.ActivateAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	item, err := h.service.ActivateAccessForUser(c.Request.Context(), current.Id, transport.ProjectId(c), strings.TrimSpace(c.Param("access_id")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -111,7 +111,7 @@ func (h Handler) PrepareEnvironmentAccessSSHCommand(c *gin.Context) {
 	if !ok {
 		return
 	}
-	command, err := h.service.PrepareSSHAccessForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	command, err := h.service.PrepareSSHAccessForUser(c.Request.Context(), current.Id, transport.ProjectId(c), strings.TrimSpace(c.Param("access_id")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -130,7 +130,7 @@ func (h Handler) ProbeEnvironmentAccess(c *gin.Context) {
 	if !ok {
 		return
 	}
-	item, err := h.service.ProbeForUser(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), strings.TrimSpace(c.Param("access_id")))
+	item, err := h.service.ProbeForUser(c.Request.Context(), current.Id, transport.ProjectId(c), strings.TrimSpace(c.Param("access_id")))
 	if err != nil {
 		transport.WriteError(c, err)
 		return

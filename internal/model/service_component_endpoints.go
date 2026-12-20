@@ -2,6 +2,31 @@ package model
 
 import "fmt"
 
+// BuildEffectiveServiceEndpoints resolves endpoint overlays for all components
+// of a service without evaluating ServiceEnv placeholders or other deployment
+// configuration.
+func BuildEffectiveServiceEndpoints(service Service, declarations []VersionComponent, overlays []ServiceComponent) ([]EffectiveServiceComponent, error) {
+	overlayBySource, err := indexServiceComponentOverlays(service, declarations, overlays)
+	if err != nil {
+		return nil, err
+	}
+	components := make([]EffectiveServiceComponent, 0, len(declarations))
+	for _, declaration := range declarations {
+		overlay := overlayBySource[declaration.Id]
+		endpoints, err := MergeServiceComponentEndpoints(declaration, overlay)
+		if err != nil {
+			return nil, err
+		}
+		components = append(components, EffectiveServiceComponent{
+			SourceComponentId:  declaration.Id,
+			ServiceComponentId: overlay.Id,
+			Name:               declaration.Name,
+			Endpoints:          endpoints,
+		})
+	}
+	return components, nil
+}
+
 // MergeServiceComponentEndpoints resolves endpoint overlays without evaluating
 // environment values or other deployment configuration.
 func MergeServiceComponentEndpoints(declaration VersionComponent, overlay ServiceComponent) ([]VersionComponentEndpoint, error) {

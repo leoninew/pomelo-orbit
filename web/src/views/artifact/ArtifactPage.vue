@@ -1,12 +1,12 @@
 <template>
   <div class="space-y-6">
-    <div class="app-toolbar-scroll" aria-label="制品工具栏">
+    <div class="app-toolbar-scroll" :aria-label="t('artifact.toolbar')">
       <div class="app-toolbar-row">
         <SelectControl
           :model-value="query.storage_type"
-          :options="ARTIFACT_STORAGE_TYPE_OPTIONS"
-          aria-label="筛选存储类型"
-          placeholder="筛选存储类型"
+          :options="storageTypeOptions"
+          :aria-label="t('artifact.filterStorageType')"
+          :placeholder="t('artifact.filterStorageType')"
           :disabled="!projectStore.activeProjectId"
           width-class="w-40 shrink-0"
           @update:model-value="handleStorageTypeChange"
@@ -16,7 +16,7 @@
           :model-value="query.artifact_registry_id"
           :project-id="projectStore.activeProjectId"
           :disabled="!projectStore.activeProjectId || query.storage_type === 'local'"
-          placeholder="筛选制品仓库"
+          :placeholder="t('artifact.filterRegistry')"
           width-class="app-toolbar-select"
           @update:model-value="handleRegistryChange"
         />
@@ -24,14 +24,14 @@
         <RepositorySelect
           :model-value="query.repository_id"
           :project-id="projectStore.activeProjectId"
-          placeholder="筛选代码仓库"
+          :placeholder="t('artifact.filterRepository')"
           width-class="app-toolbar-select"
           @update:model-value="handleRepositoryChange"
         />
 
         <SearchControl
           v-model="query.search"
-          placeholder="搜索镜像名/Tag/地址/仓库"
+          :placeholder="t('artifact.searchPlaceholder')"
           :disabled="!projectStore.activeProjectId"
           :loading="listLoading"
           class="shrink-0"
@@ -41,12 +41,15 @@
     </div>
 
     <div class="app-list-surface">
-      <AppEmptyState v-if="!projectStore.activeProjectId" message="请先选择项目" />
+      <AppEmptyState
+        v-if="!projectStore.activeProjectId"
+        :message="t('artifact.selectProjectFirst')"
+      />
       <AppLoadingState v-else-if="listLoading" />
       <div v-else-if="listError" class="py-16 text-center text-destructive" role="alert">
         <p class="text-sm">{{ listError }}</p>
       </div>
-      <AppEmptyState v-else-if="artifacts.length === 0" message="暂无镜像制品记录" />
+      <AppEmptyState v-else-if="artifacts.length === 0" :message="t('artifact.empty')" />
       <div v-else class="overflow-x-auto">
         <table class="app-data-table table-fixed min-w-[1200px]">
           <colgroup>
@@ -60,28 +63,40 @@
           <thead>
             <tr>
               <th>ID</th>
-              <th>存储位置</th>
-              <th>镜像地址</th>
-              <th>来源流水线记录</th>
-              <th>生成版本</th>
-              <th>创建时间</th>
+              <th>{{ t('artifact.fields.storage') }}</th>
+              <th>{{ t('artifact.fields.imageRef') }}</th>
+              <th>{{ t('artifact.fields.sourcePipelineRun') }}</th>
+              <th>{{ t('artifact.fields.generatedVersion') }}</th>
+              <th>{{ t('artifact.fields.createdAt') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
               <td class="break-all">
-                <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/artifact/${artifact.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ artifact.id }}
                 </router-link>
               </td>
               <td class="overflow-hidden">
-                <ArtifactStorageDisplay :artifact="artifact" truncate />
+                <ArtifactStorageDisplay
+                  :project-id="projectStore.activeProjectId ?? ''"
+                  :artifact="artifact"
+                  truncate
+                />
               </td>
               <td class="overflow-hidden text-foreground">
                 <AppTruncatedText :text="artifact.image_ref" />
               </td>
               <td class="overflow-hidden">
                 <ArtifactPipelineRunLink
+                  :project-id="projectStore.activeProjectId ?? ''"
                   :pipeline-run-id="artifact.pipeline_run_id"
                   :pipeline-run-exists="artifact.pipeline_run_exists"
                   truncate
@@ -93,7 +108,17 @@
                   :text="artifact.generated_version_label"
                   as-child
                 >
-                  <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(
+                            projectStore.activeProjectId,
+                            `/version/${artifact.generated_version_id}`
+                          )
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
@@ -122,6 +147,7 @@
 
 <script setup lang="ts">
   import { computed, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { artifactApi } from '@/api/artifact/artifact';
   import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
   import ArtifactStorageDisplay from '@/components/artifact/ArtifactStorageDisplay.vue';
@@ -136,6 +162,7 @@
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import {
     ARTIFACT_STORAGE_TYPE_OPTIONS,
     applyRegistryFilter,
@@ -145,7 +172,14 @@
     type ArtifactStorageFilter,
   } from './artifactFilter';
 
+  const { t } = useI18n();
   const projectStore = useProjectStore();
+  const storageTypeOptions = computed(() =>
+    ARTIFACT_STORAGE_TYPE_OPTIONS.map((option) => ({
+      value: option.value,
+      label: t(option.labelKey),
+    }))
+  );
   const artifacts = ref<ArtifactResp[]>([]);
   const listLoading = ref(false);
   const listError = ref('');
@@ -211,7 +245,7 @@
       if (currentRequestId !== requestId || projectStore.activeProjectId !== projectId) {
         return;
       }
-      listError.value = err instanceof Error ? err.message : '获取制品列表失败';
+      listError.value = err instanceof Error ? err.message : t('artifact.loadListFailed');
     } finally {
       if (currentRequestId === requestId) {
         listLoading.value = false;

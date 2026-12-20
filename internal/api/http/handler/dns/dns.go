@@ -1,7 +1,6 @@
 package dnshandler
 
 import (
-	"math"
 	"net/http"
 	"strings"
 
@@ -28,7 +27,7 @@ func (h Handler) ListZones(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.service.ListZones(c.Request.Context(), current.Id, projectId(c))
+	items, err := h.service.ListZones(c.Request.Context(), current.Id, transport.ProjectId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -47,17 +46,17 @@ func (h Handler) ListRecords(c *gin.Context) {
 	}
 	page := transport.QueryInt(c.Query("page"), 1)
 	perPage := transport.QueryInt(c.Query("per_page"), 20)
-	items, err := h.service.ListRecords(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordTypes(c.Query("type")), c.Query("search"), page, perPage)
+	items, err := h.service.ListRecords(c.Request.Context(), current.Id, transport.ProjectId(c), zoneId(c), recordTypes(c.Query("type")), c.Query("search"), page, perPage)
 	if err != nil {
 		transport.WriteError(c, err)
 		return
 	}
 	resp := &dnsv1.RecordPaginatedResp{
 		Items:   make([]*dnsv1.RecordResp, 0, len(items.Items)),
-		Total:   clampInt32(items.Total),
-		Page:    clampInt32(items.Page),
-		PerPage: clampInt32(items.PerPage),
-		Pages:   clampInt32(transport.PageCount(items.Total, items.PerPage)),
+		Total:   transport.ClampInt32(items.Total),
+		Page:    transport.ClampInt32(items.Page),
+		PerPage: transport.ClampInt32(items.PerPage),
+		Pages:   transport.ClampInt32(transport.PageCount(items.Total, items.PerPage)),
 	}
 	for _, item := range items.Items {
 		resp.Items = append(resp.Items, recordResponse(item))
@@ -79,7 +78,7 @@ func (h Handler) CreateRecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.CreateRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), dnsdto.CreateRecordInput{
+	item, err := h.service.CreateRecord(c.Request.Context(), current.Id, transport.ProjectId(c), zoneId(c), dnsdto.CreateRecordInput{
 		Name: req.Name,
 		Type: req.Type,
 		UpdateRecordInput: dnsdto.UpdateRecordInput{
@@ -109,7 +108,7 @@ func (h Handler) UpdateRecord(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "proxied is required")
 		return
 	}
-	item, err := h.service.UpdateRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordId(c), dnsdto.UpdateRecordInput{
+	item, err := h.service.UpdateRecord(c.Request.Context(), current.Id, transport.ProjectId(c), zoneId(c), recordId(c), dnsdto.UpdateRecordInput{
 		Content: req.Content,
 		TTL:     int(req.Ttl),
 		Proxied: *req.Proxied,
@@ -126,15 +125,11 @@ func (h Handler) DeleteRecord(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteRecord(c.Request.Context(), current.Id, projectId(c), zoneId(c), recordId(c)); err != nil {
+	if err := h.service.DeleteRecord(c.Request.Context(), current.Id, transport.ProjectId(c), zoneId(c), recordId(c)); err != nil {
 		transport.WriteError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-func projectId(c *gin.Context) string {
-	return strings.TrimSpace(c.Query("project_id"))
 }
 
 func zoneId(c *gin.Context) string {
@@ -157,23 +152,13 @@ func recordTypes(raw string) []string {
 	return values
 }
 
-func clampInt32(value int) int32 {
-	if value < 0 {
-		return 0
-	}
-	if value > math.MaxInt32 {
-		return math.MaxInt32
-	}
-	return int32(value)
-}
-
 func recordResponse(item dnsdto.Record) *dnsv1.RecordResp {
 	return &dnsv1.RecordResp{
 		Id:        item.Id,
 		Name:      item.Name,
 		Type:      item.Type,
 		Content:   item.Content,
-		Ttl:       clampInt32(item.TTL),
+		Ttl:       transport.ClampInt32(item.TTL),
 		Proxied:   item.Proxied,
 		Proxiable: item.Proxiable,
 	}

@@ -1,7 +1,7 @@
 <template>
   <AppDialog
     :open="open"
-    title="编辑 Endpoint"
+    :title="t('service.componentDetail.endpointEditor.title')"
     width-class="w-[min(640px,calc(100vw-32px))]"
     @update:open="emit('update:open', $event)"
   >

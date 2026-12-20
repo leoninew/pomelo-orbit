@@ -81,4 +81,22 @@ export default [
       curly: ['error', 'all'],
     },
   },
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/components/ui/**', '**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'reka-ui',
+              message:
+                'Import shared UI wrappers from @/components/ui instead of raw reka-ui primitives.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

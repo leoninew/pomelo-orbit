@@ -79,7 +79,7 @@ function sampleGateway(overrides: Partial<GatewayResp> = {}): GatewayResp {
     tls_mode: 'none',
     acme_profile: '',
     acme_email: '',
-    dns_api_token: '',
+    has_dns_api_token: false,
     created_at: '2026-12-16T00:00:00Z',
     updated_at: '2026-12-16T00:00:00Z',
     config_updated_at: '2026-12-16T00:00:00Z',
@@ -213,6 +213,8 @@ describe('GatewayConfigEditDialogs', () => {
 
     const tokenInput = root.querySelector<HTMLInputElement>('#gateway-edit-dns-api-token');
     expect(tokenInput?.type).toBe('password');
+    expect(tokenInput?.getAttribute('autocomplete')).toBe('new-password');
+    expect(tokenInput?.getAttribute('spellcheck')).toBe('false');
 
     const toggleButton = root.querySelector<HTMLButtonElement>(
       `button[aria-label="${i18n.global.t('common.showValue')}"]`
@@ -243,5 +245,31 @@ describe('GatewayConfigEditDialogs', () => {
     });
     expect(section.value).toBe('routeCertificates');
     expect(root.textContent).toContain('save rejected');
+  });
+
+  it('keeps stored DNS API token when left blank and hides required marker', async () => {
+    const gateway = sampleGateway({
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+      has_dns_api_token: true,
+    });
+    updateMock.mockResolvedValue(gateway);
+    const { root, section } = await mountDialog('routeCertificates', gateway);
+
+    const label = root.querySelector('label[for="gateway-edit-dns-api-token"]');
+    expect(label?.textContent).not.toContain('*');
+
+    const tokenInput = root.querySelector<HTMLInputElement>('#gateway-edit-dns-api-token');
+    expect(tokenInput?.value).toBe('');
+    expect(tokenInput?.placeholder).toBe(i18n.global.t('common.emptyKeepUnchanged'));
+
+    findButton(root, i18n.global.t('common.confirm')).click();
+    await flushPromises();
+
+    expect(updateMock).toHaveBeenCalledWith('proj-1', 'gw-1', {
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+    });
+    expect(section.value).toBeNull();
   });
 });

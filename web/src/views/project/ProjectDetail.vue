@@ -148,11 +148,12 @@
   import AppBadge from '@/components/ui/AppBadge.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import ProjectFormDialog from './components/ProjectFormDialog.vue';
   import ProjectLifecycleDialogs from './components/ProjectLifecycleDialogs.vue';
@@ -164,7 +165,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let projectRequestSeq = 0;
@@ -241,7 +242,7 @@
 
   function openEnvironment() {
     projectStore.setActiveProject(props.id);
-    void router.push('/environment');
+    void router.push(projectPath(props.id, '/environment'));
   }
 
   function openHandoverImport() {

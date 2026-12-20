@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -28,6 +27,14 @@ func (f serviceApplicationFake) Version(_ context.Context, _, _ string) (model.V
 
 func (f serviceApplicationFake) VersionComponentsByVersion(_ context.Context, _, _ string) ([]model.VersionComponent, error) {
 	return f.declarations, nil
+}
+
+func (f serviceApplicationFake) VersionComponentsByVersions(_ context.Context, _ string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	out := make(map[string][]model.VersionComponent, len(versionIds))
+	for _, id := range versionIds {
+		out[id] = f.declarations
+	}
+	return out, nil
 }
 
 type serviceStoreFake struct {
@@ -392,7 +399,7 @@ func TestRemapServiceComponentsKeepsMountOverlayWithItsTargetAfterReorder(t *tes
 	if mappings[0].SourceVersionComponentId != "component-v2" {
 		t.Fatalf("component was not remapped: %#v", mappings[0])
 	}
-	plan, _, err := deploymentsvc.BuildEffectiveServicePlan(
+	plan, _, err := model.BuildEffectiveServicePlan(
 		model.Application{Id: "app-1", Code: "example", Kind: status.ApplicationKindStandard},
 		model.Version{Id: "version-v2", ApplicationId: "app-1"},
 		model.Service{Id: "service-1", ApplicationId: "app-1", VersionId: "version-v2"},
@@ -449,6 +456,15 @@ func (r *countingApplicationReader) Version(_ context.Context, _, _ string) (mod
 func (r *countingApplicationReader) VersionComponentsByVersion(_ context.Context, _, _ string) ([]model.VersionComponent, error) {
 	r.compDeclCalls++
 	return r.declarations, nil
+}
+
+func (r *countingApplicationReader) VersionComponentsByVersions(_ context.Context, _ string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	r.compDeclCalls++
+	out := make(map[string][]model.VersionComponent, len(versionIds))
+	for _, id := range versionIds {
+		out[id] = r.declarations
+	}
+	return out, nil
 }
 
 type spyServiceLifecycleStore struct {
@@ -530,7 +546,7 @@ func TestCreateServiceValidatesAndChecksConflictsOnce(t *testing.T) {
 		declarations: []model.VersionComponent{{Id: "vc-1", Name: "web", Image: "nginx:latest"}},
 	}
 	store := &spyServiceLifecycleStore{}
-	usecase := New(projects, apps, store, nil)
+	usecase := New(projects, apps, store, nil).WithTransactionRunner(serviceTestTxRunner{})
 
 	view, err := usecase.CreateService(context.Background(), "user-1", "project-1", servicedto.ServiceCreateInput{
 		ApplicationId: "app-1", VersionId: "ver-1", Code: "demo-main",
@@ -617,7 +633,130 @@ func serviceViewFixture() (model.Service, model.Application, model.Version, mode
 }
 
 func buildFixturePlan(app model.Application, version model.Version, service model.Service, declaration model.VersionComponent, component model.ServiceComponent) (model.EffectiveServicePlan, string, error) {
-	return deploymentsvc.BuildEffectiveServicePlan(app, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{component}, nil, nil)
+	return model.BuildEffectiveServicePlan(app, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{component}, nil, nil)
+}
+
+func TestListServicesUsesBatchQueriesWithoutRedundantAppOrVersionLoads(t *testing.T) {
+	ctx := context.Background()
+	appStore := &batchListApplicationStore{
+		declarations: []model.VersionComponent{{Id: "vc-1", VersionId: "ver-1", Name: "web", Image: "nginx:1.26"}},
+	}
+	svcStore := &batchListServiceStore{
+		page: repository.Page[model.ServiceListItem]{
+			Items: []model.ServiceListItem{
+				{Id: "svc-1", ProjectId: "proj-1", ApplicationId: "app-1", ApplicationName: "Demo", ApplicationCode: "demo", ApplicationKind: status.ApplicationKindStandard, VersionId: "ver-1", VersionLabel: "v1", Code: "demo-a", Status: status.ServiceStatusRunning},
+				{Id: "svc-2", ProjectId: "proj-1", ApplicationId: "app-1", ApplicationName: "Demo", ApplicationCode: "demo", ApplicationKind: status.ApplicationKindStandard, VersionId: "ver-1", VersionLabel: "v1", Code: "demo-b", Status: status.ServiceStatusStopped},
+			},
+			Total: 2, Page: 1, PerPage: 20,
+		},
+		components: map[string][]model.ServiceComponent{
+			"svc-1": {{Id: "sc-1", ServiceId: "svc-1", SourceVersionComponentId: "vc-1", ComponentName: "web"}},
+			"svc-2": {{Id: "sc-2", ServiceId: "svc-2", SourceVersionComponentId: "vc-1", ComponentName: "web"}},
+		},
+	}
+	depStore := &batchListDeploymentStore{
+		active: map[string]bool{"svc-1": true},
+		hashes: map[string]string{"svc-1": "stale-hash"},
+	}
+	svc := New(projectReaderFake{}, appStore, svcStore, depStore)
+	page, err := svc.ListServices(ctx, "user-1", servicedto.ServiceListInput{ProjectId: "proj-1", Page: 1, PerPage: 20})
+	if err != nil {
+		t.Fatalf("ListServices() error = %v", err)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("items = %d, want 2", len(page.Items))
+	}
+	if appStore.applicationCalls != 0 || appStore.versionCalls != 0 {
+		t.Fatalf("unexpected redundant loads: app=%d version=%d", appStore.applicationCalls, appStore.versionCalls)
+	}
+	if appStore.batchVersionCalls != 1 || len(appStore.lastBatchVersionIds) != 1 || appStore.lastBatchVersionIds[0] != "ver-1" {
+		t.Fatalf("expected 1 deduplicated VersionComponentsByVersions call, got count=%d ids=%v", appStore.batchVersionCalls, appStore.lastBatchVersionIds)
+	}
+	if svcStore.batchEnvCalls != 1 || svcStore.batchComponentCalls != 1 || depStore.batchActiveCalls != 1 || depStore.batchHashCalls != 1 {
+		t.Fatalf("expected O(1) batch calls: env=%d comp=%d active=%d hash=%d", svcStore.batchEnvCalls, svcStore.batchComponentCalls, depStore.batchActiveCalls, depStore.batchHashCalls)
+	}
+	if !page.Items[0].ActiveDeployment || page.Items[1].ActiveDeployment {
+		t.Fatalf("unexpected active flags: %+v %+v", page.Items[0].ActiveDeployment, page.Items[1].ActiveDeployment)
+	}
+}
+
+type batchListApplicationStore struct {
+	applicationReader
+	declarations        []model.VersionComponent
+	applicationCalls    int
+	versionCalls        int
+	batchVersionCalls   int
+	lastBatchVersionIds []string
+}
+
+func (f *batchListApplicationStore) Application(context.Context, string, string) (model.Application, error) {
+	f.applicationCalls++
+	return model.Application{}, nil
+}
+
+func (f *batchListApplicationStore) Version(context.Context, string, string) (model.Version, error) {
+	f.versionCalls++
+	return model.Version{}, nil
+}
+
+func (f *batchListApplicationStore) VersionComponentsByVersions(_ context.Context, _ string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	f.batchVersionCalls++
+	f.lastBatchVersionIds = append([]string(nil), versionIds...)
+	out := make(map[string][]model.VersionComponent, len(versionIds))
+	for _, id := range versionIds {
+		out[id] = f.declarations
+	}
+	return out, nil
+}
+
+type projectReaderFake struct{}
+
+func (projectReaderFake) Project(context.Context, string) (model.Project, error) {
+	return model.Project{Id: "proj-1"}, nil
+}
+
+func (projectReaderFake) IsProjectMember(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+type batchListServiceStore struct {
+	repository.ServiceStore
+	page                repository.Page[model.ServiceListItem]
+	components          map[string][]model.ServiceComponent
+	batchEnvCalls       int
+	batchComponentCalls int
+}
+
+func (f *batchListServiceStore) ListServicesByProject(context.Context, string, string, string, string, int, int) (repository.Page[model.ServiceListItem], error) {
+	return f.page, nil
+}
+
+func (f *batchListServiceStore) ServiceEnvByServices(context.Context, string, []string) (map[string][]model.ServiceEnv, error) {
+	f.batchEnvCalls++
+	return map[string][]model.ServiceEnv{}, nil
+}
+
+func (f *batchListServiceStore) ServiceComponentsByServices(context.Context, string, []string) (map[string][]model.ServiceComponent, error) {
+	f.batchComponentCalls++
+	return f.components, nil
+}
+
+type batchListDeploymentStore struct {
+	repository.DeploymentStore
+	active           map[string]bool
+	hashes           map[string]string
+	batchActiveCalls int
+	batchHashCalls   int
+}
+
+func (f *batchListDeploymentStore) ActiveDeploymentServiceIds(context.Context, string, []string) (map[string]bool, error) {
+	f.batchActiveCalls++
+	return f.active, nil
+}
+
+func (f *batchListDeploymentStore) LatestSuccessfulDeploymentPlanHashes(context.Context, string, []string) (map[string]string, error) {
+	f.batchHashCalls++
+	return f.hashes, nil
 }
 
 func stringPtr(value string) *string {

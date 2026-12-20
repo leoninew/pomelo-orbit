@@ -32,10 +32,8 @@ func (s Service) ImportDocument(ctx context.Context, userId string, input handov
 		}
 		preloadedTarget = &project
 	}
-	if input.OverrideEnvironment {
-		if err := decryptPackagePrivateKey(s.secretKey, input.DecryptionKey, &item); err != nil {
-			return model.Project{}, err
-		}
+	if err := decryptPackageSecrets(s.secretKey, input.DecryptionKey, &item, input.OverrideEnvironment); err != nil {
+		return model.Project{}, err
 	}
 	input.Package = item
 	return s.importValidated(ctx, userId, input, maps, preloadedTarget)

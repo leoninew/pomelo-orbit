@@ -3,12 +3,13 @@ package pipelinehandler
 import (
 	"testing"
 
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	commonv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common"
 )
 
 func TestVariableResponsesIncludeStageBindingAndConfiguration(t *testing.T) {
-	responses := variableResponses([]variableview.View{{
+	responses := transport.VariableResponses([]variableview.View{{
 		Name: "working_dir", Kind: variableview.KindPipelineContext, Scope: "stage", StageBinding: &variableview.StageBinding{StageId: "stage-frontend", StageName: "frontend"},
 		GlobalConfiguration:   &variableview.Configuration{Value: "shared"},
 		StageOverride:         &variableview.Configuration{Value: "frontend"},

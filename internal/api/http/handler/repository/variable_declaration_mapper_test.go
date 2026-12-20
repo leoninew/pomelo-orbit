@@ -3,6 +3,7 @@ package repositoryhandler
 import (
 	"testing"
 
+	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	commonv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -23,7 +24,7 @@ func TestVariableDeclarationRequestMapsSkipsNilAndPreservesDynamicValues(t *test
 }
 
 func TestVariableResponsesKeepsEmptySlice(t *testing.T) {
-	responses := variableResponses(nil)
+	responses := transport.VariableResponses(nil)
 	if responses == nil || len(responses) != 0 {
 		t.Fatalf("nil source must map to a non-nil empty response slice: %#v", responses)
 	}

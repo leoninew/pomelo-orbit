@@ -12,11 +12,14 @@ type ServiceReader interface {
 	ListServicesByApplication(ctx context.Context, projectId string, applicationId string) ([]model.Service, error)
 	ListServicesByVersion(ctx context.Context, projectId string, versionId string) ([]model.Service, error)
 	ListServicesByProject(ctx context.Context, projectId string, applicationId string, status string, search string, page int, perPage int) (Page[model.ServiceListItem], error)
+	ListServicesByProjectAndKindAndStatus(ctx context.Context, projectId string, applicationKind string, status string) ([]model.ServiceListItem, error)
 	ServiceListItem(ctx context.Context, projectId string, id string) (model.ServiceListItem, error)
 	ServiceByProjectAndCode(ctx context.Context, projectId string, code string) (model.Service, error)
 	Service(ctx context.Context, projectId string, id string) (model.Service, error)
 	ServiceEnvByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceEnv, error)
+	ServiceEnvByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceEnv, error)
 	ServiceComponentsByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceComponent, error)
+	ServiceComponentsByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceComponent, error)
 	ServiceComponent(ctx context.Context, projectId string, id string) (model.ServiceComponent, error)
 }
 
@@ -33,6 +36,5 @@ type ServiceStore interface {
 	ReplaceServiceEnv(ctx context.Context, projectId string, serviceId string, env []model.ServiceEnv) error
 	UpdateServiceComponentOverlay(ctx context.Context, projectId string, component model.ServiceComponent) error
 	DeleteService(ctx context.Context, projectId string, id string) error
-	UpdateServiceStatus(ctx context.Context, projectId string, id string, status string) error
 	UpdateServiceObservedStatus(ctx context.Context, baseline model.Service, environmentId string, targetRevision int64, status string) (bool, error)
 }

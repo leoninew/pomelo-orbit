@@ -115,7 +115,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 			return err
 		}
 	}
-	if err := r.writeFile(ctx, serviceDir, deploymentport.WorkspaceFile{Path: filepath.Join(serviceDir, "docker-compose.yml"), Content: []byte(workspace.Compose), Mode: 0o644}); err != nil {
+	if err := r.writeFile(ctx, serviceDir, deploymentport.WorkspaceFile{Path: filepath.Join(serviceDir, "docker-compose.yml"), Content: []byte(workspace.Compose), Mode: 0o600}); err != nil {
 		return fmt.Errorf("write local compose configuration: %w", err)
 	}
 	return nil

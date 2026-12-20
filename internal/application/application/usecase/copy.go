@@ -40,12 +40,6 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 	application.ProjectId = &projectId
 	application.CreatedAt = time.Time{}
 	application.UpdatedAt = time.Time{}
-	if err := s.application.CreateApplication(ctx, application); err != nil {
-		if errors.Is(err, repository.ErrDuplicate) {
-			return applicationdto.ApplicationCopyResult{}, apperror.New(apperror.KindConflict, "Application already exists in the target project")
-		}
-		return applicationdto.ApplicationCopyResult{}, apperror.Wrap(apperror.KindInternal, "Failed to copy application", err)
-	}
 
 	versionIds := make(map[string]string, len(definition.Versions))
 	componentIds := make(map[string]string)
@@ -60,48 +54,60 @@ func (s Service) CopyApplication(ctx context.Context, userId, sourceProjectId, t
 		}
 	}
 
-	created := make(map[string]bool, len(definition.Versions))
-	var createVersion func(string) error
-	createVersion = func(sourceId string) error {
-		if created[sourceId] {
-			return nil
-		}
-		definition := versionsBySourceId[sourceId]
-		version := definition.Version
-		version.Id = versionIds[sourceId]
-		version.ApplicationId = application.Id
-		version.CreatedAt = time.Time{}
-		version.UpdatedAt = time.Time{}
-		if !copyAllVersions {
-			version.CreatedFromVersionId = nil
-		} else if version.CreatedFromVersionId != nil {
-			parentSourceId := *version.CreatedFromVersionId
-			if err := createVersion(parentSourceId); err != nil {
-				return err
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.application.CreateApplication(txCtx, application); err != nil {
+			if errors.Is(err, repository.ErrDuplicate) {
+				return apperror.New(apperror.KindConflict, "Application already exists in the target project")
 			}
-			parentId := versionIds[parentSourceId]
-			version.CreatedFromVersionId = &parentId
+			return apperror.Wrap(apperror.KindInternal, "Failed to copy application", err)
 		}
 
-		components := make([]model.VersionComponent, len(definition.Components))
-		for index, sourceComponent := range definition.Components {
-			component := sourceComponent
-			component.Id = componentIds[sourceComponent.Id]
-			component.VersionId = version.Id
-			component.CreatedAt = time.Time{}
-			component.UpdatedAt = time.Time{}
-			components[index] = component
+		created := make(map[string]bool, len(definition.Versions))
+		var createVersion func(string) error
+		createVersion = func(sourceId string) error {
+			if created[sourceId] {
+				return nil
+			}
+			versionDef := versionsBySourceId[sourceId]
+			version := versionDef.Version
+			version.Id = versionIds[sourceId]
+			version.ApplicationId = application.Id
+			version.CreatedAt = time.Time{}
+			version.UpdatedAt = time.Time{}
+			if !copyAllVersions {
+				version.CreatedFromVersionId = nil
+			} else if version.CreatedFromVersionId != nil {
+				parentSourceId := *version.CreatedFromVersionId
+				if err := createVersion(parentSourceId); err != nil {
+					return err
+				}
+				parentId := versionIds[parentSourceId]
+				version.CreatedFromVersionId = &parentId
+			}
+
+			components := make([]model.VersionComponent, len(versionDef.Components))
+			for index, sourceComponent := range versionDef.Components {
+				component := sourceComponent
+				component.Id = componentIds[sourceComponent.Id]
+				component.VersionId = version.Id
+				component.CreatedAt = time.Time{}
+				component.UpdatedAt = time.Time{}
+				components[index] = component
+			}
+			if err := s.application.CreateVersionWithVersionComponents(txCtx, targetProjectId, version, components); err != nil {
+				return versionWriteError("Failed to copy version", version.Label, err)
+			}
+			created[sourceId] = true
+			return nil
 		}
-		if err := s.application.CreateVersionWithVersionComponents(ctx, targetProjectId, version, components); err != nil {
-			return versionWriteError("Failed to copy version", version.Label, err)
+		for _, version := range definition.Versions {
+			if err := createVersion(version.Version.Id); err != nil {
+				return err
+			}
 		}
-		created[sourceId] = true
 		return nil
-	}
-	for _, version := range definition.Versions {
-		if err := createVersion(version.Version.Id); err != nil {
-			return applicationdto.ApplicationCopyResult{}, err
-		}
+	}); err != nil {
+		return applicationdto.ApplicationCopyResult{}, err
 	}
 
 	return applicationdto.ApplicationCopyResult{

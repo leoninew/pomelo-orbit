@@ -11,6 +11,11 @@ CREATE TABLE IF NOT EXISTS background_task (
     target_node_id VARCHAR(128) NOT NULL DEFAULT '',
     locked_by TEXT,
     locked_at DATETIME,
+    heartbeat_at DATETIME,
+    lease_expires_at DATETIME,
+    available_at DATETIME,
+    entity_type VARCHAR(64) NOT NULL DEFAULT '',
+    entity_id VARCHAR(26) NOT NULL DEFAULT '',
     started_at DATETIME,
     finished_at DATETIME,
     error_message TEXT,
@@ -67,7 +72,7 @@ CREATE TABLE IF NOT EXISTS user_role (
     role_id TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, role_id),
-    FOREIGN KEY (role_id) REFERENCES role(id) ON DELETE CASCADE
+    FOREIGN KEY (role_id) REFERENCES role(id)
 );
 
 
@@ -251,6 +256,7 @@ CREATE TABLE IF NOT EXISTS repository (
 );
 
 CREATE UNIQUE INDEX uq_repository_code ON repository(code);
+CREATE INDEX idx_repository_project_id ON repository (project_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline_run (
@@ -405,6 +411,7 @@ CREATE TABLE IF NOT EXISTS version (
     FOREIGN KEY (created_from_version_id) REFERENCES version(id),
     UNIQUE(application_id, label)
 );
+CREATE INDEX idx_version_created_from_version_id ON version (created_from_version_id);
 
 
 CREATE TABLE IF NOT EXISTS version_component (
@@ -464,7 +471,6 @@ CREATE TABLE IF NOT EXISTS version_component_mount (
     source_is_host_path BIGINT NOT NULL DEFAULT 0 CHECK (source_is_host_path IN (0, 1)),
     shared BIGINT NOT NULL DEFAULT 0 CHECK (shared IN (0, 1)),
     content TEXT,
-    content_masked BIGINT NOT NULL DEFAULT 0 CHECK (content_masked IN (0, 1)),
     mode TEXT NOT NULL DEFAULT '',
     ignore_if_exists BIGINT NOT NULL DEFAULT 0 CHECK (ignore_if_exists IN (0, 1)),
     position BIGINT NOT NULL CHECK (position >= 0),
@@ -547,7 +553,7 @@ CREATE TABLE IF NOT EXISTS gateway_config (
     tls_mode TEXT NOT NULL DEFAULT 'none',
     acme_profile VARCHAR(16) NOT NULL DEFAULT '',
     acme_email VARCHAR(255) NOT NULL DEFAULT '',
-    dns_api_token VARCHAR(255) NOT NULL DEFAULT '',
+    dns_api_token TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (application_id) REFERENCES application(id)
@@ -562,6 +568,7 @@ CREATE TABLE IF NOT EXISTS gateway_acme_profile_version (
     FOREIGN KEY (application_id) REFERENCES gateway_config(application_id) ON DELETE CASCADE,
     FOREIGN KEY (version_id) REFERENCES version(id)
 );
+CREATE INDEX idx_gateway_acme_profile_version_version_id ON gateway_acme_profile_version (version_id);
 
 CREATE TABLE IF NOT EXISTS service (
     current_deployment_id VARCHAR(26),
@@ -601,7 +608,7 @@ CREATE TABLE IF NOT EXISTS service_component (
     container_user TEXT,
     group_add_json TEXT,
     pull_policy TEXT CHECK (pull_policy IS NULL OR pull_policy IN ('always', 'missing', 'never')),
-    restart_policy TEXT CHECK (restart_policy IS NULL OR restart_policy IN ('no', 'unless-stopped')),
+    restart_policy TEXT CHECK (restart_policy IS NULL OR restart_policy IN ('no', 'on-failure', 'always', 'unless-stopped')),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active')),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -610,6 +617,7 @@ CREATE TABLE IF NOT EXISTS service_component (
     FOREIGN KEY (service_id) REFERENCES service(id) ON DELETE CASCADE,
     FOREIGN KEY (source_version_component_id) REFERENCES version_component(id)
 );
+CREATE INDEX idx_service_component_source_version_component_id ON service_component (source_version_component_id);
 
 
 CREATE TABLE IF NOT EXISTS service_component_env (
@@ -628,7 +636,7 @@ CREATE TABLE IF NOT EXISTS service_component_env (
 CREATE TABLE IF NOT EXISTS service_component_mount (
     id TEXT PRIMARY KEY,
     service_component_id TEXT NOT NULL,
-    target TEXT NOT NULL,
+    target VARCHAR(512) NOT NULL,
     source TEXT,
     source_is_host_path BIGINT,
     content TEXT,
@@ -636,6 +644,7 @@ CREATE TABLE IF NOT EXISTS service_component_mount (
     ignore_if_exists BIGINT,
     read_only BIGINT,
     state TEXT NOT NULL CHECK (state IN ('override', 'deleted')),
+    UNIQUE (service_component_id, target),
     FOREIGN KEY (service_component_id) REFERENCES service_component(id) ON DELETE CASCADE
 );
 
@@ -681,7 +690,6 @@ CREATE TABLE IF NOT EXISTS deployment (
     application_name TEXT NOT NULL,
     operation_type TEXT NOT NULL,
     trigger_type TEXT NOT NULL,
-    env_file TEXT,
     status TEXT NOT NULL,
     started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at DATETIME,
@@ -706,6 +714,7 @@ CREATE TABLE IF NOT EXISTS deployment (
     command_text TEXT NOT NULL DEFAULT '',
     FOREIGN KEY (rollback_from_deployment_id) REFERENCES deployment(id)
 );
+CREATE INDEX idx_deployment_rollback_from_deployment_id ON deployment (rollback_from_deployment_id);
 
 
 CREATE TABLE IF NOT EXISTS route (
@@ -731,7 +740,8 @@ CREATE TABLE IF NOT EXISTS route (
     project_id TEXT REFERENCES project(id),
     synced_config_hash VARCHAR(64) NOT NULL DEFAULT '',
     synced_at DATETIME NULL,
-    strip_prefix BOOLEAN NOT NULL DEFAULT 0
+    strip_prefix BOOLEAN NOT NULL DEFAULT 0,
+    revision BIGINT NOT NULL DEFAULT 1 CHECK (revision >= 1)
 );
 
 CREATE TABLE IF NOT EXISTS deployment_dialogue_conversation (

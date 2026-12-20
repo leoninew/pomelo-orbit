@@ -38,6 +38,7 @@
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import { useToast } from '@/composables/useToast';
+  import { projectPath } from '@/router/projectScope';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
 
   const props = withDefaults(
@@ -118,7 +119,7 @@
       toast.success(t('service.toast.stopQueued'));
       resetState();
       if (result.deployment_id) {
-        await router.push(`/deployment/${result.deployment_id}`);
+        await router.push(projectPath(projectId, `/deployment/${result.deployment_id}`));
         return;
       }
       emit('stopped');

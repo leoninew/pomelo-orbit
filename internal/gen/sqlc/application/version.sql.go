@@ -8,6 +8,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -959,15 +960,25 @@ func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponent
 	return i, err
 }
 
-const versionComponentDependenciesByComponent = `-- name: VersionComponentDependenciesByComponent :many
+const versionComponentDependenciesByComponents = `-- name: VersionComponentDependenciesByComponents :many
 SELECT component_id, depends_on_name, ` + "`" + `condition` + "`" + `, position
 FROM version_component_dependency
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentDependenciesByComponent(ctx context.Context, componentID string) ([]VersionComponentDependency, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentDependenciesByComponent, componentID)
+func (q *Queries) VersionComponentDependenciesByComponents(ctx context.Context, componentIds []string) ([]VersionComponentDependency, error) {
+	query := versionComponentDependenciesByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -994,15 +1005,25 @@ func (q *Queries) VersionComponentDependenciesByComponent(ctx context.Context, c
 	return items, nil
 }
 
-const versionComponentDevicesByComponent = `-- name: VersionComponentDevicesByComponent :many
+const versionComponentDevicesByComponents = `-- name: VersionComponentDevicesByComponents :many
 SELECT component_id, driver, device_count, capabilities_json, position
 FROM version_component_device
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentDevicesByComponent(ctx context.Context, componentID string) ([]VersionComponentDevice, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentDevicesByComponent, componentID)
+func (q *Queries) VersionComponentDevicesByComponents(ctx context.Context, componentIds []string) ([]VersionComponentDevice, error) {
+	query := versionComponentDevicesByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -1030,15 +1051,25 @@ func (q *Queries) VersionComponentDevicesByComponent(ctx context.Context, compon
 	return items, nil
 }
 
-const versionComponentEndpointsByComponent = `-- name: VersionComponentEndpointsByComponent :many
+const versionComponentEndpointsByComponents = `-- name: VersionComponentEndpointsByComponents :many
 SELECT component_id, protocol, container_port, mode, bind_address, listen_port, entrypoint, path_prefix, position
 FROM version_component_endpoint
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentEndpointsByComponent(ctx context.Context, componentID string) ([]VersionComponentEndpoint, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentEndpointsByComponent, componentID)
+func (q *Queries) VersionComponentEndpointsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentEndpoint, error) {
+	query := versionComponentEndpointsByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -1070,15 +1101,25 @@ func (q *Queries) VersionComponentEndpointsByComponent(ctx context.Context, comp
 	return items, nil
 }
 
-const versionComponentEnvByComponent = `-- name: VersionComponentEnvByComponent :many
+const versionComponentEnvByComponents = `-- name: VersionComponentEnvByComponents :many
 SELECT component_id, env_key, value, position
 FROM version_component_env
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentEnvByComponent(ctx context.Context, componentID string) ([]VersionComponentEnv, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentEnvByComponent, componentID)
+func (q *Queries) VersionComponentEnvByComponents(ctx context.Context, componentIds []string) ([]VersionComponentEnv, error) {
+	query := versionComponentEnvByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -1105,59 +1146,81 @@ func (q *Queries) VersionComponentEnvByComponent(ctx context.Context, componentI
 	return items, nil
 }
 
-const versionComponentHealthcheckByComponent = `-- name: VersionComponentHealthcheckByComponent :one
+const versionComponentHealthchecksByComponents = `-- name: VersionComponentHealthchecksByComponents :many
 SELECT component_id, test_mode, test, ` + "`" + `interval` + "`" + `, timeout, retries, start_period, start_interval, disabled
 FROM version_component_healthcheck
-WHERE component_id = ?
+WHERE component_id IN (/*SLICE:component_ids*/?)
 `
 
-func (q *Queries) VersionComponentHealthcheckByComponent(ctx context.Context, componentID string) (VersionComponentHealthcheck, error) {
-	row := q.db.QueryRowContext(ctx, versionComponentHealthcheckByComponent, componentID)
-	var i VersionComponentHealthcheck
-	err := row.Scan(
-		&i.ComponentId,
-		&i.TestMode,
-		&i.Test,
-		&i.Interval,
-		&i.Timeout,
-		&i.Retries,
-		&i.StartPeriod,
-		&i.StartInterval,
-		&i.Disabled,
-	)
-	return i, err
-}
-
-const versionComponentMountsByComponent = `-- name: VersionComponentMountsByComponent :many
-SELECT component_id, source_type, source, target, read_only, source_is_host_path, shared, content, mode, ignore_if_exists, position
-FROM version_component_mount
-WHERE component_id = ?
-ORDER BY position
-`
-
-type VersionComponentMountsByComponentRow struct {
-	ComponentId      string         `db:"component_id"`
-	SourceType       string         `db:"source_type"`
-	Source           string         `db:"source"`
-	Target           string         `db:"target"`
-	ReadOnly         int64          `db:"read_only"`
-	SourceIsHostPath int64          `db:"source_is_host_path"`
-	Shared           int64          `db:"shared"`
-	Content          sql.NullString `db:"content"`
-	Mode             string         `db:"mode"`
-	IgnoreIfExists   int64          `db:"ignore_if_exists"`
-	Position         int64          `db:"position"`
-}
-
-func (q *Queries) VersionComponentMountsByComponent(ctx context.Context, componentID string) ([]VersionComponentMountsByComponentRow, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentMountsByComponent, componentID)
+func (q *Queries) VersionComponentHealthchecksByComponents(ctx context.Context, componentIds []string) ([]VersionComponentHealthcheck, error) {
+	query := versionComponentHealthchecksByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []VersionComponentMountsByComponentRow
+	var items []VersionComponentHealthcheck
 	for rows.Next() {
-		var i VersionComponentMountsByComponentRow
+		var i VersionComponentHealthcheck
+		if err := rows.Scan(
+			&i.ComponentId,
+			&i.TestMode,
+			&i.Test,
+			&i.Interval,
+			&i.Timeout,
+			&i.Retries,
+			&i.StartPeriod,
+			&i.StartInterval,
+			&i.Disabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionComponentMountsByComponents = `-- name: VersionComponentMountsByComponents :many
+SELECT component_id, source_type, source, target, read_only, source_is_host_path, shared, content, mode, ignore_if_exists, position
+FROM version_component_mount
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
+`
+
+func (q *Queries) VersionComponentMountsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentMount, error) {
+	query := versionComponentMountsByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionComponentMount
+	for rows.Next() {
+		var i VersionComponentMount
 		if err := rows.Scan(
 			&i.ComponentId,
 			&i.SourceType,
@@ -1184,34 +1247,70 @@ func (q *Queries) VersionComponentMountsByComponent(ctx context.Context, compone
 	return items, nil
 }
 
-const versionComponentResourceByComponent = `-- name: VersionComponentResourceByComponent :one
+const versionComponentResourcesByComponents = `-- name: VersionComponentResourcesByComponents :many
 SELECT component_id, limit_cpus, limit_memory, reservation_cpus, reservation_memory
 FROM version_component_resource
-WHERE component_id = ?
+WHERE component_id IN (/*SLICE:component_ids*/?)
 `
 
-func (q *Queries) VersionComponentResourceByComponent(ctx context.Context, componentID string) (VersionComponentResource, error) {
-	row := q.db.QueryRowContext(ctx, versionComponentResourceByComponent, componentID)
-	var i VersionComponentResource
-	err := row.Scan(
-		&i.ComponentId,
-		&i.LimitCpus,
-		&i.LimitMemory,
-		&i.ReservationCpus,
-		&i.ReservationMemory,
-	)
-	return i, err
+func (q *Queries) VersionComponentResourcesByComponents(ctx context.Context, componentIds []string) ([]VersionComponentResource, error) {
+	query := versionComponentResourcesByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionComponentResource
+	for rows.Next() {
+		var i VersionComponentResource
+		if err := rows.Scan(
+			&i.ComponentId,
+			&i.LimitCpus,
+			&i.LimitMemory,
+			&i.ReservationCpus,
+			&i.ReservationMemory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const versionComponentTmpfsByComponent = `-- name: VersionComponentTmpfsByComponent :many
+const versionComponentTmpfsByComponents = `-- name: VersionComponentTmpfsByComponents :many
 SELECT component_id, target, size_bytes, mode, position
 FROM version_component_tmpfs
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentTmpfsByComponent(ctx context.Context, componentID string) ([]VersionComponentTmpf, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentTmpfsByComponent, componentID)
+func (q *Queries) VersionComponentTmpfsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentTmpf, error) {
+	query := versionComponentTmpfsByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -1239,15 +1338,25 @@ func (q *Queries) VersionComponentTmpfsByComponent(ctx context.Context, componen
 	return items, nil
 }
 
-const versionComponentUlimitsByComponent = `-- name: VersionComponentUlimitsByComponent :many
+const versionComponentUlimitsByComponents = `-- name: VersionComponentUlimitsByComponents :many
 SELECT component_id, name, soft, hard, position
 FROM version_component_ulimit
-WHERE component_id = ?
-ORDER BY position
+WHERE component_id IN (/*SLICE:component_ids*/?)
+ORDER BY component_id, position
 `
 
-func (q *Queries) VersionComponentUlimitsByComponent(ctx context.Context, componentID string) ([]VersionComponentUlimit, error) {
-	rows, err := q.db.QueryContext(ctx, versionComponentUlimitsByComponent, componentID)
+func (q *Queries) VersionComponentUlimitsByComponents(ctx context.Context, componentIds []string) ([]VersionComponentUlimit, error) {
+	query := versionComponentUlimitsByComponents
+	var queryParams []interface{}
+	if len(componentIds) > 0 {
+		for _, v := range componentIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", strings.Repeat(",?", len(componentIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:component_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -1295,6 +1404,76 @@ type VersionComponentsByVersionParams struct {
 
 func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponent, error) {
 	rows, err := q.db.QueryContext(ctx, versionComponentsByVersion, arg.VersionId, arg.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionComponent
+	for rows.Next() {
+		var i VersionComponent
+		if err := rows.Scan(
+			&i.Id,
+			&i.VersionId,
+			&i.Name,
+			&i.Image,
+			&i.ArtifactId,
+			&i.CommandJson,
+			&i.PullPolicy,
+			&i.RestartPolicy,
+			&i.ContainerUser,
+			&i.GroupAddJson,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.EntrypointJson,
+			&i.ArtifactName,
+			&i.ArtifactImageRef,
+			&i.ArtifactLocalImageSha256,
+			&i.ArtifactSourceCommitSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionComponentsByVersions = `-- name: VersionComponentsByVersions :many
+SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
+FROM version_component
+WHERE version_component.version_id IN (/*SLICE:version_ids*/?)
+  AND EXISTS (
+    SELECT 1 FROM version
+    JOIN application ON application.id = version.application_id
+    WHERE version.id = version_component.version_id
+      AND application.project_id = ?
+  )
+ORDER BY version_component.version_id, version_component.name
+`
+
+type VersionComponentsByVersionsParams struct {
+	VersionIds []string       `db:"version_ids"`
+	ProjectId  sql.NullString `db:"project_id"`
+}
+
+func (q *Queries) VersionComponentsByVersions(ctx context.Context, arg VersionComponentsByVersionsParams) ([]VersionComponent, error) {
+	query := versionComponentsByVersions
+	var queryParams []interface{}
+	if len(arg.VersionIds) > 0 {
+		for _, v := range arg.VersionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:version_ids*/?", strings.Repeat(",?", len(arg.VersionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:version_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.ProjectId)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

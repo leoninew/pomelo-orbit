@@ -2,7 +2,6 @@ package projectinitializationhandler
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	environmenthandler "github.com/leoninew/pomelo-orbit/internal/api/http/handler/environment"
@@ -17,7 +16,7 @@ func (h Handler) GetStatus(c *gin.Context) {
 	if !ok {
 		return
 	}
-	view, err := h.service.Status(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")))
+	view, err := h.service.Status(c.Request.Context(), current.Id, transport.ProjectId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -35,7 +34,7 @@ func (h Handler) SaveEnvironment(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	view, err := h.service.SaveEnvironment(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), saveEnvironmentInput(&req))
+	view, err := h.service.SaveEnvironment(c.Request.Context(), current.Id, transport.ProjectId(c), saveEnvironmentInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -53,7 +52,7 @@ func (h Handler) PrepareSSHEnvironment(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	result, err := h.service.PrepareSSHEnvironment(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), saveEnvironmentInput(&req))
+	result, err := h.service.PrepareSSHEnvironment(c.Request.Context(), current.Id, transport.ProjectId(c), saveEnvironmentInput(&req))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -71,7 +70,7 @@ func (h Handler) ProbeEnvironment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	view, err := h.service.ProbeEnvironment(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")))
+	view, err := h.service.ProbeEnvironment(c.Request.Context(), current.Id, transport.ProjectId(c))
 	if err != nil {
 		transport.WriteError(c, err)
 		return
@@ -89,10 +88,10 @@ func (h Handler) CreateGateway(c *gin.Context) {
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
-	view, err := h.service.CreateGateway(c.Request.Context(), current.Id, strings.TrimSpace(c.Query("project_id")), initdto.CreateGatewayInput{
+	view, err := h.service.CreateGateway(c.Request.Context(), current.Id, transport.ProjectId(c), initdto.CreateGatewayInput{
 		Image: req.Image, RestApiUrl: req.RestApiUrl, RestApiHostUrl: req.RestApiHostUrl, RestReadyTimeoutSeconds: int(req.RestReadyTimeoutSeconds),
 		InternalDomain: req.InternalDomain, ExternalDomain: req.ExternalDomain, DefaultEntrypoint: req.DefaultEntrypoint, TLSMode: req.TlsMode,
-		AcmeProfile: req.AcmeProfile, AcmeEmail: req.AcmeEmail, DNSApiToken: req.DnsApiToken,
+		AcmeProfile: req.AcmeProfile, AcmeEmail: req.AcmeEmail, DNSApiToken: req.DnsApiToken, UseDefaultDNSApiToken: req.UseDefaultDnsApiToken,
 	})
 	if err != nil {
 		transport.WriteError(c, err)
@@ -109,7 +108,7 @@ func initializationResponse(view initdto.StatusView) *initv1.ProjectInitializati
 			RestApiUrl: view.Defaults.RestApiUrl, RestApiHostUrl: view.Defaults.RestApiHostUrl, RestReadyTimeoutSeconds: int32(view.Defaults.RestReadyTimeoutSeconds),
 			InternalDomain: view.Defaults.InternalDomain, ExternalDomain: view.Defaults.ExternalDomain, DefaultEntrypoint: view.Defaults.DefaultEntrypoint,
 			TlsMode: view.Defaults.TLSMode, AcmeProfile: view.Defaults.AcmeProfile,
-			AcmeEmail: view.Defaults.AcmeEmail, DnsApiToken: view.Defaults.DNSApiToken,
+			AcmeEmail: view.Defaults.AcmeEmail, HasDefaultDnsApiToken: view.Defaults.HasDefaultDNSApiToken,
 			LocalNodeId: view.Defaults.LocalNodeId, LocalPlatform: view.Defaults.LocalPlatform,
 			LocalHost: view.Defaults.LocalHost, LocalUsername: view.Defaults.LocalUsername,
 		},

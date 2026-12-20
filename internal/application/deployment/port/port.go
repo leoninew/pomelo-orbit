@@ -49,6 +49,7 @@ type ExecutionStore interface {
 	BindServiceRuntimeDirectory(ctx context.Context, projectId, id, deploymentId, directory string, targetRevision int64) (bool, error)
 	Application(ctx context.Context, projectId string, id string) (model.Application, error)
 	Deployment(ctx context.Context, projectId string, id string) (model.Deployment, error)
+	GatewayConfig(ctx context.Context, applicationId string) (model.GatewayConfig, error)
 	Version(ctx context.Context, projectId string, id string) (model.Version, error)
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
 	ServiceEnvByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceEnv, error)

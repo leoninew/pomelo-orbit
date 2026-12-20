@@ -1,68 +1,8 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 import runtimeConfig from '@/config';
 import { useAuthStore } from '@/stores/auth';
+import { ApiError, toApiError } from '@/utils/api-error';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
-
-/**
- * API 错误契约。
- */
-export interface HttpErrorResponse {
-  code: string;
-  error: string;
-  requestId: string;
-}
-
-export type ApiErrorKind = 'api' | 'contract_mismatch' | 'network';
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status?: number,
-    public code?: string,
-    public requestId?: string,
-    public kind: ApiErrorKind = 'api'
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-export function isAbortError(error: unknown): boolean {
-  if (axios.isCancel(error)) {
-    return true;
-  }
-  if (error instanceof DOMException && error.name === 'AbortError') {
-    return true;
-  }
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const code = (error as { code?: unknown }).code;
-  return code === 'ERR_CANCELED' || code === 'request_aborted';
-}
-
-export function isHttpErrorResponse(value: unknown): value is HttpErrorResponse {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const response = value as Record<string, unknown>;
-  return [response.code, response.error, response.requestId].every(
-    (item) => typeof item === 'string' && item.trim() !== ''
-  );
-}
-
-export function toApiError(status: number | undefined, value: unknown): ApiError {
-  if (isHttpErrorResponse(value)) {
-    return new ApiError(value.error, status, value.code, value.requestId);
-  }
-  return new ApiError(
-    '服务响应格式异常',
-    status,
-    'contract_mismatch',
-    undefined,
-    'contract_mismatch'
-  );
-}
 
 export const DEFAULT_REQUEST_TIMEOUT = 30_000;
 export const REMOTE_OPERATION_TIMEOUT = 120_000;

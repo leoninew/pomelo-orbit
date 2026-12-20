@@ -84,8 +84,15 @@ func TestCLITerminalSharesQuotaResolvesOnceAndRequiresFinalSSHTarget(t *testing.
 	}
 }
 
+type accessTestTxRunner struct{}
+
+func (accessTestTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func TestAccessActivateAvoidsDuplicateMembershipAndEnvironmentReads(t *testing.T) {
 	terminal, store, projects, _ := newTestTerminalService(t)
+	terminal.environments = terminal.environments.WithTransactionRunner(accessTestTxRunner{})
 	access := NewAccessService(terminal.environments, cliProjects{projects, []model.Project{{Id: store.environment.ProjectId, Code: "production"}}}, terminal)
 	view, err := access.ActivateAccess(context.Background(), "actor", "production", store.access.Name)
 	if err != nil || view.ActiveAccessId == nil || *view.ActiveAccessId != store.access.Id {

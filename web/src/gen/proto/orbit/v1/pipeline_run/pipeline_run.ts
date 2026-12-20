@@ -72,6 +72,3 @@ export interface PipelineRunPaginatedResp {
   per_page: number;
   pages: number;
 }
-
-export interface PipelineRunExecuteTaskReq {
-}

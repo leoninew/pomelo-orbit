@@ -68,20 +68,25 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if _, err := GetOrCreatePipelineSnapshot(ctx, s.pipeline, projectId, template, model.Repository{}); err != nil {
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if _, err := GetOrCreatePipelineSnapshot(txCtx, s.pipeline, projectId, template, model.Repository{}); err != nil {
+			return err
+		}
+		if err := s.pipeline.UpdateApplicationPipelineWithStagesIfVersion(txCtx, projectId, pipeline, stages, input.ExpectedPipelineVersion); err != nil {
+			if errors.Is(err, repository.ErrStateConflict) {
+				return apperror.New(apperror.KindConflict, "Pipeline changed; reload the template update preview")
+			}
+			if errors.Is(err, repository.ErrDuplicate) {
+				return apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
+			}
+			if errors.Is(err, repository.ErrMissingReference) {
+				return apperror.New(apperror.KindValidation, "Archive registry does not exist")
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to update application pipeline", err)
+		}
+		return nil
+	}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
-	}
-	if err := s.pipeline.UpdateApplicationPipelineWithStagesIfVersion(ctx, projectId, pipeline, stages, input.ExpectedPipelineVersion); err != nil {
-		if errors.Is(err, repository.ErrStateConflict) {
-			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline changed; reload the template update preview")
-		}
-		if errors.Is(err, repository.ErrDuplicate) {
-			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
-		}
-		if errors.Is(err, repository.ErrMissingReference) {
-			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
-		}
-		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update application pipeline", err)
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
 		repo:      repo,

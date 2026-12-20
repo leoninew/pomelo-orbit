@@ -50,7 +50,7 @@ func newRouteRuleService(names ...string) (Service, *recordingRoutePublisher, *r
 			Id: name, ProjectId: &projectId, Name: name, Protocol: "http",
 			Domain: name + ".example.test", PathPrefix: "/", TargetUrl: "http://" + name + ":8080",
 			Enabled: true, CertType: certTypeManual, AcmeChallenge: acmeChallengeHTTP,
-			CreatedAt: now, UpdatedAt: now,
+			Revision: 1, CreatedAt: now, UpdatedAt: now,
 		}
 	}
 	publisher, client := &recordingRoutePublisher{}, &recordingTraefikClient{}
@@ -126,12 +126,18 @@ func (f *routeRuleFacts) CreateRoute(_ context.Context, route model.Route) error
 	if route.UpdatedAt.IsZero() {
 		route.UpdatedAt = now
 	}
+	if route.Revision <= 0 {
+		route.Revision = 1
+	}
 	f.routes[route.Id] = route
 	return nil
 }
 
 func (f *routeRuleFacts) UpdateRoute(_ context.Context, _ string, route model.Route) error {
 	f.updates++
+	if existing, ok := f.routes[route.Id]; ok {
+		route.Revision = existing.Revision + 1
+	}
 	route.UpdatedAt = time.Now().UTC()
 	f.routes[route.Id] = route
 	return nil
@@ -146,23 +152,24 @@ func (f *routeRuleFacts) RouteByProjectAndDomain(_ context.Context, _ string, do
 	return model.Route{}, repository.ErrNotFound
 }
 
-func (f *routeRuleFacts) UpdateRouteIfUnchanged(_ context.Context, _ string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error) {
+func (f *routeRuleFacts) UpdateRouteIfUnchanged(_ context.Context, _ string, route model.Route, expectedDomain string, expectedRevision int64) (bool, error) {
 	if f.staleOnUpdate {
 		return false, nil
 	}
 	existing, ok := f.routes[route.Id]
-	if !ok || existing.Domain != expectedDomain || !existing.UpdatedAt.Equal(expectedUpdatedAt) {
+	if !ok || existing.Domain != expectedDomain || existing.Revision != expectedRevision {
 		return false, nil
 	}
 	f.updates++
+	route.Revision = existing.Revision + 1
 	route.UpdatedAt = time.Now().UTC()
 	f.routes[route.Id] = route
 	return true, nil
 }
 
-func (f *routeRuleFacts) UpdateRouteSyncBaseline(_ context.Context, _ string, routeId string, expectedUpdatedAt time.Time, syncedConfigHash string, syncedAt time.Time) (bool, error) {
+func (f *routeRuleFacts) UpdateRouteSyncBaseline(_ context.Context, _ string, routeId string, expectedRevision int64, syncedConfigHash string, syncedAt time.Time) (bool, error) {
 	existing, ok := f.routes[routeId]
-	if !ok || !existing.UpdatedAt.Equal(expectedUpdatedAt) {
+	if !ok || existing.Revision != expectedRevision {
 		return false, nil
 	}
 	f.baselineUpdates++

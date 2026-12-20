@@ -14,7 +14,7 @@ vi.mock('@/utils/handle-unauthorized', () => ({
   handleUnauthorized,
 }));
 
-import request, { isAbortError, isHttpErrorResponse, toApiError } from '@/utils/request';
+import request from '@/utils/request';
 
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {
@@ -26,32 +26,6 @@ describe('HTTP error contract', () => {
     authStore.syncToken.mockReturnValue(null);
     handleUnauthorized.mockReset();
     handleUnauthorized.mockReturnValue(true);
-  });
-
-  it('retains status, code, and request ID from a valid response', () => {
-    const error = toApiError(409, {
-      code: 'version_already_published',
-      error: 'Version is already published.',
-      requestId: 'request-2',
-    });
-
-    expect(error).toMatchObject({
-      message: 'Version is already published.',
-      status: 409,
-      code: 'version_already_published',
-      requestId: 'request-2',
-      kind: 'api',
-    });
-  });
-
-  it('normalizes a malformed error response as a contract mismatch', () => {
-    expect(isHttpErrorResponse({ message: 'unexpected response' })).toBe(false);
-    expect(toApiError(500, { message: 'unexpected response' })).toMatchObject({
-      message: '服务响应格式异常',
-      status: 500,
-      code: 'contract_mismatch',
-      kind: 'contract_mismatch',
-    });
   });
 
   it('preserves the 401 boundary while retaining structured metadata', async () => {
@@ -128,10 +102,6 @@ describe('HTTP error contract', () => {
 
     const caught = await request.get('/api/project').catch((error: unknown) => error);
     expect(caught).toBe(canceled);
-    expect(isAbortError(caught)).toBe(true);
-    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
-    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
-    expect(isAbortError(new Error('other'))).toBe(false);
     expect(handleUnauthorized).not.toHaveBeenCalled();
   });
 });

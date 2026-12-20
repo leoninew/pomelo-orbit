@@ -44,7 +44,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		}
 		return writeResult("cancel_deployment", map[string]string{"deployment_id": deployment.Id}, map[string]any{"deployment": deploymentOutput(deployment)}), nil
 	})
-	addExternalWriteTool(reg, "orbit_deploy", "Create an Orbit deployment with a confirmed full deployment directory and current Environment target revision. Optionally select a Version, pull_policy (missing by default, always, or never), and join_traefik_network (defaults to true; set false for Projects without a managed Gateway). Gateway uses its saved ACME profile. Directory changes do not migrate existing data.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_deploy", "Create an Orbit deployment with a confirmed full deployment directory and current Environment target revision. Optionally select a Version, pull_policy (missing by default, always, or never), and join_traefik_network (defaults to true; set false for Projects without a managed Gateway). Gateway uses its saved ACME profile. Directory changes do not migrate existing data.", func(ctx context.Context, input struct {
 		ServiceId                 string  `json:"service_id"`
 		DeploymentDirectory       string  `json:"deployment_directory"`
 		EnvironmentTargetRevision int64   `json:"environment_target_revision"`
@@ -68,7 +68,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		return writeResult("deploy_service", map[string]string{"service_id": input.ServiceId, "deployment_id": result.DeploymentId}, map[string]any{"warnings": result.Warnings, "deployment": deploymentOutput(deployment)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_stop", "Create an Orbit stop deployment, optionally requesting managed volume removal.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_stop", "Create an Orbit stop deployment, optionally requesting managed volume removal.", func(ctx context.Context, input struct {
 		ApplicationId string `json:"application_id"`
 		ServiceId     string `json:"service_id"`
 		RemoveVolumes bool   `json:"remove_volumes,omitempty"`
@@ -88,7 +88,7 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 		return writeResult("stop_application", map[string]string{"application_id": input.ApplicationId, "service_id": input.ServiceId, "deployment_id": deploymentId}, map[string]any{"deployment": deploymentOutput(deployment)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_restart", "Create an Orbit restart deployment and immediately return its command summary.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_restart", "Create an Orbit restart deployment and immediately return its command summary.", func(ctx context.Context, input struct {
 		ApplicationId string `json:"application_id"`
 		ServiceId     string `json:"service_id"`
 	}) (map[string]any, error) {

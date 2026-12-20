@@ -1,5 +1,5 @@
 import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
-import { ApiError } from '@/utils/request';
+import { ApiError } from '@/utils/api-error';
 
 export function parseDeploymentPullPolicy(optionsJson?: string): string | undefined {
   if (!optionsJson) {

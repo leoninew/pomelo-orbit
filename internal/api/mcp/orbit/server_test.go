@@ -81,7 +81,7 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 			},
 		}},
 	}}
-	server, err := NewServer(withReadyScope(Dependencies{Environment: environment, TransactionRunner: markedTransaction{}}), SessionOptions{})
+	server, err := NewServer(withReadyScope(Dependencies{Environment: environment}), SessionOptions{})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -109,8 +109,8 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 	if err != nil || updateResult.IsError {
 		t.Fatalf("CallTool(update environment) result=%#v err=%v", updateResult, err)
 	}
-	if !environment.lastInTx || environment.updateEnv.Platform != "linux" || environment.updateEnv.WorkspaceRoot != "/srv/orbit-next" {
-		t.Fatalf("update env input = %#v inTx=%v", environment.updateEnv, environment.lastInTx)
+	if environment.updateEnv.Platform != "linux" || environment.updateEnv.WorkspaceRoot != "/srv/orbit-next" {
+		t.Fatalf("update env input = %#v", environment.updateEnv)
 	}
 
 	createResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -123,10 +123,10 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 	if err != nil || createResult.IsError {
 		t.Fatalf("CallTool(create access) result=%#v err=%v", createResult, err)
 	}
-	if !environment.lastInTx || environment.createAccess.Name != "ssh-backup" || environment.createAccess.SSH == nil ||
+	if environment.createAccess.Name != "ssh-backup" || environment.createAccess.SSH == nil ||
 		environment.createAccess.SSH.HostIdentityPolicy == nil || *environment.createAccess.SSH.HostIdentityPolicy != model.EnvironmentHostIdentityPolicyStable ||
 		environment.createAccess.Activate == nil || !*environment.createAccess.Activate {
-		t.Fatalf("create access input = %#v inTx=%v", environment.createAccess, environment.lastInTx)
+		t.Fatalf("create access input = %#v", environment.createAccess)
 	}
 
 	updateAccessResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
@@ -139,24 +139,24 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 	if err != nil || updateAccessResult.IsError {
 		t.Fatalf("CallTool(update access) result=%#v err=%v", updateAccessResult, err)
 	}
-	if !environment.lastInTx || environment.accessId != activeId || environment.updateAccess.Name != "ssh-renamed" || !environment.updateAccess.BindToNode || environment.updateAccess.SSH.HostIdentityPolicy != nil {
-		t.Fatalf("update access input = %#v accessId=%q inTx=%v", environment.updateAccess, environment.accessId, environment.lastInTx)
+	if environment.accessId != activeId || environment.updateAccess.Name != "ssh-renamed" || !environment.updateAccess.BindToNode || environment.updateAccess.SSH.HostIdentityPolicy != nil {
+		t.Fatalf("update access input = %#v accessId=%q", environment.updateAccess, environment.accessId)
 	}
 
 	activateResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 		Name:      "orbit_activate_environment_access",
 		Arguments: map[string]any{"access_id": activeId},
 	})
-	if err != nil || activateResult.IsError || !environment.lastInTx || environment.accessId != activeId {
-		t.Fatalf("CallTool(activate access) result=%#v err=%v inTx=%v", activateResult, err, environment.lastInTx)
+	if err != nil || activateResult.IsError || environment.accessId != activeId {
+		t.Fatalf("CallTool(activate access) result=%#v err=%v", activateResult, err)
 	}
 
 	deleteResult, err := session.CallTool(context.Background(), &mcp.CallToolParams{
 		Name:      "orbit_delete_environment_access",
 		Arguments: map[string]any{"access_id": activeId},
 	})
-	if err != nil || deleteResult.IsError || !environment.lastInTx || environment.accessId != activeId {
-		t.Fatalf("CallTool(delete access) result=%#v err=%v inTx=%v", deleteResult, err, environment.lastInTx)
+	if err != nil || deleteResult.IsError || environment.accessId != activeId {
+		t.Fatalf("CallTool(delete access) result=%#v err=%v", deleteResult, err)
 	}
 
 	encodedUpdate, err := json.Marshal(structuredOutput(t, updateResult))
@@ -181,7 +181,7 @@ func TestProjectEnvironmentToolsUseProjectScopeWithoutInitializationCredentials(
 	if err != nil || probeResult.IsError {
 		t.Fatalf("CallTool(probe environment) result=%#v err=%v", probeResult, err)
 	}
-	if environment.probeCalls != 1 || environment.lastInTx || environment.probeAccessId != activeId || environment.projectId != "project-1" || environment.userId != "actor" {
+	if environment.probeCalls != 1 || environment.probeAccessId != activeId || environment.projectId != "project-1" || environment.userId != "actor" {
 		t.Fatalf("probe scope = service %#v", environment)
 	}
 }
@@ -665,7 +665,6 @@ type environmentToolService struct {
 	createAccess  environmentdto.CreateAccessInput
 	updateAccess  environmentdto.UpdateAccessInput
 	probeCalls    int
-	lastInTx      bool
 }
 
 func (s *environmentToolService) EnvironmentForUser(_ context.Context, userId, projectId string) (environmentdto.View, error) {
@@ -673,33 +672,33 @@ func (s *environmentToolService) EnvironmentForUser(_ context.Context, userId, p
 	return s.environment, nil
 }
 
-func (s *environmentToolService) UpdateEnvironmentForUser(ctx context.Context, userId, projectId string, input environmentdto.UpdateEnvironmentInput) (environmentdto.View, error) {
-	s.userId, s.projectId, s.updateEnv, s.lastInTx = userId, projectId, input, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) UpdateEnvironmentForUser(_ context.Context, userId, projectId string, input environmentdto.UpdateEnvironmentInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.updateEnv = userId, projectId, input
 	return s.environment, nil
 }
 
-func (s *environmentToolService) CreateAccessForUser(ctx context.Context, userId, projectId string, input environmentdto.CreateAccessInput) (environmentdto.View, error) {
-	s.userId, s.projectId, s.createAccess, s.lastInTx = userId, projectId, input, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) CreateAccessForUser(_ context.Context, userId, projectId string, input environmentdto.CreateAccessInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.createAccess = userId, projectId, input
 	return s.environment, nil
 }
 
-func (s *environmentToolService) UpdateAccessForUser(ctx context.Context, userId, projectId, accessId string, input environmentdto.UpdateAccessInput) (environmentdto.View, error) {
-	s.userId, s.projectId, s.accessId, s.updateAccess, s.lastInTx = userId, projectId, accessId, input, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) UpdateAccessForUser(_ context.Context, userId, projectId, accessId string, input environmentdto.UpdateAccessInput) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId, s.updateAccess = userId, projectId, accessId, input
 	return s.environment, nil
 }
 
-func (s *environmentToolService) DeleteAccessForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
-	s.userId, s.projectId, s.accessId, s.lastInTx = userId, projectId, accessId, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) DeleteAccessForUser(_ context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId = userId, projectId, accessId
 	return s.environment, nil
 }
 
-func (s *environmentToolService) ActivateAccessForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
-	s.userId, s.projectId, s.accessId, s.lastInTx = userId, projectId, accessId, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) ActivateAccessForUser(_ context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.accessId = userId, projectId, accessId
 	return s.environment, nil
 }
 
-func (s *environmentToolService) ProbeForUser(ctx context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
-	s.userId, s.projectId, s.probeAccessId, s.probeCalls, s.lastInTx = userId, projectId, accessId, s.probeCalls+1, ctx.Value(markedTransaction{}) == true
+func (s *environmentToolService) ProbeForUser(_ context.Context, userId, projectId, accessId string) (environmentdto.View, error) {
+	s.userId, s.projectId, s.probeAccessId, s.probeCalls = userId, projectId, accessId, s.probeCalls+1
 	return s.environment, nil
 }
 

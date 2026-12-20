@@ -119,7 +119,7 @@ func (q *Queries) DeleteRoute(ctx context.Context, arg DeleteRouteParams) error 
 }
 
 const listAllRoutes = `-- name: ListAllRoutes :many
-SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix, revision
 FROM route
 WHERE project_id = ?
 ORDER BY id DESC
@@ -158,6 +158,7 @@ func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) (
 			&i.SyncedConfigHash,
 			&i.SyncedAt,
 			&i.StripPrefix,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -173,7 +174,7 @@ func (q *Queries) ListAllRoutes(ctx context.Context, projectID sql.NullString) (
 }
 
 const listEnabledRoutesByProjectId = `-- name: ListEnabledRoutesByProjectId :many
-SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix, revision
 FROM route
 WHERE project_id = ?
   AND enabled = ?
@@ -218,6 +219,7 @@ func (q *Queries) ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnab
 			&i.SyncedConfigHash,
 			&i.SyncedAt,
 			&i.StripPrefix,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -233,7 +235,7 @@ func (q *Queries) ListEnabledRoutesByProjectId(ctx context.Context, arg ListEnab
 }
 
 const listRoutes = `-- name: ListRoutes :many
-SELECT route.id, route.name, route.protocol, route.domain, route.path_prefix, route.target_url, route.listen_port, route.service_id, route.component_name, route.endpoint_protocol, route.endpoint_container_port, route.enabled, route.https_enabled, route.cert_pem, route.cert_key, route.cert_type, route.acme_challenge, route.created_at, route.updated_at, route.project_id, route.synced_config_hash, route.synced_at, route.strip_prefix, service.code AS service_code
+SELECT route.id, route.name, route.protocol, route.domain, route.path_prefix, route.target_url, route.listen_port, route.service_id, route.component_name, route.endpoint_protocol, route.endpoint_container_port, route.enabled, route.https_enabled, route.cert_pem, route.cert_key, route.cert_type, route.acme_challenge, route.created_at, route.updated_at, route.project_id, route.synced_config_hash, route.synced_at, route.strip_prefix, route.revision, service.code AS service_code
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.project_id = ?
@@ -305,6 +307,7 @@ func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListR
 			&i.Route.SyncedConfigHash,
 			&i.Route.SyncedAt,
 			&i.Route.StripPrefix,
+			&i.Route.Revision,
 			&i.ServiceCode,
 		); err != nil {
 			return nil, err
@@ -321,7 +324,7 @@ func (q *Queries) ListRoutes(ctx context.Context, arg ListRoutesParams) ([]ListR
 }
 
 const routeById = `-- name: RouteById :one
-SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix, revision
 FROM route
 WHERE id = ?
   AND project_id = ?
@@ -359,12 +362,13 @@ func (q *Queries) RouteById(ctx context.Context, arg RouteByIdParams) (Route, er
 		&i.SyncedConfigHash,
 		&i.SyncedAt,
 		&i.StripPrefix,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const routeByProjectIdAndDomain = `-- name: RouteByProjectIdAndDomain :one
-SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix
+SELECT id, name, protocol, domain, path_prefix, target_url, listen_port, service_id, component_name, endpoint_protocol, endpoint_container_port, enabled, https_enabled, cert_pem, cert_key, cert_type, acme_challenge, created_at, updated_at, project_id, synced_config_hash, synced_at, strip_prefix, revision
 FROM route
 WHERE project_id = ?
   AND domain = ?
@@ -402,12 +406,13 @@ func (q *Queries) RouteByProjectIdAndDomain(ctx context.Context, arg RouteByProj
 		&i.SyncedConfigHash,
 		&i.SyncedAt,
 		&i.StripPrefix,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const routeViewById = `-- name: RouteViewById :one
-SELECT route.id, route.name, route.protocol, route.domain, route.path_prefix, route.target_url, route.listen_port, route.service_id, route.component_name, route.endpoint_protocol, route.endpoint_container_port, route.enabled, route.https_enabled, route.cert_pem, route.cert_key, route.cert_type, route.acme_challenge, route.created_at, route.updated_at, route.project_id, route.synced_config_hash, route.synced_at, route.strip_prefix, service.code AS service_code
+SELECT route.id, route.name, route.protocol, route.domain, route.path_prefix, route.target_url, route.listen_port, route.service_id, route.component_name, route.endpoint_protocol, route.endpoint_container_port, route.enabled, route.https_enabled, route.cert_pem, route.cert_key, route.cert_type, route.acme_challenge, route.created_at, route.updated_at, route.project_id, route.synced_config_hash, route.synced_at, route.strip_prefix, route.revision, service.code AS service_code
 FROM route
 LEFT JOIN service ON service.id = route.service_id AND service.project_id = route.project_id
 WHERE route.id = ?
@@ -451,6 +456,7 @@ func (q *Queries) RouteViewById(ctx context.Context, arg RouteViewByIdParams) (R
 		&i.Route.SyncedConfigHash,
 		&i.Route.SyncedAt,
 		&i.Route.StripPrefix,
+		&i.Route.Revision,
 		&i.ServiceCode,
 	)
 	return i, err
@@ -458,7 +464,7 @@ func (q *Queries) RouteViewById(ctx context.Context, arg RouteViewByIdParams) (R
 
 const updateRoute = `-- name: UpdateRoute :exec
 UPDATE route
-SET name = ?, protocol = ?, domain = ?, path_prefix = ?, strip_prefix = ?, target_url = ?, listen_port = ?, service_id = ?, component_name = ?, endpoint_protocol = ?, endpoint_container_port = ?, enabled = ?, https_enabled = ?, cert_pem = ?, cert_key = ?, cert_type = ?, acme_challenge = ?, updated_at = ?
+SET name = ?, protocol = ?, domain = ?, path_prefix = ?, strip_prefix = ?, target_url = ?, listen_port = ?, service_id = ?, component_name = ?, endpoint_protocol = ?, endpoint_container_port = ?, enabled = ?, https_enabled = ?, cert_pem = ?, cert_key = ?, cert_type = ?, acme_challenge = ?, revision = revision + 1, updated_at = ?
 WHERE id = ?
   AND project_id = ?
 `
@@ -514,11 +520,11 @@ func (q *Queries) UpdateRoute(ctx context.Context, arg UpdateRouteParams) error 
 
 const updateRouteIfUnchanged = `-- name: UpdateRouteIfUnchanged :execrows
 UPDATE route
-SET name = ?, protocol = ?, domain = ?, path_prefix = ?, strip_prefix = ?, target_url = ?, listen_port = ?, service_id = ?, component_name = ?, endpoint_protocol = ?, endpoint_container_port = ?, enabled = ?, https_enabled = ?, cert_pem = ?, cert_key = ?, cert_type = ?, acme_challenge = ?, updated_at = ?
+SET name = ?, protocol = ?, domain = ?, path_prefix = ?, strip_prefix = ?, target_url = ?, listen_port = ?, service_id = ?, component_name = ?, endpoint_protocol = ?, endpoint_container_port = ?, enabled = ?, https_enabled = ?, cert_pem = ?, cert_key = ?, cert_type = ?, acme_challenge = ?, revision = revision + 1, updated_at = ?
 WHERE id = ?
   AND project_id = ?
   AND domain = ?
-  AND updated_at = ?
+  AND revision = ?
 `
 
 type UpdateRouteIfUnchangedParams struct {
@@ -543,7 +549,7 @@ type UpdateRouteIfUnchangedParams struct {
 	Id                    string         `db:"id"`
 	ProjectId             sql.NullString `db:"project_id"`
 	ExpectedDomain        string         `db:"expected_domain"`
-	ExpectedUpdatedAt     time.Time      `db:"expected_updated_at"`
+	ExpectedRevision      int64          `db:"expected_revision"`
 }
 
 func (q *Queries) UpdateRouteIfUnchanged(ctx context.Context, arg UpdateRouteIfUnchangedParams) (int64, error) {
@@ -569,7 +575,7 @@ func (q *Queries) UpdateRouteIfUnchanged(ctx context.Context, arg UpdateRouteIfU
 		arg.Id,
 		arg.ProjectId,
 		arg.ExpectedDomain,
-		arg.ExpectedUpdatedAt,
+		arg.ExpectedRevision,
 	)
 	if err != nil {
 		return 0, err
@@ -583,15 +589,15 @@ SET synced_config_hash = ?,
     synced_at = ?
 WHERE id = ?
   AND project_id = ?
-  AND updated_at = ?
+  AND revision = ?
 `
 
 type UpdateRouteSyncBaselineParams struct {
-	SyncedConfigHash  string         `db:"synced_config_hash"`
-	SyncedAt          sql.NullTime   `db:"synced_at"`
-	Id                string         `db:"id"`
-	ProjectId         sql.NullString `db:"project_id"`
-	ExpectedUpdatedAt time.Time      `db:"expected_updated_at"`
+	SyncedConfigHash string         `db:"synced_config_hash"`
+	SyncedAt         sql.NullTime   `db:"synced_at"`
+	Id               string         `db:"id"`
+	ProjectId        sql.NullString `db:"project_id"`
+	ExpectedRevision int64          `db:"expected_revision"`
 }
 
 func (q *Queries) UpdateRouteSyncBaseline(ctx context.Context, arg UpdateRouteSyncBaselineParams) (int64, error) {
@@ -600,7 +606,7 @@ func (q *Queries) UpdateRouteSyncBaseline(ctx context.Context, arg UpdateRouteSy
 		arg.SyncedAt,
 		arg.Id,
 		arg.ProjectId,
-		arg.ExpectedUpdatedAt,
+		arg.ExpectedRevision,
 	)
 	if err != nil {
 		return 0, err

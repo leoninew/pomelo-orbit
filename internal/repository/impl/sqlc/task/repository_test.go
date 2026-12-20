@@ -38,7 +38,7 @@ func TestRepositoryClaimComplete(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{"pipeline_run_id":"run-1"}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{"pipeline_run_id":"run-1"}`, 1, "node-a", "pipeline_run", "run-1"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -53,6 +53,12 @@ func TestRepositoryClaimComplete(t *testing.T) {
 	if claimed.Id != "task-1" || claimed.Attempts != 1 || claimed.LockedBy == nil || *claimed.LockedBy != "worker-1" {
 		t.Fatalf("unexpected claimed task: %+v", claimed)
 	}
+	if claimed.EntityType != "pipeline_run" || claimed.EntityId != "run-1" {
+		t.Fatalf("unexpected entity metadata: %+v", claimed)
+	}
+	if claimed.HeartbeatAt == nil || claimed.LeaseExpiresAt == nil || claimed.AvailableAt != nil {
+		t.Fatalf("unexpected lease fields on claim: heartbeat=%v lease_expires=%v available=%v", claimed.HeartbeatAt, claimed.LeaseExpiresAt, claimed.AvailableAt)
+	}
 
 	if err := repo.Complete(ctx, claimed.Id, "worker-1", claimed.Attempts); err != nil {
 		t.Fatal(err)
@@ -62,7 +68,7 @@ func TestRepositoryClaimComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if completed.Status != status.TaskSucceeded || completed.LockedBy != nil || completed.LockedAt != nil || completed.FinishedAt == nil {
+	if completed.Status != status.TaskSucceeded || completed.LockedBy != nil || completed.LockedAt != nil || completed.HeartbeatAt != nil || completed.LeaseExpiresAt != nil || completed.FinishedAt == nil {
 		t.Fatalf("unexpected completed task: %+v", completed)
 	}
 }
@@ -73,7 +79,7 @@ func TestRepositoryFailTerminatesTask(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,18 +94,18 @@ func TestRepositoryFailTerminatesTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed.Status != status.TaskFailed || failed.LockedBy != nil || failed.FinishedAt == nil {
+	if failed.Status != status.TaskFailed || failed.LockedBy != nil || failed.HeartbeatAt != nil || failed.LeaseExpiresAt != nil || failed.AvailableAt != nil || failed.FinishedAt == nil {
 		t.Fatalf("expected failed task, got %+v", failed)
 	}
 }
 
-func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T) {
+func TestRepositoryFailRequeuesWithBackoffUntilFrozenAttemptBudgetIsExhausted(t *testing.T) {
 	database := openTestDb(t)
 	defer func() { _ = database.Close() }()
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 2, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 2, "node-a", "pipeline_run", "run-1"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,6 +116,7 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 	if firstAttempt == nil || firstAttempt.Attempts != 1 || firstAttempt.MaxAttempts != 2 {
 		t.Fatalf("unexpected first claim: %+v", firstAttempt)
 	}
+	beforeFail := time.Now().UTC()
 	if err := repo.Fail(ctx, firstAttempt.Id, "worker-1", firstAttempt.Attempts, "first failure"); err != nil {
 		t.Fatal(err)
 	}
@@ -120,6 +127,19 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 	}
 	if requeued.Status != status.TaskPending || requeued.Attempts != 1 || requeued.MaxAttempts != 2 || requeued.FinishedAt != nil {
 		t.Fatalf("unexpected requeued task: %+v", requeued)
+	}
+	if requeued.AvailableAt == nil || requeued.AvailableAt.Before(beforeFail.Add(4*time.Second)) {
+		t.Fatalf("expected exponential backoff available_at >= ~5s, got %v (beforeFail=%v)", requeued.AvailableAt, beforeFail)
+	}
+
+	// Backoff gate must prevent immediate reclaim.
+	if premature, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute); err != nil || premature != nil {
+		t.Fatalf("task claimed before available_at backoff elapsed: %+v, err=%v", premature, err)
+	}
+
+	// Once available_at has passed, the task becomes claimable again.
+	if _, err := database.Exec(`UPDATE background_task SET available_at = ? WHERE id = ?`, time.Now().UTC().Add(-time.Second), "task-1"); err != nil {
+		t.Fatal(err)
 	}
 
 	secondAttempt, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
@@ -137,7 +157,7 @@ func TestRepositoryFailRequeuesUntilFrozenAttemptBudgetIsExhausted(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed.Status != status.TaskFailed || failed.Attempts != 2 || failed.MaxAttempts != 2 || failed.FinishedAt == nil {
+	if failed.Status != status.TaskFailed || failed.Attempts != 2 || failed.MaxAttempts != 2 || failed.AvailableAt != nil || failed.FinishedAt == nil {
 		t.Fatalf("unexpected terminal task: %+v", failed)
 	}
 }
@@ -148,10 +168,10 @@ func TestRepositoryClaimRespectsTargetNodeId(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-a", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-a", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "deployment", "dep-a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Enqueue(ctx, "task-any", status.TaskTypeDeploymentDeploy, `{}`, 1, ""); err != nil {
+	if err := repo.Enqueue(ctx, "task-any", status.TaskTypeDeploymentDeploy, `{}`, 1, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -183,28 +203,43 @@ func TestRepositoryExpiredLeaseReclaimBoundedAndPoisonPillReaped(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypePipelineRunExecute, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	// Attempt 1 claimed by worker-1.
-	first, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
+	first, err := repo.ClaimNext(ctx, "worker-1", "node-a", 30*time.Second)
 	if err != nil || first == nil || first.Attempts != 1 {
 		t.Fatalf("first claim = %+v, err = %v", first, err)
 	}
 
 	// Active lease must NOT be stolen by worker-2.
-	if stolen, err := repo.ClaimNext(ctx, "worker-2", "node-a", time.Minute); err != nil || stolen != nil {
+	if stolen, err := repo.ClaimNext(ctx, "worker-2", "node-a", 30*time.Second); err != nil || stolen != nil {
 		t.Fatalf("active lease was stolen: %+v, err = %v", stolen, err)
+	}
+
+	// Heartbeat renewal extends lease_expires_at and rejects stale owners.
+	if err := repo.RenewLease(ctx, "task-1", "worker-2", 1, time.Minute); !errors.Is(err, repository.ErrStateConflict) {
+		t.Fatalf("wrong owner renew err = %v, want ErrStateConflict", err)
+	}
+	if err := repo.RenewLease(ctx, "task-1", "worker-1", 1, 2*time.Minute); err != nil {
+		t.Fatalf("RenewLease failed: %v", err)
+	}
+	renewed, err := repo.FindById(ctx, "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renewed.LeaseExpiresAt == nil || !renewed.LeaseExpiresAt.After(*first.LeaseExpiresAt) {
+		t.Fatalf("expected renewed lease_expires_at > %v, got %v", first.LeaseExpiresAt, renewed.LeaseExpiresAt)
 	}
 
 	// Expire the lease: attempts == max_attempts (1 <= 1), so 1 crash-recovery redelivery is allowed (attempts -> 2).
 	expiredAt := time.Now().UTC().Add(-2 * time.Minute)
-	if _, err := database.Exec(`UPDATE background_task SET locked_at = ? WHERE id = ?`, expiredAt, "task-1"); err != nil {
+	if _, err := database.Exec(`UPDATE background_task SET lease_expires_at = ? WHERE id = ?`, expiredAt, "task-1"); err != nil {
 		t.Fatal(err)
 	}
 
-	recovered, err := repo.ClaimNext(ctx, "worker-2", "node-a", time.Minute)
+	recovered, err := repo.ClaimNext(ctx, "worker-2", "node-a", 30*time.Second)
 	if err != nil || recovered == nil {
 		t.Fatalf("expected expired task recovery claim, got %+v, err=%v", recovered, err)
 	}
@@ -212,7 +247,10 @@ func TestRepositoryExpiredLeaseReclaimBoundedAndPoisonPillReaped(t *testing.T) {
 		t.Fatalf("unexpected recovered claim: %+v", recovered)
 	}
 
-	// Stale worker-1 must NOT be able to Complete or Fail worker-2's active lease.
+	// Stale worker-1 must NOT be able to RenewLease, Complete, or Fail worker-2's active lease.
+	if err := repo.RenewLease(ctx, "task-1", "worker-1", 1, time.Minute); !errors.Is(err, repository.ErrStateConflict) {
+		t.Fatalf("stale renew err = %v, want ErrStateConflict", err)
+	}
 	if err := repo.Complete(ctx, "task-1", "worker-1", 1); !errors.Is(err, repository.ErrStateConflict) {
 		t.Fatalf("stale complete err = %v, want ErrStateConflict", err)
 	}
@@ -223,28 +261,80 @@ func TestRepositoryExpiredLeaseReclaimBoundedAndPoisonPillReaped(t *testing.T) {
 		t.Fatalf("wrong attempt complete err = %v, want ErrStateConflict", err)
 	}
 
-	// Expire the recovery lease as well: attempts (2) > max_attempts (1) -> must be reaped to failed, NOT claimed again.
-	if _, err := database.Exec(`UPDATE background_task SET locked_at = ? WHERE id = ?`, expiredAt, "task-1"); err != nil {
+	// Expire the recovery lease as well: attempts (2) > max_attempts (1).
+	// ClaimNext is pure claim (must not claim it), and ReapExpired reaps it to failed.
+	if _, err := database.Exec(`UPDATE background_task SET lease_expires_at = ? WHERE id = ?`, expiredAt, "task-1"); err != nil {
 		t.Fatal(err)
 	}
 
-	third, err := repo.ClaimNext(ctx, "worker-3", "node-a", time.Minute)
+	third, err := repo.ClaimNext(ctx, "worker-3", "node-a", 30*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if third != nil {
 		t.Fatalf("expired poison-pill task must not be reclaimed, got %+v", third)
 	}
+	stillRunning, err := repo.FindById(ctx, "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stillRunning.Status != status.TaskRunning {
+		t.Fatalf("ClaimNext must not reap expired poison pills inline; got status %q", stillRunning.Status)
+	}
+
+	count, err := repo.ReapExpired(ctx, "node-a")
+	if err != nil || count != 1 {
+		t.Fatalf("ReapExpired = (%d, %v), want (1, nil)", count, err)
+	}
 
 	reaped, err := repo.FindById(ctx, "task-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reaped.Status != status.TaskFailed || reaped.LockedBy != nil || reaped.LockedAt != nil || reaped.FinishedAt == nil {
+	if reaped.Status != status.TaskFailed || reaped.LockedBy != nil || reaped.LockedAt != nil || reaped.HeartbeatAt != nil || reaped.LeaseExpiresAt != nil || reaped.FinishedAt == nil {
 		t.Fatalf("expected reaped failed task, got %+v", reaped)
 	}
 	if reaped.ErrorMessage == nil || !strings.Contains(*reaped.ErrorMessage, "expired") {
 		t.Fatalf("expected expiration error message, got %v", reaped.ErrorMessage)
+	}
+}
+
+func TestRepositoryPruneCompletedDeletesOnlyOldTerminalTasks(t *testing.T) {
+	database := openTestDb(t)
+	defer func() { _ = database.Close() }()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+	for _, id := range []string{"task-old-ok", "task-old-fail", "task-recent-ok", "task-pending"} {
+		if err := repo.Enqueue(ctx, id, status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldFinished := time.Now().UTC().Add(-10 * 24 * time.Hour)
+	recentFinished := time.Now().UTC().Add(-2 * time.Hour)
+	if _, err := database.Exec(`UPDATE background_task SET status = ?, finished_at = ? WHERE id = ?`, status.TaskSucceeded, oldFinished, "task-old-ok"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE background_task SET status = ?, finished_at = ? WHERE id = ?`, status.TaskFailed, oldFinished, "task-old-fail"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE background_task SET status = ?, finished_at = ? WHERE id = ?`, status.TaskSucceeded, recentFinished, "task-recent-ok"); err != nil {
+		t.Fatal(err)
+	}
+
+	deleted, err := repo.PruneCompleted(ctx, 7*24*time.Hour)
+	if err != nil || deleted != 2 {
+		t.Fatalf("PruneCompleted = (%d, %v), want (2, nil)", deleted, err)
+	}
+	for _, id := range []string{"task-old-ok", "task-old-fail"} {
+		if _, err := repo.FindById(ctx, id); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("expected %s to be pruned, got err=%v", id, err)
+		}
+	}
+	for _, id := range []string{"task-recent-ok", "task-pending"} {
+		if _, err := repo.FindById(ctx, id); err != nil {
+			t.Fatalf("expected %s to be retained, got err=%v", id, err)
+		}
 	}
 }
 
@@ -254,10 +344,10 @@ func TestRepositoryEnqueueDuplicateAndFindByIdNotFound(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-dup", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-dup", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Enqueue(ctx, "task-dup", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); !errors.Is(err, repository.ErrDuplicate) {
+	if err := repo.Enqueue(ctx, "task-dup", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); !errors.Is(err, repository.ErrDuplicate) {
 		t.Fatalf("duplicate enqueue err = %v, want ErrDuplicate", err)
 	}
 	if _, err := repo.FindById(ctx, "missing-task"); !errors.Is(err, repository.ErrNotFound) {
@@ -271,7 +361,7 @@ func TestRepositoryFailTruncatesErrorMessageSafelyOnUTF8Boundary(t *testing.T) {
 
 	repo := NewRepository(database)
 	ctx := context.Background()
-	if err := repo.Enqueue(ctx, "task-big", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-big", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := repo.ClaimNext(ctx, "worker-1", "node-a", time.Minute)
@@ -311,10 +401,10 @@ func TestRepositoryClaimNextPreservesFIFOOrder(t *testing.T) {
 	ctx := context.Background()
 	t1 := time.Now().UTC().Add(-2 * time.Second)
 	t2 := time.Now().UTC().Add(-1 * time.Second)
-	if err := repo.Enqueue(ctx, "task-2", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-2", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Enqueue(ctx, "task-1", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a"); err != nil {
+	if err := repo.Enqueue(ctx, "task-1", status.TaskTypeDeploymentDeploy, `{}`, 1, "node-a", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.Exec(`UPDATE background_task SET created_at = ? WHERE id = ?`, t2, "task-2"); err != nil {

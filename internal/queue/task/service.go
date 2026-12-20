@@ -17,7 +17,7 @@ import (
 const maxTaskIdLength = 26
 
 type Repository interface {
-	Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string) error
+	Enqueue(ctx context.Context, id string, taskType string, payloadJSON string, maxAttempts int, targetNodeId string, entityType string, entityId string) error
 	FindById(ctx context.Context, id string) (*Task, error)
 }
 
@@ -33,6 +33,8 @@ type CreateInput struct {
 	Payload      json.RawMessage
 	PayloadJSON  string
 	TargetNodeId string
+	EntityType   string
+	EntityId     string
 }
 
 func New(repo Repository, defaultMaxAttempts int, nodeId string) Service {
@@ -72,8 +74,10 @@ func (s Service) Create(ctx context.Context, input CreateInput) (*Task, error) {
 	if targetNodeId == "" {
 		targetNodeId = s.nodeId
 	}
+	entityType := strings.TrimSpace(input.EntityType)
+	entityId := strings.TrimSpace(input.EntityId)
 	now := time.Now().UTC()
-	if err := s.repo.Enqueue(ctx, id, taskType, payloadJSON, s.defaultMaxAttempts, targetNodeId); err != nil {
+	if err := s.repo.Enqueue(ctx, id, taskType, payloadJSON, s.defaultMaxAttempts, targetNodeId, entityType, entityId); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
 			return nil, ErrTaskAlreadyExists
 		}
@@ -87,17 +91,29 @@ func (s Service) Create(ctx context.Context, input CreateInput) (*Task, error) {
 		Attempts:     0,
 		MaxAttempts:  s.defaultMaxAttempts,
 		TargetNodeId: targetNodeId,
+		AvailableAt:  &now,
+		EntityType:   entityType,
+		EntityId:     entityId,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}, nil
 }
 
-func (s Service) EnqueueTyped(ctx context.Context, taskType string, payload any) (*Task, error) {
+func (s Service) EnqueueEntity(ctx context.Context, taskType string, entityType string, entityId string, payload any) (*Task, error) {
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal task payload: %w", err)
 	}
-	return s.Create(ctx, CreateInput{TaskType: taskType, PayloadJSON: string(payloadJSON)})
+	return s.Create(ctx, CreateInput{
+		TaskType:    taskType,
+		PayloadJSON: string(payloadJSON),
+		EntityType:  entityType,
+		EntityId:    entityId,
+	})
+}
+
+func (s Service) EnqueueTyped(ctx context.Context, taskType string, payload any) (*Task, error) {
+	return s.EnqueueEntity(ctx, taskType, "", "", payload)
 }
 
 func (s Service) FindById(ctx context.Context, id string) (*Task, error) {

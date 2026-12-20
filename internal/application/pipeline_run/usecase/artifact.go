@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -23,7 +24,7 @@ func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelin
 	if storageType == model.ArtifactStorageTypeLocal && strings.TrimSpace(input.ArtifactRegistryId) != "" {
 		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "artifact_registry_id cannot be used with local storage_type")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return repository.Page[model.RegistryArtifact]{}, err
 	}
 	if err := s.ensureRunRepositoryFilter(ctx, input.RepositoryId); err != nil {
@@ -51,7 +52,7 @@ func (s Service) ArtifactForUser(ctx context.Context, userId string, projectId s
 	if projectId == "" {
 		return model.RegistryArtifact{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return model.RegistryArtifact{}, err
 	}
 	item, err := s.registryArtifacts.RegistryArtifact(ctx, projectId, artifactId)

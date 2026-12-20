@@ -136,6 +136,10 @@ func (s *runtimeQueryStore) ServiceEnvByService(_ context.Context, _, _ string) 
 	return s.serviceEnv, nil
 }
 
+func (s *runtimeQueryStore) GatewayConfig(context.Context, string) (model.GatewayConfig, error) {
+	return model.GatewayConfig{}, repository.ErrNotFound
+}
+
 func (s *runtimeQueryStore) Project(context.Context, string) (model.Project, error) {
 	return model.Project{Id: "project-1"}, nil
 }
@@ -172,10 +176,6 @@ func (s *runtimeQueryStore) ListServicesByApplication(context.Context, string, s
 
 func (s *runtimeQueryStore) ServiceComponentsByService(context.Context, string, string) ([]model.ServiceComponent, error) {
 	return s.serviceComponents, nil
-}
-
-func (s *runtimeQueryStore) UpdateServiceStatus(context.Context, string, string, string) error {
-	return nil
 }
 
 func (s *runtimeQueryStore) CreateDeployment(context.Context, string, model.Deployment) error {

@@ -1,6 +1,6 @@
 <template>
   <div class="repository-workspace space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('repository.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('repository.toolbar')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('repository.searchPlaceholder')"
@@ -16,7 +16,7 @@
         <Plus class="size-4" />
         {{ t('common.create') }}
       </button>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="repository-data app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
@@ -56,7 +56,14 @@
           <tbody>
             <tr v-for="repo in repositories" :key="repo.id">
               <td>
-                <router-link :to="`/repository/${repo.id}`" class="repository-name app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/repository/${repo.id}`)
+                      : '/projects'
+                  "
+                  class="repository-name app-link"
+                >
                   <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <AppTruncatedText :text="repo.name" class="min-w-0" />
                 </router-link>
@@ -82,8 +89,13 @@
               </td>
               <td class="repository-credential whitespace-nowrap">
                 <router-link
-                  v-if="repo.git_credential_id"
-                  :to="`/repository-credential/${repo.git_credential_id}`"
+                  v-if="repo.git_credential_id && projectStore.activeProjectId"
+                  :to="
+                    projectPath(
+                      projectStore.activeProjectId,
+                      `/repository-credential/${repo.git_credential_id}`
+                    )
+                  "
                   class="app-link"
                 >
                   {{ t('repository.credentialConfigured') }}
@@ -167,7 +179,7 @@
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { repositoryApi } from '@/api/repository/repository';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
@@ -175,10 +187,11 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import RepositoryDeleteDialog from './components/RepositoryDeleteDialog.vue';
   import RepositoryFormDialog, {
     type RepositoryFormSubmitPayload,
@@ -189,7 +202,7 @@
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchRequestSeq = 0;
@@ -375,7 +388,7 @@
         }
         toast.success(t('repository.createSuccess'));
         showCreateModal.value = false;
-        await router.push(`/repository/${repository.id}`);
+        await router.push(projectPath(projectId, `/repository/${repository.id}`));
       });
     } catch (error: unknown) {
       if (!isCurrentProject(projectId)) {

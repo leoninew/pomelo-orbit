@@ -20,5 +20,7 @@ type DeploymentStore interface {
 	ClearProjectDeploymentHistory(ctx context.Context, projectId string) error
 	CancelDeployment(ctx context.Context, projectId string, id string) (bool, error)
 	HasActiveDeployment(ctx context.Context, projectId string, serviceId string) (bool, error)
+	ActiveDeploymentServiceIds(ctx context.Context, projectId string, serviceIds []string) (map[string]bool, error)
 	LatestSuccessfulDeploymentPlanHash(ctx context.Context, projectId string, serviceId string) (*string, error)
+	LatestSuccessfulDeploymentPlanHashes(ctx context.Context, projectId string, serviceIds []string) (map[string]string, error)
 }

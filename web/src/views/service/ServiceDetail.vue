@@ -50,7 +50,7 @@
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button class="app-button" @click="router.push('/services')">
+        <button class="app-button" @click="goToServices">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -71,7 +71,17 @@
           <div>
             <dt>{{ t('service.fields.application') }}</dt>
             <dd>
-              <router-link :to="`/application/${service.application_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/application/${service.application_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ service.application_name }}
               </router-link>
             </dd>
@@ -83,7 +93,14 @@
           <div>
             <dt>{{ t('service.fields.version') }}</dt>
             <dd>
-              <router-link :to="`/version/${service.version_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/version/${service.version_id}`)
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ service.version_label }}
               </router-link>
             </dd>
@@ -110,7 +127,12 @@
           </div>
         </dl>
       </DetailInfoCard>
-      <ServiceComponentsCard :service="service" :loading="loading" @view-logs="openLogsDrawer" />
+      <ServiceComponentsCard
+        :project-id="projectStore.activeProjectId ?? ''"
+        :service="service"
+        :loading="loading"
+        @view-logs="openLogsDrawer"
+      />
       <EnvironmentVariableListEditor
         :title="t('environment.title')"
         :rows="environmentRows"
@@ -158,6 +180,7 @@
     <AppDialog
       v-model:open="isDeleteDialogOpen"
       :title="t('service.detail.dialog.confirmDelete')"
+      :busy="operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
     >
       <p class="text-sm text-muted-foreground">
@@ -220,6 +243,7 @@
   import { useToast } from '@/composables/useToast';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import ServiceBasicEditDialog from './components/ServiceBasicEditDialog.vue';
   import ServiceComponentsCard from './components/ServiceComponentsCard.vue';
@@ -323,7 +347,7 @@
       service.value = undefined;
       loading.value = false;
       toast.error(t('application.toast.selectProjectRequired'));
-      await router.push('/services');
+      await router.push('/projects');
       return;
     }
     loading.value = true;
@@ -346,7 +370,7 @@
         return;
       }
       toast.error(error instanceof Error ? error.message : t('service.toast.loadDetailFailed'));
-      await router.push('/services');
+      await router.push(projectPath(currentProjectId, '/services'));
     } finally {
       if (requestSeq === loadRequestSeq) {
         loading.value = false;
@@ -433,16 +457,22 @@
     deleteError.value = '';
   }
 
+  function goToServices() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/services') : '/projects');
+  }
+
   async function deleteService() {
     if (operating.value) {
       return;
     }
     localOperating.value = true;
     try {
-      await serviceApi.remove(selectedProjectId(), serviceId.value);
+      const projectId = selectedProjectId();
+      await serviceApi.remove(projectId, serviceId.value);
       closeDeleteDialog();
       toast.success(t('service.toast.deleteSuccess'));
-      await router.push('/services');
+      await router.push(projectPath(projectId, '/services'));
     } catch (error) {
       deleteError.value = error instanceof Error ? error.message : t('service.toast.deleteFailed');
     } finally {

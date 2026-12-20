@@ -28,6 +28,7 @@ type ApplicationStore interface {
 	UpdateVersion(ctx context.Context, projectId string, version model.Version) error
 	DeleteVersion(ctx context.Context, projectId string, id string) error
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
+	VersionComponentsByVersions(ctx context.Context, projectId string, versionIds []string) (map[string][]model.VersionComponent, error)
 	VersionComponent(ctx context.Context, projectId string, id string) (model.VersionComponent, error)
 	ReplaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error
 	CreateVersionComponent(ctx context.Context, projectId string, component model.VersionComponent) error

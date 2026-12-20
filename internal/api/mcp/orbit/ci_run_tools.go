@@ -46,7 +46,7 @@ func (c *core) registerPipelineRunTools(reg toolRegistry) {
 		}
 		return map[string]any{"run": pipelineRunOutput(detail)}, nil
 	}))
-	addExternalWriteTool(reg, "orbit_delete_pipeline_run", "Delete a terminal Project pipeline run and its run files.", memberScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_delete_pipeline_run", "Delete a terminal Project pipeline run and its run files.", memberScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
 		if err := c.deps.PipelineRun.DeletePipelineRun(ctx, actor, project, input.RunId); err != nil {
 			return nil, err
 		}
@@ -97,7 +97,7 @@ func (c *core) registerRunArtifactTools(reg toolRegistry) {
 }
 
 func (c *core) registerRunExecutionTools(reg toolRegistry) {
-	addExternalWriteTool(reg, "orbit_trigger_pipeline", "Start a Project pipeline run, optionally at a specific repository ref.", environmentScoped(c, func(ctx context.Context, actor, project string, input struct {
+	addWriteTool(reg, "orbit_trigger_pipeline", "Start a Project pipeline run, optionally at a specific repository ref.", environmentScoped(c, func(ctx context.Context, actor, project string, input struct {
 		pipelineIdInput
 		RepositoryRef string `json:"repository_ref,omitempty"`
 	}) (map[string]any, error) {
@@ -107,14 +107,14 @@ func (c *core) registerRunExecutionTools(reg toolRegistry) {
 		}
 		return writeResult("trigger_pipeline", map[string]string{"pipeline_id": run.Run.PipelineId, "run_id": run.Run.Id}, map[string]any{"run": pipelineRunOutput(run)}), nil
 	}))
-	addExternalWriteTool(reg, "orbit_retry_pipeline_run", "Start a new run from the specified source run.", environmentScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_retry_pipeline_run", "Start a new run from the specified source run.", environmentScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
 		run, err := c.deps.PipelineRun.RetryPipelineRun(ctx, actor, project, input.RunId)
 		if err != nil {
 			return nil, err
 		}
 		return writeResult("retry_pipeline_run", map[string]string{"source_run_id": input.RunId, "run_id": run.Run.Id, "pipeline_id": run.Run.PipelineId}, map[string]any{"run": pipelineRunOutput(run)}), nil
 	}))
-	addExternalWriteTool(reg, "orbit_cancel_pipeline_run", "Cancel a queued or running pipeline run.", environmentScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_cancel_pipeline_run", "Cancel a queued or running pipeline run.", environmentScoped(c, func(ctx context.Context, actor, project string, input runIdInput) (map[string]any, error) {
 		run, err := c.deps.PipelineRun.CancelPipelineRun(ctx, actor, project, input.RunId)
 		if err != nil {
 			return nil, err

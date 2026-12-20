@@ -3,17 +3,22 @@ package routerepo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
+	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	databaseinfra "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
+
+const testRouteRepoSecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 	t.Parallel()
@@ -34,7 +39,7 @@ func TestListRoutesBindsSearchAndPaginationForSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	repository := NewRepository(database)
+	repository := NewRepository(database, testRouteRepoSecretKey)
 	for _, route := range []model.Route{
 		{Id: "route-1", ProjectId: stringPtr(projectId), Name: "match alpha", Protocol: "http", Domain: "alpha.example.test", PathPrefix: "/", TargetUrl: "http://alpha.example.test", Enabled: true, CertType: "manual", AcmeChallenge: "http"},
 		{Id: "route-2", ProjectId: stringPtr(projectId), Name: "match beta", Protocol: "http", Domain: "beta.example.test", PathPrefix: "/", TargetUrl: "http://beta.example.test", Enabled: false, CertType: "manual", AcmeChallenge: "http"},
@@ -142,7 +147,7 @@ func TestRouteViewsKeepCustomAndDeletedTargets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	store := NewRepository(database)
+	store := NewRepository(database, testRouteRepoSecretKey)
 	for _, route := range []model.Route{
 		{Id: "route-1", ServiceId: stringPtr("service-1"), TargetUrl: "api-main/api/http8080"},
 		{Id: "route-2", ServiceId: stringPtr("service-2"), TargetUrl: "api-worker/api/http8080"},
@@ -218,7 +223,7 @@ func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project', 'proj')`); err != nil {
 		t.Fatal(err)
 	}
-	store := NewRepository(database)
+	store := NewRepository(database, testRouteRepoSecretKey)
 	if err := store.CreateRoute(ctx, model.Route{
 		Id: "route-1", ProjectId: stringPtr("proj-1"), Name: "api", Protocol: "http",
 		Domain: "old.example.test", PathPrefix: "/", TargetUrl: "http://app:8080",
@@ -230,9 +235,12 @@ func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if loaded.Revision != 1 {
+		t.Fatalf("initial Revision = %d, want 1", loaded.Revision)
+	}
 
 	syncedAt := time.Now().UTC().Truncate(time.Second)
-	ok, err := store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt, "hash-1", syncedAt)
+	ok, err := store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.Revision, "hash-1", syncedAt)
 	if err != nil || !ok {
 		t.Fatalf("UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
 	}
@@ -240,25 +248,102 @@ func TestUpdateRouteSyncBaselineAndIfUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterBaseline.SyncedConfigHash != "hash-1" || afterBaseline.SyncedAt == nil || !afterBaseline.UpdatedAt.Equal(loaded.UpdatedAt) {
+	if afterBaseline.SyncedConfigHash != "hash-1" || afterBaseline.SyncedAt == nil || afterBaseline.Revision != 1 || !afterBaseline.UpdatedAt.Equal(loaded.UpdatedAt) {
 		t.Fatalf("afterBaseline = %+v", afterBaseline)
 	}
 
-	// Stale expectedUpdatedAt must not overwrite baseline.
-	ok, err = store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.UpdatedAt.Add(-time.Minute), "hash-stale", syncedAt)
+	// Stale expectedRevision must not overwrite baseline.
+	ok, err = store.UpdateRouteSyncBaseline(ctx, "proj-1", "route-1", loaded.Revision+1, "hash-stale", syncedAt)
 	if err != nil || ok {
 		t.Fatalf("stale UpdateRouteSyncBaseline ok=%v err=%v", ok, err)
 	}
 
-	// UpdateRouteIfUnchanged rejects domain mismatch and accepts matching domain + updated_at.
+	// UpdateRouteIfUnchanged rejects domain mismatch and stale revision, accepts match and increments revision to 2.
 	candidate := afterBaseline
 	candidate.Domain = "new.example.test"
-	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "wrong.example.test", afterBaseline.UpdatedAt)
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "wrong.example.test", afterBaseline.Revision)
 	if err != nil || ok {
 		t.Fatalf("mismatched domain UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
 	}
-	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.UpdatedAt)
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.Revision+1)
+	if err != nil || ok {
+		t.Fatalf("stale revision UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
+	}
+	ok, err = store.UpdateRouteIfUnchanged(ctx, "proj-1", candidate, "old.example.test", afterBaseline.Revision)
 	if err != nil || !ok {
 		t.Fatalf("matching UpdateRouteIfUnchanged ok=%v err=%v", ok, err)
+	}
+	afterCAS, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterCAS.Revision != 2 || afterCAS.Domain != "new.example.test" {
+		t.Fatalf("afterCAS = %+v, want revision=2 domain=new.example.test", afterCAS)
+	}
+
+	// UpdateRoute increments revision to 3.
+	afterCAS.PathPrefix = "/v2"
+	if err := store.UpdateRoute(ctx, "proj-1", afterCAS); err != nil {
+		t.Fatalf("UpdateRoute error = %v", err)
+	}
+	afterUpdate, err := store.Route(ctx, "proj-1", "route-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterUpdate.Revision != 3 || afterUpdate.PathPrefix != "/v2" {
+		t.Fatalf("afterUpdate = %+v, want revision=3 path_prefix=/v2", afterUpdate)
+	}
+}
+
+func TestRouteRepositoryEncryptsCertKeyAndRejectsPlaintext(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+	if err := databaseinfra.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-enc', 'Project', 'proj-enc')`); err != nil {
+		t.Fatal(err)
+	}
+	store := NewRepository(database, testRouteRepoSecretKey)
+	const secretKeyPEM = "-----BEGIN PRIVATE KEY-----\nroute-private-key\n-----END PRIVATE KEY-----"
+	certKey := secretKeyPEM
+	if err := store.CreateRoute(ctx, model.Route{
+		Id: "route-enc", ProjectId: stringPtr("proj-enc"), Name: "secure", Protocol: "http",
+		Domain: "secure.example.test", PathPrefix: "/", TargetUrl: "http://app:8080",
+		Enabled: true, HTTPSEnabled: true, CertKey: &certKey, CertType: "custom", AcmeChallenge: "http",
+	}); err != nil {
+		t.Fatalf("CreateRoute failed: %v", err)
+	}
+	var raw string
+	if err := database.QueryRowContext(ctx, `SELECT cert_key FROM route WHERE id = 'route-enc'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw == secretKeyPEM || !security.IsFernetToken(raw) {
+		t.Fatalf("stored cert_key was not Fernet encrypted: %q", raw)
+	}
+	loaded, err := store.Route(ctx, "proj-enc", "route-enc")
+	if err != nil {
+		t.Fatalf("Route failed: %v", err)
+	}
+	if loaded.CertKey == nil || *loaded.CertKey != secretKeyPEM {
+		t.Fatalf("loaded CertKey = %v, want %q", loaded.CertKey, secretKeyPEM)
+	}
+	encoded, err := json.Marshal(loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "route-private-key") || strings.Contains(string(encoded), "CertKey") {
+		t.Fatalf("Route JSON leaked CertKey: %s", encoded)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE route SET cert_key = 'plaintext-key' WHERE id = 'route-enc'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Route(ctx, "proj-enc", "route-enc"); err == nil {
+		t.Fatal("expected strict decrypt error for plaintext cert_key")
 	}
 }

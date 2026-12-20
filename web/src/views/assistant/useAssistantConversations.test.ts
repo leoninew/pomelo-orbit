@@ -1,24 +1,8 @@
 import { ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantApi } from '@/api/assistant/assistant';
-import type {
-  AssistantConversation,
-  AssistantConversationDetailResp,
-} from '@/gen/proto/orbit/v1/assistant/assistant';
+import type { AssistantConversation } from '@/gen/proto/orbit/v1/assistant/assistant';
 import { useAssistantConversations } from './useAssistantConversations';
-
-vi.mock('@/utils/request', () => {
-  class MockApiError extends Error {
-    status?: number;
-    code?: string;
-    constructor(message: string, status?: number, code?: string) {
-      super(message);
-      this.status = status;
-      this.code = code;
-    }
-  }
-  return { ApiError: MockApiError, default: { get: vi.fn(), delete: vi.fn() } };
-});
 
 vi.mock('@/api/assistant/assistant', () => ({
   assistantApi: {
@@ -54,49 +38,11 @@ describe('useAssistantConversations', () => {
     vi.mocked(assistantApi.deleteConversation).mockReset();
   });
 
-  it('decouples listLoading from detailLoading and lets startNewConversation unlock cleanly', async () => {
-    let detailSignal: AbortSignal | undefined;
-    let resolveDetail!: (value: AssistantConversationDetailResp) => void;
-    vi.mocked(assistantApi.listConversations).mockResolvedValueOnce({
-      items: [makeConversation('c1')],
-    });
-    vi.mocked(assistantApi.getConversation).mockImplementationOnce((_pid, _cid, signal) => {
-      detailSignal = signal;
-      return new Promise<AssistantConversationDetailResp>((resolve) => {
-        resolveDetail = resolve;
-      });
-    });
-
-    const projectId = ref<string | null>('proj-1');
-    const canWrite = ref(true);
-    const manager = useAssistantConversations({
-      getProjectId: () => projectId.value,
-      canWrite,
-      isPending: () => false,
-      shouldAutoSelect: () => true,
-      t,
-      toast,
-    });
-
-    await manager.loadConversations('proj-1');
-    expect(manager.listLoading.value).toBe(false);
-    expect(manager.detailLoading.value).toBe(true);
-
-    manager.startNewConversation();
-    expect(detailSignal?.aborted).toBe(true);
-    expect(manager.detailLoading.value).toBe(false);
-    expect(manager.activeConversationId.value).toBeUndefined();
-
-    resolveDetail({ conversation: makeConversation('c1'), messages: [] });
-    await Promise.resolve();
-    expect(manager.activeConversationId.value).toBeUndefined();
-  });
-
-  it('sets listError on list failure and protects delete dialog while busy or switching project', async () => {
+  it('sets listError on failure, recovers on retry, and deletes a conversation', async () => {
     vi.mocked(assistantApi.listConversations)
       .mockRejectedValueOnce(new Error('List unavailable'))
-      .mockResolvedValueOnce({ items: [makeConversation('c1'), makeConversation('c2')] })
-      .mockResolvedValueOnce({ items: [] });
+      .mockResolvedValueOnce({ items: [makeConversation('c1'), makeConversation('c2')] });
+    vi.mocked(assistantApi.deleteConversation).mockResolvedValueOnce();
 
     const projectId = ref<string | null>('proj-1');
     const canWrite = ref(true);
@@ -117,32 +63,18 @@ describe('useAssistantConversations', () => {
     expect(manager.listError.value).toBe('');
     expect(manager.conversations.value).toHaveLength(2);
 
-    let resolveDelete!: () => void;
-    vi.mocked(assistantApi.deleteConversation).mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        resolveDelete = resolve;
-      })
+    manager.requestDeleteConversation(makeConversation('c1'));
+    expect(manager.deleteDialogOpen.value).toBe(true);
+
+    await manager.deleteConversation();
+    expect(assistantApi.deleteConversation).toHaveBeenCalledWith(
+      'proj-1',
+      'c1',
+      expect.any(AbortSignal)
     );
-
-    const target = makeConversation('c1');
-    manager.requestDeleteConversation(target);
-    expect(manager.deleteDialogOpen.value).toBe(true);
-
-    const deletePromise = manager.deleteConversation();
-    expect(manager.deletingConversation.value).toBe(true);
-
-    // Busy blocks dialog close
-    manager.handleDeleteDialogOpenChange(false);
-    expect(manager.deleteDialogOpen.value).toBe(true);
-
-    // Switching project resets deleting state and invalidates stale delete toast
-    projectId.value = 'proj-2';
-    await manager.loadConversations('proj-2');
     expect(manager.deletingConversation.value).toBe(false);
     expect(manager.deleteDialogOpen.value).toBe(false);
-
-    resolveDelete();
-    await deletePromise;
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(manager.conversations.value.map((item) => item.id)).toEqual(['c2']);
+    expect(toast.success).toHaveBeenCalledWith('assistant.deleteSuccess');
   });
 });

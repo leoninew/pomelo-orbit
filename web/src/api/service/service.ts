@@ -54,8 +54,11 @@ export const serviceApi = {
     });
   },
 
-  get(projectId: string, id: string): Promise<ServiceResp> {
-    return request.get(`/api/service/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<ServiceResp> {
+    return request.get(`/api/service/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 
   create(projectId: string, payload: ServiceCreateReq): Promise<ServiceResp> {
@@ -73,11 +76,16 @@ export const serviceApi = {
   getComponent(
     projectId: string,
     serviceId: string,
-    componentId: string
+    componentId: string,
+    signal?: AbortSignal
   ): Promise<ServiceComponentDetailResp> {
-    return request.get(`/api/service/${serviceId}/component/${componentId}`, {
-      params: { project_id: projectId },
-    });
+    return request.get(
+      `/api/service/${encodeURIComponent(serviceId)}/component/${encodeURIComponent(componentId)}`,
+      {
+        params: { project_id: projectId },
+        ...(signal ? { signal } : {}),
+      }
+    );
   },
 
   updateComponent(

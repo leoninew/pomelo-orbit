@@ -1,10 +1,10 @@
 <template>
-  <AppDialog :open="open" title="运行流水线" @update:open="handleOpenChange">
+  <AppDialog :open="open" :title="t('pipeline.runDialog.title')" @update:open="handleOpenChange">
     <AppLoadingState v-if="loading" size="compact" />
     <form v-else class="space-y-4" @submit.prevent="submit">
       <div class="space-y-1.5">
         <label for="pipeline-run-repository-ref" class="app-field-label block">
-          分支或标签
+          {{ t('pipeline.fields.repositoryRef') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -41,6 +41,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { pipelineRunApi } from '@/api/pipeline_run/pipeline_run';
   import { repositoryApi } from '@/api/repository/repository';
@@ -73,6 +74,7 @@
     triggered: [runId: string];
   }>();
 
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const saving = ref(false);
@@ -128,7 +130,8 @@
       ) {
         return;
       }
-      loadError.value = reason instanceof Error ? reason.message : '加载仓库分支失败';
+      loadError.value =
+        reason instanceof Error ? reason.message : t('pipeline.runDialog.loadRefFailed');
     } finally {
       if (active && seq === requestSeq) {
         loading.value = false;
@@ -167,14 +170,14 @@
       return;
     }
     const refValue = repositoryRef.value.trim();
-    fieldError.value = refValue ? '' : '请输入分支或标签';
+    fieldError.value = refValue ? '' : t('pipeline.validation.repositoryRefRequired');
     submitError.value = '';
     if (fieldError.value) {
       return;
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     saving.value = true;
@@ -190,11 +193,12 @@
         return;
       }
       emit('update:open', false);
-      toast.success('流水线已触发');
+      toast.success(t('pipeline.runDialog.triggered'));
       emit('triggered', run.id);
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '触发流水线失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.runDialog.triggerFailed');
       }
     } finally {
       if (active) {

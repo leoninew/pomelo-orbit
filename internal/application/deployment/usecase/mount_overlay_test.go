@@ -11,14 +11,14 @@ func TestServiceMountOverlayChangesEffectivePlanHash(t *testing.T) {
 	overlay := model.ServiceComponent{Id: "component", ServiceId: "service", SourceVersionComponentId: declaration.Id, ComponentName: declaration.Name}
 	version := model.Version{Id: "version"}
 	service := model.Service{Id: "service", VersionId: version.Id}
-	_, originalHash, err := BuildEffectiveServicePlan(model.Application{}, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{overlay}, nil, nil)
+	_, originalHash, err := model.BuildEffectiveServicePlan(model.Application{}, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{overlay}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	empty := ""
 	disabled := false
 	overlay.Mounts = []model.ServiceComponentMount{{Target: "/config", State: model.ServiceComponentOverlayOverride, Content: &empty, IgnoreIfExists: &disabled}}
-	plan, updatedHash, err := BuildEffectiveServicePlan(model.Application{}, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{overlay}, nil, nil)
+	plan, updatedHash, err := model.BuildEffectiveServicePlan(model.Application{}, version, service, []model.VersionComponent{declaration}, []model.ServiceComponent{overlay}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

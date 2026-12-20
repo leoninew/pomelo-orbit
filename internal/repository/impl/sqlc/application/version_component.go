@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
 	applicationsqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/application"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dbmodel"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
@@ -20,15 +20,31 @@ func (r Repository) VersionComponentsByVersion(ctx context.Context, projectId st
 	if err != nil {
 		return nil, fmt.Errorf("list version components %s: %w", versionId, sqlcommon.TranslateError(err))
 	}
-	items := make([]model.VersionComponent, 0, len(rows))
-	for _, row := range rows {
-		component, err := r.componentFromRow(ctx, q, row)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, component)
+	return hydrateVersionComponents(ctx, q, rows)
+}
+
+func (r Repository) VersionComponentsByVersions(ctx context.Context, projectId string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	ids := dbmodel.UniqueIds(versionIds)
+	result := make(map[string][]model.VersionComponent, len(ids))
+	if len(ids) == 0 {
+		return result, nil
 	}
-	return items, nil
+	q := r.q(ctx)
+	rows, err := q.VersionComponentsByVersions(ctx, applicationsqlc.VersionComponentsByVersionsParams{
+		VersionIds: ids,
+		ProjectId:  projectScopeId(projectId),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list version components by versions: %w", sqlcommon.TranslateError(err))
+	}
+	components, err := hydrateVersionComponents(ctx, q, rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, component := range components {
+		result[component.VersionId] = append(result[component.VersionId], component)
+	}
+	return result, nil
 }
 
 func (r Repository) VersionComponent(ctx context.Context, projectId string, id string) (model.VersionComponent, error) {
@@ -37,17 +53,23 @@ func (r Repository) VersionComponent(ctx context.Context, projectId string, id s
 	if err != nil {
 		return model.VersionComponent{}, fmt.Errorf("load version component %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return r.componentFromRow(ctx, q, row)
+	items, err := hydrateVersionComponents(ctx, q, []applicationsqlc.VersionComponent{row})
+	if err != nil {
+		return model.VersionComponent{}, err
+	}
+	return items[0], nil
 }
 
 func (r Repository) ReplaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error {
-	return r.replaceVersionComponents(ctx, projectId, versionId, components)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		return r.replaceVersionComponents(txCtx, projectId, versionId, components)
+	})
 }
 
 func (r Repository) replaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error {
 	q := r.q(ctx)
 	if err := q.DeleteVersionComponents(ctx, applicationsqlc.DeleteVersionComponentsParams{VersionId: versionId, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete version components %s: %w", versionId, translateDeleteError(err))
+		return fmt.Errorf("delete version components %s: %w", versionId, sqlcommon.TranslateDeleteError(err))
 	}
 	now := time.Now().UTC()
 	for _, c := range components {
@@ -62,24 +84,25 @@ func (r Repository) replaceVersionComponents(ctx context.Context, projectId stri
 		Id:               versionId,
 		ProjectId:        projectScopeId(projectId),
 	}); err != nil {
-		return fmt.Errorf("update version component summary %s: %w", versionId, translateWriteError(err))
+		return fmt.Errorf("update version component summary %s: %w", versionId, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) CreateVersionComponent(ctx context.Context, projectId string, component model.VersionComponent) error {
-	q := r.q(ctx)
-	if _, err := r.Version(ctx, projectId, component.VersionId); err != nil {
-		return err
-	}
-	if err := insertVersionComponent(ctx, q, component, time.Now().UTC()); err != nil {
-		return err
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if _, err := r.Version(txCtx, projectId, component.VersionId); err != nil {
+			return err
+		}
+		if err := insertVersionComponent(txCtx, q, component, time.Now().UTC()); err != nil {
+			return err
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
 func (r Repository) UpdateVersionComponentBasic(ctx context.Context, projectId string, component model.VersionComponent, oldName string) error {
-	q := r.q(ctx)
 	now := time.Now().UTC()
 	entrypointJSON, err := commandJSON(component.Entrypoint)
 	if err != nil {
@@ -89,27 +112,30 @@ func (r Repository) UpdateVersionComponentBasic(ctx context.Context, projectId s
 	if err != nil {
 		return fmt.Errorf("encode component command: %w", err)
 	}
-	if err := q.UpdateVersionComponentBasic(ctx, applicationsqlc.UpdateVersionComponentBasicParams{
-		Name:           component.Name,
-		Image:          component.Image,
-		EntrypointJson: entrypointJSON,
-		CommandJson:    commandJSON,
-		PullPolicy:     component.PullPolicy,
-		RestartPolicy:  dbmodel.NullString(component.RestartPolicy),
-		UpdatedAt:      now,
-		Id:             component.Id,
-		ProjectId:      projectScopeId(projectId),
-	}); err != nil {
-		return fmt.Errorf("update version component %s: %w", component.Id, translateWriteError(err))
-	}
-	if oldName != component.Name {
-		if err := q.RenameVersionComponentDependencies(ctx, applicationsqlc.RenameVersionComponentDependenciesParams{
-			NewName: component.Name, VersionId: component.VersionId, OldName: oldName, ProjectId: projectScopeId(projectId),
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.UpdateVersionComponentBasic(txCtx, applicationsqlc.UpdateVersionComponentBasicParams{
+			Name:           component.Name,
+			Image:          component.Image,
+			EntrypointJson: entrypointJSON,
+			CommandJson:    commandJSON,
+			PullPolicy:     component.PullPolicy,
+			RestartPolicy:  dbmodel.NullString(component.RestartPolicy),
+			UpdatedAt:      now,
+			Id:             component.Id,
+			ProjectId:      projectScopeId(projectId),
 		}); err != nil {
-			return fmt.Errorf("rename version component dependencies: %w", translateWriteError(err))
+			return fmt.Errorf("update version component %s: %w", component.Id, sqlcommon.TranslateWriteError(err))
 		}
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+		if oldName != component.Name {
+			if err := q.RenameVersionComponentDependencies(txCtx, applicationsqlc.RenameVersionComponentDependenciesParams{
+				NewName: component.Name, VersionId: component.VersionId, OldName: oldName, ProjectId: projectScopeId(projectId),
+			}); err != nil {
+				return fmt.Errorf("rename version component dependencies: %w", sqlcommon.TranslateWriteError(err))
+			}
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
 func (r Repository) UpdateVersionComponentIdentity(ctx context.Context, projectId string, component model.VersionComponent) error {
@@ -122,7 +148,7 @@ func (r Repository) UpdateVersionComponentIdentity(ctx context.Context, projectI
 		ContainerUser: dbmodel.NullString(component.User), GroupAddJson: groupAddJSON,
 		UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectScopeId(projectId),
 	}); err != nil {
-		return fmt.Errorf("update component identity: %w", translateWriteError(err))
+		return fmt.Errorf("update component identity: %w", sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -156,137 +182,173 @@ func (r Repository) UpdateVersionComponentDevices(ctx context.Context, projectId
 }
 
 func (r Repository) updateVersionComponentConfig(ctx context.Context, projectId string, component model.VersionComponent, deleteConfig func(context.Context, *applicationsqlc.Queries, string) error, insertConfig func(context.Context, *applicationsqlc.Queries, model.VersionComponent) error) error {
-	q := r.q(ctx)
-	if err := q.TouchVersionComponent(ctx, applicationsqlc.TouchVersionComponentParams{UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("touch version component %s: %w", component.Id, translateWriteError(err))
-	}
-	if err := deleteConfig(ctx, q, component.Id); err != nil {
-		return err
-	}
-	return insertConfig(ctx, q, component)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.TouchVersionComponent(txCtx, applicationsqlc.TouchVersionComponentParams{UpdatedAt: time.Now().UTC(), Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("touch version component %s: %w", component.Id, sqlcommon.TranslateWriteError(err))
+		}
+		if err := deleteConfig(txCtx, q, component.Id); err != nil {
+			return err
+		}
+		return insertConfig(txCtx, q, component)
+	})
 }
 
 func (r Repository) DeleteVersionComponent(ctx context.Context, projectId string, component model.VersionComponent) error {
-	q := r.q(ctx)
-	if err := q.DeleteVersionComponent(ctx, applicationsqlc.DeleteVersionComponentParams{Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete version component %s: %w", component.Id, translateDeleteError(err))
-	}
-	return r.updateComponentSummary(ctx, q, projectId, component.VersionId)
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.DeleteVersionComponent(txCtx, applicationsqlc.DeleteVersionComponentParams{Id: component.Id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete version component %s: %w", component.Id, sqlcommon.TranslateDeleteError(err))
+		}
+		return r.updateComponentSummary(txCtx, q, projectId, component.VersionId)
+	})
 }
 
-func (r Repository) componentFromRow(ctx context.Context, q *applicationsqlc.Queries, row applicationsqlc.VersionComponent) (model.VersionComponent, error) {
-	entrypoint, err := commandFromJSON(row.EntrypointJson)
+func hydrateVersionComponents(ctx context.Context, q *applicationsqlc.Queries, rows []applicationsqlc.VersionComponent) ([]model.VersionComponent, error) {
+	if len(rows) == 0 {
+		return []model.VersionComponent{}, nil
+	}
+	items := make([]model.VersionComponent, 0, len(rows))
+	byId := make(map[string]*model.VersionComponent, len(rows))
+	rawIds := make([]string, 0, len(rows))
+	for _, row := range rows {
+		entrypoint, err := commandFromJSON(row.EntrypointJson)
+		if err != nil {
+			return nil, fmt.Errorf("decode version component entrypoint %s: %w", row.Id, err)
+		}
+		command, err := commandFromJSON(row.CommandJson)
+		if err != nil {
+			return nil, fmt.Errorf("decode version component command %s: %w", row.Id, err)
+		}
+		groupAdd, err := dbmodel.StringListFromJSON(row.GroupAddJson)
+		if err != nil {
+			return nil, fmt.Errorf("decode version component group_add %s: %w", row.Id, err)
+		}
+		component := model.VersionComponent{
+			Id: row.Id, VersionId: row.VersionId, Name: row.Name, Image: row.Image, ArtifactId: dbmodel.StringPtr(row.ArtifactId),
+			Entrypoint: entrypoint, Command: command,
+			PullPolicy: row.PullPolicy, RestartPolicy: dbmodel.StringPtr(row.RestartPolicy), User: dbmodel.StringPtr(row.ContainerUser), GroupAdd: groupAdd,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		}
+		if row.ArtifactId.Valid || row.ArtifactName.Valid || row.ArtifactImageRef.Valid || row.ArtifactLocalImageSha256.Valid || row.ArtifactSourceCommitSha.Valid {
+			component.Artifact = &model.VersionComponentArtifact{
+				ArtifactId: row.ArtifactId.String, ArtifactName: row.ArtifactName.String, ImageRef: row.ArtifactImageRef.String,
+				LocalImageSha256: row.ArtifactLocalImageSha256.String, SourceCommitSha: row.ArtifactSourceCommitSha.String,
+			}
+		}
+		items = append(items, component)
+		rawIds = append(rawIds, row.Id)
+	}
+	for index := range items {
+		byId[items[index].Id] = &items[index]
+	}
+	componentIds := dbmodel.UniqueIds(rawIds)
+	envRows, err := q.VersionComponentEnvByComponents(ctx, componentIds)
 	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("decode version component entrypoint %s: %w", row.Id, err)
+		return nil, fmt.Errorf("load version component env: %w", sqlcommon.TranslateError(err))
 	}
-	command, err := commandFromJSON(row.CommandJson)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("decode version component command %s: %w", row.Id, err)
-	}
-	groupAdd, err := dbmodel.StringListFromJSON(row.GroupAddJson)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("decode version component group_add %s: %w", row.Id, err)
-	}
-	component := model.VersionComponent{
-		Id: row.Id, VersionId: row.VersionId, Name: row.Name, Image: row.Image, ArtifactId: dbmodel.StringPtr(row.ArtifactId),
-		Entrypoint: entrypoint, Command: command,
-		PullPolicy: row.PullPolicy, RestartPolicy: dbmodel.StringPtr(row.RestartPolicy), User: dbmodel.StringPtr(row.ContainerUser), GroupAdd: groupAdd,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-	}
-	env, err := q.VersionComponentEnvByComponent(ctx, component.Id)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component env %s: %w", component.Id, sqlcommon.TranslateError(err))
-	}
-	for _, item := range env {
-		component.Env = append(component.Env, model.VersionComponentEnv{Key: item.EnvKey, Value: item.Value})
-	}
-	endpoints, err := q.VersionComponentEndpointsByComponent(ctx, component.Id)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component endpoints %s: %w", component.Id, sqlcommon.TranslateError(err))
-	}
-	for _, item := range endpoints {
-		component.Endpoints = append(component.Endpoints, model.VersionComponentEndpoint{
-			Protocol: item.Protocol, ContainerPort: int(item.ContainerPort), Mode: item.Mode,
-			BindAddress: dbmodel.StringPtr(item.BindAddress), ListenPort: dbmodel.IntPtrFromNullInt64(item.ListenPort),
-			Entrypoint: dbmodel.StringPtr(item.Entrypoint), PathPrefix: dbmodel.StringPtr(item.PathPrefix),
-		})
-	}
-	mounts, err := q.VersionComponentMountsByComponent(ctx, component.Id)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component mounts %s: %w", component.Id, sqlcommon.TranslateError(err))
-	}
-	for _, item := range mounts {
-		component.Mounts = append(component.Mounts, model.VersionComponentMount{
-			SourceType: item.SourceType, Source: item.Source, Target: item.Target, ReadOnly: dbmodel.IntBool(item.ReadOnly),
-			SourceIsHostPath: dbmodel.IntBool(item.SourceIsHostPath), Shared: dbmodel.IntBool(item.Shared), Content: ptrValue(dbmodel.StringPtr(item.Content)),
-			Mode: item.Mode, IgnoreIfExists: dbmodel.IntBool(item.IgnoreIfExists),
-		})
-	}
-	dependencies, err := q.VersionComponentDependenciesByComponent(ctx, component.Id)
-	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component dependencies %s: %w", component.Id, sqlcommon.TranslateError(err))
-	}
-	for _, item := range dependencies {
-		component.Dependencies = append(component.Dependencies, model.VersionComponentDependency{Name: item.DependsOnName, Condition: item.Condition})
-	}
-	healthcheck, err := q.VersionComponentHealthcheckByComponent(ctx, component.Id)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return model.VersionComponent{}, fmt.Errorf("load version component healthcheck %s: %w", component.Id, sqlcommon.TranslateError(err))
-	}
-	if err == nil {
-		component.Healthcheck = &model.VersionComponentHealthcheck{
-			TestMode: healthcheck.TestMode.String, Test: healthcheck.Test, Interval: dbmodel.StringPtr(healthcheck.Interval), Timeout: dbmodel.StringPtr(healthcheck.Timeout),
-			Retries: dbmodel.IntPtrFromNullInt64(healthcheck.Retries), StartPeriod: dbmodel.StringPtr(healthcheck.StartPeriod),
-			StartInterval: dbmodel.StringPtr(healthcheck.StartInterval), Disabled: dbmodel.IntBool(healthcheck.Disabled),
+	for _, item := range envRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Env = append(component.Env, model.VersionComponentEnv{Key: item.EnvKey, Value: item.Value})
 		}
 	}
-	resource, err := q.VersionComponentResourceByComponent(ctx, component.Id)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return model.VersionComponent{}, fmt.Errorf("load version component resource %s: %w", component.Id, sqlcommon.TranslateError(err))
+	endpointRows, err := q.VersionComponentEndpointsByComponents(ctx, componentIds)
+	if err != nil {
+		return nil, fmt.Errorf("load version component endpoints: %w", sqlcommon.TranslateError(err))
 	}
-	if err == nil {
-		component.Resources = &model.VersionComponentResources{
-			LimitCPUs: dbmodel.StringPtr(resource.LimitCpus), LimitMemory: dbmodel.StringPtr(resource.LimitMemory),
-			ReservationCPUs: dbmodel.StringPtr(resource.ReservationCpus), ReservationMemory: dbmodel.StringPtr(resource.ReservationMemory),
+	for _, item := range endpointRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Endpoints = append(component.Endpoints, model.VersionComponentEndpoint{
+				Protocol: item.Protocol, ContainerPort: int(item.ContainerPort), Mode: item.Mode,
+				BindAddress: dbmodel.StringPtr(item.BindAddress), ListenPort: dbmodel.IntPtrFromNullInt64(item.ListenPort),
+				Entrypoint: dbmodel.StringPtr(item.Entrypoint), PathPrefix: dbmodel.StringPtr(item.PathPrefix),
+			})
 		}
 	}
-	tmpfs, err := q.VersionComponentTmpfsByComponent(ctx, component.Id)
+	mountRows, err := q.VersionComponentMountsByComponents(ctx, componentIds)
 	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component tmpfs %s: %w", component.Id, sqlcommon.TranslateError(err))
+		return nil, fmt.Errorf("load version component mounts: %w", sqlcommon.TranslateError(err))
 	}
-	for _, item := range tmpfs {
-		component.Tmpfs = append(component.Tmpfs, model.VersionComponentTmpfs{Target: item.Target, SizeBytes: item.SizeBytes, Mode: item.Mode})
+	for _, item := range mountRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Mounts = append(component.Mounts, model.VersionComponentMount{
+				SourceType: item.SourceType, Source: item.Source, Target: item.Target, ReadOnly: dbmodel.IntBool(item.ReadOnly),
+				SourceIsHostPath: dbmodel.IntBool(item.SourceIsHostPath), Shared: dbmodel.IntBool(item.Shared), Content: ptrValue(dbmodel.StringPtr(item.Content)),
+				Mode: item.Mode, IgnoreIfExists: dbmodel.IntBool(item.IgnoreIfExists),
+			})
+		}
 	}
-	ulimits, err := q.VersionComponentUlimitsByComponent(ctx, component.Id)
+	dependencyRows, err := q.VersionComponentDependenciesByComponents(ctx, componentIds)
 	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component ulimits %s: %w", component.Id, sqlcommon.TranslateError(err))
+		return nil, fmt.Errorf("load version component dependencies: %w", sqlcommon.TranslateError(err))
 	}
-	for _, item := range ulimits {
-		component.Ulimits = append(component.Ulimits, model.VersionComponentUlimit{Name: item.Name, Soft: item.Soft, Hard: item.Hard})
+	for _, item := range dependencyRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Dependencies = append(component.Dependencies, model.VersionComponentDependency{Name: item.DependsOnName, Condition: item.Condition})
+		}
 	}
-	devices, err := q.VersionComponentDevicesByComponent(ctx, component.Id)
+	healthcheckRows, err := q.VersionComponentHealthchecksByComponents(ctx, componentIds)
 	if err != nil {
-		return model.VersionComponent{}, fmt.Errorf("load version component devices %s: %w", component.Id, sqlcommon.TranslateError(err))
+		return nil, fmt.Errorf("load version component healthchecks: %w", sqlcommon.TranslateError(err))
 	}
-	for _, item := range devices {
+	for _, item := range healthcheckRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Healthcheck = &model.VersionComponentHealthcheck{
+				TestMode: item.TestMode.String, Test: item.Test, Interval: dbmodel.StringPtr(item.Interval), Timeout: dbmodel.StringPtr(item.Timeout),
+				Retries: dbmodel.IntPtrFromNullInt64(item.Retries), StartPeriod: dbmodel.StringPtr(item.StartPeriod),
+				StartInterval: dbmodel.StringPtr(item.StartInterval), Disabled: dbmodel.IntBool(item.Disabled),
+			}
+		}
+	}
+	resourceRows, err := q.VersionComponentResourcesByComponents(ctx, componentIds)
+	if err != nil {
+		return nil, fmt.Errorf("load version component resources: %w", sqlcommon.TranslateError(err))
+	}
+	for _, item := range resourceRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Resources = &model.VersionComponentResources{
+				LimitCPUs: dbmodel.StringPtr(item.LimitCpus), LimitMemory: dbmodel.StringPtr(item.LimitMemory),
+				ReservationCPUs: dbmodel.StringPtr(item.ReservationCpus), ReservationMemory: dbmodel.StringPtr(item.ReservationMemory),
+			}
+		}
+	}
+	tmpfsRows, err := q.VersionComponentTmpfsByComponents(ctx, componentIds)
+	if err != nil {
+		return nil, fmt.Errorf("load version component tmpfs: %w", sqlcommon.TranslateError(err))
+	}
+	for _, item := range tmpfsRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Tmpfs = append(component.Tmpfs, model.VersionComponentTmpfs{Target: item.Target, SizeBytes: item.SizeBytes, Mode: item.Mode})
+		}
+	}
+	ulimitRows, err := q.VersionComponentUlimitsByComponents(ctx, componentIds)
+	if err != nil {
+		return nil, fmt.Errorf("load version component ulimits: %w", sqlcommon.TranslateError(err))
+	}
+	for _, item := range ulimitRows {
+		if component := byId[item.ComponentId]; component != nil {
+			component.Ulimits = append(component.Ulimits, model.VersionComponentUlimit{Name: item.Name, Soft: item.Soft, Hard: item.Hard})
+		}
+	}
+	deviceRows, err := q.VersionComponentDevicesByComponents(ctx, componentIds)
+	if err != nil {
+		return nil, fmt.Errorf("load version component devices: %w", sqlcommon.TranslateError(err))
+	}
+	for _, item := range deviceRows {
 		var capabilities []string
 		if err := json.Unmarshal([]byte(item.CapabilitiesJson), &capabilities); err != nil || capabilities == nil {
 			if err == nil {
 				err = fmt.Errorf("must be a JSON array")
 			}
-			return model.VersionComponent{}, fmt.Errorf("decode version component device %s: %w", component.Id, err)
+			return nil, fmt.Errorf("decode version component device %s: %w", item.ComponentId, err)
 		}
-		component.Devices = append(component.Devices, model.VersionComponentDeviceRequest{
-			Driver: item.Driver, Count: item.DeviceCount, Capabilities: capabilities,
-		})
-	}
-	if row.ArtifactId.Valid || row.ArtifactName.Valid || row.ArtifactImageRef.Valid || row.ArtifactLocalImageSha256.Valid || row.ArtifactSourceCommitSha.Valid {
-		component.Artifact = &model.VersionComponentArtifact{
-			ArtifactId: row.ArtifactId.String, ArtifactName: row.ArtifactName.String, ImageRef: row.ArtifactImageRef.String,
-			LocalImageSha256: row.ArtifactLocalImageSha256.String, SourceCommitSha: row.ArtifactSourceCommitSha.String,
+		if component := byId[item.ComponentId]; component != nil {
+			component.Devices = append(component.Devices, model.VersionComponentDeviceRequest{
+				Driver: item.Driver, Count: item.DeviceCount, Capabilities: capabilities,
+			})
 		}
 	}
-	return component, nil
+	return items, nil
 }
 
 func insertVersionComponent(ctx context.Context, q *applicationsqlc.Queries, component model.VersionComponent, fallback time.Time) error {
@@ -324,7 +386,7 @@ func insertVersionComponent(ctx context.Context, q *applicationsqlc.Queries, com
 		PullPolicy: component.PullPolicy, RestartPolicy: dbmodel.NullString(component.RestartPolicy), ContainerUser: dbmodel.NullString(component.User), GroupAddJson: groupAddJSON,
 		CreatedAt: createdAt, UpdatedAt: updatedAt,
 	}); err != nil {
-		return fmt.Errorf("insert version component %s: %w", component.Name, translateWriteError(err))
+		return fmt.Errorf("insert version component %s: %w", component.Name, sqlcommon.TranslateWriteError(err))
 	}
 	return insertVersionComponentConfig(ctx, q, component)
 }
@@ -351,7 +413,7 @@ func insertVersionComponentRuntimeConfig(ctx context.Context, q *applicationsqlc
 			StartPeriod: dbmodel.NullString(component.Healthcheck.StartPeriod), StartInterval: dbmodel.NullString(component.Healthcheck.StartInterval),
 			Disabled: dbmodel.BoolInt(component.Healthcheck.Disabled),
 		}); err != nil {
-			return fmt.Errorf("insert component healthcheck: %w", translateWriteError(err))
+			return fmt.Errorf("insert component healthcheck: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -374,7 +436,7 @@ func insertVersionComponentConnectivityConfig(ctx context.Context, q *applicatio
 func insertVersionComponentEnvConfig(ctx context.Context, q *applicationsqlc.Queries, component model.VersionComponent) error {
 	for position, item := range component.Env {
 		if err := q.InsertVersionComponentEnv(ctx, applicationsqlc.InsertVersionComponentEnvParams{ComponentId: component.Id, EnvKey: item.Key, Value: item.Value, Position: int64(position)}); err != nil {
-			return fmt.Errorf("insert component env: %w", translateWriteError(err))
+			return fmt.Errorf("insert component env: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -383,7 +445,7 @@ func insertVersionComponentEnvConfig(ctx context.Context, q *applicationsqlc.Que
 func insertVersionComponentEndpointsConfig(ctx context.Context, q *applicationsqlc.Queries, component model.VersionComponent) error {
 	for position, item := range component.Endpoints {
 		if err := q.InsertVersionComponentEndpoint(ctx, applicationsqlc.InsertVersionComponentEndpointParams{ComponentId: component.Id, Protocol: item.Protocol, ContainerPort: int64(item.ContainerPort), Mode: item.Mode, BindAddress: dbmodel.NullString(item.BindAddress), ListenPort: dbmodel.NullInt64FromIntPtr(item.ListenPort), Entrypoint: dbmodel.NullString(item.Entrypoint), PathPrefix: dbmodel.NullString(item.PathPrefix), Position: int64(position)}); err != nil {
-			return fmt.Errorf("insert component endpoint: %w", translateWriteError(err))
+			return fmt.Errorf("insert component endpoint: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -396,7 +458,7 @@ func insertVersionComponentMountsConfig(ctx context.Context, q *applicationsqlc.
 			SourceIsHostPath: dbmodel.BoolInt(item.SourceIsHostPath), Shared: dbmodel.BoolInt(item.Shared), Content: optionalText(item.Content),
 			Mode: item.Mode, IgnoreIfExists: dbmodel.BoolInt(item.IgnoreIfExists), Position: int64(position),
 		}); err != nil {
-			return fmt.Errorf("insert component mount: %w", translateWriteError(err))
+			return fmt.Errorf("insert component mount: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -405,7 +467,7 @@ func insertVersionComponentMountsConfig(ctx context.Context, q *applicationsqlc.
 func insertVersionComponentDependenciesConfig(ctx context.Context, q *applicationsqlc.Queries, component model.VersionComponent) error {
 	for position, item := range component.Dependencies {
 		if err := q.InsertVersionComponentDependency(ctx, applicationsqlc.InsertVersionComponentDependencyParams{ComponentId: component.Id, DependsOnName: item.Name, Condition: item.Condition, Position: int64(position)}); err != nil {
-			return fmt.Errorf("insert component dependency: %w", translateWriteError(err))
+			return fmt.Errorf("insert component dependency: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -417,17 +479,17 @@ func insertVersionComponentAdvancedConfig(ctx context.Context, q *applicationsql
 			ComponentId: component.Id, LimitCpus: dbmodel.NullString(component.Resources.LimitCPUs), LimitMemory: dbmodel.NullString(component.Resources.LimitMemory),
 			ReservationCpus: dbmodel.NullString(component.Resources.ReservationCPUs), ReservationMemory: dbmodel.NullString(component.Resources.ReservationMemory),
 		}); err != nil {
-			return fmt.Errorf("insert component resources: %w", translateWriteError(err))
+			return fmt.Errorf("insert component resources: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	for position, item := range component.Tmpfs {
 		if err := q.InsertVersionComponentTmpfs(ctx, applicationsqlc.InsertVersionComponentTmpfsParams{ComponentId: component.Id, Target: item.Target, SizeBytes: item.SizeBytes, Mode: item.Mode, Position: int64(position)}); err != nil {
-			return fmt.Errorf("insert component tmpfs: %w", translateWriteError(err))
+			return fmt.Errorf("insert component tmpfs: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	for position, item := range component.Ulimits {
 		if err := q.InsertVersionComponentUlimit(ctx, applicationsqlc.InsertVersionComponentUlimitParams{ComponentId: component.Id, Name: item.Name, Soft: item.Soft, Hard: item.Hard, Position: int64(position)}); err != nil {
-			return fmt.Errorf("insert component ulimit: %w", translateWriteError(err))
+			return fmt.Errorf("insert component ulimit: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -443,7 +505,7 @@ func insertVersionComponentDevicesConfig(ctx context.Context, q *applicationsqlc
 			ComponentId: component.Id, Driver: item.Driver, DeviceCount: item.Count,
 			CapabilitiesJson: string(capabilitiesJSON), Position: int64(position),
 		}); err != nil {
-			return fmt.Errorf("insert component device: %w", translateWriteError(err))
+			return fmt.Errorf("insert component device: %w", sqlcommon.TranslateWriteError(err))
 		}
 	}
 	return nil
@@ -506,7 +568,7 @@ func deleteVersionComponentDevicesConfig(ctx context.Context, q *applicationsqlc
 func deleteVersionComponentConfigRows(ctx context.Context, componentId string, deletes ...func(context.Context, string) error) error {
 	for _, deleteConfig := range deletes {
 		if err := deleteConfig(ctx, componentId); err != nil {
-			return fmt.Errorf("delete component config %s: %w", componentId, translateDeleteError(err))
+			return fmt.Errorf("delete component config %s: %w", componentId, sqlcommon.TranslateDeleteError(err))
 		}
 	}
 	return nil
@@ -524,7 +586,7 @@ func (r Repository) updateComponentSummary(ctx context.Context, q *applicationsq
 	if err := q.UpdateVersionComponentSummary(ctx, applicationsqlc.UpdateVersionComponentSummaryParams{
 		ComponentSummary: model.VersionComponentSummary(components), UpdatedAt: time.Now().UTC(), Id: versionId, ProjectId: projectScopeId(projectId),
 	}); err != nil {
-		return fmt.Errorf("update version component summary %s: %w", versionId, translateWriteError(err))
+		return fmt.Errorf("update version component summary %s: %w", versionId, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }

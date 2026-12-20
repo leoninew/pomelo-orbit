@@ -14,8 +14,11 @@
           {{ t('common.edit') }}
         </button>
         <router-link
-          v-if="repository"
-          :to="{ path: '/pipeline-run', query: { repository_id: repository.id } }"
+          v-if="repository && projectStore.activeProjectId"
+          :to="{
+            path: projectPath(projectStore.activeProjectId, '/pipeline-run'),
+            query: { repository_id: repository.id },
+          }"
           class="app-button"
         >
           <History class="size-4" />
@@ -31,7 +34,7 @@
           <Trash2 class="size-4" />
           {{ t('common.delete') }}
         </button>
-        <button type="button" class="app-button" @click="router.push('/repository')">
+        <button type="button" class="app-button" @click="goToRepositories">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -102,8 +105,13 @@
             <dt>{{ t('repository.gitCredential') }}</dt>
             <dd>
               <router-link
-                v-if="repository.git_credential_id"
-                :to="`/repository-credential/${repository.git_credential_id}`"
+                v-if="repository.git_credential_id && projectStore.activeProjectId"
+                :to="
+                  projectPath(
+                    projectStore.activeProjectId,
+                    `/repository-credential/${repository.git_credential_id}`
+                  )
+                "
                 class="app-link"
               >
                 {{ repository.git_credential_name }}
@@ -191,11 +199,12 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { VariableDeclarationReq, VariableResp } from '@/gen/proto/orbit/v1/common/common';
   import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import {
     effectiveVariableValue,
@@ -219,7 +228,7 @@
   const router = useRouter();
   const toast = useToast();
   const projectStore = useProjectStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchRequestSeq = 0;
@@ -416,6 +425,11 @@
     }
   }
 
+  function goToRepositories() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/repository') : '/projects');
+  }
+
   async function handleDeleteOk() {
     if (operating.value) {
       return;
@@ -435,7 +449,7 @@
         }
         toast.success(t('repository.deleteSuccess'));
         isDeleteDialogOpen.value = false;
-        await router.push('/repository');
+        await router.push(projectPath(projectId, '/repository'));
       });
     } catch (error: unknown) {
       if (!isCurrentContext(projectId, targetRepoId)) {

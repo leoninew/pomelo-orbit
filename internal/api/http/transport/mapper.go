@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"math"
 	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -64,4 +65,15 @@ func FormatOptionalTime(value *time.Time) *string {
 	}
 	formatted := FormatTime(*value)
 	return &formatted
+}
+
+// ClampInt32 clamps an int value into [0, math.MaxInt32] without wraparound.
+func ClampInt32(value int) int32 {
+	if value < 0 {
+		return 0
+	}
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }

@@ -11,7 +11,6 @@ import (
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
-	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -33,23 +32,14 @@ func lifecycleSSHInput() environmentdto.InitializationInput {
 }
 
 func TestCredentialLifecycleReplacementAndAccessDeletion(t *testing.T) {
-	database, service := credentialLifecycleService(t)
+	_, service := credentialLifecycleService(t)
 	ctx := context.Background()
-	write := func(fn func(context.Context) error) {
-		t.Helper()
-		if err := tx.RunInTx(ctx, database, fn); err != nil {
-			t.Fatal(err)
-		}
-	}
 	input := lifecycleSSHInput()
-	var firstAccessId string
-	write(func(ctx context.Context) error {
-		prepared, err := service.PrepareSSHInitialization(ctx, "user", "project", input)
-		if err == nil {
-			firstAccessId = prepared.Access.Id
-		}
-		return err
-	})
+	prepared, err := service.PrepareSSHInitialization(ctx, "user", "project", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstAccessId := prepared.Access.Id
 	firstEnv, err := service.environments.EnvironmentByProject(ctx, "project")
 	if err != nil {
 		t.Fatal(err)
@@ -58,10 +48,9 @@ func TestCredentialLifecycleReplacementAndAccessDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(func(ctx context.Context) error {
-		_, err := service.PrepareSSHInitialization(ctx, "user", "project", input)
-		return err
-	})
+	if _, err := service.PrepareSSHInitialization(ctx, "user", "project", input); err != nil {
+		t.Fatal(err)
+	}
 	repeatedAccess, err := service.environments.EnvironmentAccess(ctx, firstAccessId)
 	if err != nil || repeatedAccess.Revision != firstAccess.Revision || repeatedAccess.SSH.CredentialId != firstAccess.SSH.CredentialId {
 		t.Fatalf("repeat changed identity: %+v, %v", repeatedAccess, err)
@@ -75,10 +64,9 @@ func TestCredentialLifecycleReplacementAndAccessDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	definition.Accesses[0].Credential.PrivateKey = "replacement private key"
-	write(func(ctx context.Context) error {
-		_, err := service.SaveTargetDefinitionForHandover(ctx, "user", "project", definition)
-		return err
-	})
+	if _, err := service.SaveTargetDefinitionForHandover(ctx, "user", "project", definition); err != nil {
+		t.Fatal(err)
+	}
 	replacedAccesses, err := service.environments.ListEnvironmentAccesses(ctx, firstEnv.Id)
 	if err != nil || len(replacedAccesses) != 1 {
 		t.Fatalf("replaced accesses = %+v, err = %v", replacedAccesses, err)
@@ -92,55 +80,49 @@ func TestCredentialLifecycleReplacementAndAccessDeletion(t *testing.T) {
 	}
 
 	// Deleting the SSH access removes its bound credential.
-	write(func(ctx context.Context) error {
-		_, err := service.DeleteAccessForUser(ctx, "user", "project", replaced.Id)
-		return err
-	})
+	if _, err := service.DeleteAccessForUser(ctx, "user", "project", replaced.Id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.environmentCredentials.EnvironmentCredentialByAccess(ctx, replaced.Id); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("deleted SSH access retained key: %v", err)
 	}
 
 	// Creating a new SSH access starts without a key until PrepareSSHAccessForUser is called.
-	var secondAccessId string
-	write(func(ctx context.Context) error {
-		view, err := service.CreateAccessForUser(ctx, "user", "project", environmentdto.CreateAccessInput{
-			Name:       "ssh-secondary",
-			TargetType: model.EnvironmentTargetTypeSSH,
-			SSH:        input.SSH,
-		})
-		if err == nil && len(view.Accesses) == 1 {
-			secondAccessId = view.Accesses[0].Id
-		}
-		return err
+	view, err := service.CreateAccessForUser(ctx, "user", "project", environmentdto.CreateAccessInput{
+		Name:       "ssh-secondary",
+		TargetType: model.EnvironmentTargetTypeSSH,
+		SSH:        input.SSH,
 	})
+	if err != nil || len(view.Accesses) != 1 {
+		t.Fatalf("create secondary access = %+v, err = %v", view.Accesses, err)
+	}
+	secondAccessId := view.Accesses[0].Id
 	if _, err := service.environmentCredentials.EnvironmentCredentialByAccess(ctx, secondAccessId); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("new SSH access created key before prepare: %v", err)
 	}
-	write(func(ctx context.Context) error {
-		_, err := service.PrepareSSHAccessForUser(ctx, "user", "project", secondAccessId)
-		return err
-	})
+	if _, err := service.PrepareSSHAccessForUser(ctx, "user", "project", secondAccessId); err != nil {
+		t.Fatal(err)
+	}
 	newCredential, err := service.environmentCredentials.EnvironmentCredentialByAccess(ctx, secondAccessId)
 	if err != nil || newCredential.Id == firstAccess.SSH.CredentialId || newCredential.Id == replaced.SSH.CredentialId {
 		t.Fatalf("explicit prepare did not create new identity: %v", err)
 	}
 }
 
-func TestCredentialWriteFailureRollsBackCallerTransaction(t *testing.T) {
+func TestCredentialWriteFailureRollsBackSelfContainedTransaction(t *testing.T) {
 	for _, scenario := range []string{"new environment", "existing uninitialized", "replace credential"} {
 		t.Run(scenario, func(t *testing.T) {
 			database, service := credentialLifecycleService(t)
 			ctx := context.Background()
 			input := lifecycleSSHInput()
 			if scenario != "new environment" {
-				if err := tx.RunInTx(ctx, database, func(ctx context.Context) error {
-					if scenario == "replace credential" {
-						_, err := service.PrepareSSHInitialization(ctx, "user", "project", input)
-						return err
-					}
-					_, err := service.SaveInitialization(ctx, "user", "project", input)
-					return err
-				}); err != nil {
+				var err error
+				if scenario == "replace credential" {
+					_, err = service.PrepareSSHInitialization(ctx, "user", "project", input)
+				} else {
+					_, err = service.SaveInitialization(ctx, "user", "project", input)
+				}
+				if err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -171,14 +153,12 @@ func TestCredentialWriteFailureRollsBackCallerTransaction(t *testing.T) {
 				t.Fatal(err)
 			}
 			input.SSH.Host = "changed-host"
-			err := tx.RunInTx(ctx, database, func(ctx context.Context) error {
-				if scenario == "replace credential" {
-					_, err := service.SaveTargetDefinitionForHandover(ctx, "user", "project", definition)
-					return err
-				}
-				_, err := service.PrepareSSHInitialization(ctx, "user", "project", input)
-				return err
-			})
+			var err error
+			if scenario == "replace credential" {
+				_, err = service.SaveTargetDefinitionForHandover(ctx, "user", "project", definition)
+			} else {
+				_, err = service.PrepareSSHInitialization(ctx, "user", "project", input)
+			}
 			if err == nil {
 				t.Fatal("injected credential failure succeeded")
 			}

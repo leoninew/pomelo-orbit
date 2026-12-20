@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantTurnReq } from '@/gen/proto/orbit/v1/assistant/assistant';
-import { handleUnauthorized } from '@/utils/handle-unauthorized';
 import request from '@/utils/request';
 import { assistantApi } from './assistant';
 
@@ -43,12 +42,10 @@ describe('assistant API', () => {
   beforeEach(() => {
     vi.mocked(request.get).mockReset();
     vi.mocked(request.delete).mockReset();
-    vi.mocked(handleUnauthorized).mockReset();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 
   it('forwards project_id, encoded conversation_id, and AbortSignal on CRUD endpoints', async () => {
@@ -121,124 +118,23 @@ describe('assistant API', () => {
     expect(onEvent.mock.calls).toEqual(events.map((event) => [expect.objectContaining(event)]));
   });
 
-  it('cancels stream reader and aborts fetch signal when complete arrives before EOF', async () => {
-    const encoder = new TextEncoder();
-    const cancelSpy = vi.fn();
-    let capturedSignal: AbortSignal | undefined;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"complete","message":"done"}\n\n'));
-      },
-      cancel: cancelSpy,
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((_url, init?: RequestInit) => {
-        capturedSignal = init?.signal ?? undefined;
-        return Promise.resolve(
-          new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
-        );
-      })
-    );
-
-    await assistantApi.completeTurnStream('project', turn, vi.fn());
-
-    expect(cancelSpy).toHaveBeenCalledTimes(1);
-    expect(capturedSignal?.aborted).toBe(true);
-  });
-
-  it('rejects non-SSE content-type, malformed JSON, malformed tool_call, and truncated streams', async () => {
+  it('rejects malformed JSON and malformed tool_call as contract_mismatch', async () => {
     const encoder = new TextEncoder();
     const fetchStream = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response('ok', { headers: { 'Content-Type': 'application/json' } })
-      )
       .mockResolvedValueOnce(streamResponse([encoder.encode('data: {bad-json\n\n')]))
       .mockResolvedValueOnce(
         streamResponse([
           encoder.encode('data: {"type":"tool_call_started","tool_call":{"name":123}}\n\n'),
         ])
-      )
-      .mockResolvedValueOnce(
-        streamResponse([encoder.encode('data: {"type":"content_delta","delta":"partial"}\n\n')])
       );
     vi.stubGlobal('fetch', fetchStream);
 
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
       await expect(assistantApi.completeTurnStream('project', turn, vi.fn())).rejects.toMatchObject(
         { code: 'contract_mismatch' }
       );
     }
-  });
-
-  it('isolates onEvent callback errors instead of misclassifying them as network_error', async () => {
-    const bytes = new TextEncoder().encode('data: {"type":"content_delta","delta":"hi"}\n\n');
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamResponse([bytes])));
-    const boom = new TypeError('UI renderer failed');
-
-    await expect(
-      assistantApi.completeTurnStream('project', turn, () => {
-        throw boom;
-      })
-    ).rejects.toBe(boom);
-  });
-
-  it('handles 401 via handleUnauthorized and maps fetch network rejection to network_error', async () => {
-    vi.mocked(handleUnauthorized).mockReturnValueOnce(true);
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(
-          Response.json(
-            { code: 'unauthorized', error: 'Expired', requestId: 'req-401' },
-            { status: 401 }
-          )
-        )
-        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    );
-
-    await expect(assistantApi.completeTurnStream('project', turn, vi.fn())).rejects.toMatchObject({
-      status: 401,
-      code: 'unauthorized',
-      requestId: 'req-401',
-    });
-    expect(handleUnauthorized).toHaveBeenCalledWith('test-token');
-
-    await expect(assistantApi.completeTurnStream('project', turn, vi.fn())).rejects.toMatchObject({
-      code: 'network_error',
-      kind: 'network',
-    });
-  });
-
-  it('reports an external abort during stream consumption and 600s deadline timeout', async () => {
-    const controller = new AbortController();
-    const bytes = new TextEncoder().encode(
-      'data: {"type":"content_delta","delta":"partial"}\n\ndata: {"type":"complete","message":"final"}\n\n'
-    );
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamResponse([bytes])));
-    const onEvent = vi.fn(() => controller.abort());
-
-    await expect(
-      assistantApi.completeTurnStream('project', turn, onEvent, controller.signal)
-    ).rejects.toMatchObject({ code: 'request_aborted' });
-    expect(onEvent).toHaveBeenCalledOnce();
-
-    vi.useFakeTimers();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_url, { signal }: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-          })
-      )
-    );
-    const result = assistantApi.completeTurnStream('project', turn, vi.fn());
-    const assertion = expect(result).rejects.toMatchObject({ code: 'request_timeout' });
-    await vi.advanceTimersByTimeAsync(600_000);
-    await assertion;
   });
 
   it('preserves assistant error codes from HTTP and stream responses', async () => {

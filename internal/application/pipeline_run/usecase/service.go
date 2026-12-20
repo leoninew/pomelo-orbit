@@ -9,6 +9,7 @@ import (
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -60,7 +61,7 @@ func (s Service) EnsureNoCDConfigurationReferences(ctx context.Context, userId, 
 	if projectId == "" {
 		return apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return err
 	}
 	referenced, err := s.pipelineRuns.HasCDConfigurationReferences(ctx, projectId)

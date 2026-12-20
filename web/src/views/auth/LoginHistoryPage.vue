@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="flex items-center" :aria-label="t('loginHistory.toolbarAriaLabel')">
+    <AppToolbar class="flex items-center" :aria-label="t('loginHistory.toolbarAriaLabel')">
       <SearchControl
         v-model="searchText"
         :placeholder="t('loginHistory.searchPlaceholder')"
         :loading="loading"
         @search="handleSearch"
       />
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="app-list-surface">
       <AppLoadingState v-if="loading" />
@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { authApi } from '@/api/auth/auth';
@@ -77,7 +77,7 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import type { LoginHistoryResp } from '@/gen/proto/orbit/v1/auth/auth';
-  import { isAbortError } from './authErrors';
+  import { isAbortError } from '@/utils/api-error';
 
   const { t } = useI18n();
   const history = ref<LoginHistoryResp[]>([]);

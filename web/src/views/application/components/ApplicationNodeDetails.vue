@@ -20,7 +20,10 @@
           {{ t('common.edit') }}
         </button>
         <template v-if="component">
-          <router-link :to="`/version/${version.id}/component/${component.id}`" class="app-link">
+          <router-link
+            :to="projectPath(projectId, `/version/${version.id}/component/${component.id}`)"
+            class="app-link"
+          >
             {{ t('application.detail.explorer.openDetails') }}
           </router-link>
           <button
@@ -42,7 +45,7 @@
           >
             {{ t('application.detail.actions.preview') }}
           </button>
-          <router-link :to="`/version/${version.id}`" class="app-link">
+          <router-link :to="projectPath(projectId, `/version/${version.id}`)" class="app-link">
             {{ t('application.detail.explorer.openDetails') }}
           </router-link>
           <AppActionMenu :options="moreActions" @select="emit('action', $event)">
@@ -176,8 +179,10 @@
   import type { VersionComponentResp, VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import { versionStatusTone } from '@/utils/status';
   import { formatTime } from '@/utils/time';
+  import { projectPath } from '@/router/projectScope';
 
   const props = defineProps<{
+    projectId: string;
     version: VersionResp;
     component?: VersionComponentResp;
     busy: boolean;

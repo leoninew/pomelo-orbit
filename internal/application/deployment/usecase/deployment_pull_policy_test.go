@@ -51,7 +51,7 @@ func TestDeploymentPullPolicyIsSavedAndExecuted(t *testing.T) {
 				if store.deployment.CommandText != "deployment command" {
 					t.Fatalf("saved command = %s", store.deployment.CommandText)
 				}
-				if err := executor.ExecuteApplicationDeploy(context.Background(), "project-1", store.application.Id, result.DeploymentId, false); err != nil {
+				if err := executor.ExecuteApplicationDeploy(context.Background(), "project-1", store.application.Id, result.DeploymentId, false, 1); err != nil {
 					t.Fatal(err)
 				}
 				if !runtime.deployed || runtime.settings.PullPolicy != want || runtime.settings.ForceRecreate != options.ForceRecreate || runtime.scope.Project != store.service.Code {

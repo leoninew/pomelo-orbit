@@ -40,7 +40,6 @@ func (s *dnsToolService) UpdateRecord(_ context.Context, userId, projectId, zone
 func TestDNSToolsUseSelectedProjectWithoutRuntimeOrTransaction(t *testing.T) {
 	service := &dnsToolService{}
 	deps := withReadyScope(Dependencies{DNS: service})
-	deps.TransactionRunner = nil
 	server, err := NewServer(deps, SessionOptions{})
 	if err != nil {
 		t.Fatal(err)

@@ -37,12 +37,12 @@ func TestSharedMountDeclarationAndOwnership(t *testing.T) {
 	if label != `["/data"]` {
 		t.Fatalf("shared label=%q", label)
 	}
-	sharedHash, err := EffectiveServicePlanHash(plan)
+	sharedHash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan.Components[0].Mounts[0].Shared = false
-	exclusiveHash, err := EffectiveServicePlanHash(plan)
+	exclusiveHash, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		t.Fatal(err)
 	}

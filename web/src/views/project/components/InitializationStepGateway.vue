@@ -223,12 +223,19 @@
         <div v-if="usesDNSProfile(form.acme_profile)" class="space-y-1.5 md:col-span-2">
           <label class="app-field-label block" for="initialization-gateway-dns-token">
             {{ t('gateway.fields.dnsApiToken') }}
-            <span class="text-destructive">*</span>
+            <span v-if="!hasDefaultDnsApiToken" class="text-destructive">*</span>
           </label>
           <AppInput
             id="initialization-gateway-dns-token"
             :model-value="form.dns_api_token"
             type="password"
+            autocomplete="new-password"
+            spellcheck="false"
+            :placeholder="
+              hasDefaultDnsApiToken
+                ? t('gateway.placeholders.dnsApiTokenDefaultConfigured')
+                : undefined
+            "
             :disabled="operating"
             :class="errors.dns_api_token ? 'app-input-error' : ''"
             :aria-invalid="errors.dns_api_token ? 'true' : undefined"
@@ -295,6 +302,7 @@
   const props = defineProps<{
     form: GatewayConfigForm;
     errors: GatewayConfigFormErrors;
+    hasDefaultDnsApiToken: boolean;
     operating: boolean;
     creating: boolean;
     submitError: string;

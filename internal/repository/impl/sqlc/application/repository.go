@@ -3,7 +3,6 @@ package applicationrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -36,24 +35,6 @@ func projectScopeId(projectId string) sql.NullString {
 	return sql.NullString{String: strings.TrimSpace(projectId), Valid: true}
 }
 
-func translateWriteError(err error) error {
-	switch {
-	case sqlcommon.IsUniqueViolation(err):
-		return errors.Join(repository.ErrDuplicate, err)
-	case sqlcommon.IsForeignKeyViolation(err):
-		return errors.Join(repository.ErrMissingReference, err)
-	default:
-		return sqlcommon.TranslateError(err)
-	}
-}
-
-func translateDeleteError(err error) error {
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return errors.Join(repository.ErrReferenced, err)
-	}
-	return sqlcommon.TranslateError(err)
-}
-
 func (r Repository) ListApplications(ctx context.Context, projectId string, page int, perPage int, search string, kind string) (repository.Page[model.Application], error) {
 	page, perPage = repository.NormalizePage(page, perPage)
 	raw, pattern := dbmodel.SearchPattern(search)
@@ -69,12 +50,16 @@ func (r Repository) ListApplications(ctx context.Context, projectId string, page
 	if err != nil {
 		return repository.Page[model.Application]{}, fmt.Errorf("count applications: %w", sqlcommon.TranslateError(err))
 	}
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
+		return repository.Page[model.Application]{Items: []model.Application{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListApplications(ctx, applicationsqlc.ListApplicationsParams{
 		ProjectId:     projectScopeId(projectId),
 		SearchPattern: searchPattern,
 		Kind:          kindValue,
 		Limit:         int32(perPage),
-		Offset:        int32((page - 1) * perPage),
+		Offset:        offset,
 	})
 	if err != nil {
 		return repository.Page[model.Application]{}, fmt.Errorf("list applications: %w", sqlcommon.TranslateError(err))
@@ -132,7 +117,7 @@ func (r Repository) CreateApplication(ctx context.Context, app model.Application
 		UpdatedAt: updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create application %s: %w", app.Name, translateWriteError(err))
+		return fmt.Errorf("create application %s: %w", app.Name, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -146,29 +131,31 @@ func (r Repository) UpdateApplication(ctx context.Context, projectId string, app
 		ProjectId: projectScopeId(projectId),
 	})
 	if err != nil {
-		return fmt.Errorf("update application %s: %w", app.Id, translateWriteError(err))
+		return fmt.Errorf("update application %s: %w", app.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) DeleteApplication(ctx context.Context, projectId string, id string) error {
-	q := r.q(ctx)
-	versionIds, err := q.VersionIdsByApplication(ctx, applicationsqlc.VersionIdsByApplicationParams{ApplicationId: id, ProjectId: projectScopeId(projectId)})
-	if err != nil {
-		return fmt.Errorf("list application version ids %s: %w", id, sqlcommon.TranslateError(err))
-	}
-	for _, versionId := range versionIds {
-		if err := q.ClearVersionForkRefs(ctx, applicationsqlc.ClearVersionForkRefsParams{VersionId: projectScopeId(versionId), ProjectId: projectScopeId(projectId)}); err != nil {
-			return fmt.Errorf("clear version fork references %s: %w", versionId, translateWriteError(err))
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		versionIds, err := q.VersionIdsByApplication(txCtx, applicationsqlc.VersionIdsByApplicationParams{ApplicationId: id, ProjectId: projectScopeId(projectId)})
+		if err != nil {
+			return fmt.Errorf("list application version ids %s: %w", id, sqlcommon.TranslateError(err))
 		}
-	}
-	if err := q.DeleteVersionsByApplication(ctx, applicationsqlc.DeleteVersionsByApplicationParams{ApplicationId: id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete application versions %s: %w", id, translateDeleteError(err))
-	}
-	if err := q.DeleteApplication(ctx, applicationsqlc.DeleteApplicationParams{Id: id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete application %s: %w", id, translateDeleteError(err))
-	}
-	return nil
+		for _, versionId := range versionIds {
+			if err := q.ClearVersionForkRefs(txCtx, applicationsqlc.ClearVersionForkRefsParams{VersionId: projectScopeId(versionId), ProjectId: projectScopeId(projectId)}); err != nil {
+				return fmt.Errorf("clear version fork references %s: %w", versionId, sqlcommon.TranslateWriteError(err))
+			}
+		}
+		if err := q.DeleteVersionsByApplication(txCtx, applicationsqlc.DeleteVersionsByApplicationParams{ApplicationId: id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete application versions %s: %w", id, sqlcommon.TranslateDeleteError(err))
+		}
+		if err := q.DeleteApplication(txCtx, applicationsqlc.DeleteApplicationParams{Id: id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete application %s: %w", id, sqlcommon.TranslateDeleteError(err))
+		}
+		return nil
+	})
 }
 
 func (r Repository) ListVersions(ctx context.Context, projectId string, applicationId string) ([]model.Version, error) {
@@ -204,12 +191,16 @@ func (r Repository) ListVersionsPage(ctx context.Context, projectId string, appl
 	if err != nil {
 		return repository.Page[model.Version]{}, fmt.Errorf("count versions: %w", sqlcommon.TranslateError(err))
 	}
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
+		return repository.Page[model.Version]{Items: []model.Version{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListVersionsPage(ctx, applicationsqlc.ListVersionsPageParams{
 		ApplicationId: applicationId,
 		ProjectId:     projectScopeId(projectId),
 		SearchPattern: searchPattern,
 		Limit:         int32(perPage),
-		Offset:        int32((page - 1) * perPage),
+		Offset:        offset,
 	})
 	if err != nil {
 		return repository.Page[model.Version]{}, fmt.Errorf("list versions page: %w", sqlcommon.TranslateError(err))
@@ -253,7 +244,7 @@ func (r Repository) CreateVersion(ctx context.Context, projectId string, version
 		UpdatedAt:            updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create version %s: %w", version.Id, translateWriteError(err))
+		return fmt.Errorf("create version %s: %w", version.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -269,33 +260,34 @@ func (r Repository) UpdateVersion(ctx context.Context, projectId string, version
 		ProjectId:        projectScopeId(projectId),
 	})
 	if err != nil {
-		return fmt.Errorf("update version %s: %w", version.Id, translateWriteError(err))
+		return fmt.Errorf("update version %s: %w", version.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) DeleteVersion(ctx context.Context, projectId string, id string) error {
-	q := r.q(ctx)
-	if err := q.ClearVersionForkRefs(ctx, applicationsqlc.ClearVersionForkRefsParams{VersionId: projectScopeId(id), ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("clear version fork references %s: %w", id, translateWriteError(err))
-	}
-	if err := q.DeleteVersionComponents(ctx, applicationsqlc.DeleteVersionComponentsParams{VersionId: id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete version components %s: %w", id, translateDeleteError(err))
-	}
-	if err := q.DeleteVersion(ctx, applicationsqlc.DeleteVersionParams{Id: id, ProjectId: projectScopeId(projectId)}); err != nil {
-		return fmt.Errorf("delete version %s: %w", id, translateDeleteError(err))
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		q := r.q(txCtx)
+		if err := q.ClearVersionForkRefs(txCtx, applicationsqlc.ClearVersionForkRefsParams{VersionId: projectScopeId(id), ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("clear version fork references %s: %w", id, sqlcommon.TranslateWriteError(err))
+		}
+		if err := q.DeleteVersionComponents(txCtx, applicationsqlc.DeleteVersionComponentsParams{VersionId: id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete version components %s: %w", id, sqlcommon.TranslateDeleteError(err))
+		}
+		if err := q.DeleteVersion(txCtx, applicationsqlc.DeleteVersionParams{Id: id, ProjectId: projectScopeId(projectId)}); err != nil {
+			return fmt.Errorf("delete version %s: %w", id, sqlcommon.TranslateDeleteError(err))
+		}
+		return nil
+	})
 }
 
 func (r Repository) CreateVersionWithVersionComponents(ctx context.Context, projectId string, version model.Version, components []model.VersionComponent) error {
-	if err := r.CreateVersion(ctx, projectId, version); err != nil {
-		return err
-	}
-	if err := r.replaceVersionComponents(ctx, projectId, version.Id, components); err != nil {
-		return err
-	}
-	return nil
+	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
+		if err := r.CreateVersion(txCtx, projectId, version); err != nil {
+			return err
+		}
+		return r.replaceVersionComponents(txCtx, projectId, version.Id, components)
+	})
 }
 
 func appFrom(row applicationsqlc.Application) model.Application {

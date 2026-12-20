@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <ToolbarRoot class="app-toolbar-simple" :aria-label="t('userManagement.toolbar')">
+    <AppToolbar class="app-toolbar-simple" :aria-label="t('userManagement.toolbar')">
       <SearchControl
         v-model="searchText"
         class="shrink-0"
@@ -19,7 +19,7 @@
           {{ t('userManagement.create') }}
         </button>
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div class="app-list-surface">
       <AppLoadingState v-if="loadStatus === 'loading'" />
@@ -171,7 +171,7 @@
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { userApi } from '@/api/user/user';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
@@ -180,20 +180,21 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { PERMISSIONS } from '@/constants/permissions';
   import type { UserListResp, UserResp } from '@/gen/proto/orbit/v1/user/user';
   import { useAuthStore } from '@/stores/auth';
   import UserConfirmDialog from './components/UserConfirmDialog.vue';
   import UserFormDialog, { type UserFormSubmitPayload } from './components/UserFormDialog.vue';
-  import { isAbortError, userStatusLabelKey } from './userForm';
+  import { isAbortError } from '@/utils/api-error';
+  import { userStatusLabelKey } from './userForm';
 
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const authStore = useAuthStore();
-  const { loading: operating, execute: executeOp } = useStatusAsync();
+  const { loading: operating, execute: executeOp } = useAbortableRequest();
 
   let active = true;
   let fetchSeq = 0;

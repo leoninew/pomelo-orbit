@@ -1,7 +1,7 @@
 <template>
   <AppDrawer
     :open="open"
-    title="编辑脚本"
+    :title="t('pipeline.stage.editScriptTitle')"
     width-class="w-[min(960px,100vw)]"
     body-class="min-h-0 flex-1 overflow-hidden p-0"
     @update:open="handleOpenChange"
@@ -22,6 +22,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppDrawer from '@/components/ui/AppDrawer.vue';
@@ -48,6 +49,7 @@
     saved: [stage: PipelineStageResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const draftScript = ref('');
@@ -90,7 +92,7 @@
     submitError.value = '';
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     saving.value = true;
@@ -104,10 +106,11 @@
       }
       emit('saved', updated);
       emit('update:open', false);
-      toast.success('脚本已保存');
+      toast.success(t('pipeline.toast.scriptSaved'));
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '保存脚本失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.saveScriptFailed');
       }
     } finally {
       if (active) {

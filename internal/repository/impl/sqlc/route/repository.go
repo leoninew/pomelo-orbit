@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	routesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/route"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -18,11 +19,12 @@ import (
 var _ repository.RouteStore = Repository{}
 
 type Repository struct {
-	db *sql.DB
+	db        *sql.DB
+	secretKey string
 }
 
-func NewRepository(db *sql.DB) Repository {
-	return Repository{db: db}
+func NewRepository(db *sql.DB, secretKey string) Repository {
+	return Repository{db: db, secretKey: secretKey}
 }
 
 func (r Repository) q(ctx context.Context) *routesqlc.Queries {
@@ -49,18 +51,26 @@ func (r Repository) ListRoutes(ctx context.Context, projectId string, page int, 
 	if err != nil {
 		return repository.Page[model.RouteView]{}, fmt.Errorf("count routes: %w", err)
 	}
+	offset, ok := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !ok {
+		return repository.Page[model.RouteView]{Items: []model.RouteView{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
 	rows, err := q.ListRoutes(ctx, routesqlc.ListRoutesParams{
 		ProjectId:     sql.NullString{String: projectId, Valid: true},
 		EnabledFilter: enabledFilter,
 		SearchPattern: searchPattern,
-		Limit:         int32(perPage), Offset: int32((page - 1) * perPage),
+		Limit:         int32(perPage), Offset: offset,
 	})
 	if err != nil {
 		return repository.Page[model.RouteView]{}, fmt.Errorf("list routes: %w", err)
 	}
 	items := make([]model.RouteView, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, routeViewFromModel(row.Route, row.ServiceCode))
+		view, err := r.routeViewFromModel(row.Route, row.ServiceCode)
+		if err != nil {
+			return repository.Page[model.RouteView]{}, err
+		}
+		items = append(items, view)
 	}
 	return repository.Page[model.RouteView]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
@@ -72,7 +82,11 @@ func (r Repository) ListAllRoutes(ctx context.Context, projectId string) ([]mode
 	}
 	items := make([]model.Route, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, routeFromModel(row))
+		item, err := r.routeFromModel(row)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }
@@ -87,7 +101,11 @@ func (r Repository) ListEnabledRoutesByProject(ctx context.Context, projectId st
 	}
 	items := make([]model.Route, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, routeFromModel(row))
+		item, err := r.routeFromModel(row)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }
@@ -100,7 +118,7 @@ func (r Repository) Route(ctx context.Context, projectId, id string) (model.Rout
 	if err != nil {
 		return model.Route{}, fmt.Errorf("load route %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return routeFromModel(row), nil
+	return r.routeFromModel(row)
 }
 
 func (r Repository) RouteView(ctx context.Context, projectId, id string) (model.RouteView, error) {
@@ -110,7 +128,7 @@ func (r Repository) RouteView(ctx context.Context, projectId, id string) (model.
 	if err != nil {
 		return model.RouteView{}, fmt.Errorf("load route view %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return routeViewFromModel(row.Route, row.ServiceCode), nil
+	return r.routeViewFromModel(row.Route, row.ServiceCode)
 }
 
 func (r Repository) RouteByProjectAndDomain(ctx context.Context, projectId string, domain string) (model.Route, error) {
@@ -121,17 +139,21 @@ func (r Repository) RouteByProjectAndDomain(ctx context.Context, projectId strin
 	if err != nil {
 		return model.Route{}, fmt.Errorf("load route by project %s and domain %s: %w", projectId, domain, sqlcommon.TranslateError(err))
 	}
-	return routeFromModel(row), nil
+	return r.routeFromModel(row)
 }
 
 func (r Repository) CreateRoute(ctx context.Context, route model.Route) error {
+	certKey, err := r.encryptCertKey(route.Id, route.CertKey)
+	if err != nil {
+		return err
+	}
 	now := time.Now().UTC()
-	err := r.q(ctx).CreateRoute(ctx, routesqlc.CreateRouteParams{
+	err = r.q(ctx).CreateRoute(ctx, routesqlc.CreateRouteParams{
 		Id: route.Id, ProjectId: dbmodel.NullString(route.ProjectId), Name: route.Name, Protocol: route.Protocol, Domain: route.Domain,
 		PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl, ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort),
 		ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled),
 		HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled), CertPem: dbmodel.NullString(route.CertPEM),
-		CertKey: dbmodel.NullString(route.CertKey), CertType: route.CertType, AcmeChallenge: route.AcmeChallenge,
+		CertKey: dbmodel.NullString(certKey), CertType: route.CertType, AcmeChallenge: route.AcmeChallenge,
 		CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -141,10 +163,14 @@ func (r Repository) CreateRoute(ctx context.Context, route model.Route) error {
 }
 
 func (r Repository) UpdateRoute(ctx context.Context, projectId string, route model.Route) error {
-	err := r.q(ctx).UpdateRoute(ctx, routesqlc.UpdateRouteParams{
+	certKey, err := r.encryptCertKey(route.Id, route.CertKey)
+	if err != nil {
+		return err
+	}
+	err = r.q(ctx).UpdateRoute(ctx, routesqlc.UpdateRouteParams{
 		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl,
 		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
-		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
+		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(certKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
 		ProjectId: sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
 	})
@@ -154,15 +180,19 @@ func (r Repository) UpdateRoute(ctx context.Context, projectId string, route mod
 	return nil
 }
 
-func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedUpdatedAt time.Time) (bool, error) {
+func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string, route model.Route, expectedDomain string, expectedRevision int64) (bool, error) {
+	certKey, err := r.encryptCertKey(route.Id, route.CertKey)
+	if err != nil {
+		return false, err
+	}
 	rows, err := r.q(ctx).UpdateRouteIfUnchanged(ctx, routesqlc.UpdateRouteIfUnchangedParams{
 		Name: route.Name, Protocol: route.Protocol, Domain: route.Domain, PathPrefix: route.PathPrefix, StripPrefix: route.StripPrefix, TargetUrl: route.TargetUrl,
 		ListenPort: dbmodel.NullInt64FromIntPtr(route.ListenPort), ServiceId: dbmodel.NullString(route.ServiceId), ComponentName: dbmodel.NullString(route.ComponentName), EndpointProtocol: dbmodel.NullString(route.EndpointProtocol), EndpointContainerPort: dbmodel.NullInt64FromIntPtr(route.EndpointContainerPort), Enabled: dbmodel.BoolInt(route.Enabled), HttpsEnabled: dbmodel.BoolInt(route.HTTPSEnabled),
-		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(route.CertKey),
+		CertPem: dbmodel.NullString(route.CertPEM), CertKey: dbmodel.NullString(certKey),
 		CertType: route.CertType, AcmeChallenge: route.AcmeChallenge, UpdatedAt: time.Now().UTC(), Id: route.Id,
-		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
-		ExpectedDomain:    expectedDomain,
-		ExpectedUpdatedAt: expectedUpdatedAt,
+		ProjectId:        sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedDomain:   expectedDomain,
+		ExpectedRevision: expectedRevision,
 	})
 	if err != nil {
 		return false, fmt.Errorf("update route %s: %w", route.Id, err)
@@ -170,13 +200,13 @@ func (r Repository) UpdateRouteIfUnchanged(ctx context.Context, projectId string
 	return rows == 1, nil
 }
 
-func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedUpdatedAt time.Time, syncedConfigHash string, syncedAt time.Time) (bool, error) {
+func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId string, routeId string, expectedRevision int64, syncedConfigHash string, syncedAt time.Time) (bool, error) {
 	rows, err := r.q(ctx).UpdateRouteSyncBaseline(ctx, routesqlc.UpdateRouteSyncBaselineParams{
-		SyncedConfigHash:  syncedConfigHash,
-		SyncedAt:          sql.NullTime{Time: syncedAt.UTC(), Valid: true},
-		Id:                routeId,
-		ProjectId:         sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
-		ExpectedUpdatedAt: expectedUpdatedAt,
+		SyncedConfigHash: syncedConfigHash,
+		SyncedAt:         sql.NullTime{Time: syncedAt.UTC(), Valid: true},
+		Id:               routeId,
+		ProjectId:        sql.NullString{String: strings.TrimSpace(projectId), Valid: true},
+		ExpectedRevision: expectedRevision,
 	})
 	if err != nil {
 		return false, fmt.Errorf("update route sync baseline %s: %w", routeId, err)
@@ -186,12 +216,38 @@ func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId strin
 
 func (r Repository) DeleteRoute(ctx context.Context, projectId, id string) error {
 	if err := r.q(ctx).DeleteRoute(ctx, routesqlc.DeleteRouteParams{Id: id, ProjectId: sql.NullString{String: strings.TrimSpace(projectId), Valid: true}}); err != nil {
-		return fmt.Errorf("delete route %s: %w", id, err)
+		return fmt.Errorf("delete route %s: %w", id, sqlcommon.TranslateDeleteError(err))
 	}
 	return nil
 }
 
-func routeFromModel(row routesqlc.Route) model.Route {
+func (r Repository) encryptCertKey(routeId string, value *string) (*string, error) {
+	if value == nil || *value == "" {
+		return value, nil
+	}
+	encrypted, err := security.EncryptString(r.secretKey, *value)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt route cert_key %s: %w", routeId, err)
+	}
+	return &encrypted, nil
+}
+
+func (r Repository) decryptCertKey(routeId string, value sql.NullString) (*string, error) {
+	if !value.Valid || value.String == "" {
+		return dbmodel.StringPtr(value), nil
+	}
+	decrypted, err := security.DecryptString(r.secretKey, value.String)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt route cert_key %s: %w", routeId, err)
+	}
+	return &decrypted, nil
+}
+
+func (r Repository) routeFromModel(row routesqlc.Route) (model.Route, error) {
+	certKey, err := r.decryptCertKey(row.Id, row.CertKey)
+	if err != nil {
+		return model.Route{}, err
+	}
 	return model.Route{
 		Id:                    row.Id,
 		ProjectId:             dbmodel.StringPtr(row.ProjectId),
@@ -209,19 +265,24 @@ func routeFromModel(row routesqlc.Route) model.Route {
 		Enabled:               dbmodel.IntBool(row.Enabled),
 		HTTPSEnabled:          dbmodel.IntBool(row.HttpsEnabled),
 		CertPEM:               dbmodel.StringPtr(row.CertPem),
-		CertKey:               dbmodel.StringPtr(row.CertKey),
+		CertKey:               certKey,
 		CertType:              row.CertType,
 		AcmeChallenge:         row.AcmeChallenge,
 		SyncedConfigHash:      row.SyncedConfigHash,
+		Revision:              row.Revision,
 		SyncedAt:              dbmodel.TimePtr(row.SyncedAt),
 		CreatedAt:             row.CreatedAt,
 		UpdatedAt:             row.UpdatedAt,
-	}
+	}, nil
 }
 
-func routeViewFromModel(row routesqlc.Route, serviceCode sql.NullString) model.RouteView {
-	return model.RouteView{
-		Route:       routeFromModel(row),
-		ServiceCode: dbmodel.StringPtr(serviceCode),
+func (r Repository) routeViewFromModel(row routesqlc.Route, serviceCode sql.NullString) (model.RouteView, error) {
+	route, err := r.routeFromModel(row)
+	if err != nil {
+		return model.RouteView{}, err
 	}
+	return model.RouteView{
+		Route:       route,
+		ServiceCode: dbmodel.StringPtr(serviceCode),
+	}, nil
 }

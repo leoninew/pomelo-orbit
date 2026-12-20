@@ -2,6 +2,7 @@
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import StageViewTabs from '@/components/pipeline/StageViewTabs.vue';
+import i18n from '@/i18n';
 
 describe('StageViewTabs', () => {
   it('keeps a view selected when its tab is clicked again', async () => {
@@ -21,6 +22,7 @@ describe('StageViewTabs', () => {
       })
     );
     document.body.append(target);
+    app.use(i18n);
     app.mount(target);
 
     try {

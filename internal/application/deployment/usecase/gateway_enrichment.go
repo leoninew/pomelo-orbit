@@ -149,6 +149,16 @@ func gatewayProfileResolvers(profile string) []string {
 	}
 }
 
+func cloneGatewayConfig(value *model.GatewayConfig) *model.GatewayConfig {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.VersionBindings = append([]model.GatewayVersionBinding(nil), value.VersionBindings...)
+	copy.NetworkName = model.GatewayNetworkName()
+	return &copy
+}
+
 func setEffectiveComponentEnv(component *model.EffectiveServiceComponent, key, value string) {
 	for index := range component.Env {
 		if component.Env[index].Key == key {

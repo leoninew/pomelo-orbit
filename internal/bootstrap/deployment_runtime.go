@@ -12,6 +12,7 @@ type deploymentExecutionStore struct {
 	repository.ApplicationStore
 	repository.ServiceStore
 	repository.DeploymentStore
+	repository.GatewayStore
 }
 
 func newDeploymentRuntime(resolvePath localrunner.PhysicalPathResolver) (*localrunner.Runtime, targetrunner.Runtime) {

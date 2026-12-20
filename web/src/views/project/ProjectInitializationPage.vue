@@ -17,60 +17,15 @@
 
     <section v-else-if="status" class="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <aside class="app-surface p-4 lg:sticky lg:top-6">
-        <StepperRoot
+        <AppStepper
           :model-value="selectedStep"
+          :items="stepperItems"
+          :progress-step="progressStep"
           orientation="vertical"
           :linear="false"
-          class="space-y-1"
           :aria-label="t('project.initialization.title')"
           @update:model-value="handleStepChange"
-        >
-          <StepperItem
-            v-for="item in stepItems"
-            :key="item.key"
-            v-slot="{ state }"
-            :step="item.step"
-            :completed="
-              item.key === 'probe' ? probeStatus === 'succeeded' : item.step < progressStep
-            "
-            :disabled="isStepDisabled(item.step)"
-            class="group"
-          >
-            <div class="flex min-w-0 items-start gap-3">
-              <StepperTrigger
-                class="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed"
-                :class="[
-                  state === 'active'
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : state === 'completed'
-                      ? 'border-[var(--workspace-brand-border)] bg-[var(--workspace-brand-soft)] text-[var(--workspace-brand-ink)]'
-                      : 'border-border bg-background text-muted-foreground',
-                  isStepDisabled(item.step) ? 'opacity-60' : 'hover:border-primary/60',
-                ]"
-              >
-                <StepperIndicator class="inline-flex size-4 items-center justify-center">
-                  <Check v-if="state === 'completed'" class="size-4" aria-hidden="true" />
-                  <span v-else>{{ item.step }}</span>
-                </StepperIndicator>
-              </StepperTrigger>
-              <div class="min-w-0 pt-0.5">
-                <StepperTitle
-                  class="block text-sm font-medium text-foreground transition-colors group-data-[disabled]:text-muted-foreground"
-                >
-                  {{ item.title }}
-                </StepperTitle>
-                <StepperDescription class="mt-1 block text-sm text-muted-foreground">
-                  {{ item.hint }}
-                </StepperDescription>
-              </div>
-            </div>
-            <StepperSeparator
-              v-if="item.step < stepItems.length"
-              class="my-2 ml-[1.125rem] h-7 w-px"
-              :class="item.step < progressStep ? 'bg-primary' : 'bg-border'"
-            />
-          </StepperItem>
-        </StepperRoot>
+        />
       </aside>
 
       <div class="app-surface min-w-0">
@@ -148,6 +103,7 @@
             v-else
             :form="gatewayForm"
             :errors="gatewayErrors"
+            :has-default-dns-api-token="hasDefaultDnsApiToken"
             :operating="operating"
             :creating="activeOperation === 'creating'"
             :submit-error="gatewaySubmitError"
@@ -172,19 +128,11 @@
 </template>
 
 <script setup lang="ts">
-  import { ArrowRight, Check, LoaderCircle } from '@lucide/vue';
+  import { ArrowRight, LoaderCircle } from '@lucide/vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import {
-    StepperDescription,
-    StepperIndicator,
-    StepperItem,
-    StepperRoot,
-    StepperSeparator,
-    StepperTitle,
-    StepperTrigger,
-  } from 'reka-ui';
+  import AppStepper from '@/components/ui/AppStepper.vue';
   import { projectApi } from '@/api/project/project';
   import EnvironmentTargetFields from '@/components/environment/EnvironmentTargetFields.vue';
   import { findActiveEnvironmentAccess } from '@/components/environment/environmentAccessGuards';
@@ -210,15 +158,18 @@
   import SshInitializationCommandDialog from '@/components/project/SshInitializationCommandDialog.vue';
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
-  import { resolveInitializationCompletionRedirect } from '@/router/projectReadiness';
+  import {
+    defaultReadyRedirect,
+    resolveInitializationCompletionRedirect,
+  } from '@/router/projectReadiness';
   import { useProjectStore } from '@/stores/project';
   import {
     READY_INITIALIZATION_STATUS,
     useProjectInitializationStore,
   } from '@/stores/projectInitialization';
-  import { ApiError } from '@/utils/request';
+  import { ApiError } from '@/utils/api-error';
   import InitializationStepGateway from './components/InitializationStepGateway.vue';
   import InitializationStepProbe from './components/InitializationStepProbe.vue';
 
@@ -228,7 +179,7 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const initializationStore = useProjectInitializationStore();
-  const { loading: operating, execute: executeOperation } = useStatusAsync();
+  const { loading: operating, execute: executeOperation } = useAbortableRequest();
 
   let active = true;
   let loadRequestSeq = 0;
@@ -270,10 +221,16 @@
     if (route.query.purpose !== 'ci') {
       return '';
     }
-    const target = resolveInitializationCompletionRedirect(route.query.returnTo);
-    return target === '/gateway' ? '' : target;
+    const target = resolveInitializationCompletionRedirect(
+      currentProjectId.value,
+      route.query.returnTo
+    );
+    return target === defaultReadyRedirect(currentProjectId.value) ? '' : target;
   });
   const loading = computed(() => initializationStore.loading);
+  const hasDefaultDnsApiToken = computed(() =>
+    Boolean(status.value?.defaults?.has_default_dns_api_token)
+  );
   const localWorkspaceRoot = computed(() => status.value?.defaults?.local_workspace_root || '');
   const isRemoteSSH = computed(() => environmentForm.targetType === 'ssh');
   const localDisplay = computed(() => {
@@ -311,6 +268,17 @@
   const progressStep = computed(() => stepFromStatus(status.value?.status));
   const selectedStep = ref(1);
   const currentStep = computed(() => stepItems.value[selectedStep.value - 1]?.key || 'environment');
+  const stepperItems = computed(() =>
+    stepItems.value.map((item) => ({
+      key: item.key,
+      step: item.step,
+      title: item.title,
+      description: item.hint,
+      completed:
+        item.key === 'probe' ? probeStatus.value === 'succeeded' : item.step < progressStep.value,
+      disabled: isStepDisabled(item.step),
+    }))
+  );
   const environmentHasUnsavedChanges = computed(() =>
     Boolean(
       status.value?.environment && environmentFormDirty(environmentForm, status.value.environment)
@@ -452,7 +420,7 @@
       }
       hydrate(view);
       if (view.status === READY_INITIALIZATION_STATUS) {
-        await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+        await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
       }
     } catch (error: unknown) {
       if (!isCurrentProject(id) || seq !== loadRequestSeq) {
@@ -691,7 +659,9 @@
       return;
     }
     gatewaySubmitError.value = '';
-    const errors = validateGatewayConfigForm(gatewayForm, 'initialize');
+    const errors = validateGatewayConfigForm(gatewayForm, 'initialize', {
+      hasStoredDnsApiToken: hasDefaultDnsApiToken.value,
+    });
     replaceGatewayErrors(errors);
     if (Object.keys(errors).length > 0) {
       return;
@@ -711,20 +681,20 @@
         if (latest.status !== 'needs_gateway') {
           hydrate(latest);
           if (latest.status === READY_INITIALIZATION_STATUS) {
-            await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+            await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
           }
           return;
         }
         const view = await initializationStore.createGateway(
           id,
-          gatewayInitializeRequestFromForm(gatewayForm)
+          gatewayInitializeRequestFromForm(gatewayForm, hasDefaultDnsApiToken.value)
         );
         if (!isCurrentProject(id) || seq !== opRequestSeq) {
           return;
         }
         hydrate(view);
         toast.success(t('project.initialization.created'));
-        await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+        await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
       });
     } catch (error: unknown) {
       if (isCurrentProject(id) && seq === opRequestSeq) {

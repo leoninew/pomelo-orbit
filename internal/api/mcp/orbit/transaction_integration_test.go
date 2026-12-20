@@ -10,7 +10,6 @@ import (
 	applicationsvc "github.com/leoninew/pomelo-orbit/internal/application/application/usecase"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
-	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
@@ -18,7 +17,7 @@ import (
 )
 
 // This local integration test verifies rollback across the MCP/application/SQL
-// boundary; application doubles in the protocol tests cannot establish it.
+// boundary without any outer MCP transaction middleware.
 func TestComponentEnvToolCommitsOrRollsBackEntireCollection(t *testing.T) {
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -49,7 +48,7 @@ func TestComponentEnvToolCommitsOrRollsBackEntireCollection(t *testing.T) {
 		WHEN NEW.env_key = 'NEW' BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	server := newScopedServer(t, Dependencies{Application: applicationsvc.New(transactionProjectReader{}, repo), TransactionRunner: tx.NewTransactionRunner(database)})
+	server := newScopedServer(t, Dependencies{Application: applicationsvc.New(transactionProjectReader{}, repo)})
 	session := connectInMemory(t, server)
 	input := &mcp.CallToolParams{Name: "orbit_update_version_component_env", Arguments: map[string]any{
 		"version_id": "version-1", "component_id": "component-1", "env": []map[string]any{{"key": "NEW", "value": "new"}},

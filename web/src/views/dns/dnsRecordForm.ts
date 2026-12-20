@@ -8,14 +8,6 @@ export type DNSRecordErrors = Partial<
   Record<'name' | 'content' | 'ttl', 'invalidName' | 'requiredContent' | 'invalidTTL'>
 >;
 
-export function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const maybeError = error as { code?: unknown; name?: unknown };
-  return maybeError.code === 'ERR_CANCELED' || maybeError.name === 'AbortError';
-}
-
 export function validateDNSRecordForm(form: DNSRecordForm): DNSRecordErrors {
   const errors: DNSRecordErrors = {};
   if (!form.content.trim()) {

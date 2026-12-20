@@ -38,7 +38,19 @@ vi.mock('@/components/ui/AppDialog.vue', () => ({
 }));
 
 vi.mock('@/components/repository/RepositorySelect.vue', () => ({
-  default: () => h('div', { 'data-test': 'repo-select' }),
+  default: (
+    props: { modelValue?: string },
+    { emit }: { emit: (event: string, value: string) => void }
+  ) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        'data-test': 'repo-select',
+        onClick: () => emit('update:modelValue', 'repo-1'),
+      },
+      props.modelValue || 'select-repo'
+    ),
 }));
 
 vi.mock('@/components/ui/ComboboxSelect.vue', () => ({
@@ -162,7 +174,11 @@ describe('PipelineInstantiateDialog', () => {
     const root = mountDialog(sampleTemplate(false));
     await flushPromises();
 
-    root.querySelector<HTMLButtonElement>('button[data-placeholder="可选"]')?.click();
+    root
+      .querySelector<HTMLButtonElement>(
+        `button[data-placeholder="${i18n.global.t('pipeline.fields.optional')}"]`
+      )
+      ?.click();
     await flushPromises();
 
     expect(listVersionsMock).not.toHaveBeenCalled();
@@ -202,19 +218,26 @@ describe('PipelineInstantiateDialog', () => {
     const root = mountDialog(sampleTemplate(true));
     await flushPromises();
 
-    root.querySelector<HTMLButtonElement>('button[data-placeholder="可选"]')?.click();
+    root
+      .querySelector<HTMLButtonElement>(
+        `button[data-placeholder="${i18n.global.t('pipeline.fields.optional')}"]`
+      )
+      ?.click();
     await flushPromises();
 
     const select = root.querySelector<HTMLSelectElement>('[data-test="strategy-select"]');
     if (!select) {
       throw new Error('Strategy select not found');
     }
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['最新版本', '固定版本']);
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      i18n.global.t('pipeline.versionStrategy.latest'),
+      i18n.global.t('pipeline.versionStrategy.fixed'),
+    ]);
 
     select.value = 'fixed';
     select.dispatchEvent(new Event('change'));
     await flushPromises();
 
-    expect(root.textContent).not.toContain('应用尚无可用版本');
+    expect(root.textContent).not.toContain(i18n.global.t('pipeline.validation.noAvailableVersion'));
   });
 });

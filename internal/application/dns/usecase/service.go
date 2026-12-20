@@ -8,6 +8,7 @@ import (
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
 	dnsport "github.com/leoninew/pomelo-orbit/internal/application/dns/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
@@ -29,21 +30,8 @@ func (s Service) tokenForUser(ctx context.Context, userId, projectId string) (st
 		return "", apperror.New(apperror.KindInternal, "DNS service dependencies are not configured")
 	}
 	projectId = strings.TrimSpace(projectId)
-	if projectId == "" {
-		return "", apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return "", apperror.New(apperror.KindNotFound, "Project not found")
-		}
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return "", apperror.New(apperror.KindForbidden, "Permission denied")
+	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
+		return "", err
 	}
 	cfg, err := s.gateway.GatewayConfigByProject(ctx, projectId)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {

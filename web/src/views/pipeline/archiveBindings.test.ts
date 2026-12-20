@@ -47,8 +47,8 @@ describe('archive image name', () => {
   });
 
   it('requires a name without a tag', () => {
-    expect(archiveImageNameError('')).toBe('请输入目标镜像名');
-    expect(archiveImageNameError('orders:latest')).not.toBe('');
+    expect(archiveImageNameError('')).toBe('pipeline.archive.imageNameRequired');
+    expect(archiveImageNameError('orders:latest')).toBe('pipeline.archive.imageNameInvalid');
   });
 });
 

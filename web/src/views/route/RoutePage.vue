@@ -5,7 +5,7 @@
     @ready="fetchRoutes"
   >
     <div class="space-y-6">
-      <ToolbarRoot class="app-toolbar-simple" :aria-label="t('route.toolbar')">
+      <AppToolbar class="app-toolbar-simple" :aria-label="t('route.toolbar')">
         <div class="app-toolbar-row shrink-0">
           <label for="route-status-filter" class="sr-only">{{ t('route.filterStatus') }}</label>
           <SelectControl
@@ -45,7 +45,7 @@
             {{ t('route.addRoute') }}
           </button>
         </div>
-      </ToolbarRoot>
+      </AppToolbar>
 
       <div v-if="routeStatus === 'loading'" class="app-list-surface">
         <AppLoadingState />
@@ -89,7 +89,14 @@
               <tr v-for="route in routes" :key="route.id">
                 <td class="max-w-0">
                   <AppTruncatedText :text="route.name" as-child>
-                    <router-link :to="`/route/${route.id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(projectStore.activeProjectId, `/route/${route.id}`)
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ route.name }}
                     </router-link>
                   </AppTruncatedText>
@@ -119,7 +126,10 @@
                   />
                 </td>
                 <td class="max-w-0 text-foreground">
-                  <RouteTargetServiceLink :route="route" />
+                  <RouteTargetServiceLink
+                    :project-id="projectStore.activeProjectId ?? ''"
+                    :route="route"
+                  />
                 </td>
                 <td class="max-w-0 text-foreground">
                   <AppTruncatedText :text="routeTargetAddress(route)" />
@@ -219,7 +229,7 @@
   import { computed, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { routeApi } from '@/api/route/route';
   import RouteFormDialog from '@/components/route/RouteFormDialog.vue';
   import RouteProjectReadinessGate from '@/components/route/RouteProjectReadinessGate.vue';
@@ -235,10 +245,11 @@
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
   import RouteStatusCheckDialog from '@/views/route/components/RouteStatusCheckDialog.vue';
   import type { RouteStatusSyncTarget } from '@/views/route/components/routeStatusCheck';
@@ -253,8 +264,8 @@
   const currentRoute = useRoute();
   const projectStore = useProjectStore();
   const storageStore = useStorageStore();
-  const { status: routeStatus, error: routeError, execute: executeRoutes } = useStatusAsync();
-  const { loading: routeOperating, execute: executeRouteOperation } = useStatusAsync();
+  const { status: routeStatus, error: routeError, execute: executeRoutes } = useAbortableRequest();
+  const { loading: routeOperating, execute: executeRouteOperation } = useAbortableRequest();
 
   const routes = ref<RouteResp[]>([]);
   const statusFilter = ref<RouteStatusFilter>('enabled');

@@ -84,10 +84,11 @@ func copyDatabase(t *testing.T) *sql.DB {
 }
 
 func newDatabaseCopy(database *sql.DB, services repository.ServiceStore) (CopyService, Service) {
+	runner := tx.NewTransactionRunner(database)
 	projects, applications := projectrepo.NewRepository(database), applicationrepo.NewRepository(database)
-	service := New(projects, applications, services, nil)
-	environments := environmentsvc.New(environmentrepo.NewRepository(database), projects, nil, "", nil, nil)
-	return NewCopyService(service, applicationsvc.New(projects, applications), environments), service
+	service := New(projects, applications, services, nil).WithTransactionRunner(runner)
+	environments := environmentsvc.New(environmentrepo.NewRepository(database), projects, nil, "", nil, nil).WithTransactionRunner(runner)
+	return NewCopyService(service, applicationsvc.New(projects, applications).WithTransactionRunner(runner), environments).WithTransactionRunner(runner), service
 }
 
 func TestCopyServicePersistsIndependentConfiguration(t *testing.T) {
@@ -99,13 +100,8 @@ func TestCopyServicePersistsIndependentConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var copied model.Service
-	err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
-		var err error
-		copied, err = copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
-			TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
-		})
-		return err
+	copied, err := copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
+		TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -168,11 +164,8 @@ func TestCopyServiceRollsBackAfterEnvironmentWriteFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = tx.NewTransactionRunner(database).RunInTransaction(ctx, func(ctx context.Context) error {
-		_, err := copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
-			TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
-		})
-		return err
+	_, err = copier.Copy(ctx, "user", "source", "source-service", servicedto.ServiceCopyInput{
+		TargetProjectId: "target", CopyAllVersions: true, DeploymentDirectory: "/custom/postgres", EnvironmentTargetRevision: 2,
 	})
 	if !apperror.IsKind(err, apperror.KindInternal) || !errors.Is(err, errCopyEnvironmentWrite) {
 		t.Fatalf("expected environment write failure, got %v", err)

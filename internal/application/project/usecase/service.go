@@ -138,7 +138,13 @@ func (s Service) Delete(ctx context.Context, project model.Project) error {
 	if hasResources {
 		return apperror.New(apperror.KindValidation, "Cannot delete project with existing applications or services")
 	}
-	return s.repo.DeleteProject(ctx, project.Id)
+	if err := s.repo.DeleteProject(ctx, project.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete project because it is still referenced by other resources", err)
+		}
+		return err
+	}
+	return nil
 }
 
 func (s Service) Members(ctx context.Context, projectId string) ([]model.User, error) {
@@ -190,18 +196,12 @@ func (s Service) RemoveMember(ctx context.Context, projectId string, userId stri
 // RemoveUserFromAllProjects removes Project-owned memberships before the User
 // domain deletes the account itself.
 func (s Service) RemoveUserFromAllProjects(ctx context.Context, userId string) error {
-	projects, err := s.repo.ListProjectsByMember(ctx, userId)
+	soleCount, err := s.repo.CountSoleMemberProjectsByUser(ctx, userId)
 	if err != nil {
 		return err
 	}
-	for _, project := range projects {
-		members, err := s.repo.ProjectMembers(ctx, project.Id)
-		if err != nil {
-			return err
-		}
-		if len(members) <= 1 {
-			return apperror.New(apperror.KindConflict, "Cannot remove user who is the last member of a project")
-		}
+	if soleCount > 0 {
+		return apperror.New(apperror.KindConflict, "Cannot remove user who is the last member of a project")
 	}
 	return s.repo.RemoveUserFromAllProjects(ctx, userId)
 }

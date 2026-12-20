@@ -25,15 +25,6 @@ func (h Handler) StreamTurn(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAssistantTurnBodyBytes)
 	var req assistantv1.AssistantTurnReq
 	if err := transport.DecodeJSON(c, &req); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, transport.ErrorResp{
-				Code:      "payload_too_large",
-				Error:     "Assistant request body is too large",
-				RequestId: requestid.FromGinContext(c),
-			})
-			return
-		}
 		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}

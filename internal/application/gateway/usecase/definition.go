@@ -62,42 +62,49 @@ func (s Service) CreateGatewayFromDefinition(ctx context.Context, userId, projec
 	if err != nil {
 		return gatewaydto.GatewayDefinition{}, err
 	}
-	createdApplication, err := s.applicationDefinitions.CreateApplicationFromDefinition(ctx, userId, projectId, input.Application)
-	if err != nil {
+	var createdApplicationId string
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		createdApplication, err := s.applicationDefinitions.CreateApplicationFromDefinition(txCtx, userId, projectId, input.Application)
+		if err != nil {
+			return err
+		}
+		versionIds, componentIds, err := definitionIdMaps(input.Application, createdApplication)
+		if err != nil {
+			return err
+		}
+		cfg, err := gatewayConfigFromDefinition(input.Config, createdApplication.Application.Id, versionIds)
+		if err != nil {
+			return err
+		}
+		if err := s.validateGatewayVersionBindings(txCtx, projectId, createdApplication.Application.Id, cfg.VersionBindings); err != nil {
+			return err
+		}
+		if err := s.config.UpsertGatewayConfig(txCtx, cfg); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to create gateway config", err)
+		}
+		if err := s.config.ReplaceGatewayVersionBindings(txCtx, createdApplication.Application.Id, cfg.VersionBindings); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to bind gateway versions", err)
+		}
+		bound, err := s.environment.BindGatewayApplication(txCtx, environment.Id, createdApplication.Application.Id)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to bind gateway to project environment", err)
+		}
+		if !bound {
+			return apperror.New(apperror.KindConflict, "Project environment already has a gateway")
+		}
+		serviceDefinition, err := targetGatewayServiceDefinition(input, createdApplication.Application.Id, versionIds, componentIds)
+		if err != nil {
+			return err
+		}
+		if _, err := s.serviceDomain.CreateServiceFromDefinition(txCtx, userId, projectId, serviceDefinition); err != nil {
+			return err
+		}
+		createdApplicationId = createdApplication.Application.Id
+		return nil
+	}); err != nil {
 		return gatewaydto.GatewayDefinition{}, err
 	}
-	versionIds, componentIds, err := definitionIdMaps(input.Application, createdApplication)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	cfg, err := gatewayConfigFromDefinition(input.Config, createdApplication.Application.Id, versionIds)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if err := s.validateGatewayVersionBindings(ctx, projectId, createdApplication.Application.Id, cfg.VersionBindings); err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if err := s.config.UpsertGatewayConfig(ctx, cfg); err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to create gateway config", err)
-	}
-	if err := s.config.ReplaceGatewayVersionBindings(ctx, createdApplication.Application.Id, cfg.VersionBindings); err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to bind gateway versions", err)
-	}
-	bound, err := s.environment.BindGatewayApplication(ctx, environment.Id, createdApplication.Application.Id)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to bind gateway to project environment", err)
-	}
-	if !bound {
-		return gatewaydto.GatewayDefinition{}, apperror.New(apperror.KindConflict, "Project environment already has a gateway")
-	}
-	serviceDefinition, err := targetGatewayServiceDefinition(input, createdApplication.Application.Id, versionIds, componentIds)
-	if err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	if _, err := s.serviceDomain.CreateServiceFromDefinition(ctx, userId, projectId, serviceDefinition); err != nil {
-		return gatewaydto.GatewayDefinition{}, err
-	}
-	return s.GatewayDefinitionForUser(ctx, userId, projectId, createdApplication.Application.Id)
+	return s.GatewayDefinitionForUser(ctx, userId, projectId, createdApplicationId)
 }
 
 // RemoveGateway removes the complete saved Gateway configuration without
@@ -118,23 +125,31 @@ func (s Service) RemoveGateway(ctx context.Context, userId, projectId, applicati
 	if environment.GatewayApplicationId == nil || *environment.GatewayApplicationId != applicationId {
 		return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
 	}
-	if err := s.serviceDomain.RemoveService(ctx, userId, projectId, definition.RuntimeService.Service.Id); err != nil {
-		return err
-	}
-	unbound, err := s.environment.UnbindGatewayApplication(ctx, environment.Id, applicationId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to unbind gateway from project environment", err)
-	}
-	if !unbound {
-		return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
-	}
-	if err := s.config.DeleteGatewayConfig(ctx, applicationId); err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway config", err)
-	}
-	if err := s.applicationDefinitions.RemoveApplication(ctx, userId, projectId, applicationId); err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway application", err)
-	}
-	return nil
+	return s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.serviceDomain.RemoveService(txCtx, userId, projectId, definition.RuntimeService.Service.Id); err != nil {
+			return err
+		}
+		unbound, err := s.environment.UnbindGatewayApplication(txCtx, environment.Id, applicationId)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to unbind gateway from project environment", err)
+		}
+		if !unbound {
+			return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
+		}
+		if err := s.config.DeleteGatewayConfig(txCtx, applicationId); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.Wrap(apperror.KindConflict, "Cannot remove gateway config because it is still referenced by other resources", err)
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway config", err)
+		}
+		if err := s.applicationDefinitions.RemoveApplication(txCtx, userId, projectId, applicationId); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.Wrap(apperror.KindConflict, "Cannot remove gateway application because it is still referenced by other resources", err)
+			}
+			return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway application", err)
+		}
+		return nil
+	})
 }
 
 func definitionIdMaps(source, target applicationdto.ApplicationDefinition) (map[string]string, map[string]string, error) {

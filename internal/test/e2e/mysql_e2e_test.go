@@ -88,25 +88,35 @@ func loadE2EConfig(t *testing.T, environmentConfig []byte) config.Config {
 
 func runMigrationE2E(t *testing.T, cfg config.Config) {
 	t.Helper()
-	database, err := db.Open(cfg.Database)
+	migrationDB, err := db.OpenForMigrations(cfg.Database)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = database.Close() }()
-
-	if err := db.MigrateUp(database, cfg.Database.Driver()); err != nil {
+	if err := db.MigrateUp(migrationDB, cfg.Database.Driver()); err != nil {
+		_ = migrationDB.Close()
 		t.Fatal(err)
 	}
-	if err := db.MigrateUp(database, cfg.Database.Driver()); err != nil {
+	if err := db.MigrateUp(migrationDB, cfg.Database.Driver()); err != nil {
+		_ = migrationDB.Close()
 		t.Fatal(err)
 	}
-	version, err := db.ReadMigrationVersion(database, cfg.Database.Driver())
+	version, err := db.ReadMigrationVersion(migrationDB, cfg.Database.Driver())
 	if err != nil {
+		_ = migrationDB.Close()
+		t.Fatal(err)
+	}
+	if err := migrationDB.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if version.Dirty {
 		t.Fatalf("migration is dirty: %+v", version)
 	}
+
+	database, err := db.Open(cfg.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
 
 	var projects, applications, environments, gateways int
 	if err := database.QueryRow("SELECT COUNT(*) FROM project WHERE id = ?", identityProjectId).Scan(&projects); err != nil {

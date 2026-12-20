@@ -104,3 +104,31 @@ func TestFernetDecryptStringWithTtlRejectsTamperedToken(t *testing.T) {
 		t.Fatal("expected tampered token error")
 	}
 }
+
+func TestIsFernetToken(t *testing.T) {
+	encrypted, err := EncryptString(testFernetKey, "cf-token-value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !IsFernetToken(encrypted) {
+		t.Fatalf("expected encrypted Fernet token to be detected: %q", encrypted)
+	}
+	unpadded := strings.TrimRight(encrypted, "=")
+	if !IsFernetToken(unpadded) {
+		t.Fatalf("expected unpadded Fernet token to be detected: %q", unpadded)
+	}
+	if !IsFernetToken("gAAAAABqL5rGh6HKnarq88jxOU1OrtgAbPNhO1Nou6se8sBpEEZaLthcXas2P22i5XrIu6ZCRc77o2nhb2gldVGrwaMrqCeFlcKK28VHhNx2m2B1bPZRimo=") {
+		t.Fatal("expected standard fixture to be detected")
+	}
+	for _, raw := range []string{
+		"",
+		"cf-plain-api-token",
+		"-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----",
+		"not-base64!!!",
+		"AQID",
+	} {
+		if IsFernetToken(raw) {
+			t.Fatalf("expected %q not to be detected as Fernet token", raw)
+		}
+	}
+}

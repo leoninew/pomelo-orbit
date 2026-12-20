@@ -28,17 +28,20 @@ type Querier interface {
 	InsertServiceEnv(ctx context.Context, arg InsertServiceEnvParams) error
 	ListServicesByApplication(ctx context.Context, arg ListServicesByApplicationParams) ([]Service, error)
 	ListServicesByProject(ctx context.Context, arg ListServicesByProjectParams) ([]ListServicesByProjectRow, error)
+	ListServicesByProjectAndKindAndStatus(ctx context.Context, arg ListServicesByProjectAndKindAndStatusParams) ([]ListServicesByProjectAndKindAndStatusRow, error)
 	ListServicesByVersion(ctx context.Context, arg ListServicesByVersionParams) ([]Service, error)
 	ReconcileServiceAfterCancellation(ctx context.Context, arg ReconcileServiceAfterCancellationParams) (int64, error)
 	ServiceById(ctx context.Context, arg ServiceByIdParams) (Service, error)
 	ServiceByProjectAndCode(ctx context.Context, arg ServiceByProjectAndCodeParams) (Service, error)
 	ServiceComponentById(ctx context.Context, arg ServiceComponentByIdParams) (ServiceComponent, error)
-	ServiceComponentEndpointsByComponent(ctx context.Context, arg ServiceComponentEndpointsByComponentParams) ([]ServiceComponentEndpoint, error)
-	ServiceComponentEnvByComponent(ctx context.Context, arg ServiceComponentEnvByComponentParams) ([]ServiceComponentEnv, error)
-	ServiceComponentMountsByComponent(ctx context.Context, arg ServiceComponentMountsByComponentParams) ([]ServiceComponentMountsByComponentRow, error)
-	ServiceComponentResourceByComponent(ctx context.Context, arg ServiceComponentResourceByComponentParams) (ServiceComponentResource, error)
+	ServiceComponentEndpointsByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentEndpoint, error)
+	ServiceComponentEnvByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentEnv, error)
+	ServiceComponentMountsByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentMountsByComponentsRow, error)
+	ServiceComponentResourcesByComponents(ctx context.Context, serviceComponentIds []string) ([]ServiceComponentResource, error)
 	ServiceComponentsByService(ctx context.Context, arg ServiceComponentsByServiceParams) ([]ServiceComponent, error)
+	ServiceComponentsByServices(ctx context.Context, arg ServiceComponentsByServicesParams) ([]ServiceComponent, error)
 	ServiceEnvByService(ctx context.Context, arg ServiceEnvByServiceParams) ([]ServiceEnv, error)
+	ServiceEnvByServices(ctx context.Context, arg ServiceEnvByServicesParams) ([]ServiceEnv, error)
 	ServiceListItemById(ctx context.Context, arg ServiceListItemByIdParams) (ServiceListItemByIdRow, error)
 	SetServiceCurrentDeployment(ctx context.Context, arg SetServiceCurrentDeploymentParams) (int64, error)
 	TouchService(ctx context.Context, arg TouchServiceParams) error
@@ -47,7 +50,6 @@ type Querier interface {
 	UpdateServiceDeploymentDirectory(ctx context.Context, arg UpdateServiceDeploymentDirectoryParams) error
 	UpdateServiceDeploymentResult(ctx context.Context, arg UpdateServiceDeploymentResultParams) (int64, error)
 	UpdateServiceObservedStatus(ctx context.Context, arg UpdateServiceObservedStatusParams) (int64, error)
-	UpdateServiceStatus(ctx context.Context, arg UpdateServiceStatusParams) error
 }
 
 var _ Querier = (*Queries)(nil)

@@ -40,9 +40,10 @@ type GatewayUpdateInput struct {
 // Gateway. It owns its Application, Versions, runtime Service, Config,
 // profile bindings, and Environment binding.
 type GatewayDefinition struct {
-	Application    applicationdto.ApplicationDefinition
-	Config         model.GatewayConfig
-	RuntimeService servicedto.ServiceDefinition
+	Application          applicationdto.ApplicationDefinition
+	Config               model.GatewayConfig
+	EncryptedDNSApiToken string `json:"encrypted_dns_api_token,omitempty"`
+	RuntimeService       servicedto.ServiceDefinition
 }
 
 // GatewayExposureItem is an active local or public application exposure.

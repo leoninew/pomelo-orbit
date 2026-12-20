@@ -42,7 +42,8 @@ func TestHostIdentityPolicyLifecycleAcrossSaveEntrypoints(t *testing.T) {
 					}
 					prober := &probeEnvironmentProber{}
 					service := New(store, initializationProjectReader{}, credentials, testCredentialSecret, prober, nil).
-						WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
+						WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId}).
+						WithTransactionRunner(accessTestTxRunner{})
 					sshInput := &environmentdto.SSHAccessInput{
 						Host: beforeAccess.SSH.Host, Port: beforeAccess.SSH.Port,
 						Username: beforeAccess.SSH.Username, HostIdentityPolicy: scenario.incoming,

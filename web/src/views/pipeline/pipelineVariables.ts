@@ -16,9 +16,9 @@ export interface PipelineDockerArtifact {
 }
 
 export const pipelineVersionForkStrategyOptions = [
-  { value: 'latest', label: '最新版本' },
-  { value: 'fixed', label: '固定版本' },
-];
+  { value: 'latest', labelKey: 'pipeline.versionStrategy.latest' },
+  { value: 'fixed', labelKey: 'pipeline.versionStrategy.fixed' },
+] as const;
 
 export function dockerArtifactsFromPipeline(
   pipeline: PipelineResp | undefined
@@ -51,11 +51,11 @@ export function validateStageSortOrder(value: string | number): {
 } {
   const raw = typeof value === 'number' ? String(value) : value.trim();
   if (!raw) {
-    return { valid: false, error: '请输入排序值' };
+    return { valid: false, error: 'pipeline.validation.sortOrderRequired' };
   }
   const parsed = Number(raw);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    return { valid: false, error: '排序必须为大于等于 0 的整数' };
+    return { valid: false, error: 'pipeline.validation.sortOrderInvalid' };
   }
   return { valid: true, value: parsed, error: '' };
 }
@@ -112,32 +112,36 @@ export function pipelineVariableRequestsWith(
   return nextVariable ? [...next, nextVariable] : next;
 }
 
-export function formatOriginalVariableHint(variable: VariableResp): string {
+export function formatOriginalVariableHint(
+  variable: VariableResp,
+  t: (key: string, params?: Record<string, unknown>) => string = (key) => key
+): string {
   const { original } = variableOverrideState(variable);
+  const secretSet = t('variableDeclaration.secretSet');
   if (original) {
-    const text = formatVariableValue(original.configuration, '已设置');
+    const text = formatVariableValue(original.configuration, secretSet);
     if (!text) {
       return '';
     }
-    const label =
+    const labelKey =
       original.source === 'template'
-        ? '原模板值'
+        ? 'variableDeclaration.originalTemplate'
         : original.source === 'global'
-          ? '原全局值'
-          : '原默认值';
-    return `${label}：${text}`;
+          ? 'variableDeclaration.originalGlobal'
+          : 'variableDeclaration.originalDefault';
+    return t('pipeline.variableDialog.originalHint', { label: t(labelKey), value: text });
   }
   if (variable.scope === 'stage' && !variable.stage_override) {
     const base = activeVariableConfiguration(variable);
-    const text = formatVariableValue(base, '已设置');
+    const text = formatVariableValue(base, secretSet);
     if (!text) {
       return '';
     }
-    const label =
+    const labelKey =
       variable.global_configuration && base === variable.global_configuration
-        ? '原全局值'
-        : '原默认值';
-    return `${label}：${text}`;
+        ? 'variableDeclaration.originalGlobal'
+        : 'variableDeclaration.originalDefault';
+    return t('pipeline.variableDialog.originalHint', { label: t(labelKey), value: text });
   }
   return '';
 }

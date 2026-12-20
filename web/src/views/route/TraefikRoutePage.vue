@@ -1,11 +1,11 @@
 <template>
   <RouteProjectReadinessGate
     :project-id="projectStore.activeProjectId"
-    return-to="/route/traefik"
+    :return-to="currentRoute.fullPath"
     @ready="fetchRoutes"
   >
     <div class="space-y-6">
-      <ToolbarRoot class="app-toolbar-simple" :aria-label="t('traefikRoute.toolbar')">
+      <AppToolbar class="app-toolbar-simple" :aria-label="t('traefikRoute.toolbar')">
         <SearchControl
           v-model="searchText"
           :placeholder="t('traefikRoute.searchPlaceholder')"
@@ -13,7 +13,7 @@
           class="shrink-0"
           @search="handleSearch"
         />
-      </ToolbarRoot>
+      </AppToolbar>
 
       <div v-if="status === 'loading'" class="app-list-surface">
         <AppLoadingState />
@@ -116,6 +116,7 @@
   import { ExternalLink } from '@lucide/vue';
   import { computed, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import { useRoute } from 'vue-router';
   import { traefikRouteApi } from '@/api/route/traefik';
   import RouteProjectReadinessGate from '@/components/route/RouteProjectReadinessGate.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -123,14 +124,15 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import { useStatusAsync } from '@/composables/useStatusAsync';
+  import { useAbortableRequest } from '@/composables/useAbortableRequest';
   import type { TraefikRouterResp } from '@/gen/proto/orbit/v1/route/traefik';
   import { useProjectStore } from '@/stores/project';
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
 
   const { t } = useI18n();
+  const currentRoute = useRoute();
   const projectStore = useProjectStore();
-  const { status, error, execute } = useStatusAsync();
+  const { status, error, execute } = useAbortableRequest();
   const routes = ref<TraefikRouterResp[]>([]);
   const searchText = ref('');
   const appliedSearch = ref('');
@@ -162,7 +164,7 @@
         }
       });
     } catch {
-      // The page renders the error state from useStatusAsync.
+      // The page renders the error state from useAbortableRequest.
     }
   }
 

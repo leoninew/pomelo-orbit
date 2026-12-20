@@ -9,9 +9,9 @@ export interface ArtifactFilterState {
   search: string;
 }
 
-export const ARTIFACT_STORAGE_TYPE_OPTIONS: { value: ArtifactStorageType; label: string }[] = [
-  { value: 'registry', label: '远程仓库' },
-  { value: 'local', label: '本地镜像' },
+export const ARTIFACT_STORAGE_TYPE_OPTIONS: { value: ArtifactStorageType; labelKey: string }[] = [
+  { value: 'registry', labelKey: 'artifact.storageTypes.registry' },
+  { value: 'local', labelKey: 'artifact.storageTypes.local' },
 ];
 
 export function createDefaultArtifactFilter(): ArtifactFilterState {

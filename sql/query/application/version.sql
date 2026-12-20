@@ -124,6 +124,18 @@ WHERE version_id = sqlc.arg(version_id)
   )
 ORDER BY name;
 
+-- name: VersionComponentsByVersions :many
+SELECT version_component.*
+FROM version_component
+WHERE version_component.version_id IN (sqlc.slice('version_ids'))
+  AND EXISTS (
+    SELECT 1 FROM version
+    JOIN application ON application.id = version.application_id
+    WHERE version.id = version_component.version_id
+      AND application.project_id = sqlc.arg(project_id)
+  )
+ORDER BY version_component.version_id, version_component.name;
+
 -- name: VersionComponentById :one
 SELECT version_component.*
 FROM version_component
@@ -193,11 +205,11 @@ WHERE version_component.id = sqlc.arg(id)
 INSERT INTO version_component_env (component_id, env_key, value, position)
 VALUES (?, ?, ?, ?);
 
--- name: VersionComponentEnvByComponent :many
+-- name: VersionComponentEnvByComponents :many
 SELECT component_id, env_key, value, position
 FROM version_component_env
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentEnv :exec
 DELETE FROM version_component_env
@@ -208,11 +220,11 @@ INSERT INTO version_component_endpoint (
   component_id, protocol, container_port, mode, bind_address, listen_port, entrypoint, path_prefix, position
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: VersionComponentEndpointsByComponent :many
+-- name: VersionComponentEndpointsByComponents :many
 SELECT component_id, protocol, container_port, mode, bind_address, listen_port, entrypoint, path_prefix, position
 FROM version_component_endpoint
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentEndpoints :exec
 DELETE FROM version_component_endpoint
@@ -223,11 +235,11 @@ INSERT INTO version_component_mount (
   component_id, source_type, source, target, read_only, source_is_host_path, shared, content, mode, ignore_if_exists, position
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: VersionComponentMountsByComponent :many
+-- name: VersionComponentMountsByComponents :many
 SELECT component_id, source_type, source, target, read_only, source_is_host_path, shared, content, mode, ignore_if_exists, position
 FROM version_component_mount
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentMounts :exec
 DELETE FROM version_component_mount
@@ -237,11 +249,11 @@ WHERE component_id = ?;
 INSERT INTO version_component_dependency (component_id, depends_on_name, `condition`, position)
 VALUES (?, ?, ?, ?);
 
--- name: VersionComponentDependenciesByComponent :many
+-- name: VersionComponentDependenciesByComponents :many
 SELECT component_id, depends_on_name, `condition`, position
 FROM version_component_dependency
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentDependencies :exec
 DELETE FROM version_component_dependency
@@ -252,10 +264,10 @@ INSERT INTO version_component_healthcheck (
   component_id, test_mode, test, `interval`, timeout, retries, start_period, start_interval, disabled
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: VersionComponentHealthcheckByComponent :one
+-- name: VersionComponentHealthchecksByComponents :many
 SELECT component_id, test_mode, test, `interval`, timeout, retries, start_period, start_interval, disabled
 FROM version_component_healthcheck
-WHERE component_id = ?;
+WHERE component_id IN (sqlc.slice('component_ids'));
 
 -- name: DeleteVersionComponentHealthcheck :exec
 DELETE FROM version_component_healthcheck
@@ -266,10 +278,10 @@ INSERT INTO version_component_resource (
   component_id, limit_cpus, limit_memory, reservation_cpus, reservation_memory
 ) VALUES (?, ?, ?, ?, ?);
 
--- name: VersionComponentResourceByComponent :one
+-- name: VersionComponentResourcesByComponents :many
 SELECT component_id, limit_cpus, limit_memory, reservation_cpus, reservation_memory
 FROM version_component_resource
-WHERE component_id = ?;
+WHERE component_id IN (sqlc.slice('component_ids'));
 
 -- name: DeleteVersionComponentResource :exec
 DELETE FROM version_component_resource
@@ -279,11 +291,11 @@ WHERE component_id = ?;
 INSERT INTO version_component_tmpfs (component_id, target, size_bytes, mode, position)
 VALUES (?, ?, ?, ?, ?);
 
--- name: VersionComponentTmpfsByComponent :many
+-- name: VersionComponentTmpfsByComponents :many
 SELECT component_id, target, size_bytes, mode, position
 FROM version_component_tmpfs
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentTmpfs :exec
 DELETE FROM version_component_tmpfs
@@ -293,11 +305,11 @@ WHERE component_id = ?;
 INSERT INTO version_component_ulimit (component_id, name, soft, hard, position)
 VALUES (?, ?, ?, ?, ?);
 
--- name: VersionComponentUlimitsByComponent :many
+-- name: VersionComponentUlimitsByComponents :many
 SELECT component_id, name, soft, hard, position
 FROM version_component_ulimit
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentUlimits :exec
 DELETE FROM version_component_ulimit
@@ -307,11 +319,11 @@ WHERE component_id = ?;
 INSERT INTO version_component_device (component_id, driver, device_count, capabilities_json, position)
 VALUES (?, ?, ?, ?, ?);
 
--- name: VersionComponentDevicesByComponent :many
+-- name: VersionComponentDevicesByComponents :many
 SELECT component_id, driver, device_count, capabilities_json, position
 FROM version_component_device
-WHERE component_id = ?
-ORDER BY position;
+WHERE component_id IN (sqlc.slice('component_ids'))
+ORDER BY component_id, position;
 
 -- name: DeleteVersionComponentDevices :exec
 DELETE FROM version_component_device

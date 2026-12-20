@@ -3,14 +3,9 @@ package artifactregistryrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"time"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 
 	artifactregistrysqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/artifact_registry"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
@@ -48,7 +43,7 @@ func (r Repository) ListArtifactRegistries(ctx context.Context, page, perPage in
 	if err != nil {
 		return repository.Page[model.ArtifactRegistry]{}, fmt.Errorf("count artifact registries: %w", sqlcommon.TranslateError(err))
 	}
-	offset, inRange := boundedPageOffset(page, perPage, total)
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
 	if !inRange {
 		return repository.Page[model.ArtifactRegistry]{Items: []model.ArtifactRegistry{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
@@ -97,26 +92,26 @@ func (r Repository) ArtifactRegistryCredentialExists(ctx context.Context, id str
 
 func (r Repository) CreateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error {
 	now := time.Now().UTC()
-	createdAt := normalizeUTC(item.CreatedAt, now)
-	updatedAt := normalizeUTC(item.UpdatedAt, now)
+	createdAt := dbmodel.NormalizeUTC(item.CreatedAt, now)
+	updatedAt := dbmodel.NormalizeUTC(item.UpdatedAt, now)
 	err := r.q(ctx).CreateArtifactRegistry(ctx, artifactregistrysqlc.CreateArtifactRegistryParams{
 		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
 		CreatedAt: createdAt, UpdatedAt: updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create artifact registry %s: %w", item.Id, translateWriteError(err))
+		return fmt.Errorf("create artifact registry %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
 
 func (r Repository) UpdateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error {
-	updatedAt := normalizeUTC(item.UpdatedAt, time.Now().UTC())
+	updatedAt := dbmodel.NormalizeUTC(item.UpdatedAt, time.Now().UTC())
 	affected, err := r.q(ctx).UpdateArtifactRegistry(ctx, artifactregistrysqlc.UpdateArtifactRegistryParams{
 		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
 		UpdatedAt: updatedAt,
 	})
 	if err != nil {
-		return fmt.Errorf("update artifact registry %s: %w", item.Id, translateWriteError(err))
+		return fmt.Errorf("update artifact registry %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
 	}
 	if affected == 0 {
 		return fmt.Errorf("update artifact registry %s: %w", item.Id, repository.ErrNotFound)
@@ -126,11 +121,8 @@ func (r Repository) UpdateArtifactRegistry(ctx context.Context, item model.Artif
 
 func (r Repository) DeleteArtifactRegistry(ctx context.Context, id string) error {
 	affected, err := r.q(ctx).DeleteArtifactRegistry(ctx, id)
-	if sqlcommon.IsForeignKeyViolation(err) {
-		return fmt.Errorf("delete artifact registry %s: %w", id, errors.Join(repository.ErrReferenced, err))
-	}
 	if err != nil {
-		return fmt.Errorf("delete artifact registry %s: %w", id, sqlcommon.TranslateError(err))
+		return fmt.Errorf("delete artifact registry %s: %w", id, sqlcommon.TranslateDeleteError(err))
 	}
 	if affected == 0 {
 		return fmt.Errorf("delete artifact registry %s: %w", id, repository.ErrNotFound)
@@ -143,11 +135,11 @@ func (r Repository) ListRegistryArtifacts(ctx context.Context, filter repository
 	rawSearch, pattern := dbmodel.LowerSearchPattern(filter.Search)
 	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
 	projectId := strings.TrimSpace(filter.ProjectId)
-	storageType := nullableArgument(filter.StorageType)
-	registryId := nullableArgument(filter.ArtifactRegistryId)
-	repositoryId := nullableArgument(filter.RepositoryId)
-	pipelineId := nullableArgument(filter.PipelineId)
-	imageName := nullableArgument(filter.ImageName)
+	storageType := dbmodel.TrimmedNullString(filter.StorageType)
+	registryId := dbmodel.TrimmedNullString(filter.ArtifactRegistryId)
+	repositoryId := dbmodel.TrimmedNullString(filter.RepositoryId)
+	pipelineId := dbmodel.TrimmedNullString(filter.PipelineId)
+	imageName := dbmodel.TrimmedNullString(filter.ImageName)
 	queries := r.q(ctx)
 	total, err := queries.CountRegistryArtifacts(ctx, artifactregistrysqlc.CountRegistryArtifactsParams{
 		ProjectId:          projectId,
@@ -161,7 +153,7 @@ func (r Repository) ListRegistryArtifacts(ctx context.Context, filter repository
 	if err != nil {
 		return repository.Page[model.RegistryArtifact]{}, fmt.Errorf("count registry artifacts: %w", sqlcommon.TranslateError(err))
 	}
-	offset, inRange := boundedPageOffset(page, perPage, total)
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
 	if !inRange {
 		return repository.Page[model.RegistryArtifact]{Items: []model.RegistryArtifact{}, Total: int(total), Page: page, PerPage: perPage}, nil
 	}
@@ -213,7 +205,7 @@ func (r Repository) RegistryArtifact(ctx context.Context, projectId string, arti
 }
 
 func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.RegistryArtifact) error {
-	createdAt := normalizeUTC(item.CreatedAt, time.Now().UTC())
+	createdAt := dbmodel.NormalizeUTC(item.CreatedAt, time.Now().UTC())
 	err := r.q(ctx).InsertRegistryArtifact(ctx, artifactregistrysqlc.InsertRegistryArtifactParams{
 		Id:                   item.Id,
 		ProjectId:            item.ProjectId,
@@ -239,7 +231,7 @@ func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.Regis
 		CreatedAt:            createdAt,
 	})
 	if err != nil {
-		return fmt.Errorf("create registry artifact %s: %w", item.Id, translateWriteError(err))
+		return fmt.Errorf("create registry artifact %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
 }
@@ -280,36 +272,6 @@ func registryArtifactModel(row artifactregistrysqlc.RegistryArtifactByIdRow) mod
 	}
 }
 
-func boundedPageOffset(page, perPage int, total int64) (int32, bool) {
-	if total <= 0 {
-		return 0, false
-	}
-	pageIndex := int64(page - 1)
-	if pageIndex < 0 || pageIndex > math.MaxInt32/int64(perPage) {
-		return 0, false
-	}
-	offset := pageIndex * int64(perPage)
-	if offset < 0 || offset > math.MaxInt32 || offset >= total {
-		return 0, false
-	}
-	return int32(offset), true
-}
-
-func normalizeUTC(value time.Time, fallback time.Time) time.Time {
-	if value.IsZero() {
-		return fallback.UTC()
-	}
-	return value.UTC()
-}
-
-func nullableArgument(value string) sql.NullString {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: value, Valid: true}
-}
-
 func optionalStringPtr(value *string) sql.NullString {
 	if value == nil {
 		return sql.NullString{}
@@ -319,23 +281,4 @@ func optionalStringPtr(value *string) sql.NullString {
 		return sql.NullString{}
 	}
 	return sql.NullString{String: trimmed, Valid: true}
-}
-
-func isUniqueOrPrimaryKeyViolation(err error) bool {
-	if sqlcommon.IsUniqueViolation(err) {
-		return true
-	}
-	var sqliteErr *sqlite.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
-}
-
-func translateWriteError(err error) error {
-	switch {
-	case isUniqueOrPrimaryKeyViolation(err):
-		return errors.Join(repository.ErrDuplicate, err)
-	case sqlcommon.IsForeignKeyViolation(err):
-		return errors.Join(repository.ErrMissingReference, err)
-	default:
-		return sqlcommon.TranslateError(err)
-	}
 }

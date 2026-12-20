@@ -13,6 +13,5 @@ type AuthStore interface {
 	CreateMCPAccessToken(ctx context.Context, token model.MCPAccessToken) error
 	ListMCPAccessTokens(ctx context.Context, userId string) ([]model.MCPAccessToken, error)
 	MCPAccessTokenByHash(ctx context.Context, tokenHash string) (model.MCPAccessToken, error)
-	MCPAccessTokenForUser(ctx context.Context, userId string, tokenId string) (model.MCPAccessToken, error)
 	DeleteMCPAccessToken(ctx context.Context, userId string, tokenId string) error
 }

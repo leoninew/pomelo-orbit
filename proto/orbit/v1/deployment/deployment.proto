@@ -36,9 +36,3 @@ message DeploymentPaginatedResp {
   int32 per_page = 4;
   int32 pages = 5;
 }
-
-message ApplicationDeployTaskReq {}
-
-message ApplicationRestartTaskReq {}
-
-message ApplicationStopTaskReq {}

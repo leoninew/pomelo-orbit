@@ -11,6 +11,7 @@ import (
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -203,23 +204,7 @@ func (s Service) ensureProjectMembership(ctx context.Context, projectId string, 
 }
 
 func ensureProjectMembership(ctx context.Context, project repository.ProjectReader, projectId string, userId string) error {
-	if project == nil {
-		return apperror.New(apperror.KindInternal, "project store is not configured")
-	}
-	if _, err := project.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, project, projectId, userId)
 }
 
 func (s Service) deploymentLogService(ctx context.Context, projectId string, deployment model.Deployment) (model.Service, error) {

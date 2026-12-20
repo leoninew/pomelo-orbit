@@ -76,6 +76,7 @@
   import type { VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
   import { ensureProjectExecutionReady } from '@/router/projectReadiness';
+  import { projectPath } from '@/router/projectScope';
 
   const props = withDefaults(
     defineProps<{
@@ -229,7 +230,7 @@
       toast.success(t('service.toast.deployQueued'));
       resetState();
       if (result.deployment_id) {
-        await router.push(`/deployment/${result.deployment_id}`);
+        await router.push(projectPath(projectId, `/deployment/${result.deployment_id}`));
         return;
       }
       emit('deployed');

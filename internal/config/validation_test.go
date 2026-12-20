@@ -206,25 +206,30 @@ func TestValidateServerListenLoggingAndTurnstileURL(t *testing.T) {
 	})
 }
 
-func TestValidateWorkerLeaseExceedsDeploymentExecutionTimeout(t *testing.T) {
+func TestValidateWorkerHeartbeatDecoupledFromExecutionTimeout(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		leaseDuration time.Duration
-		deployTimeout time.Duration
-		wantErr       bool
+		name              string
+		leaseDuration     time.Duration
+		heartbeatInterval time.Duration
+		deployTimeout     time.Duration
+		pipelineTimeout   time.Duration
+		wantErr           string
 	}{
-		{"equal rejected", 2 * time.Hour, 2 * time.Hour, true},
-		{"less rejected", 2 * time.Hour, 3 * time.Hour, true},
-		{"greater accepted", 2*time.Hour + time.Minute, 2 * time.Hour, false},
+		{"short lease accepted with long timeouts", 30 * time.Second, 10 * time.Second, time.Hour, time.Hour, ""},
+		{"zero heartbeat rejected", 30 * time.Second, 0, time.Hour, time.Hour, "worker.heartbeat_interval must be positive"},
+		{"equal heartbeat rejected", 30 * time.Second, 30 * time.Second, time.Hour, time.Hour, "worker.heartbeat_interval must be less than worker.lease_duration"},
+		{"greater heartbeat rejected", 30 * time.Second, 40 * time.Second, time.Hour, time.Hour, "worker.heartbeat_interval must be less than worker.lease_duration"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := validTestConfig()
 			cfg.Worker.LeaseDuration = tc.leaseDuration
+			cfg.Worker.HeartbeatInterval = tc.heartbeatInterval
 			cfg.Deployment.ExecutionTimeout = tc.deployTimeout
+			cfg.PipelineRun.ExecutionTimeout = tc.pipelineTimeout
 			err := cfg.Validate()
-			if tc.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "worker.lease_duration must exceed deployment.execution_timeout") {
-					t.Fatalf("err = %v, want deployment timeout lease validation error", err)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
 				}
 				return
 			}
@@ -293,10 +298,11 @@ func validTestConfig() Config {
 		PipelineRun: PipelineRunConfig{ExecutionTimeout: time.Hour},
 		Deployment:  DeploymentConfig{ExecutionTimeout: 10 * time.Minute, CancelTimeout: 30 * time.Second},
 		Worker: WorkerConfig{
-			PollInterval:  time.Second,
-			LeaseDuration: time.Hour + 5*time.Minute,
-			MaxAttempts:   1,
-			Concurrency:   1,
+			PollInterval:      time.Second,
+			LeaseDuration:     30 * time.Second,
+			HeartbeatInterval: 10 * time.Second,
+			MaxAttempts:       1,
+			Concurrency:       1,
 		},
 		Orbit: OrbitConfig{Root: "."},
 		Jwt:   JwtConfig{SecretKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},

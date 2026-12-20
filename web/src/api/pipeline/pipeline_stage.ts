@@ -13,20 +13,45 @@ export const pipelineStageApi = {
       page?: number;
       per_page?: number;
       search?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<PipelineStagePaginatedResp> {
-    return request.get('/api/pipeline-stage', { params: { project_id: projectId, ...params } });
+    return request.get('/api/pipeline-stage', {
+      params: { project_id: projectId, ...params },
+      ...(signal ? { signal } : {}),
+    });
   },
-  get(projectId: string, id: string): Promise<PipelineStageResp> {
-    return request.get(`/api/pipeline-stage/${id}`, { params: { project_id: projectId } });
+  get(projectId: string, id: string, signal?: AbortSignal): Promise<PipelineStageResp> {
+    return request.get(`/api/pipeline-stage/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
-  create(projectId: string, data: PipelineStageCreateReq): Promise<PipelineStageResp> {
-    return request.post('/api/pipeline-stage', data, { params: { project_id: projectId } });
+  create(
+    projectId: string,
+    data: PipelineStageCreateReq,
+    signal?: AbortSignal
+  ): Promise<PipelineStageResp> {
+    return request.post('/api/pipeline-stage', data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
-  update(projectId: string, id: string, data: PipelineStageUpdateReq): Promise<PipelineStageResp> {
-    return request.put(`/api/pipeline-stage/${id}`, data, { params: { project_id: projectId } });
+  update(
+    projectId: string,
+    id: string,
+    data: PipelineStageUpdateReq,
+    signal?: AbortSignal
+  ): Promise<PipelineStageResp> {
+    return request.put(`/api/pipeline-stage/${encodeURIComponent(id)}`, data, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
-  delete(projectId: string, id: string): Promise<void> {
-    return request.delete(`/api/pipeline-stage/${id}`, { params: { project_id: projectId } });
+  delete(projectId: string, id: string, signal?: AbortSignal): Promise<void> {
+    return request.delete(`/api/pipeline-stage/${encodeURIComponent(id)}`, {
+      params: { project_id: projectId },
+      ...(signal ? { signal } : {}),
+    });
   },
 };

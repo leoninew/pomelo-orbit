@@ -276,12 +276,82 @@ func TestRepositoryCancelClearHistorySupersededAndReferencedDelete(t *testing.T)
 	if err := repo.DeleteDeployment(ctx, "project-1", "dep-other"); !errors.Is(err, repository.ErrReferenced) {
 		t.Fatalf("delete referenced deployment error = %v, want ErrReferenced", err)
 	}
+	if _, err := database.ExecContext(ctx, `
+		CREATE TRIGGER fail_deployment_delete BEFORE DELETE ON deployment
+		BEGIN SELECT RAISE(ABORT, 'forced delete failure'); END;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ClearProjectDeploymentHistory(ctx, "project-1"); err == nil {
+		t.Fatal("expected ClearProjectDeploymentHistory to fail when delete trigger aborts")
+	}
+	var rollbackRef sql.NullString
+	if err := database.QueryRowContext(ctx, `SELECT rollback_from_deployment_id FROM deployment WHERE id = 'dep-rb'`).Scan(&rollbackRef); err != nil {
+		t.Fatal(err)
+	}
+	if !rollbackRef.Valid || rollbackRef.String != "dep-other" {
+		t.Fatalf("rollback_from_deployment_id was not rolled back: %+v", rollbackRef)
+	}
+	if _, err := database.ExecContext(ctx, `DROP TRIGGER fail_deployment_delete`); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.ClearProjectDeploymentHistory(ctx, "project-1"); err != nil {
 		t.Fatalf("clear project deployment history with rollback FK: %v", err)
 	}
 	remaining, err := repo.ListDeployments(ctx, "project-1", "", "", "", nil, nil, 1, 10)
 	if err != nil || remaining.Total != 0 {
 		t.Fatalf("remaining after clear = %+v err=%v", remaining, err)
+	}
+}
+
+func TestRepositoryBatchActiveDeploymentsAndPlanHashes(t *testing.T) {
+	database := openDeploymentRepoTestDB(t)
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	emptyActive, err := repo.ActiveDeploymentServiceIds(ctx, "project-1", nil)
+	if err != nil || len(emptyActive) != 0 {
+		t.Fatalf("empty ActiveDeploymentServiceIds = %+v err=%v", emptyActive, err)
+	}
+	emptyHashes, err := repo.LatestSuccessfulDeploymentPlanHashes(ctx, "project-1", []string{""})
+	if err != nil || len(emptyHashes) != 0 {
+		t.Fatalf("empty LatestSuccessfulDeploymentPlanHashes = %+v err=%v", emptyHashes, err)
+	}
+
+	t1 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Minute)
+	hOld, hTieA, hTieB := "hash-old", "hash-tie-a", "hash-tie-b"
+	for _, dep := range []model.Deployment{
+		{Id: "dep-act", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "App1", ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRunning, StartedAt: t1},
+		{Id: "dep-s1-old", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-1"), ApplicationName: "App1", ServiceId: stringPtr("svc-1"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, EffectivePlanHash: &hOld, StartedAt: t1, FinishedAt: &t1},
+		{Id: "dep-s2-a", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-2"), ApplicationName: "App2", ServiceId: stringPtr("svc-2"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, EffectivePlanHash: &hTieA, StartedAt: t1, FinishedAt: &t2},
+		{Id: "dep-s2-b", ProjectId: stringPtr("project-1"), ApplicationId: stringPtr("app-2"), ApplicationName: "App2", ServiceId: stringPtr("svc-2"), OperationType: "deploy", TriggerType: "manual", Status: status.WorkStatusRanToCompletion, EffectivePlanHash: &hTieB, StartedAt: t1, FinishedAt: &t2},
+	} {
+		if err := repo.CreateDeployment(ctx, "project-1", dep); err != nil {
+			t.Fatal(err)
+		}
+		if dep.FinishedAt != nil {
+			if _, err := database.ExecContext(ctx, `UPDATE deployment SET finished_at = ? WHERE id = ?`, *dep.FinishedAt, dep.Id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE service SET current_deployment_id = 'dep-act' WHERE id = 'svc-1'`); err != nil {
+		t.Fatal(err)
+	}
+	active, err := repo.ActiveDeploymentServiceIds(ctx, "project-1", []string{"svc-1", "svc-1", "svc-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active["svc-1"] || active["svc-2"] {
+		t.Fatalf("unexpected active services: %+v", active)
+	}
+	hashes, err := repo.LatestSuccessfulDeploymentPlanHashes(ctx, "project-1", []string{"svc-1", "svc-2", "svc-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hashes["svc-1"] != hOld || hashes["svc-2"] != hTieB {
+		t.Fatalf("unexpected latest plan hashes (tie-break by id DESC): %+v", hashes)
 	}
 }
 

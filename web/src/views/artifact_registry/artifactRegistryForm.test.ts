@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAbortError, validateArtifactRegistryForm } from './artifactRegistryForm';
+import { validateArtifactRegistryForm } from './artifactRegistryForm';
 
 const registry = {
   name: 'Build images',
@@ -102,11 +102,5 @@ describe('validateArtifactRegistryForm', () => {
         credential_id: 'i18n:artifactRegistry.validation.credentialRequired',
       },
     });
-  });
-
-  it('detects abort errors cleanly', () => {
-    expect(isAbortError({ code: 'ERR_CANCELED' })).toBe(true);
-    expect(isAbortError(new DOMException('aborted', 'AbortError'))).toBe(true);
-    expect(isAbortError(new Error('network'))).toBe(false);
   });
 });

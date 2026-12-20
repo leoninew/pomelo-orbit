@@ -729,9 +729,10 @@ func TestApplyPipelineStageTemplateUpdateMapsMissingReferenceAndAvoidsRedundantL
 		updateAppStagesErr: repository.ErrMissingReference,
 	}
 	service := Service{
-		project:    &countingProjectStore{},
-		pipeline:   pipelineStore,
-		repository: &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+		project:     &countingProjectStore{},
+		pipeline:    pipelineStore,
+		repository:  &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+		transaction: pipelineTestTxRunner{},
 	}
 
 	_, err := service.ApplyPipelineStageTemplateUpdate(context.Background(), "user-1", projectId, pipelineId, "stage-1", pipelinedto.PipelineStageTemplateApplyUpdateInput{
@@ -744,6 +745,12 @@ func TestApplyPipelineStageTemplateUpdateMapsMissingReferenceAndAvoidsRedundantL
 	if pipelineStore.stageTemplateCalls != 1 || pipelineStore.applicationStagesCalls != 1 {
 		t.Fatalf("calls = (template:%d, stages:%d), want (1, 1)", pipelineStore.stageTemplateCalls, pipelineStore.applicationStagesCalls)
 	}
+}
+
+type pipelineTestTxRunner struct{}
+
+func (pipelineTestTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
 }
 
 func TestApplyPipelineTemplateUpdateCreatesSnapshotBeforeUpdatingPipeline(t *testing.T) {
@@ -769,9 +776,10 @@ func TestApplyPipelineTemplateUpdateCreatesSnapshotBeforeUpdatingPipeline(t *tes
 		createSnapshotErr: errors.New("snapshot write failed"),
 	}
 	service := Service{
-		project:    &countingProjectStore{},
-		pipeline:   pipelineStore,
-		repository: &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+		project:     &countingProjectStore{},
+		pipeline:    pipelineStore,
+		repository:  &stubRepoStore{repo: model.Repository{Id: repoId, Name: repoName}},
+		transaction: pipelineTestTxRunner{},
 	}
 
 	_, err := service.ApplyPipelineTemplateUpdate(context.Background(), "user-1", projectId, pipelineId, pipelinedto.PipelineTemplateApplyUpdateInput{
@@ -810,9 +818,10 @@ func TestWriteAndDeletePathsMapDuplicateAndReferencedRepositoryErrors(t *testing
 		createAppPipelineErr:   repository.ErrDuplicate,
 	}
 	service := Service{
-		project:    &countingProjectStore{},
-		pipeline:   store,
-		repository: &stubRepoStore{repo: model.Repository{Id: "repo-1", Name: "Repo"}},
+		project:     &countingProjectStore{},
+		pipeline:    store,
+		repository:  &stubRepoStore{repo: model.Repository{Id: "repo-1", Name: "Repo"}},
+		transaction: pipelineTestTxRunner{},
 	}
 
 	if _, err := service.CreatePipeline(context.Background(), "user-1", pipelinedto.PipelineCreateInput{
@@ -890,6 +899,7 @@ func TestInstantiatePipelineReusesLoadedRepositoryVersionAndStages(t *testing.T)
 		pipeline:    pipelineStore,
 		application: appStore,
 		repository:  repoStore,
+		transaction: pipelineTestTxRunner{},
 	}
 
 	strategy := model.VersionForkStrategyFixed

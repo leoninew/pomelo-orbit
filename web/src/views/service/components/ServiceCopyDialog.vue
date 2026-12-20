@@ -78,6 +78,7 @@
   import { useToast } from '@/composables/useToast';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
 
   const props = withDefaults(
     defineProps<{
@@ -249,7 +250,7 @@
       });
       resetState();
       projectStore.setActiveProject(nextTargetProjectId);
-      await router.push(`/service/${copied.id}`);
+      await router.push(projectPath(nextTargetProjectId, `/service/${copied.id}`));
       toast.success(t('service.copy.success', { project: targetProjectName, code: current.code }));
     } catch (error) {
       submitError.value = error instanceof Error ? error.message : t('service.copy.failed');

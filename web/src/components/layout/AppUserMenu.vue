@@ -1,11 +1,18 @@
 <template>
-  <DropdownMenuRoot>
-    <DropdownMenuTrigger
-      class="app-user-menu-trigger flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
-      :class="collapsed ? 'w-10 justify-center' : 'flex-1'"
-      :aria-label="t('app.userMenuAria')"
-      :title="collapsed ? authStore.user?.username : undefined"
-    >
+  <AppDropdownMenu
+    :trigger-class="[
+      'app-user-menu-trigger flex h-10 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+      collapsed ? 'w-10 justify-center' : 'flex-1',
+    ]"
+    :trigger-aria-label="t('app.userMenuAria')"
+    :trigger-title="collapsed ? authStore.user?.username : undefined"
+    content-class="min-w-52 max-w-[calc(100vw-32px)]"
+    side="top"
+    align="start"
+    :side-offset="8"
+    :collision-padding="16"
+  >
+    <template #trigger>
       <CircleUserRound class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span v-if="!collapsed" class="min-w-0 flex-1 truncate text-left">
         {{ authStore.user?.username }}
@@ -15,38 +22,21 @@
         class="size-4 shrink-0 text-muted-foreground"
         aria-hidden="true"
       />
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent
-        class="app-popover-content min-w-52 max-w-[calc(100vw-32px)] overflow-y-auto"
-        side="top"
-        align="start"
-        :side-offset="8"
-        :collision-padding="16"
-      >
-        <DropdownMenuItem
-          class="app-option-item justify-start gap-2"
-          @select="isAboutDialogOpen = true"
-        >
-          <CircleHelp class="size-4" aria-hidden="true" />
-          {{ t('app.about') }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator class="mx-2 my-1 h-px bg-border" />
-        <DropdownMenuItem class="app-option-item justify-start gap-2" @select="openPasswordDialog">
-          <KeyRound class="size-4" aria-hidden="true" />
-          {{ t('user.changePassword') }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          class="app-option-item justify-start gap-2"
-          :disabled="loggingOut"
-          @select="handleLogout"
-        >
-          <LogOut class="size-4" aria-hidden="true" />
-          {{ t('user.logout') }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    </template>
+    <AppDropdownMenuItem @select="isAboutDialogOpen = true">
+      <CircleHelp class="size-4" aria-hidden="true" />
+      {{ t('app.about') }}
+    </AppDropdownMenuItem>
+    <AppDropdownMenuSeparator />
+    <AppDropdownMenuItem @select="openPasswordDialog">
+      <KeyRound class="size-4" aria-hidden="true" />
+      {{ t('user.changePassword') }}
+    </AppDropdownMenuItem>
+    <AppDropdownMenuItem :disabled="loggingOut" @select="handleLogout">
+      <LogOut class="size-4" aria-hidden="true" />
+      {{ t('user.logout') }}
+    </AppDropdownMenuItem>
+  </AppDropdownMenu>
 
   <AppDialog
     :open="isPasswordDialogOpen"
@@ -211,30 +201,25 @@
     LogOut,
     Scale,
   } from '@lucide/vue';
-  import {
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuPortal,
-    DropdownMenuRoot,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-  } from 'reka-ui';
   import { onBeforeUnmount, reactive, ref, useId } from 'vue';
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
+  import AppDropdownMenu from '@/components/ui/AppDropdownMenu.vue';
+  import AppDropdownMenuItem from '@/components/ui/AppDropdownMenuItem.vue';
+  import AppDropdownMenuSeparator from '@/components/ui/AppDropdownMenuSeparator.vue';
   import AppInput from '@/components/ui/AppInput.vue';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
   import { useToast } from '@/composables/useToast';
   import runtimeConfig from '@/config';
+  import { isAbortError } from '@/utils/api-error';
   import {
     emptyPasswordChangeErrors,
     emptyPasswordChangeInput,
     hasPasswordChangeErrors,
-    isAbortError,
     validatePasswordChangeForm,
     type PasswordChangeField,
   } from './passwordChangeForm';

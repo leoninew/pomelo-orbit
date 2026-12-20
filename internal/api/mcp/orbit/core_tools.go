@@ -162,7 +162,7 @@ func (c *core) registerEnvironmentTools(reg toolRegistry) {
 		return writeResult("activate_environment_access", map[string]string{"project_id": projectId, "environment_id": environment.Id, "access_id": accessId}, map[string]any{"environment": environmentOutput(environment)}), nil
 	})
 
-	addExternalWriteTool(reg, "orbit_probe_project_environment", "Probe Docker Compose prerequisites for an Environment access path (defaults to the active access on the current Orbit node when access_id is omitted). SSH also verifies key authentication and host-key pinning.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_probe_project_environment", "Probe Docker Compose prerequisites for an Environment access path (defaults to the active access on the current Orbit node when access_id is omitted). SSH also verifies key authentication and host-key pinning.", func(ctx context.Context, input struct {
 		AccessId *string `json:"access_id,omitempty"`
 	}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyEnvironment(ctx)

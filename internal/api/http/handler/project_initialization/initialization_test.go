@@ -234,9 +234,13 @@ func TestInitializationHandlerEndpointsAndReadyConflict(t *testing.T) {
 	if rec := call(http.MethodPut, "/api/project-initialization/environment?project_id=proj-1", "{bad", token); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad json status=%d want 400", rec.Code)
 	}
-	// Save environment -> 200 needs_gateway
-	if rec := call(http.MethodPut, "/api/project-initialization/environment?project_id=proj-1", `{"target_type":"local","platform":"linux","workspace_root":"/srv/orbit"}`, token); rec.Code != http.StatusOK {
-		t.Fatalf("save env status=%d body=%s", rec.Code, rec.Body.String())
+	// Save environment -> 200 needs_gateway (must advertise has_default_dns_api_token without plaintext)
+	saveRec := call(http.MethodPut, "/api/project-initialization/environment?project_id=proj-1", `{"target_type":"local","platform":"linux","workspace_root":"/srv/orbit"}`, token)
+	if saveRec.Code != http.StatusOK {
+		t.Fatalf("save env status=%d body=%s", saveRec.Code, saveRec.Body.String())
+	}
+	if strings.Contains(saveRec.Body.String(), "secret-dns-token") || !strings.Contains(saveRec.Body.String(), `"has_default_dns_api_token":true`) {
+		t.Fatalf("needs_gateway response invalid secret minimization: %s", saveRec.Body.String())
 	}
 	// Probe -> 200
 	if rec := call(http.MethodPost, "/api/project-initialization/probe?project_id=proj-1", "", token); rec.Code != http.StatusOK {

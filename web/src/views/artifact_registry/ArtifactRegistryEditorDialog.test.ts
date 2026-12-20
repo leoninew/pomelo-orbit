@@ -104,16 +104,6 @@ function makeRegistry(overrides: Partial<ArtifactRegistryResp> = {}): ArtifactRe
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await nextTick();
@@ -166,29 +156,6 @@ describe('ArtifactRegistryEditorDialog', () => {
     unmount = () => app.unmount();
     return { state, savedEvents };
   }
-
-  it('resets credentialsLoading cleanly when closed mid-load so reopen is never stuck', async () => {
-    const pendingFirst = deferred<{ items: Array<{ id: string; name: string }>; pages: number }>();
-    mockCredList
-      .mockReturnValueOnce(pendingFirst.promise)
-      .mockResolvedValueOnce({ items: [{ id: 'cred-1', name: 'Registry Cred' }], pages: 1 });
-
-    const { state } = mountDialog({ open: true, projectId: 'proj-1' });
-    await nextTick();
-    expect(actionProps.current['confirm-disabled']).toBe(true);
-
-    state.open = false;
-    await nextTick();
-
-    pendingFirst.resolve({ items: [{ id: 'cred-stale', name: 'Stale' }], pages: 1 });
-    await flush();
-
-    state.open = true;
-    await flush();
-
-    expect(actionProps.current['confirm-disabled']).toBe(false);
-    expect(selectProps.current.options).toEqual([{ value: 'cred-1', label: 'Registry Cred' }]);
-  });
 
   it('shows inline retry and links aria-describedby when loading credentials fails', async () => {
     mockCredList

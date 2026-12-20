@@ -145,7 +145,7 @@ describe('ServiceStopDialog', () => {
       remove_volumes: true,
     });
     expect(toastSuccessMock).toHaveBeenCalledWith(i18n.global.t('service.toast.stopQueued'));
-    expect(routerPushMock).toHaveBeenCalledWith('/deployment/dep-stop-9');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-1/deployment/dep-stop-9');
     expect(onStopped).not.toHaveBeenCalled();
 
     dialog.open(sampleService());

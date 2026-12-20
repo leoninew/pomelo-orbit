@@ -10,7 +10,7 @@ import (
 )
 
 // PrepareSSHAccessForUser creates or reuses the managed SSH deployment key for
-// one SSH access. It performs no remote I/O and runs inside the write UoW.
+// one SSH access inside a short database transaction without remote I/O.
 func (s Service) PrepareSSHAccessForUser(ctx context.Context, userId string, projectId string, accessId string) (environmentdto.SSHCommandView, error) {
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return environmentdto.SSHCommandView{}, err
@@ -29,11 +29,19 @@ func (s Service) PrepareSSHAccessForUser(ctx context.Context, userId string, pro
 	if err := validateEnvironmentAccess(access); err != nil {
 		return environmentdto.SSHCommandView{}, err
 	}
-	return s.prepareSSHCommandView(ctx, environment, access)
+	var result environmentdto.SSHCommandView
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		var txErr error
+		result, txErr = s.prepareSSHCommandView(txCtx, environment, access)
+		return txErr
+	}); err != nil {
+		return environmentdto.SSHCommandView{}, err
+	}
+	return result, nil
 }
 
 // PrepareSSHInitialization persists the submitted SSH initialization target and
-// creates or reuses its SSH deployment key. Runs inside the HTTP write UoW.
+// creates or reuses its SSH deployment key inside a short database transaction.
 func (s Service) PrepareSSHInitialization(ctx context.Context, userId string, projectId string, input environmentdto.InitializationInput) (environmentdto.SSHCommandView, error) {
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return environmentdto.SSHCommandView{}, err
@@ -41,11 +49,18 @@ func (s Service) PrepareSSHInitialization(ctx context.Context, userId string, pr
 	if strings.TrimSpace(input.TargetType) != model.EnvironmentTargetTypeSSH || input.SSH == nil {
 		return environmentdto.SSHCommandView{}, apperror.New(apperror.KindValidation, "SSH initialization command requires a complete SSH target")
 	}
-	environment, access, err := s.upsertInitialization(ctx, projectId, input)
-	if err != nil {
+	var result environmentdto.SSHCommandView
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		environment, access, err := s.upsertInitialization(txCtx, projectId, input)
+		if err != nil {
+			return err
+		}
+		result, err = s.prepareSSHCommandView(txCtx, environment, access)
+		return err
+	}); err != nil {
 		return environmentdto.SSHCommandView{}, err
 	}
-	return s.prepareSSHCommandView(ctx, environment, access)
+	return result, nil
 }
 
 func (s Service) prepareSSHCommandView(ctx context.Context, environment model.Environment, access model.EnvironmentAccess) (environmentdto.SSHCommandView, error) {

@@ -74,7 +74,11 @@
               <td class="overflow-hidden">
                 <AppTruncatedText :text="cred.name" as-child>
                   <router-link
-                    :to="{ name: 'CredentialDetail', params: { id: cred.id } }"
+                    :to="
+                      projectId
+                        ? projectPath(projectId, `/repository-credential/${cred.id}`)
+                        : '/projects'
+                    "
                     class="app-link"
                   >
                     {{ cred.name }}
@@ -175,16 +179,17 @@
     CredentialResp,
   } from '@/gen/proto/orbit/v1/credential/credential';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import CredentialDeleteDialog from './components/CredentialDeleteDialog.vue';
   import CredentialFormDialog, {
     type CredentialFormSubmitPayload,
   } from './components/CredentialFormDialog.vue';
+  import { isAbortError } from '@/utils/api-error';
   import CredentialImportDialog from './components/CredentialImportDialog.vue';
   import {
     credentialSubtypeLabel,
     credentialTypeLabel,
     getCredentialTypeOptions,
-    isAbortError,
     parseCredentialImportJson,
     type CredentialType,
   } from './credentialForm';
@@ -399,7 +404,7 @@
       showCredentialDialog.value = false;
       credentialSubmitError.value = '';
       toast.success(t('credential.createSuccess'));
-      await router.push({ name: 'CredentialDetail', params: { id: created.id } });
+      await router.push(projectPath(currentProject, `/repository-credential/${created.id}`));
     } catch (error) {
       if (active && seq === opSeq && projectId.value === currentProject && !isAbortError(error)) {
         credentialSubmitError.value =

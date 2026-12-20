@@ -130,8 +130,8 @@ describe('PipelineStageNodeDialog', () => {
     await nextTick();
 
     expect(importStageMock).not.toHaveBeenCalled();
-    expect(target.textContent).toContain('排序必须为大于等于 0 的整数');
-    expect(target.textContent).toContain('请输入阶段名称');
+    expect(target.textContent).toContain(i18n.global.t('pipeline.validation.sortOrderInvalid'));
+    expect(target.textContent).toContain(i18n.global.t('pipeline.validation.stageNameRequired'));
     expect(nameInput.getAttribute('aria-invalid')).toBe('true');
 
     nameInput.value = 'Build';

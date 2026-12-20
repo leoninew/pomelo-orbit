@@ -1,0 +1,1 @@
+ALTER TABLE gateway_config MODIFY COLUMN dns_api_token VARCHAR(255) NOT NULL DEFAULT '';

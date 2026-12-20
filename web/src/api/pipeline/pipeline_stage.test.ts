@@ -52,5 +52,12 @@ describe('pipelineStageApi', () => {
     expect(request.delete).toHaveBeenCalledWith('/api/pipeline-stage/stage-1', {
       params: { project_id: 'proj-1' },
     });
+
+    const controller = new AbortController();
+    await pipelineStageApi.get('proj-1', 'stage/1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/pipeline-stage/stage%2F1', {
+      params: { project_id: 'proj-1' },
+      signal: controller.signal,
+    });
   });
 });

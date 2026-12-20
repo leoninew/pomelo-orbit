@@ -2094,50 +2094,6 @@ func (x *ServiceDeployResp) GetWarnings() []string {
 	return nil
 }
 
-type ServiceStopReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RemoveVolumes bool                   `protobuf:"varint,1,opt,name=remove_volumes,json=removeVolumes,proto3" json:"remove_volumes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ServiceStopReq) Reset() {
-	*x = ServiceStopReq{}
-	mi := &file_orbit_v1_service_service_proto_msgTypes[26]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ServiceStopReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ServiceStopReq) ProtoMessage() {}
-
-func (x *ServiceStopReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_service_service_proto_msgTypes[26]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ServiceStopReq.ProtoReflect.Descriptor instead.
-func (*ServiceStopReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{26}
-}
-
-func (x *ServiceStopReq) GetRemoveVolumes() bool {
-	if x != nil {
-		return x.RemoveVolumes
-	}
-	return false
-}
-
 type ServiceStatusCheckPreviewResp struct {
 	state         protoimpl.MessageState        `protogen:"open.v1"`
 	Token         string                        `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
@@ -2149,7 +2105,7 @@ type ServiceStatusCheckPreviewResp struct {
 
 func (x *ServiceStatusCheckPreviewResp) Reset() {
 	*x = ServiceStatusCheckPreviewResp{}
-	mi := &file_orbit_v1_service_service_proto_msgTypes[27]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2161,7 +2117,7 @@ func (x *ServiceStatusCheckPreviewResp) String() string {
 func (*ServiceStatusCheckPreviewResp) ProtoMessage() {}
 
 func (x *ServiceStatusCheckPreviewResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_service_service_proto_msgTypes[27]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2174,7 +2130,7 @@ func (x *ServiceStatusCheckPreviewResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatusCheckPreviewResp.ProtoReflect.Descriptor instead.
 func (*ServiceStatusCheckPreviewResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{27}
+	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ServiceStatusCheckPreviewResp) GetToken() string {
@@ -2210,7 +2166,7 @@ type ServiceStatusCheckItemResp struct {
 
 func (x *ServiceStatusCheckItemResp) Reset() {
 	*x = ServiceStatusCheckItemResp{}
-	mi := &file_orbit_v1_service_service_proto_msgTypes[28]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2222,7 +2178,7 @@ func (x *ServiceStatusCheckItemResp) String() string {
 func (*ServiceStatusCheckItemResp) ProtoMessage() {}
 
 func (x *ServiceStatusCheckItemResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_service_service_proto_msgTypes[28]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2235,7 +2191,7 @@ func (x *ServiceStatusCheckItemResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatusCheckItemResp.ProtoReflect.Descriptor instead.
 func (*ServiceStatusCheckItemResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{28}
+	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ServiceStatusCheckItemResp) GetServiceId() string {
@@ -2276,7 +2232,7 @@ type ServiceStatusCheckConfirmReq struct {
 
 func (x *ServiceStatusCheckConfirmReq) Reset() {
 	*x = ServiceStatusCheckConfirmReq{}
-	mi := &file_orbit_v1_service_service_proto_msgTypes[29]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2288,7 +2244,7 @@ func (x *ServiceStatusCheckConfirmReq) String() string {
 func (*ServiceStatusCheckConfirmReq) ProtoMessage() {}
 
 func (x *ServiceStatusCheckConfirmReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_service_service_proto_msgTypes[29]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2301,7 +2257,7 @@ func (x *ServiceStatusCheckConfirmReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatusCheckConfirmReq.ProtoReflect.Descriptor instead.
 func (*ServiceStatusCheckConfirmReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{29}
+	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ServiceStatusCheckConfirmReq) GetToken() string {
@@ -2328,7 +2284,7 @@ type ServiceStatusCheckConfirmResp struct {
 
 func (x *ServiceStatusCheckConfirmResp) Reset() {
 	*x = ServiceStatusCheckConfirmResp{}
-	mi := &file_orbit_v1_service_service_proto_msgTypes[30]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2340,7 +2296,7 @@ func (x *ServiceStatusCheckConfirmResp) String() string {
 func (*ServiceStatusCheckConfirmResp) ProtoMessage() {}
 
 func (x *ServiceStatusCheckConfirmResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_service_service_proto_msgTypes[30]
+	mi := &file_orbit_v1_service_service_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2353,7 +2309,7 @@ func (x *ServiceStatusCheckConfirmResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceStatusCheckConfirmResp.ProtoReflect.Descriptor instead.
 func (*ServiceStatusCheckConfirmResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{30}
+	return file_orbit_v1_service_service_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ServiceStatusCheckConfirmResp) GetServiceId() string {
@@ -2626,9 +2582,7 @@ const file_orbit_v1_service_service_proto_rawDesc = "" +
 	"\f_pull_policy\"T\n" +
 	"\x11ServiceDeployResp\x12#\n" +
 	"\rdeployment_id\x18\x01 \x01(\tR\fdeploymentId\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"7\n" +
-	"\x0eServiceStopReq\x12%\n" +
-	"\x0eremove_volumes\x18\x01 \x01(\bR\rremoveVolumes\"\x9a\x01\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\x9a\x01\n" +
 	"\x1dServiceStatusCheckPreviewResp\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1f\n" +
 	"\vobserved_at\x18\x02 \x01(\tR\n" +
@@ -2662,7 +2616,7 @@ func file_orbit_v1_service_service_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_service_service_proto_rawDescData
 }
 
-var file_orbit_v1_service_service_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_orbit_v1_service_service_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_orbit_v1_service_service_proto_goTypes = []any{
 	(*ServiceResp)(nil),                       // 0: orbit.v1.service.ServiceResp
 	(*ServiceListResp)(nil),                   // 1: orbit.v1.service.ServiceListResp
@@ -2690,11 +2644,10 @@ var file_orbit_v1_service_service_proto_goTypes = []any{
 	(*ServicePreviewResp)(nil),                // 23: orbit.v1.service.ServicePreviewResp
 	(*ServiceDeployReq)(nil),                  // 24: orbit.v1.service.ServiceDeployReq
 	(*ServiceDeployResp)(nil),                 // 25: orbit.v1.service.ServiceDeployResp
-	(*ServiceStopReq)(nil),                    // 26: orbit.v1.service.ServiceStopReq
-	(*ServiceStatusCheckPreviewResp)(nil),     // 27: orbit.v1.service.ServiceStatusCheckPreviewResp
-	(*ServiceStatusCheckItemResp)(nil),        // 28: orbit.v1.service.ServiceStatusCheckItemResp
-	(*ServiceStatusCheckConfirmReq)(nil),      // 29: orbit.v1.service.ServiceStatusCheckConfirmReq
-	(*ServiceStatusCheckConfirmResp)(nil),     // 30: orbit.v1.service.ServiceStatusCheckConfirmResp
+	(*ServiceStatusCheckPreviewResp)(nil),     // 26: orbit.v1.service.ServiceStatusCheckPreviewResp
+	(*ServiceStatusCheckItemResp)(nil),        // 27: orbit.v1.service.ServiceStatusCheckItemResp
+	(*ServiceStatusCheckConfirmReq)(nil),      // 28: orbit.v1.service.ServiceStatusCheckConfirmReq
+	(*ServiceStatusCheckConfirmResp)(nil),     // 29: orbit.v1.service.ServiceStatusCheckConfirmResp
 }
 var file_orbit_v1_service_service_proto_depIdxs = []int32{
 	9,  // 0: orbit.v1.service.ServiceResp.components:type_name -> orbit.v1.service.ServiceComponentResp
@@ -2719,7 +2672,7 @@ var file_orbit_v1_service_service_proto_depIdxs = []int32{
 	20, // 19: orbit.v1.service.ServiceComponentOverlayUpdateReq.resources:type_name -> orbit.v1.service.ServiceComponentResourceOverlay
 	21, // 20: orbit.v1.service.ServiceComponentOverlayUpdateReq.endpoints:type_name -> orbit.v1.service.ServiceComponentEndpointOverlay
 	17, // 21: orbit.v1.service.ServiceComponentOverlayUpdateReq.group_add:type_name -> orbit.v1.service.ServiceComponentGroupAdd
-	28, // 22: orbit.v1.service.ServiceStatusCheckPreviewResp.items:type_name -> orbit.v1.service.ServiceStatusCheckItemResp
+	27, // 22: orbit.v1.service.ServiceStatusCheckPreviewResp.items:type_name -> orbit.v1.service.ServiceStatusCheckItemResp
 	23, // [23:23] is the sub-list for method output_type
 	23, // [23:23] is the sub-list for method input_type
 	23, // [23:23] is the sub-list for extension type_name
@@ -2749,7 +2702,7 @@ func file_orbit_v1_service_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_service_service_proto_rawDesc), len(file_orbit_v1_service_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

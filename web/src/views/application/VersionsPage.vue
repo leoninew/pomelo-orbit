@@ -3,7 +3,7 @@
     <h1 class="app-detail-page-title">
       {{ t('nav.versions') }}
     </h1>
-    <ToolbarRoot class="app-toolbar-scroll" :aria-label="t('application.toolbar')">
+    <AppToolbar class="app-toolbar-scroll" :aria-label="t('application.toolbar')">
       <div class="app-toolbar-row">
         <ComboboxSelect
           :model-value="applicationId"
@@ -14,7 +14,7 @@
           @update:model-value="handleApplicationChange"
         />
       </div>
-    </ToolbarRoot>
+    </AppToolbar>
 
     <div v-if="loadingApplications" class="app-list-surface">
       <AppLoadingState />
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ToolbarRoot } from 'reka-ui';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -47,6 +47,7 @@
   import { applicationVersionsApplicationIdKey } from '@/constants/application';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
   import ApplicationDetail from './ApplicationDetail.vue';
 
@@ -94,7 +95,8 @@
   }
 
   async function syncApplicationQuery(id: string) {
-    if (!active || route.path !== '/versions') {
+    const projectId = projectStore.activeProjectId;
+    if (!active || route.name !== 'Versions' || !projectId) {
       return;
     }
     const nextQuery = id ? { application_id: id } : {};
@@ -102,7 +104,7 @@
     if (current === id) {
       return;
     }
-    await router.replace({ path: '/versions', query: nextQuery });
+    await router.replace({ path: projectPath(projectId, '/versions'), query: nextQuery });
   }
 
   async function loadApplications() {

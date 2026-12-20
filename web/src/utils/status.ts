@@ -48,28 +48,6 @@ export function versionStatusTone(status: string): BadgeTone {
 }
 
 /**
- * docker compose 容器 State -> Badge 色调
- *
- * 常见值: running | exited | dead | paused | created | restarting | removing
- */
-export function containerStateTone(state: string | undefined | null): BadgeTone {
-  const value = (state || '').toLowerCase();
-  if (value === 'running' || value === 'up') {
-    return 'success';
-  }
-  if (value === 'exited' || value === 'dead' || value === 'removing') {
-    return 'error';
-  }
-  if (value === 'restarting' || value === 'created') {
-    return 'info';
-  }
-  if (value === 'paused' || value === 'stopped') {
-    return 'warning';
-  }
-  return 'default';
-}
-
-/**
  * 任务状态 -> Badge 色调
  *
  * 后端枚举: TaskStatus

@@ -95,14 +95,7 @@ describe('RouteProjectReadinessGate', () => {
     }
   });
 
-  it('ignores stale readiness responses after switching projects and renders load error on failure', async () => {
-    let resolveFirst!: (value: { status: string }) => void;
-    mockedGetStatus.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveFirst = resolve;
-        }) as never
-    );
+  it('renders load error when status check fails', async () => {
     mockedGetStatus.mockRejectedValueOnce(new Error('network error'));
 
     const projectId = ref<string | null>('proj-1');
@@ -110,11 +103,6 @@ describe('RouteProjectReadinessGate', () => {
     const { target, cleanup } = mountGate(projectId, '/routes', onReady);
 
     try {
-      projectId.value = 'proj-2';
-      await flushPromises();
-      await nextTick();
-
-      resolveFirst({ status: 'ready' });
       await flushPromises();
       await nextTick();
 

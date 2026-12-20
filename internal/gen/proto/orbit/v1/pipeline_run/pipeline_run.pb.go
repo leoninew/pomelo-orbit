@@ -610,42 +610,6 @@ func (x *PipelineRunPaginatedResp) GetPages() int32 {
 	return 0
 }
 
-type PipelineRunExecuteTaskReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PipelineRunExecuteTaskReq) Reset() {
-	*x = PipelineRunExecuteTaskReq{}
-	mi := &file_orbit_v1_pipeline_run_pipeline_run_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PipelineRunExecuteTaskReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PipelineRunExecuteTaskReq) ProtoMessage() {}
-
-func (x *PipelineRunExecuteTaskReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_pipeline_run_pipeline_run_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PipelineRunExecuteTaskReq.ProtoReflect.Descriptor instead.
-func (*PipelineRunExecuteTaskReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_pipeline_run_pipeline_run_proto_rawDescGZIP(), []int{7}
-}
-
 var File_orbit_v1_pipeline_run_pipeline_run_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_pipeline_run_pipeline_run_proto_rawDesc = "" +
@@ -718,8 +682,7 @@ const file_orbit_v1_pipeline_run_pipeline_run_proto_rawDesc = "" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x19\n" +
 	"\bper_page\x18\x04 \x01(\x05R\aperPage\x12\x14\n" +
-	"\x05pages\x18\x05 \x01(\x05R\x05pages\"\x1b\n" +
-	"\x19PipelineRunExecuteTaskReqB\xea\x01\n" +
+	"\x05pages\x18\x05 \x01(\x05R\x05pagesB\xea\x01\n" +
 	"\x19com.orbit.v1.pipeline_runB\x10PipelineRunProtoP\x01ZIgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/pipeline_run\xa2\x02\x03OVP\xaa\x02\x14Orbit.V1.PipelineRun\xca\x02\x14Orbit\\V1\\PipelineRun\xe2\x02 Orbit\\V1\\PipelineRun\\GPBMetadata\xea\x02\x16Orbit::V1::PipelineRunb\x06proto3"
 
 var (
@@ -734,7 +697,7 @@ func file_orbit_v1_pipeline_run_pipeline_run_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_pipeline_run_pipeline_run_proto_rawDescData
 }
 
-var file_orbit_v1_pipeline_run_pipeline_run_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_orbit_v1_pipeline_run_pipeline_run_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_orbit_v1_pipeline_run_pipeline_run_proto_goTypes = []any{
 	(*PipelineRunTriggerReq)(nil),         // 0: orbit.v1.pipeline_run.PipelineRunTriggerReq
 	(*PipelineRunRetryReq)(nil),           // 1: orbit.v1.pipeline_run.PipelineRunRetryReq
@@ -743,13 +706,12 @@ var file_orbit_v1_pipeline_run_pipeline_run_proto_goTypes = []any{
 	(*RunArchiveTargetResp)(nil),          // 4: orbit.v1.pipeline_run.RunArchiveTargetResp
 	(*PipelineRunResp)(nil),               // 5: orbit.v1.pipeline_run.PipelineRunResp
 	(*PipelineRunPaginatedResp)(nil),      // 6: orbit.v1.pipeline_run.PipelineRunPaginatedResp
-	(*PipelineRunExecuteTaskReq)(nil),     // 7: orbit.v1.pipeline_run.PipelineRunExecuteTaskReq
-	(*common.VariableResp)(nil),           // 8: orbit.v1.common.VariableResp
-	(*PipelineStageRunResp)(nil),          // 9: orbit.v1.pipeline_run.PipelineStageRunResp
+	(*common.VariableResp)(nil),           // 7: orbit.v1.common.VariableResp
+	(*PipelineStageRunResp)(nil),          // 8: orbit.v1.pipeline_run.PipelineStageRunResp
 }
 var file_orbit_v1_pipeline_run_pipeline_run_proto_depIdxs = []int32{
-	8, // 0: orbit.v1.pipeline_run.PipelineRunResp.variables:type_name -> orbit.v1.common.VariableResp
-	9, // 1: orbit.v1.pipeline_run.PipelineRunResp.pipeline_stage_runs:type_name -> orbit.v1.pipeline_run.PipelineStageRunResp
+	7, // 0: orbit.v1.pipeline_run.PipelineRunResp.variables:type_name -> orbit.v1.common.VariableResp
+	8, // 1: orbit.v1.pipeline_run.PipelineRunResp.pipeline_stage_runs:type_name -> orbit.v1.pipeline_run.PipelineStageRunResp
 	3, // 2: orbit.v1.pipeline_run.PipelineRunResp.version_binding:type_name -> orbit.v1.pipeline_run.PipelineRunVersionBindingResp
 	4, // 3: orbit.v1.pipeline_run.PipelineRunResp.archive_targets:type_name -> orbit.v1.pipeline_run.RunArchiveTargetResp
 	5, // 4: orbit.v1.pipeline_run.PipelineRunPaginatedResp.items:type_name -> orbit.v1.pipeline_run.PipelineRunResp
@@ -774,7 +736,7 @@ func file_orbit_v1_pipeline_run_pipeline_run_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_pipeline_run_pipeline_run_proto_rawDesc), len(file_orbit_v1_pipeline_run_pipeline_run_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

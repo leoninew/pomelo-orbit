@@ -153,13 +153,14 @@
           </div>
           <div v-if="usesDNSProfile(gateway.acme_profile)">
             <dt>{{ t('gateway.fields.dnsApiToken') }}</dt>
-            <dd class="flex-1">
-              <SensitiveValue
-                :value="gateway.dns_api_token"
-                :label="t('gateway.fields.dnsApiToken')"
-                :show-label="t('common.showValue')"
-                :hide-label="t('common.hideValue')"
-              />
+            <dd>
+              <AppBadge :tone="gateway.has_dns_api_token ? 'success' : 'default'" variant="pill">
+                {{
+                  gateway.has_dns_api_token
+                    ? t('gateway.dnsApiTokenStatus.configured')
+                    : t('gateway.dnsApiTokenStatus.notConfigured')
+                }}
+              </AppBadge>
             </dd>
           </div>
         </dl>
@@ -217,13 +218,13 @@
   import AppLoadingState from '@/components/ui/AppLoadingState.vue';
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
-  import SensitiveValue from '@/components/ui/SensitiveValue.vue';
   import { provideLogStreamCache } from '@/composables/useLogStream';
-  import type { AsyncStatus } from '@/composables/useStatusAsync';
+  import type { AsyncStatus } from '@/composables/useAbortableRequest';
   import { useToast } from '@/composables/useToast';
   import { MANAGED_GATEWAY_COMPONENT_NAME } from '@/constants/gateway';
   import type { GatewayResp } from '@/gen/proto/orbit/v1/gateway/gateway';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
 
   const toast = useToast();
@@ -287,10 +288,10 @@
   }
 
   function goWorkload() {
-    if (!gateway.value) {
+    if (!gateway.value || !projectStore.activeProjectId) {
       return;
     }
-    void router.push(`/application/${gateway.value.id}`);
+    void router.push(projectPath(projectStore.activeProjectId, `/application/${gateway.value.id}`));
   }
 
   async function loadGateway() {

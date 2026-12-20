@@ -15,6 +15,7 @@ type Querier interface {
 	ClearProjectPipelineRunOutputSourceReferences(ctx context.Context, projectID sql.NullString) error
 	CountProjectApplications(ctx context.Context, projectID sql.NullString) (int64, error)
 	CountProjectServices(ctx context.Context, projectID string) (int64, error)
+	CountSoleMemberProjectsByUser(ctx context.Context, userID string) (int64, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) error
 	DeleteProject(ctx context.Context, id string) error
 	DeleteProjectDeployments(ctx context.Context, projectID sql.NullString) error

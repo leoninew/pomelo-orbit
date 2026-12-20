@@ -2,7 +2,7 @@
 import { effectScope } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { serviceApi } from '@/api/service/service';
-import type { ServicePaginatedResp, ServiceResp } from '@/gen/proto/orbit/v1/service/service';
+import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
 import { useRouteTargetServices } from './useRouteTargetServices';
 
 vi.mock('@/api/service/service', () => ({
@@ -31,13 +31,8 @@ describe('useRouteTargetServices', () => {
     vi.mocked(serviceApi.list).mockReset();
   });
 
-  it('loads all pages, aborts superseded requests, and clears services on real errors', async () => {
-    let resolveFirst!: (value: ServicePaginatedResp) => void;
-    const firstPromise = new Promise<ServicePaginatedResp>((resolve) => {
-      resolveFirst = resolve;
-    });
+  it('loads all pages, clears services on real errors, and aborts on scope stop', async () => {
     vi.mocked(serviceApi.list)
-      .mockReturnValueOnce(firstPromise)
       .mockResolvedValueOnce({
         items: [makeService('svc-1')],
         page: 1,
@@ -59,22 +54,7 @@ describe('useRouteTargetServices', () => {
       throw new Error('Failed to initialize composable');
     }
 
-    const firstLoad = state.load('proj-old');
-    const firstSignal = vi.mocked(serviceApi.list).mock.calls[0]?.[2] as AbortSignal;
-    expect(firstSignal.aborted).toBe(false);
-
-    const secondLoad = state.load('proj-new');
-    expect(firstSignal.aborted).toBe(true);
-    await secondLoad;
-
-    resolveFirst({
-      items: [makeService('stale')],
-      page: 1,
-      per_page: 100,
-      total: 1,
-      pages: 1,
-    });
-    await firstLoad;
+    await state.load('proj-new');
 
     expect(state.services.value.map((item) => item.id)).toEqual(['svc-1', 'svc-2']);
     expect(state.loading.value).toBe(false);

@@ -7,8 +7,9 @@ import (
 	"regexp"
 	"strings"
 
-	deploymentsvc "github.com/leoninew/pomelo-orbit/internal/application/deployment/usecase"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
+	serviceport "github.com/leoninew/pomelo-orbit/internal/application/service/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
@@ -20,6 +21,7 @@ type applicationReader interface {
 	Application(ctx context.Context, projectId string, id string) (model.Application, error)
 	Version(ctx context.Context, projectId string, id string) (model.Version, error)
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
+	VersionComponentsByVersions(ctx context.Context, projectId string, versionIds []string) (map[string][]model.VersionComponent, error)
 }
 
 type Service struct {
@@ -27,12 +29,25 @@ type Service struct {
 	application applicationReader
 	service     repository.ServiceStore
 	deployment  repository.DeploymentStore
+	transaction serviceport.TransactionRunner
 }
 
 var serviceEnvironmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func New(project repository.ProjectReader, application applicationReader, service repository.ServiceStore, deployment repository.DeploymentStore) Service {
 	return Service{project: project, application: application, service: service, deployment: deployment}
+}
+
+func (s Service) WithTransactionRunner(runner serviceport.TransactionRunner) Service {
+	s.transaction = runner
+	return s
+}
+
+func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	if s.transaction == nil {
+		return apperror.New(apperror.KindInternal, "service transaction runner is not configured")
+	}
+	return s.transaction.RunInTransaction(ctx, fn)
 }
 
 func (s Service) DeleteService(ctx context.Context, userId, projectId, serviceId string) error {
@@ -44,6 +59,9 @@ func (s Service) DeleteService(ctx context.Context, userId, projectId, serviceId
 		return apperror.New(apperror.KindValidation, "Only stopped or faulted services can be deleted")
 	}
 	if err := s.service.DeleteService(ctx, projectId, item.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete service because it is still referenced by other resources", err)
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete service", err)
 	}
 	return nil
@@ -61,13 +79,9 @@ func (s Service) ListServices(ctx context.Context, userId string, input serviced
 	if err != nil {
 		return repository.Page[servicedto.ServiceView]{}, apperror.Wrap(apperror.KindInternal, "Failed to list services", err)
 	}
-	items := make([]servicedto.ServiceView, 0, len(page.Items))
-	for _, item := range page.Items {
-		view, err := s.serviceView(ctx, projectId, item)
-		if err != nil {
-			return repository.Page[servicedto.ServiceView]{}, err
-		}
-		items = append(items, view)
+	items, err := s.serviceViews(ctx, projectId, page.Items)
+	if err != nil {
+		return repository.Page[servicedto.ServiceView]{}, err
 	}
 	return repository.Page[servicedto.ServiceView]{Items: items, Total: page.Total, Page: page.Page, PerPage: page.PerPage}, nil
 }
@@ -128,13 +142,18 @@ func (s Service) createValidatedService(ctx context.Context, projectId string, s
 		components[index].Id = idutil.NewId()
 		components[index].ServiceId = svc.Id
 	}
-	if err := s.service.CreateServiceWithComponents(ctx, projectId, svc, components); err != nil {
-		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to create service", err)
-	}
-	if len(env) > 0 {
-		if err := s.service.ReplaceServiceEnv(ctx, projectId, svc.Id, env); err != nil {
-			return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to save service environment", err)
+	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.service.CreateServiceWithComponents(txCtx, projectId, svc, components); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to create service", err)
 		}
+		if len(env) > 0 {
+			if err := s.service.ReplaceServiceEnv(txCtx, projectId, svc.Id, env); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to save service environment", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return servicedto.ServiceView{}, err
 	}
 	created, err := s.service.ServiceListItem(ctx, projectId, svc.Id)
 	if err != nil {
@@ -280,17 +299,23 @@ func (s Service) ListServiceViewsByApplication(ctx context.Context, userId, proj
 	if err != nil {
 		return nil, err
 	}
+	activeByService := map[string]bool{}
+	if s.deployment != nil && len(items) > 0 {
+		serviceIds := make([]string, 0, len(items))
+		for _, item := range items {
+			serviceIds = append(serviceIds, item.Id)
+		}
+		activeByService, err = s.deployment.ActiveDeploymentServiceIds(ctx, projectId, serviceIds)
+		if err != nil {
+			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load active deployments", err)
+		}
+	}
 	views := make([]servicedto.ServiceView, 0, len(items))
 	for _, item := range items {
-		view := servicedto.ServiceView{Service: item}
-		if s.deployment != nil {
-			active, err := s.deployment.HasActiveDeployment(ctx, projectId, item.Id)
-			if err != nil {
-				return nil, apperror.Wrap(apperror.KindInternal, "Failed to load active deployment", err)
-			}
-			view.ActiveDeployment = active
-		}
-		views = append(views, view)
+		views = append(views, servicedto.ServiceView{
+			Service:          item,
+			ActiveDeployment: activeByService[item.Id],
+		})
 	}
 	return views, nil
 }
@@ -355,42 +380,131 @@ func (s Service) serviceView(ctx context.Context, projectId string, item model.S
 	if err != nil {
 		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load service components", err)
 	}
-	view := servicedto.ServiceView{Service: item.Service(), Env: env, Components: components, ApplicationName: item.ApplicationName, ApplicationCode: item.ApplicationCode, ApplicationKind: item.ApplicationKind, VersionLabel: item.VersionLabel}
 	if s.deployment == nil {
-		return view, nil
+		return assembleServiceView(item, env, components, false, nil, false, nil), nil
 	}
 	active, err := s.deployment.HasActiveDeployment(ctx, projectId, item.Id)
 	if err != nil {
 		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load active deployment", err)
 	}
-	view.ActiveDeployment = active
-	app, err := s.application.Application(ctx, projectId, item.ApplicationId)
-	if err != nil {
-		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load application plan context", err)
-	}
-	version, err := s.application.Version(ctx, projectId, item.VersionId)
-	if err != nil {
-		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load version plan context", err)
-	}
-	declarations, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
+	declarations, err := s.application.VersionComponentsByVersion(ctx, projectId, item.VersionId)
 	if err != nil {
 		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load component plan context", err)
 	}
-	view.ComponentDefinitions = declarations
-	plan, hash, err := deploymentsvc.BuildEffectiveServicePlan(app, version, item.Service(), declarations, components, env, nil)
-	if err != nil {
-		view.PendingDeploy = true
-		view.EffectiveError = err.Error()
-		return view, nil
-	}
-	view.EffectiveComponents = plan.Components
-	view.EffectivePlanHash = hash
 	latest, err := s.deployment.LatestSuccessfulDeploymentPlanHash(ctx, projectId, item.Id)
 	if err != nil {
 		return servicedto.ServiceView{}, apperror.Wrap(apperror.KindInternal, "Failed to load deployed plan", err)
 	}
+	return assembleServiceView(item, env, components, active, declarations, true, latest), nil
+}
+
+func (s Service) serviceViews(ctx context.Context, projectId string, items []model.ServiceListItem) ([]servicedto.ServiceView, error) {
+	if len(items) == 0 {
+		return []servicedto.ServiceView{}, nil
+	}
+	serviceIds := make([]string, 0, len(items))
+	versionIds := make([]string, 0, len(items))
+	seenVersions := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		serviceIds = append(serviceIds, item.Id)
+		if _, exists := seenVersions[item.VersionId]; !exists {
+			seenVersions[item.VersionId] = struct{}{}
+			versionIds = append(versionIds, item.VersionId)
+		}
+	}
+	envByService, err := s.service.ServiceEnvByServices(ctx, projectId, serviceIds)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load service environment", err)
+	}
+	componentsByService, err := s.service.ServiceComponentsByServices(ctx, projectId, serviceIds)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load service components", err)
+	}
+	var (
+		activeByService       map[string]bool
+		declarationsByVersion map[string][]model.VersionComponent
+		latestHashByService   map[string]string
+	)
+	includePlan := s.deployment != nil
+	if includePlan {
+		activeByService, err = s.deployment.ActiveDeploymentServiceIds(ctx, projectId, serviceIds)
+		if err != nil {
+			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load active deployments", err)
+		}
+		declarationsByVersion, err = s.application.VersionComponentsByVersions(ctx, projectId, versionIds)
+		if err != nil {
+			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load component plan context", err)
+		}
+		latestHashByService, err = s.deployment.LatestSuccessfulDeploymentPlanHashes(ctx, projectId, serviceIds)
+		if err != nil {
+			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load deployed plans", err)
+		}
+	}
+	views := make([]servicedto.ServiceView, 0, len(items))
+	for _, item := range items {
+		var latest *string
+		if hash, ok := latestHashByService[item.Id]; ok {
+			latest = &hash
+		}
+		views = append(views, assembleServiceView(
+			item,
+			envByService[item.Id],
+			componentsByService[item.Id],
+			activeByService[item.Id],
+			declarationsByVersion[item.VersionId],
+			includePlan,
+			latest,
+		))
+	}
+	return views, nil
+}
+
+func assembleServiceView(
+	item model.ServiceListItem,
+	env []model.ServiceEnv,
+	components []model.ServiceComponent,
+	active bool,
+	declarations []model.VersionComponent,
+	includePlan bool,
+	latest *string,
+) servicedto.ServiceView {
+	view := servicedto.ServiceView{
+		Service:          item.Service(),
+		Env:              env,
+		Components:       components,
+		ApplicationName:  item.ApplicationName,
+		ApplicationCode:  item.ApplicationCode,
+		ApplicationKind:  item.ApplicationKind,
+		VersionLabel:     item.VersionLabel,
+		ActiveDeployment: active,
+	}
+	if !includePlan {
+		return view
+	}
+	view.ComponentDefinitions = declarations
+	projectId := item.ProjectId
+	app := model.Application{
+		Id:        item.ApplicationId,
+		ProjectId: &projectId,
+		Name:      item.ApplicationName,
+		Code:      item.ApplicationCode,
+		Kind:      item.ApplicationKind,
+	}
+	version := model.Version{
+		Id:            item.VersionId,
+		ApplicationId: item.ApplicationId,
+		Label:         item.VersionLabel,
+	}
+	plan, hash, err := model.BuildEffectiveServicePlan(app, version, view.Service, declarations, components, env, nil)
+	if err != nil {
+		view.PendingDeploy = true
+		view.EffectiveError = err.Error()
+		return view
+	}
+	view.EffectiveComponents = plan.Components
+	view.EffectivePlanHash = hash
 	view.PendingDeploy = latest == nil || *latest != hash
-	return view, nil
+	return view
 }
 
 func (s Service) serviceForUser(ctx context.Context, userId, projectId, serviceId string) (model.Service, error) {
@@ -434,17 +548,7 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId, projectId, 
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId, userId string) error {
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		return serviceReadError("Project", projectId, err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.project, projectId, userId)
 }
 
 func serviceReadError(kind, id string, err error) error {

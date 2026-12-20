@@ -2,10 +2,12 @@ package servicesvc
 
 import (
 	"context"
+	"errors"
 
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 // RemoveService removes the stored control-plane Service configuration. It
@@ -16,6 +18,9 @@ func (s Service) RemoveService(ctx context.Context, userId, projectId, serviceId
 		return err
 	}
 	if err := s.service.DeleteService(ctx, projectId, item.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot remove service because it is still referenced by other resources", err)
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to remove service", err)
 	}
 	return nil

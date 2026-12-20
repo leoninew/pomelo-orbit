@@ -35,7 +35,10 @@ type EnvironmentProber struct {
 }
 
 func NewEnvironmentProber() EnvironmentProber {
-	dialer := net.Dialer{}
+	dialer := net.Dialer{
+		Timeout:   sshDialTimeout,
+		KeepAlive: sshKeepAliveInterval,
+	}
 	return EnvironmentProber{
 		dialContext: dialer.DialContext,
 		timeout:     defaultProbeTimeout,
@@ -80,6 +83,7 @@ func (p EnvironmentProber) Probe(ctx context.Context, environment model.Environm
 		User:            access.SSH.Username,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: probeHostKeyCallback(access.SSH.HostKeyFingerprint, access.SSH.HostIdentityPolicy, &observedFingerprint),
+		Timeout:         sshDialTimeout,
 	}
 	clientConnection, channels, requests, err := ssh.NewClientConn(connection, address, clientConfig)
 	if err != nil {

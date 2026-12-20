@@ -3,6 +3,7 @@ package handoversvc
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
@@ -430,6 +431,83 @@ func TestEncryptPackagePrivateKeyRemovesPlaintext(t *testing.T) {
 	}
 }
 
+func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *testing.T) {
+	const (
+		dnsToken = "cf-handover-dns-secret"
+		certKey  = "-----BEGIN PRIVATE KEY-----\nhandover-route-key\n-----END PRIVATE KEY-----"
+	)
+	certKeyCopy := certKey
+	calls := []string{}
+	projectDomain := &testProjectDomain{calls: &calls, created: &projectdto.ProjectDefinition{}}
+	gatewayDomain := &testGatewayDomain{
+		calls: &calls,
+		items: repository.Page[gatewaydto.GatewayView]{
+			Items: []gatewaydto.GatewayView{{Application: model.Application{Id: "gw-app"}}},
+			Total: 1,
+		},
+		definition: gatewaydto.GatewayDefinition{
+			Application: applicationdto.ApplicationDefinition{
+				Application: model.Application{Id: "gw-app", Name: "Traefik", Code: "traefik", Kind: "gateway"},
+			},
+			Config: model.GatewayConfig{ApplicationId: "gw-app", InternalDomain: "internal.test", DNSApiToken: dnsToken},
+			RuntimeService: servicedto.ServiceDefinition{
+				Service: model.Service{Id: "gw-svc", ApplicationId: "gw-app", Code: "traefik-default"},
+			},
+		},
+		created: gatewaydto.GatewayDefinition{
+			RuntimeService: servicedto.ServiceDefinition{Service: model.Service{Id: "gw-svc-new"}},
+		},
+	}
+	gwSvcId := "gw-svc"
+	routeDomain := &testRouteDomain{
+		calls: &calls,
+		items: []model.Route{{
+			Id: "route-1", Name: "api", Protocol: "http", Domain: "api.test", PathPrefix: "/",
+			ServiceId: &gwSvcId, Enabled: true, HTTPSEnabled: true, CertKey: &certKeyCopy, CertType: "custom", AcmeChallenge: "http",
+		}},
+	}
+	service := New(
+		projectDomain,
+		&testEnvironmentDomain{calls: &calls},
+		&testApplicationDomain{calls: &calls},
+		&testServiceDomain{calls: &calls},
+		routeDomain,
+		gatewayDomain,
+		&testPipelineDomain{calls: &calls},
+		&testPipelineRunDomain{calls: &calls},
+		&testDeploymentDomain{calls: &calls},
+		testHandoverSecretKey,
+	).WithTransactionRunner(testTransactionRunner{
+		run: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+	})
+
+	_, doc, err := service.ExportDocument(context.Background(), "operator", "source-project")
+	if err != nil {
+		t.Fatalf("ExportDocument() error = %v", err)
+	}
+	if strings.Contains(string(doc), dnsToken) || strings.Contains(string(doc), "handover-route-key") {
+		t.Fatalf("ExportDocument() leaked plaintext secrets: %s", doc)
+	}
+	if !strings.Contains(string(doc), `"encrypted_dns_api_token"`) || !strings.Contains(string(doc), `"encrypted_cert_key"`) {
+		t.Fatalf("ExportDocument() missing encrypted secret fields: %s", doc)
+	}
+
+	if _, err := service.ImportDocument(context.Background(), "operator", handoverdto.ImportInput{
+		Mode:                handoverdto.ImportModeNew,
+		Name:                "Imported",
+		Code:                "imported",
+		OverrideEnvironment: false,
+	}, doc); err != nil {
+		t.Fatalf("ImportDocument() error = %v", err)
+	}
+	if gatewayDomain.lastCreated.Config.DNSApiToken != dnsToken || gatewayDomain.lastCreated.EncryptedDNSApiToken != "" {
+		t.Fatalf("imported gateway secrets = %+v", gatewayDomain.lastCreated)
+	}
+	if len(routeDomain.created) != 1 || routeDomain.created[0].Route.CertKey == nil || *routeDomain.created[0].Route.CertKey != certKey || routeDomain.created[0].EncryptedCertKey != "" {
+		t.Fatalf("imported route secrets = %+v", routeDomain.created)
+	}
+}
+
 func TestImportDocumentSkipsEnvironmentAndCredentialWhenNotOverridden(t *testing.T) {
 	calls := []string{}
 	environment := &testEnvironmentDomain{calls: &calls}
@@ -638,10 +716,11 @@ func (d *testRouteDomain) RemoveRoute(context.Context, string, string, string) e
 }
 
 type testGatewayDomain struct {
-	calls      *[]string
-	items      repository.Page[gatewaydto.GatewayView]
-	definition gatewaydto.GatewayDefinition
-	created    gatewaydto.GatewayDefinition
+	calls       *[]string
+	items       repository.Page[gatewaydto.GatewayView]
+	definition  gatewaydto.GatewayDefinition
+	created     gatewaydto.GatewayDefinition
+	lastCreated gatewaydto.GatewayDefinition
 }
 
 func (d *testGatewayDomain) ListGateways(context.Context, string, string, int, int, string) (repository.Page[gatewaydto.GatewayView], error) {
@@ -651,8 +730,9 @@ func (d *testGatewayDomain) ListGateways(context.Context, string, string, int, i
 func (d *testGatewayDomain) GatewayDefinitionForUser(context.Context, string, string, string) (gatewaydto.GatewayDefinition, error) {
 	return d.definition, nil
 }
-func (d *testGatewayDomain) CreateGatewayFromDefinition(context.Context, string, string, gatewaydto.GatewayDefinition) (gatewaydto.GatewayDefinition, error) {
+func (d *testGatewayDomain) CreateGatewayFromDefinition(_ context.Context, _ string, _ string, definition gatewaydto.GatewayDefinition) (gatewaydto.GatewayDefinition, error) {
 	*d.calls = append(*d.calls, "gateway.create")
+	d.lastCreated = definition
 	return d.created, nil
 }
 func (d *testGatewayDomain) RemoveGateway(context.Context, string, string, string) error {

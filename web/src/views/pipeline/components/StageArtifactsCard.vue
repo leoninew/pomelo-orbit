@@ -1,9 +1,9 @@
 <template>
-  <DetailInfoCard title="制品声明">
+  <DetailInfoCard :title="t('pipeline.sections.artifacts')">
     <template #actions>
-      <button class="app-button-primary" :disabled="isBusy" @click="openArtifact()">
+      <button type="button" class="app-button-primary" :disabled="isBusy" @click="openArtifact()">
         <Plus class="size-4" />
-        添加制品
+        {{ t('pipeline.artifact.add') }}
       </button>
     </template>
     <AppEmptyState v-if="artifacts.length === 0" size="compact" />
@@ -11,10 +11,10 @@
       <table class="app-data-table min-w-[720px]">
         <thead>
           <tr>
-            <th>名称</th>
-            <th>收集器</th>
-            <th>引用或命令</th>
-            <th class="w-28">操作</th>
+            <th>{{ t('common.name') }}</th>
+            <th>{{ t('pipeline.fields.collector') }}</th>
+            <th>{{ t('pipeline.fields.referenceOrCommand') }}</th>
+            <th class="w-28">{{ t('common.operation') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -31,11 +31,21 @@
             </td>
             <td class="app-table-actions">
               <div class="flex items-center gap-3">
-                <button class="app-link" :disabled="isBusy" @click="openArtifact(index)">
-                  编辑
+                <button
+                  type="button"
+                  class="app-link"
+                  :disabled="isBusy"
+                  @click="openArtifact(index)"
+                >
+                  {{ t('common.edit') }}
                 </button>
-                <button class="app-link-danger" :disabled="isBusy" @click="removeArtifact(index)">
-                  删除
+                <button
+                  type="button"
+                  class="app-link-danger"
+                  :disabled="isBusy"
+                  @click="removeArtifact(index)"
+                >
+                  {{ t('common.delete') }}
                 </button>
               </div>
             </td>
@@ -47,7 +57,7 @@
 
   <AppDialog
     :open="artifactOpen"
-    :title="artifactIndex === -1 ? '添加制品' : '编辑制品'"
+    :title="artifactIndex === -1 ? t('pipeline.artifact.add') : t('pipeline.artifact.editTitle')"
     width-class="w-[min(600px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
@@ -55,7 +65,7 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-1.5">
           <label for="stage-artifact-name" class="app-field-label">
-            名称
+            {{ t('common.name') }}
             <span class="text-destructive">*</span>
           </label>
           <AppInput
@@ -72,7 +82,7 @@
         </div>
         <div class="space-y-1.5">
           <label class="app-field-label">
-            收集器
+            {{ t('pipeline.fields.collector') }}
             <span class="text-destructive">*</span>
           </label>
           <SelectControl
@@ -90,7 +100,7 @@
       <div v-if="artifactForm.collector === 'command'" class="space-y-4">
         <div class="space-y-1.5">
           <label for="stage-artifact-command" class="app-field-label">
-            命令
+            {{ t('pipeline.fields.command') }}
             <span class="text-destructive">*</span>
           </label>
           <AppInput
@@ -107,7 +117,7 @@
         </div>
         <div class="space-y-1.5">
           <label class="app-field-label">
-            输出格式
+            {{ t('pipeline.fields.outputFormat') }}
             <span class="text-destructive">*</span>
           </label>
           <SelectControl
@@ -124,7 +134,7 @@
       </div>
       <div v-else class="space-y-1.5">
         <label for="stage-artifact-reference" class="app-field-label">
-          引用
+          {{ t('pipeline.fields.reference') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -150,6 +160,7 @@
 <script setup lang="ts">
   import { Plus } from '@lucide/vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -185,6 +196,7 @@
     saved: [stage: PipelineStageResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const artifactOpen = ref(false);
@@ -295,32 +307,32 @@
     clearArtifactErrors();
     const trimmedName = artifactForm.name.trim();
     if (!trimmedName) {
-      artifactErrors.name = '请输入制品名称';
+      artifactErrors.name = t('pipeline.validation.artifactNameRequired');
     } else if (
       props.artifacts.some(
         (item, index) => index !== artifactIndex.value && item.name.trim() === trimmedName
       )
     ) {
-      artifactErrors.name = '制品名称已存在';
+      artifactErrors.name = t('pipeline.validation.artifactNameExists');
     }
     if (!artifactCollectors.includes(artifactForm.collector)) {
-      artifactErrors.collector = '请选择收集器';
+      artifactErrors.collector = t('pipeline.validation.collectorRequired');
     }
     if (artifactForm.collector === 'command' && !artifactForm.command.trim()) {
-      artifactErrors.command = '请输入制品命令';
+      artifactErrors.command = t('pipeline.validation.commandRequired');
     }
     if (artifactForm.collector === 'command' && !artifactForm.format) {
-      artifactErrors.format = '请选择输出格式';
+      artifactErrors.format = t('pipeline.validation.formatRequired');
     }
     if (artifactForm.collector !== 'command' && !artifactForm.reference.trim()) {
-      artifactErrors.reference = '请输入制品引用';
+      artifactErrors.reference = t('pipeline.validation.referenceRequired');
     }
     if (Object.values(artifactErrors).some(Boolean)) {
       return;
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const artifact = normalizedArtifact();
@@ -342,10 +354,11 @@
       artifactOpen.value = false;
       clearArtifactErrors();
       emit('saved', updated);
-      toast.success('制品声明已保存');
+      toast.success(t('pipeline.artifact.saved'));
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '保存制品声明失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.artifact.saveFailed');
       }
     } finally {
       if (active) {
@@ -361,7 +374,7 @@
     }
     const projectId = props.projectId;
     if (!projectId) {
-      toast.error('请先选择项目');
+      toast.error(t('pipeline.selectProjectFirst'));
       return;
     }
     saving.value = true;
@@ -378,10 +391,10 @@
         return;
       }
       emit('saved', updated);
-      toast.success('制品声明已删除');
+      toast.success(t('pipeline.artifact.deleted'));
     } catch (reason) {
       if (active) {
-        toast.error(reason instanceof Error ? reason.message : '删除制品声明失败');
+        toast.error(reason instanceof Error ? reason.message : t('pipeline.artifact.deleteFailed'));
       }
     } finally {
       if (active) {

@@ -2,11 +2,10 @@ package dialogueusecase
 
 import (
 	"context"
-	"errors"
 
 	dialoguedto "github.com/leoninew/pomelo-orbit/internal/application/dialogue/dto"
 	"github.com/leoninew/pomelo-orbit/internal/application/dialogue/port"
-	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
@@ -38,21 +37,5 @@ func New(project repository.ProjectReader, dialogue repository.DeploymentDialogu
 }
 
 func (s service) ensureProjectMembership(ctx context.Context, projectId, userId string) error {
-	if projectId == "" {
-		return apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.project, projectId, userId)
 }

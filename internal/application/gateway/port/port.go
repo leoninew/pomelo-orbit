@@ -6,7 +6,6 @@ import (
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	"github.com/leoninew/pomelo-orbit/internal/model"
-	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 // ProjectReader is the membership read surface required by gateway operations.
@@ -23,7 +22,6 @@ type TransactionRunner interface {
 
 // ApplicationStore is the narrow application/version persistence surface used by gateway.
 type ApplicationStore interface {
-	ListApplications(ctx context.Context, projectId string, page int, perPage int, search string, kind string) (repository.Page[model.Application], error)
 	Application(ctx context.Context, projectId string, id string) (model.Application, error)
 	ApplicationByProjectAndName(ctx context.Context, projectId string, name string) (model.Application, error)
 	ApplicationByProjectAndCode(ctx context.Context, projectId string, code string) (model.Application, error)
@@ -33,6 +31,7 @@ type ApplicationStore interface {
 	Version(ctx context.Context, projectId string, id string) (model.Version, error)
 	CreateVersion(ctx context.Context, projectId string, version model.Version) error
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
+	VersionComponentsByVersions(ctx context.Context, projectId string, versionIds []string) (map[string][]model.VersionComponent, error)
 	ReplaceVersionComponents(ctx context.Context, projectId string, versionId string, components []model.VersionComponent) error
 }
 
@@ -55,7 +54,9 @@ type EnvironmentStore interface {
 // ServiceStore reads and updates gateway-related service bindings and component overlays.
 type ServiceStore interface {
 	ListServicesByApplication(ctx context.Context, projectId string, applicationId string) ([]model.Service, error)
+	ListServicesByProjectAndKindAndStatus(ctx context.Context, projectId string, applicationKind string, status string) ([]model.ServiceListItem, error)
 	ServiceComponentsByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceComponent, error)
+	ServiceComponentsByServices(ctx context.Context, projectId string, serviceIds []string) (map[string][]model.ServiceComponent, error)
 	UpdateServiceConfiguration(ctx context.Context, projectId string, svc model.Service, components []model.ServiceComponent) error
 }
 

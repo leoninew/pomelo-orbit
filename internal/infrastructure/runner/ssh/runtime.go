@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf16"
 
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
@@ -34,8 +35,16 @@ type Runtime struct {
 	locks       sync.Map
 }
 
+const (
+	sshDialTimeout       = 15 * time.Second
+	sshKeepAliveInterval = 30 * time.Second
+)
+
 func NewRuntime() *Runtime {
-	dialer := net.Dialer{}
+	dialer := net.Dialer{
+		Timeout:   sshDialTimeout,
+		KeepAlive: sshKeepAliveInterval,
+	}
 	return &Runtime{dialContext: dialer.DialContext}
 }
 
@@ -138,7 +147,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 	if err != nil {
 		return err
 	}
-	if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, composePath, []byte(workspace.Compose), 0o644, false, workspace.DeploymentId); err != nil {
+	if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, composePath, []byte(workspace.Compose), 0o600, false, workspace.DeploymentId); err != nil {
 		return err
 	}
 	return nil
@@ -308,6 +317,7 @@ func (r *Runtime) dialSSHWithHostKey(ctx context.Context, target environmentport
 		User:            sshTarget.Username,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: strictHostKeyCallback(sshTarget.HostKeyFingerprint, sshTarget.HostIdentityPolicy),
+		Timeout:         sshDialTimeout,
 	}
 	if observed != nil {
 		clientConfig.HostKeyCallback = probeHostKeyCallback(sshTarget.HostKeyFingerprint, sshTarget.HostIdentityPolicy, observed)

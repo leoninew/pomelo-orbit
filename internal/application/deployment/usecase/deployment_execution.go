@@ -17,20 +17,20 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func (s ExecutionService) ExecuteApplicationDeploy(ctx context.Context, projectId, applicationId, deploymentId string, forceRecreate bool) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "deploy", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationDeploy(ctx context.Context, projectId, applicationId, deploymentId string, forceRecreate bool, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "deploy", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeUp(ctx, projectId, app, deployment, forceRecreate)
 	})
 }
 
-func (s ExecutionService) ExecuteApplicationRestart(ctx context.Context, projectId, applicationId, deploymentId string) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "restart", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationRestart(ctx context.Context, projectId, applicationId, deploymentId string, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "restart", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeUp(ctx, projectId, app, deployment, false)
 	})
 }
 
-func (s ExecutionService) ExecuteApplicationStop(ctx context.Context, projectId, applicationId, deploymentId string, removeVolumes bool) error {
-	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "stop", func(ctx context.Context, app model.Application, deployment model.Deployment) error {
+func (s ExecutionService) ExecuteApplicationStop(ctx context.Context, projectId, applicationId, deploymentId string, removeVolumes bool, attempt int) error {
+	return s.executeDeployment(ctx, projectId, applicationId, deploymentId, "stop", attempt, func(ctx context.Context, app model.Application, deployment model.Deployment) error {
 		return s.executeStop(ctx, projectId, app, deployment, removeVolumes)
 	})
 }
@@ -76,7 +76,7 @@ func (s ExecutionService) executeUp(ctx context.Context, projectId string, app m
 	if err != nil {
 		return err
 	}
-	plan, _, err := BuildEffectiveServicePlan(app, version, svc, components, overlays, env, nil)
+	plan, _, err := model.BuildEffectiveServicePlan(app, version, svc, components, overlays, env, nil)
 	if err != nil {
 		return err
 	}
@@ -84,6 +84,13 @@ func (s ExecutionService) executeUp(ctx context.Context, projectId string, app m
 	setPlanJoinTraefikNetwork(&plan, opts.JoinTraefikNetwork)
 	if requiresGatewayConfig(plan) && plan.Gateway == nil {
 		return fmt.Errorf("deployment %s is missing Gateway configuration snapshot", deployment.Id)
+	}
+	if isGatewayCarrier(plan) && (plan.Gateway.AcmeProfile == "dns" || plan.Gateway.AcmeProfile == "http-dns") {
+		gatewayCfg, err := s.executionStore.GatewayConfig(ctx, plan.Gateway.ApplicationId)
+		if err != nil {
+			return fmt.Errorf("load gateway config for deployment %s: %w", deployment.Id, err)
+		}
+		plan.Gateway.DNSApiToken = gatewayCfg.DNSApiToken
 	}
 	if err := enrichGatewayPlan(&plan); err != nil {
 		return err
@@ -351,7 +358,7 @@ func verifyDeploymentPlanHash(deployment model.Deployment, plan model.EffectiveS
 	if deployment.EffectivePlanHash == nil || *deployment.EffectivePlanHash == "" {
 		return fmt.Errorf("deployment %s is missing effective plan hash", deployment.Id)
 	}
-	current, err := EffectiveServicePlanHash(plan)
+	current, err := model.EffectiveServicePlanHash(plan)
 	if err != nil {
 		return err
 	}

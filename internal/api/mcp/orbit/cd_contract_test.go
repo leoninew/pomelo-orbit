@@ -16,27 +16,19 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type markedTransaction struct{}
-
-func (markedTransaction) RunInTransaction(ctx context.Context, run func(context.Context) error) error {
-	return run(context.WithValue(ctx, markedTransaction{}, true))
-}
-
 type portCall struct {
-	inTransaction bool
-	arguments     []string
+	arguments []string
 }
 
-func (call *portCall) record(ctx context.Context, arguments ...string) {
+func (call *portCall) record(_ context.Context, arguments ...string) {
 	call.arguments = arguments
-	call.inTransaction = ctx.Value(markedTransaction{}) == true
 }
 
-func (call portCall) check(t *testing.T, wantTransaction bool, arguments ...string) {
+func (call portCall) check(t *testing.T, arguments ...string) {
 	t.Helper()
 	want := append([]string{"actor", "project-1"}, arguments...)
-	if call.inTransaction != wantTransaction || !slices.Equal(call.arguments, want) {
-		t.Fatalf("port call = %v (transaction %t), want %v (transaction %t)", call.arguments, call.inTransaction, want, wantTransaction)
+	if !slices.Equal(call.arguments, want) {
+		t.Fatalf("port call = %v, want %v", call.arguments, want)
 	}
 }
 
@@ -106,19 +98,18 @@ func (rec *applicationWriteRecorder) ListVersions(_ context.Context, _, _, _ str
 func TestListApplicationsSupportsPaginationAndCreateReturnsInitialVersionId(t *testing.T) {
 	app := &applicationWriteRecorder{}
 	session := connectInMemory(t, newScopedServer(t, Dependencies{
-		Application:       app,
-		Environment:       missingEnvironmentService{},
-		TransactionRunner: markedTransaction{},
+		Application: app,
+		Environment: missingEnvironmentService{},
 	}))
 
 	defaultPage := callToolOutput(t, session, "orbit_list_applications", nil)
-	app.check(t, false, "", "standard")
+	app.check(t, "", "standard")
 	if defaultPage["page"] != float64(1) || defaultPage["per_page"] != float64(100) || defaultPage["total"] != float64(25) || defaultPage["kind"] != "standard" {
 		t.Fatalf("default list applications = %#v", defaultPage)
 	}
 
 	paged := callToolOutput(t, session, "orbit_list_applications", map[string]any{"page": 2, "per_page": 20, "search": "web", "kind": "standard"})
-	app.check(t, false, "web", "standard")
+	app.check(t, "web", "standard")
 	if paged["page"] != float64(2) || paged["per_page"] != float64(20) || paged["total"] != float64(25) || len(paged["applications"].([]any)) != 1 {
 		t.Fatalf("paged list applications = %#v", paged)
 	}
@@ -131,35 +122,35 @@ func TestApplicationAndVersionToolsInMemberScope(t *testing.T) {
 	app := &applicationWriteRecorder{}
 	deployment := &deploymentListRecorder{}
 	session := connectInMemory(t, newScopedServer(t, Dependencies{
-		Application: app, Deployment: deployment, Environment: missingEnvironmentService{}, TransactionRunner: markedTransaction{},
+		Application: app, Deployment: deployment, Environment: missingEnvironmentService{},
 	}))
 	empty, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_update_application", Arguments: map[string]any{"application_id": "app"}})
 	if err != nil || !empty.IsError || !strings.HasPrefix(empty.Content[0].(*mcp.TextContent).Text, "validation_failed:") || app.arguments != nil {
 		t.Fatalf("empty update: result=%+v, err=%v, calls=%v", empty, err, app.arguments)
 	}
 	updated := callToolOutput(t, session, "orbit_update_application", map[string]any{"application_id": "app", "name": "New name"})
-	app.check(t, true, "app")
+	app.check(t, "app")
 	if app.update.Name == nil || *app.update.Name != "New name" || app.update.Code != nil {
 		t.Fatalf("partial update = %+v", app.update)
 	}
 	checkWriteOutput(t, updated, "update_application", map[string]any{"application_id": "app"})
 	preview := callToolOutput(t, session, "orbit_preview_version", map[string]any{"version_id": "source", "join_traefik_network": false})
-	deployment.check(t, false, "source")
+	deployment.check(t, "source")
 	if deployment.preview.JoinTraefikNetwork == nil || *deployment.preview.JoinTraefikNetwork || preview["preview"] != "compose" || preview["version_id"] != "source" {
 		t.Fatalf("version preview input=%+v output=%v", deployment.preview, preview)
 	}
 	forked := callToolOutput(t, session, "orbit_fork_version", map[string]any{"version_id": "source", "label": "next"})
-	app.check(t, true, "source", "next")
+	app.check(t, "source", "next")
 	checkWriteOutput(t, forked, "fork_version", map[string]any{"source_version_id": "source", "version_id": "draft"})
 	unpublished := callToolOutput(t, session, "orbit_unpublish_version", map[string]any{"version_id": "published"})
-	app.check(t, true, "published")
+	app.check(t, "published")
 	checkWriteOutput(t, unpublished, "unpublish_version", map[string]any{"version_id": "published"})
 	if unpublished["version"].(map[string]any)["status"] != "unpublished" {
 		t.Fatalf("unpublish = %v", unpublished)
 	}
 	ids := map[string]any{"version_id": "draft", "component_id": "api"}
 	deleted := callToolOutput(t, session, "orbit_delete_version_component", ids)
-	app.check(t, true, "draft", "api")
+	app.check(t, "draft", "api")
 	checkWriteOutput(t, deleted, "delete_version_component", ids)
 }
 
@@ -214,9 +205,9 @@ func (rec *deployCommandRecorder) DeployService(ctx context.Context, actor, proj
 
 func TestDeployDispatchLeavesTransactionToApplication(t *testing.T) {
 	recorder := &deployCommandRecorder{}
-	session := connectInMemory(t, newScopedServer(t, Dependencies{Gateway: missingGatewayService{}, Deployment: recorder, TransactionRunner: markedTransaction{}}))
+	session := connectInMemory(t, newScopedServer(t, Dependencies{Gateway: missingGatewayService{}, Deployment: recorder}))
 	preview := callToolOutput(t, session, "orbit_preview_service", map[string]any{"service_id": "service", "join_traefik_network": false})
-	recorder.check(t, false, "service")
+	recorder.check(t, "service")
 	if recorder.preview.JoinTraefikNetwork == nil || *recorder.preview.JoinTraefikNetwork || preview["preview"] != "service-compose" {
 		t.Fatalf("service preview input=%+v output=%v", recorder.preview, preview)
 	}
@@ -226,7 +217,7 @@ func TestDeployDispatchLeavesTransactionToApplication(t *testing.T) {
 	if err != nil || !result.IsError || result.Content[0].(*mcp.TextContent).Text != "conflict: Environment changed" || result.StructuredContent != nil {
 		t.Fatalf("rejected deployment = %+v, %v", result, err)
 	}
-	recorder.check(t, false, "service")
+	recorder.check(t, "service")
 	if recorder.input.DeploymentDirectory != "/srv/app" || recorder.input.EnvironmentTargetRevision != 5 || recorder.input.JoinTraefikNetwork == nil || *recorder.input.JoinTraefikNetwork {
 		t.Fatalf("deployment input = %+v", recorder.input)
 	}
@@ -247,17 +238,17 @@ func TestServiceAndDeploymentToolsWithoutGateway(t *testing.T) {
 	service := &serviceListRecorder{}
 	deployment := &deploymentListRecorder{}
 	session := connectInMemory(t, newScopedServer(t, Dependencies{
-		Gateway: missingGatewayService{}, Service: service, Deployment: deployment, TransactionRunner: markedTransaction{},
+		Gateway: missingGatewayService{}, Service: service, Deployment: deployment,
 	}))
 	args := map[string]any{"application_id": "app", "status": "running", "search": "api", "page": 2, "per_page": 10}
 	services := callToolOutput(t, session, "orbit_list_services", args)
-	service.check(t, false)
+	service.check(t)
 	if service.list != (servicedto.ServiceListInput{ProjectId: "project-1", ApplicationId: "app", Status: "running", Search: "api", Page: 2, PerPage: 10}) {
 		t.Fatalf("service filters = %+v", service.list)
 	}
 	args["date_from"], args["date_to"] = "2026-12-01", "2026-12-07"
 	deployments := callToolOutput(t, session, "orbit_list_deployments", args)
-	deployment.check(t, false)
+	deployment.check(t)
 	if deployment.list != (deploymentdto.DeploymentListInput{ProjectId: "project-1", ApplicationId: "app", Status: "running", Search: "api", DateFrom: "2026-12-01", DateTo: "2026-12-07", Page: 2, PerPage: 10}) {
 		t.Fatalf("deployment filters = %+v", deployment.list)
 	}
@@ -273,13 +264,13 @@ func TestServiceAndDeploymentToolsWithoutGateway(t *testing.T) {
 	}
 	ids := map[string]any{"deployment_id": "deployment"}
 	canceled := callToolOutput(t, session, "orbit_cancel_deployment", ids)
-	deployment.check(t, true, "deployment")
+	deployment.check(t, "deployment")
 	checkWriteOutput(t, canceled, "cancel_deployment", ids)
 	if canceled["deployment"].(map[string]any)["status"] != "canceled" {
 		t.Fatalf("cancel = %v", canceled)
 	}
 	ids = map[string]any{"service_id": "service"}
 	deleted := callToolOutput(t, session, "orbit_delete_service", ids)
-	service.check(t, true, "service")
+	service.check(t, "service")
 	checkWriteOutput(t, deleted, "delete_service", ids)
 }

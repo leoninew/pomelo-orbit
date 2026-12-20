@@ -114,7 +114,8 @@
   import RoleFormDialog from './components/RoleFormDialog.vue';
   import RolePermissionsCard from './components/RolePermissionsCard.vue';
   import RolePermissionsDialog from './components/RolePermissionsDialog.vue';
-  import { isAbortError, type RoleFormValue } from './roleForm';
+  import { isAbortError } from '@/utils/api-error';
+  import type { RoleFormValue } from './roleForm';
 
   const props = defineProps<{ id: string }>();
   const { t } = useI18n();

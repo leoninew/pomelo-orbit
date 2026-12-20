@@ -61,7 +61,8 @@ func TestCreateServiceUsesSubmittedCode(t *testing.T) {
 				Id: "component-1", Name: "ragflow", Image: "ragflow:latest",
 			}},
 		},
-		service: store,
+		service:     store,
+		transaction: serviceTestTxRunner{},
 	}
 
 	view, err := service.CreateService(context.Background(), "user-1", "project-1", servicedto.ServiceCreateInput{ApplicationId: "app-1", VersionId: "version-1", Code: "ragflow-preview"})
@@ -81,7 +82,8 @@ func TestCreateServiceFromDefinitionPreservesSubmittedStatus(t *testing.T) {
 			app:     model.Application{Id: "app-1", ProjectId: stringPtr("project-1"), Code: "ragflow"},
 			version: model.Version{Id: "version-1", ApplicationId: "app-1"},
 		},
-		service: store,
+		service:     store,
+		transaction: serviceTestTxRunner{},
 	}
 
 	view, err := service.CreateServiceFromDefinition(context.Background(), "user-1", "project-1", servicedto.ServiceDefinition{

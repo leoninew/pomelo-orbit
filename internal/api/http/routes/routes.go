@@ -36,7 +36,6 @@ import (
 )
 
 type Dependencies struct {
-	MutatingUnitOfWork           gin.HandlerFunc
 	Authenticator                security.Authenticator
 	AuthService                  authsvc.Service
 	GoogleAuthService            authsvc.GoogleService
@@ -93,15 +92,6 @@ func (r Router) Handler() http.Handler {
 	engine.GET("/api/health", func(c *gin.Context) {
 		transport.WriteProtoJSON(c, http.StatusOK, &commonv1.HealthResp{Status: "ok"})
 	})
-	// Dialogue requests can run external LLM and MCP calls. The MCP server owns
-	// transactions for its tool writes, so this route must not hold a request UoW.
-	r.registerDialogue(engine)
-	// DNS writes call Cloudflare directly and must not hold a database transaction.
-	r.registerDNS(engine)
-	if r.deps.MutatingUnitOfWork != nil {
-		// Request-scoped UoW; external-only operations are registered above.
-		engine.Use(r.deps.MutatingUnitOfWork)
-	}
 	r.registerAuth(engine)
 	r.registerUser(engine)
 	r.registerRole(engine)
@@ -117,7 +107,9 @@ func (r Router) Handler() http.Handler {
 	r.registerApplication(engine)
 	r.registerService(engine)
 	r.registerDeployment(engine)
+	r.registerDialogue(engine)
 	r.registerGateway(engine)
+	r.registerDNS(engine)
 	r.registerRoute(engine)
 	r.fallback(engine)
 	return engine

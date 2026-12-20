@@ -3,7 +3,7 @@
     class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden px-3 md:h-14 md:px-0 md:pr-5"
   >
     <RouterLink
-      to="/"
+      :to="homeLink"
       class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-2.5 rounded-md px-2 outline-none transition-colors sm:px-3 md:h-full"
       :aria-label="t('app.homeAria')"
     >
@@ -27,45 +27,36 @@
 
     <span class="app-topbar-divider hidden md:block" aria-hidden="true" />
 
-    <NavigationMenuRoot
+    <AppNavigationMenu
       :model-value="currentModule ?? undefined"
+      :items="navigationMenuItems"
       class="app-primary-nav flex h-14 min-w-0 flex-1 overflow-x-auto md:h-full md:flex-none"
       :aria-label="t('app.primaryNavAria')"
-      :delay-duration="100"
-      :skip-delay-duration="200"
+      item-class="app-module-item flex items-center"
     >
-      <NavigationMenuList class="flex h-full min-w-max items-center gap-1">
-        <NavigationMenuItem
-          v-for="item in localizedPrimaryNavigation"
-          :key="item.key"
-          :value="item.key"
-          class="app-module-item flex items-center"
+      <template #item="{ item }">
+        <RouterLink
+          :to="item.to"
+          class="app-module-link flex items-center justify-center gap-2 px-3 text-sm outline-none transition-colors md:px-4"
+          :data-active="item.active ? '' : undefined"
         >
-          <NavigationMenuLink as-child :active="isActive(item.key)">
-            <RouterLink
-              :to="item.path"
-              class="app-module-link flex items-center justify-center gap-2 px-3 text-sm outline-none transition-colors md:px-4"
-              :data-active="isActive(item.key) ? '' : undefined"
-            >
-              <component
-                :is="primaryModuleIcon(item.key)"
-                class="app-module-icon size-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>{{ item.label }}</span>
-            </RouterLink>
-          </NavigationMenuLink>
-        </NavigationMenuItem>
-      </NavigationMenuList>
-    </NavigationMenuRoot>
+          <component
+            :is="primaryModuleIcon(item.key as PrimaryNavigationKey)"
+            class="app-module-icon size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{{ item.label }}</span>
+        </RouterLink>
+      </template>
+    </AppNavigationMenu>
 
     <div class="hidden flex-1 md:block" />
 
-    <ToolbarRoot
+    <AppToolbar
       class="app-global-tools hidden items-center md:flex"
       :aria-label="t('app.globalToolbarAria')"
     >
-      <ToolbarButton
+      <AppToolbarButton
         class="app-topbar-tool inline-flex size-9 items-center justify-center rounded-md outline-none transition-colors"
         :aria-label="themeLabel"
         :title="themeLabel"
@@ -74,8 +65,8 @@
         <Monitor v-if="theme === 'system'" class="size-4" aria-hidden="true" />
         <Sun v-else-if="theme === 'light'" class="size-4" aria-hidden="true" />
         <Moon v-else class="size-4" aria-hidden="true" />
-      </ToolbarButton>
-      <ToolbarButton
+      </AppToolbarButton>
+      <AppToolbarButton
         class="app-topbar-tool inline-flex h-9 min-w-12 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none transition-colors"
         :aria-label="switchLocaleLabel"
         :title="switchLocaleLabel"
@@ -83,16 +74,20 @@
       >
         <Languages class="size-4" aria-hidden="true" />
         <span>{{ nextLocaleShortName }}</span>
-      </ToolbarButton>
-    </ToolbarRoot>
+      </AppToolbarButton>
+    </AppToolbar>
 
     <span class="app-topbar-divider hidden md:block" aria-hidden="true" />
 
-    <DropdownMenuRoot @update:open="handleProjectMenuOpenChange">
-      <DropdownMenuTrigger
-        class="app-project-switcher ml-1 flex max-w-44 cursor-pointer items-center gap-2 rounded-md outline-none transition-colors md:ml-0 md:max-w-56"
-        :aria-label="t('app.projectMenuAria', { project: activeProjectLabel })"
-      >
+    <AppDropdownMenu
+      trigger-class="app-project-switcher ml-1 flex max-w-44 cursor-pointer items-center gap-2 rounded-md outline-none transition-colors md:ml-0 md:max-w-56"
+      :trigger-aria-label="t('app.projectMenuAria', { project: activeProjectLabel })"
+      content-class="min-w-56 max-w-[calc(100vw-1rem)] data-[state=open]:animate-slideDownAndFade motion-reduce:animate-none"
+      align="end"
+      :side-offset="8"
+      @update:open="handleProjectMenuOpenChange"
+    >
+      <template #trigger>
         <span
           class="app-project-switcher-badge inline-flex size-5 shrink-0 items-center justify-center rounded"
         >
@@ -102,55 +97,46 @@
           <span>{{ activeProjectLabel }}</span>
         </AppTruncatedText>
         <ChevronDown class="app-project-switcher-caret size-4 shrink-0" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          class="app-popover-content min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto data-[state=open]:animate-slideDownAndFade motion-reduce:animate-none"
-          align="end"
-          :side-offset="8"
+      </template>
+      <div v-if="projectStore.loading" class="px-3 py-2 text-sm text-muted-foreground">
+        {{ t('common.loading') }}
+      </div>
+      <div
+        v-else-if="projectLoadError"
+        class="flex flex-col items-start gap-2 px-3 py-2 text-sm text-destructive"
+        role="alert"
+      >
+        <span>{{ projectLoadError }}</span>
+        <button type="button" class="app-button" @click.stop="retryLoadProjects">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <template v-else>
+        <AppDropdownMenuItem
+          v-for="project in projectStore.activeProjects"
+          :key="project.id"
+          :disabled="switchingProject"
+          :data-selected="project.id === projectStore.activeProjectId ? '' : undefined"
+          @select="handleSwitchProject(project.id)"
         >
-          <div v-if="projectStore.loading" class="px-3 py-2 text-sm text-muted-foreground">
-            {{ t('common.loading') }}
-          </div>
-          <div
-            v-else-if="projectLoadError"
-            class="flex flex-col items-start gap-2 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            <span>{{ projectLoadError }}</span>
-            <button type="button" class="app-button" @click.stop="retryLoadProjects">
-              {{ t('common.retry') }}
-            </button>
-          </div>
-          <template v-else>
-            <DropdownMenuItem
-              v-for="project in projectStore.activeProjects"
-              :key="project.id"
-              class="app-option-item justify-start gap-2"
-              :disabled="switchingProject"
-              :data-selected="project.id === projectStore.activeProjectId ? '' : undefined"
-              @select="handleSwitchProject(project.id)"
-            >
-              <AppTruncatedText :text="project.name" class="flex-1" as-child>
-                <span>{{ project.name }}</span>
-              </AppTruncatedText>
-              <span class="shrink-0 text-sm text-muted-foreground">{{ project.code }}</span>
-              <Check
-                v-if="project.id === projectStore.activeProjectId"
-                class="size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-            </DropdownMenuItem>
-            <div
-              v-if="projectStore.activeProjects.length === 0"
-              class="px-3 py-2 text-sm text-muted-foreground"
-            >
-              {{ t('project.noProjects') }}
-            </div>
-          </template>
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
-    </DropdownMenuRoot>
+          <AppTruncatedText :text="project.name" class="flex-1" as-child>
+            <span>{{ project.name }}</span>
+          </AppTruncatedText>
+          <span class="shrink-0 text-sm text-muted-foreground">{{ project.code }}</span>
+          <Check
+            v-if="project.id === projectStore.activeProjectId"
+            class="size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+        </AppDropdownMenuItem>
+        <div
+          v-if="projectStore.activeProjects.length === 0"
+          class="px-3 py-2 text-sm text-muted-foreground"
+        >
+          {{ t('project.noProjects') }}
+        </div>
+      </template>
+    </AppDropdownMenu>
   </header>
 </template>
 
@@ -173,31 +159,23 @@
   import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import {
-    getProjectSwitchListPath,
     resolvePrimaryNavigation,
+    resolveProjectSwitchTarget,
     type PrimaryNavigationKey,
   } from '@/navigation';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
-  import { isProjectInitializationPath } from '@/router/projectReadiness';
+  import { isProjectInitializationPath, projectPath } from '@/router/projectScope';
   import { useTheme } from '@/composables/useTheme';
   import { setLocale, type Locale } from '@/i18n';
   import { useToast } from '@/composables/useToast';
   import runtimeConfig from '@/config';
-  import {
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuPortal,
-    DropdownMenuRoot,
-    DropdownMenuTrigger,
-    NavigationMenuItem,
-    NavigationMenuLink,
-    NavigationMenuList,
-    NavigationMenuRoot,
-    ToolbarButton,
-    ToolbarRoot,
-  } from 'reka-ui';
-  import { isAbortError } from './passwordChangeForm';
+  import AppDropdownMenu from '@/components/ui/AppDropdownMenu.vue';
+  import AppDropdownMenuItem from '@/components/ui/AppDropdownMenuItem.vue';
+  import AppNavigationMenu from '@/components/ui/AppNavigationMenu.vue';
+  import AppToolbar from '@/components/ui/AppToolbar.vue';
+  import AppToolbarButton from '@/components/ui/AppToolbarButton.vue';
+  import { isAbortError } from '@/utils/api-error';
 
   const props = defineProps<{
     currentModule: PrimaryNavigationKey | null;
@@ -215,6 +193,10 @@
   let active = true;
   let projectsAbort: AbortController | undefined;
 
+  const homeLink = computed(() =>
+    projectStore.activeProjectId ? projectPath(projectStore.activeProjectId) : '/projects'
+  );
+
   const activeProjectLabel = computed(
     () => projectStore.activeProjectName ?? t('project.noProjects')
   );
@@ -225,7 +207,17 @@
     resolvePrimaryNavigation({
       hasPermission: (permission) => authStore.hasPermission(permission),
       t: (key) => t(key),
+      projectId: projectStore.activeProjectId,
     })
+  );
+
+  const navigationMenuItems = computed(() =>
+    localizedPrimaryNavigation.value.map((item) => ({
+      key: item.key,
+      label: item.label,
+      to: item.path,
+      active: isActive(item.key),
+    }))
   );
 
   const nextLocale = computed<Locale>(() => (locale.value === 'zh-CN' ? 'en-US' : 'zh-CN'));
@@ -294,18 +286,17 @@
     switchingProject.value = true;
     const current = router.currentRoute.value;
     try {
-      if (isProjectInitializationPath(current.path)) {
+      const target = resolveProjectSwitchTarget(current, projectId);
+      if (target === null) {
         projectStore.setActiveProject(projectId);
-        await router.push({ name: 'ProjectInitialization', params: { id: projectId } });
         return;
       }
-      const listPath = getProjectSwitchListPath(current);
-      if (listPath) {
-        // Leave the old detail before its project watchers can request the new project.
-        await router.replace(listPath);
+      if (isProjectInitializationPath(current.path)) {
+        projectStore.setActiveProject(projectId);
+        await router.push(target);
+        return;
       }
-      projectStore.setActiveProject(projectId);
-      router.go(0);
+      await router.push(target);
     } catch (error: unknown) {
       if (!active) {
         return;

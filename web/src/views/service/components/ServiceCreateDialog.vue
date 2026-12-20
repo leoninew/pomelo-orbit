@@ -85,6 +85,7 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import ComboboxSelect, { type ComboboxOptionValue } from '@/components/ui/ComboboxSelect.vue';
   import { useToast } from '@/composables/useToast';
+  import { projectPath } from '@/router/projectScope';
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { VersionResp } from '@/gen/proto/orbit/v1/application/version';
 
@@ -298,7 +299,7 @@
       });
       resetState();
       toast.success(t('service.create.saved'));
-      await router.push(`/service/${created.id}`);
+      await router.push(projectPath(projectId, `/service/${created.id}`));
     } catch (error) {
       if (applyCreateFailure(error)) {
         return;

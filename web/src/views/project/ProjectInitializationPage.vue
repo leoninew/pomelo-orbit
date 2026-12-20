@@ -212,7 +212,10 @@
   import DetailPageHeader from '@/components/ui/DetailPageHeader.vue';
   import { useStatusAsync } from '@/composables/useStatusAsync';
   import { useToast } from '@/composables/useToast';
-  import { resolveInitializationCompletionRedirect } from '@/router/projectReadiness';
+  import {
+    defaultReadyRedirect,
+    resolveInitializationCompletionRedirect,
+  } from '@/router/projectReadiness';
   import { useProjectStore } from '@/stores/project';
   import {
     READY_INITIALIZATION_STATUS,
@@ -270,8 +273,11 @@
     if (route.query.purpose !== 'ci') {
       return '';
     }
-    const target = resolveInitializationCompletionRedirect(route.query.returnTo);
-    return target === '/gateway' ? '' : target;
+    const target = resolveInitializationCompletionRedirect(
+      currentProjectId.value,
+      route.query.returnTo
+    );
+    return target === defaultReadyRedirect(currentProjectId.value) ? '' : target;
   });
   const loading = computed(() => initializationStore.loading);
   const localWorkspaceRoot = computed(() => status.value?.defaults?.local_workspace_root || '');
@@ -452,7 +458,7 @@
       }
       hydrate(view);
       if (view.status === READY_INITIALIZATION_STATUS) {
-        await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+        await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
       }
     } catch (error: unknown) {
       if (!isCurrentProject(id) || seq !== loadRequestSeq) {
@@ -711,7 +717,7 @@
         if (latest.status !== 'needs_gateway') {
           hydrate(latest);
           if (latest.status === READY_INITIALIZATION_STATUS) {
-            await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+            await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
           }
           return;
         }
@@ -724,7 +730,7 @@
         }
         hydrate(view);
         toast.success(t('project.initialization.created'));
-        await router.replace(resolveInitializationCompletionRedirect(route.query.returnTo));
+        await router.replace(resolveInitializationCompletionRedirect(id, route.query.returnTo));
       });
     } catch (error: unknown) {
       if (isCurrentProject(id) && seq === opRequestSeq) {

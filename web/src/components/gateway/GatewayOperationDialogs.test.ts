@@ -245,7 +245,7 @@ describe('GatewayOperationDialogs', () => {
       service_id: 'svc-1',
       remove_volumes: true,
     });
-    expect(routerPushMock).toHaveBeenCalledWith('/deployment/dep-stop-1');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-1/deployment/dep-stop-1');
     expect(onStopped).not.toHaveBeenCalled();
 
     dialogs.openStop();

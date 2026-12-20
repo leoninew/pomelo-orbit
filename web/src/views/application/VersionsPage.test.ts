@@ -13,7 +13,11 @@ const { listMock, routerReplaceMock, toastErrorMock, routeRef, projectStoreRef, 
     routerReplaceMock: vi.fn(),
     toastErrorMock: vi.fn(),
     routeRef: {
-      current: { path: '/versions', query: {} as Record<string, string> },
+      current: {
+        name: 'Versions',
+        path: '/p/proj-a/versions',
+        query: {} as Record<string, string>,
+      },
     },
     projectStoreRef: {
       current: { activeProjectId: 'proj-a' as string | null },
@@ -69,8 +73,9 @@ vi.mock('./ApplicationDetail.vue', () => ({
 
 import VersionsPage from './VersionsPage.vue';
 
-const reactiveRoute = reactive<{ path: string; query: Record<string, string> }>({
-  path: '/versions',
+const reactiveRoute = reactive<{ name: string; path: string; query: Record<string, string> }>({
+  name: 'Versions',
+  path: '/p/proj-a/versions',
   query: {},
 });
 const reactiveProjectStore = reactive<{ activeProjectId: string | null }>({
@@ -127,7 +132,8 @@ afterEach(() => {
   target?.remove();
   app = undefined;
   target = undefined;
-  reactiveRoute.path = '/versions';
+  reactiveRoute.name = 'Versions';
+  reactiveRoute.path = '/p/proj-a/versions';
   reactiveRoute.query = {};
   reactiveProjectStore.activeProjectId = 'proj-a';
   storageMap.clear();
@@ -180,7 +186,7 @@ describe('VersionsPage', () => {
     });
     await flushPromises();
     expect(routerReplaceMock).toHaveBeenCalledWith({
-      path: '/versions',
+      path: '/p/proj-b/versions',
       query: { application_id: 'app-b' },
     });
 

@@ -16,7 +16,14 @@
           <div>
             <dt>流水线</dt>
             <dd>
-              <router-link :to="`/pipeline/${snapshot.pipeline_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/pipeline/${snapshot.pipeline_id}`)
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ snapshot.pipeline_name }}
               </router-link>
             </dd>
@@ -116,6 +123,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineSnapshotResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
 
   const route = useRoute();
@@ -133,13 +141,14 @@
 
   const breadcrumbs = computed(() => {
     const currentSnapshot = snapshot.value;
-    if (!currentSnapshot) {
+    const projectId = projectStore.activeProjectId;
+    if (!currentSnapshot || !projectId) {
       return [];
     }
     return [
       {
         label: currentSnapshot.pipeline_name,
-        to: `/pipeline/${currentSnapshot.pipeline_id}`,
+        to: projectPath(projectId, `/pipeline/${currentSnapshot.pipeline_id}`),
       },
     ];
   });
@@ -181,7 +190,7 @@
       }
       loadStatus.value = 'error';
       toast.error(reason instanceof Error ? reason.message : '加载快照失败');
-      await router.push('/pipeline');
+      await router.push(projectPath(projectId, '/pipeline'));
     }
   }
 

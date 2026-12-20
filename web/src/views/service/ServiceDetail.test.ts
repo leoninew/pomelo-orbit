@@ -342,6 +342,6 @@ describe('ServiceDetail', () => {
 
     expect(removeMock).toHaveBeenCalledWith('proj-a', 'svc-1');
     expect(toastSuccessMock).toHaveBeenCalledWith(i18n.global.t('service.toast.deleteSuccess'));
-    expect(routerPushMock).toHaveBeenCalledWith('/services');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-a/services');
   });
 });

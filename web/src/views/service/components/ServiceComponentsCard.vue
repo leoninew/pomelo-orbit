@@ -25,7 +25,7 @@
           <tr v-for="component in filteredComponents" :key="component.id">
             <td>
               <router-link
-                :to="`/service/${service.id}/component/${component.id}`"
+                :to="projectPath(projectId, `/service/${service.id}/component/${component.id}`)"
                 class="app-link"
               >
                 {{ component.component_name }}
@@ -60,7 +60,7 @@
               <div class="flex items-center gap-3">
                 <router-link
                   class="app-link"
-                  :to="`/service/${service.id}/component/${component.id}`"
+                  :to="projectPath(projectId, `/service/${service.id}/component/${component.id}`)"
                 >
                   {{ t('common.edit') }}
                 </router-link>
@@ -90,9 +90,11 @@
   import SearchControl from '@/components/ui/SearchControl.vue';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
   import { publishedServiceComponentEndpoints } from './serviceComponentPorts';
+  import { projectPath } from '@/router/projectScope';
 
   const props = withDefaults(
     defineProps<{
+      projectId: string;
       service: ServiceResp;
       loading?: boolean;
     }>(),

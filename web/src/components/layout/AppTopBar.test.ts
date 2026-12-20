@@ -19,9 +19,9 @@ const {
   mockRouterGo: vi.fn(),
   mockCurrentRoute: {
     value: {
-      path: '/repository/repo-1',
-      params: { id: 'repo-1' },
-      meta: { menuKey: 'repository' },
+      path: '/p/proj-1/repository/repo-1',
+      params: { projectId: 'proj-1', id: 'repo-1' } as Record<string, string>,
+      meta: { projectScoped: true, menuKey: 'repository' } as Record<string, unknown>,
     },
   },
   mockFetchProjects: vi.fn(),
@@ -183,9 +183,9 @@ describe('AppTopBar', () => {
     mockProjectState.activeProjectId = 'proj-1';
     mockProjectState.activeProjectName = 'Project One';
     mockCurrentRoute.value = {
-      path: '/repository/repo-1',
-      params: { id: 'repo-1' },
-      meta: { menuKey: 'repository' },
+      path: '/p/proj-1/repository/repo-1',
+      params: { projectId: 'proj-1', id: 'repo-1' },
+      meta: { projectScoped: true, menuKey: 'repository' },
     };
     mockFetchProjects.mockResolvedValue([]);
     mockRouterReplace.mockResolvedValue(undefined);
@@ -227,15 +227,15 @@ describe('AppTopBar', () => {
     unmount();
   });
 
-  it('leaves detail route before reloading on project switch and skips reload on initialization route', async () => {
+  it('switches projects via SPA navigation without full page reload across detail, list, global, and wizard routes', async () => {
     mockProjectState.projects = [
       { id: 'proj-1', name: 'Project One', code: 'p1', is_active: true },
       { id: 'proj-2', name: 'Project Two', code: 'p2', is_active: true },
     ];
-    let resolveReplace!: () => void;
-    mockRouterReplace.mockReturnValueOnce(
+    let resolvePush!: () => void;
+    mockRouterPush.mockReturnValueOnce(
       new Promise<void>((resolve) => {
-        resolveReplace = resolve;
+        resolvePush = resolve;
       })
     );
 
@@ -243,19 +243,45 @@ describe('AppTopBar', () => {
     const options = container.querySelectorAll('[data-testid="project-option"]');
     const secondOption = options[1] as HTMLButtonElement;
 
+    // Project-scoped detail route navigates to target project's list path without mutating store first
     secondOption.click();
     secondOption.click();
     await flush();
-    expect(mockRouterReplace).toHaveBeenCalledTimes(1);
-    expect(mockRouterReplace).toHaveBeenCalledWith('/repository');
+    expect(mockRouterPush).toHaveBeenCalledTimes(1);
+    expect(mockRouterPush).toHaveBeenCalledWith('/p/proj-2/repository');
+    expect(mockSetActiveProject).not.toHaveBeenCalled();
 
-    resolveReplace();
+    resolvePush();
+    await flush();
+    expect(mockRouterGo).not.toHaveBeenCalled();
+    expect(mockRouterReplace).not.toHaveBeenCalled();
+
+    // Project-scoped list route navigates to target project's same list path
+    mockRouterPush.mockClear();
+    mockCurrentRoute.value = {
+      path: '/p/proj-1/applications',
+      params: { projectId: 'proj-1' },
+      meta: { projectScoped: true, menuKey: 'applications' },
+    };
+    secondOption.click();
+    await flush();
+    expect(mockRouterPush).toHaveBeenCalledWith('/p/proj-2/applications');
+    expect(mockSetActiveProject).not.toHaveBeenCalled();
+
+    // Global route updates activeProject directly without navigating
+    mockRouterPush.mockClear();
+    mockCurrentRoute.value = {
+      path: '/projects',
+      params: {},
+      meta: { menuKey: 'projects' },
+    };
+    secondOption.click();
     await flush();
     expect(mockSetActiveProject).toHaveBeenCalledWith('proj-2');
-    expect(mockRouterGo).toHaveBeenCalledWith(0);
+    expect(mockRouterPush).not.toHaveBeenCalled();
 
-    // Initialization route navigates directly without router.go(0)
-    mockRouterGo.mockClear();
+    // Initialization route updates activeProject and pushes target wizard route
+    mockRouterPush.mockClear();
     mockSetActiveProject.mockClear();
     mockCurrentRoute.value = {
       path: '/project/proj-1/initialization',

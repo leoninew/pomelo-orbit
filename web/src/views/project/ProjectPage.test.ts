@@ -219,7 +219,7 @@ describe('ProjectPage', () => {
     view.unmount();
   });
 
-  it('creates project with trimmed code and navigates with returnTo=/gateway', async () => {
+  it('creates project with trimmed code and navigates with returnTo=/p/p-new/gateway', async () => {
     const created = makeProject({ id: 'p-new', name: 'New App', code: 'new-app' });
     vi.mocked(projectApi.list)
       .mockResolvedValueOnce({ items: [] })
@@ -251,7 +251,7 @@ describe('ProjectPage', () => {
     expect(routerPush).toHaveBeenCalledWith({
       name: 'ProjectInitialization',
       params: { id: 'p-new' },
-      query: { returnTo: '/gateway' },
+      query: { returnTo: '/p/p-new/gateway' },
     });
     view.unmount();
   });

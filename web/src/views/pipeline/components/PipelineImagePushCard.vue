@@ -18,8 +18,8 @@
             <td>{{ output.artifact.name }}</td>
             <td>
               <router-link
-                v-if="output.artifact.registry_id"
-                :to="`/artifact-registry/${output.artifact.registry_id}`"
+                v-if="output.artifact.registry_id && projectId"
+                :to="projectPath(projectId, `/artifact-registry/${output.artifact.registry_id}`)"
                 class="app-link"
               >
                 {{ output.artifact.registry_name }}
@@ -165,6 +165,7 @@
     PipelineStageNodeResp,
   } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
   import { archiveImageNameError, archiveImageRef, stageArchiveBindings } from '../archiveBindings';
+  import { projectPath } from '@/router/projectScope';
 
   export interface PipelineImageOutput {
     stage: PipelineStageNodeResp;

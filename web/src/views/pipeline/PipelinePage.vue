@@ -59,7 +59,14 @@
             <tr v-for="pipeline in pipelines" :key="pipeline.id">
               <td>
                 <AppTruncatedText :text="pipeline.name" as-child>
-                  <router-link :to="`/pipeline/${pipeline.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/pipeline/${pipeline.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ pipeline.name }}
                   </router-link>
                 </AppTruncatedText>
@@ -75,7 +82,17 @@
               <td class="text-foreground">
                 <template v-if="pipeline.kind === 'application' && pipeline.repository_id">
                   <AppTruncatedText :text="pipeline.repository_name" as-child>
-                    <router-link :to="`/repository/${pipeline.repository_id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(
+                              projectStore.activeProjectId,
+                              `/repository/${pipeline.repository_id}`
+                            )
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ pipeline.repository_name }}
                     </router-link>
                   </AppTruncatedText>
@@ -91,7 +108,17 @@
                   "
                 >
                   <AppTruncatedText :text="pipeline.application_name" as-child>
-                    <router-link :to="`/application/${pipeline.application_id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(
+                              projectStore.activeProjectId,
+                              `/application/${pipeline.application_id}`
+                            )
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ pipeline.application_name }}
                     </router-link>
                   </AppTruncatedText>
@@ -236,6 +263,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import PipelineEditDialog from './components/PipelineEditDialog.vue';
   import PipelineInstantiateDialog from './components/PipelineInstantiateDialog.vue';
 
@@ -402,7 +430,7 @@
       }
       createOpen.value = false;
       toast.success('模板已创建');
-      await router.push(`/pipeline/${pipeline.id}`);
+      await router.push(projectPath(projectId, `/pipeline/${pipeline.id}`));
     } catch (reason) {
       if (active) {
         createSubmitError.value = reason instanceof Error ? reason.message : '创建模板失败';
@@ -475,10 +503,11 @@
   }
 
   async function handlePipelineInstantiated(pipeline: PipelineResp) {
-    if (!active) {
+    const projectId = projectStore.activeProjectId;
+    if (!active || !projectId) {
       return;
     }
-    await router.push(`/pipeline/${pipeline.id}`);
+    await router.push(projectPath(projectId, `/pipeline/${pipeline.id}`));
   }
 
   async function openDeleteDialog(pipeline: PipelineResp) {

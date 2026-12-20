@@ -161,6 +161,7 @@
   import type { AssistantConversation } from '@/gen/proto/orbit/v1/assistant/assistant';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { asAssistantScope, parseAssistantQuery, type AssistantScope } from './assistantScope';
   import AssistantComposer from './components/AssistantComposer.vue';
   import AssistantDeleteDialog from './components/AssistantDeleteDialog.vue';
@@ -315,7 +316,9 @@
         startNewConversation();
         draft.value = options.prompt;
       }
-      void router.replace({ path: '/assistant' });
+      if (projectStore.activeProjectId) {
+        void router.replace({ path: projectPath(projectStore.activeProjectId, '/assistant') });
+      }
     },
     { immediate: true }
   );

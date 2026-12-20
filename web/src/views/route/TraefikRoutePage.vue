@@ -1,7 +1,7 @@
 <template>
   <RouteProjectReadinessGate
     :project-id="projectStore.activeProjectId"
-    return-to="/route/traefik"
+    :return-to="currentRoute.fullPath"
     @ready="fetchRoutes"
   >
     <div class="space-y-6">
@@ -116,6 +116,7 @@
   import { ExternalLink } from '@lucide/vue';
   import { computed, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import { useRoute } from 'vue-router';
   import { traefikRouteApi } from '@/api/route/traefik';
   import RouteProjectReadinessGate from '@/components/route/RouteProjectReadinessGate.vue';
   import AppBadge from '@/components/ui/AppBadge.vue';
@@ -129,6 +130,7 @@
   import { ToolbarRoot } from 'reka-ui';
 
   const { t } = useI18n();
+  const currentRoute = useRoute();
   const projectStore = useProjectStore();
   const { status, error, execute } = useStatusAsync();
   const routes = ref<TraefikRouterResp[]>([]);

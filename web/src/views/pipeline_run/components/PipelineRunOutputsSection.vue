@@ -40,12 +40,15 @@
         <tbody>
           <tr v-for="artifact in filteredArtifacts" :key="artifact.id">
             <td class="break-all">
-              <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+              <router-link
+                :to="projectPath(projectId, `/artifact/${artifact.id}`)"
+                class="app-link"
+              >
                 {{ artifact.id }}
               </router-link>
             </td>
             <td class="overflow-hidden">
-              <ArtifactStorageDisplay :artifact="artifact" truncate />
+              <ArtifactStorageDisplay :project-id="projectId" :artifact="artifact" truncate />
             </td>
             <td class="overflow-hidden text-foreground">
               <AppTruncatedText :text="`${artifact.stage_name} / ${artifact.name}`" />
@@ -136,8 +139,10 @@
     PipelineRunOutputResp,
   } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { artifactOutput, filterRunArtifacts, filterRunOutputs } from '../artifactOutput';
+  import { projectPath } from '@/router/projectScope';
 
   const props = defineProps<{
+    projectId: string;
     contextKey: string;
     artifacts: ArtifactResp[];
     outputs: PipelineRunOutputResp[];

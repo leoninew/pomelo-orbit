@@ -3,7 +3,7 @@
     class="app-topbar sticky top-0 z-40 flex min-h-14 shrink-0 items-center overflow-hidden px-3 md:h-14 md:px-0 md:pr-5"
   >
     <RouterLink
-      to="/"
+      :to="homeLink"
       class="app-brand-link flex h-14 w-auto shrink-0 items-center gap-2.5 rounded-md px-2 outline-none transition-colors sm:px-3 md:h-full"
       :aria-label="t('app.homeAria')"
     >
@@ -173,13 +173,13 @@
   import { useI18n } from 'vue-i18n';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import {
-    getProjectSwitchListPath,
     resolvePrimaryNavigation,
+    resolveProjectSwitchTarget,
     type PrimaryNavigationKey,
   } from '@/navigation';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
-  import { isProjectInitializationPath } from '@/router/projectReadiness';
+  import { isProjectInitializationPath, projectPath } from '@/router/projectScope';
   import { useTheme } from '@/composables/useTheme';
   import { setLocale, type Locale } from '@/i18n';
   import { useToast } from '@/composables/useToast';
@@ -215,6 +215,10 @@
   let active = true;
   let projectsAbort: AbortController | undefined;
 
+  const homeLink = computed(() =>
+    projectStore.activeProjectId ? projectPath(projectStore.activeProjectId) : '/projects'
+  );
+
   const activeProjectLabel = computed(
     () => projectStore.activeProjectName ?? t('project.noProjects')
   );
@@ -225,6 +229,7 @@
     resolvePrimaryNavigation({
       hasPermission: (permission) => authStore.hasPermission(permission),
       t: (key) => t(key),
+      projectId: projectStore.activeProjectId,
     })
   );
 
@@ -294,18 +299,17 @@
     switchingProject.value = true;
     const current = router.currentRoute.value;
     try {
-      if (isProjectInitializationPath(current.path)) {
+      const target = resolveProjectSwitchTarget(current, projectId);
+      if (target === null) {
         projectStore.setActiveProject(projectId);
-        await router.push({ name: 'ProjectInitialization', params: { id: projectId } });
         return;
       }
-      const listPath = getProjectSwitchListPath(current);
-      if (listPath) {
-        // Leave the old detail before its project watchers can request the new project.
-        await router.replace(listPath);
+      if (isProjectInitializationPath(current.path)) {
+        projectStore.setActiveProject(projectId);
+        await router.push(target);
+        return;
       }
-      projectStore.setActiveProject(projectId);
-      router.go(0);
+      await router.push(target);
     } catch (error: unknown) {
       if (!active) {
         return;

@@ -231,6 +231,6 @@ describe('CredentialDetail', () => {
 
     expect(mockDelete).toHaveBeenCalledWith('proj-1', 'cred-1', expect.any(AbortSignal));
     expect(deleteDialogProps.current.open).toBe(false);
-    expect(mockRouterPush).toHaveBeenCalledWith('/repository-credential');
+    expect(mockRouterPush).toHaveBeenCalledWith('/p/proj-1/repository-credential');
   });
 });

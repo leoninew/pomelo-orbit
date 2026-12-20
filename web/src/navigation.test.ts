@@ -3,10 +3,10 @@ import { PERMISSIONS } from '@/constants/permissions';
 import {
   getNavigationScope,
   getPrimaryNavigationKey,
-  getProjectSwitchListPath,
   getSecondaryNavigationTitle,
   primaryNavigation,
   resolvePrimaryNavigation,
+  resolveProjectSwitchTarget,
   resolveSecondaryNavigation,
   secondaryNavigation,
 } from './navigation';
@@ -23,46 +23,65 @@ describe('domain navigation declarations', () => {
         path: '/projects',
       }),
     ]);
-    expect(getPrimaryNavigationKey('/assistant')).toBe('assistant');
+    expect(getPrimaryNavigationKey('/p/proj-1/assistant')).toBe('assistant');
   });
 
   it('requires dialogue read permission for assistant navigation', () => {
     const t = (key: string) => key;
     expect(
-      resolvePrimaryNavigation({ t, hasPermission: () => false }).map((item) => item.key)
+      resolvePrimaryNavigation({ t, hasPermission: () => false, projectId: 'proj-1' }).map(
+        (item) => item.key
+      )
     ).toEqual(['pipeline', 'deployment', 'settings']);
     expect(
       resolvePrimaryNavigation({
         t,
         hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
+        projectId: 'proj-1',
       }).map((item) => item.key)
     ).toEqual(['assistant', 'pipeline', 'deployment', 'settings']);
-    expect(resolveSecondaryNavigation('assistant', { t, hasPermission: () => false })).toEqual([]);
+    expect(
+      resolveSecondaryNavigation('assistant', {
+        t,
+        hasPermission: () => false,
+        projectId: 'proj-1',
+      })
+    ).toEqual([]);
     expect(
       resolveSecondaryNavigation('assistant', {
         t,
         hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
+        projectId: 'proj-1',
       })[0].path
-    ).toBe('/assistant');
+    ).toBe('/p/proj-1/assistant');
+    expect(
+      resolvePrimaryNavigation({
+        t,
+        hasPermission: (permission) => permission === PERMISSIONS.DIALOGUE_READ,
+        projectId: null,
+      }).map((item) => item.path)
+    ).toEqual(['/projects', '/projects', '/projects', '/projects']);
   });
 
   it.each([
-    ['/', 'home'],
+    ['/p/proj-1', 'home'],
+    ['/p/proj-1/', 'home'],
     ['/projects', 'settings'],
     ['/users', 'settings'],
     ['/mcp-access-token', 'settings'],
     ['/settings', 'settings'],
-    ['/environment', 'settings'],
-    ['/pipeline/example', 'pipeline'],
-    ['/artifact-registry', 'pipeline'],
-    ['/artifact-registry/example', 'pipeline'],
-    ['/artifact', 'pipeline'],
-    ['/artifact/example', 'pipeline'],
-    ['/application/example', 'deployment'],
-    ['/gateway', 'deployment'],
-    ['/dns', 'deployment'],
-    ['/route/traefik', 'deployment'],
-    ['/assistant', 'assistant'],
+    ['/p/proj-1/environment', 'settings'],
+    ['/p/proj-1/pipeline/example', 'pipeline'],
+    ['/p/proj-1/artifact-registry', 'pipeline'],
+    ['/p/proj-1/artifact-registry/example', 'pipeline'],
+    ['/p/proj-1/artifact', 'pipeline'],
+    ['/p/proj-1/artifact/example', 'pipeline'],
+    ['/p/proj-1/application/example', 'deployment'],
+    ['/p/proj-1/gateway', 'deployment'],
+    ['/p/proj-1/dns', 'deployment'],
+    ['/p/proj-1/route/traefik', 'deployment'],
+    ['/p/proj-1/assistant', 'assistant'],
+    ['/gateway', null],
   ] as const)('classifies %s as the %s scope', (path, scope) => {
     expect(getNavigationScope(path)).toBe(scope);
   });
@@ -162,22 +181,85 @@ describe('domain navigation declarations', () => {
     expect(settings?.permission).toBe(PERMISSIONS.SETTING_READ);
   });
 
-  it('resolves detail routes back to their list path on project switch', () => {
-    const makeRoute = (path: string, params: Record<string, string>, menuKey?: string) =>
+  it('resolves project switch targets for detail, list, initialization, and global routes', () => {
+    const makeRoute = (
+      path: string,
+      params: Record<string, string>,
+      meta: Record<string, unknown> = {}
+    ) =>
       ({
         path,
         params,
-        meta: menuKey ? { menuKey } : {},
-      }) as Parameters<typeof getProjectSwitchListPath>[0];
+        meta,
+      }) as Parameters<typeof resolveProjectSwitchTarget>[0];
 
     expect(
-      getProjectSwitchListPath(makeRoute('/repository/repo-1', { id: 'repo-1' }, 'repository'))
-    ).toBe('/repository');
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/repository/repo-1',
+          { projectId: 'proj-1', id: 'repo-1' },
+          { projectScoped: true, menuKey: 'repository' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2/repository');
     expect(
-      getProjectSwitchListPath(makeRoute('/deployment/dep-1', { id: 'dep-1' }, 'deployments'))
-    ).toBe('/deployments');
-    expect(getProjectSwitchListPath(makeRoute('/repository', {}, 'repository'))).toBeNull();
-    expect(getProjectSwitchListPath(makeRoute('/unknown/1', { id: '1' }, 'repository'))).toBeNull();
-    expect(getProjectSwitchListPath(makeRoute('/repository/1', { id: '1' }, 'missing'))).toBeNull();
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/deployment/dep-1',
+          { projectId: 'proj-1', id: 'dep-1' },
+          { projectScoped: true, menuKey: 'deployments' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2/deployments');
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/repository',
+          { projectId: 'proj-1' },
+          { projectScoped: true, menuKey: 'repository' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2/repository');
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute('/p/proj-1', { projectId: 'proj-1' }, { projectScoped: true }),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2');
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/gateway',
+          { projectId: 'proj-1' },
+          { projectScoped: true, menuKey: 'gateway' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2/gateway');
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute('/project/proj-1/initialization', { id: 'proj-1' }, { menuKey: 'projects' }),
+        'proj-2'
+      )
+    ).toEqual({
+      name: 'ProjectInitialization',
+      params: { id: 'proj-2' },
+    });
+    expect(
+      resolveProjectSwitchTarget(makeRoute('/projects', {}, { menuKey: 'projects' }), 'proj-2')
+    ).toBeNull();
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/unknown/1',
+          { projectId: 'proj-1', id: '1' },
+          { projectScoped: true, menuKey: 'missing' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2');
   });
 });

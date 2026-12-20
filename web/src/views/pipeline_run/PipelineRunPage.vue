@@ -41,17 +41,41 @@
           <tbody>
             <tr v-for="run in runs" :key="run.id">
               <td class="break-all">
-                <router-link :to="`/pipeline-run/${run.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/pipeline-run/${run.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.id }}
                 </router-link>
               </td>
               <td>
-                <router-link :to="`/pipeline/${run.pipeline_id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/pipeline/${run.pipeline_id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.pipeline_name }}
                 </router-link>
               </td>
               <td>
-                <router-link :to="`/repository/${run.repository_id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(
+                          projectStore.activeProjectId,
+                          `/repository/${run.repository_id}`
+                        )
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ run.repository_name }}
                 </router-link>
               </td>
@@ -136,6 +160,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { isComplete, statusTone } from '@/utils/status';
   import { formatDuration } from '@/utils/time';
 

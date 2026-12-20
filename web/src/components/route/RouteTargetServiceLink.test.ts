@@ -22,19 +22,21 @@ it('links a managed service and renders custom or deleted targets without a link
     service_code: 'api-main',
   });
   const target = document.createElement('div');
-  const app = createApp({ render: () => h(RouteTargetServiceLink, { route: route.value }) });
+  const app = createApp({
+    render: () => h(RouteTargetServiceLink, { projectId: 'proj-1', route: route.value }),
+  });
   app.component('RouterLink', (props: { to: string }, { slots }: { slots: Slots }) =>
     h('a', { href: props.to }, slots.default?.())
   );
   app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': messages } }));
   app.mount(target);
   try {
-    expect(target.querySelector('a')?.getAttribute('href')).toBe('/service/service-1');
+    expect(target.querySelector('a')?.getAttribute('href')).toBe('/p/proj-1/service/service-1');
     expect(target.textContent).toBe('api-main');
 
     route.value = { service_id: 'service-2', service_code: 'api-worker' };
     await nextTick();
-    expect(target.querySelector('a')?.getAttribute('href')).toBe('/service/service-2');
+    expect(target.querySelector('a')?.getAttribute('href')).toBe('/p/proj-1/service/service-2');
     expect(target.textContent).toBe('api-worker');
 
     route.value = { service_id: 'service-2' };

@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <DetailPageHeader :items="[]" title="制品详情" />
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="app-button" @click="router.push('/artifact')">
+        <button type="button" class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -26,7 +26,10 @@
           <div>
             <dt>存储位置</dt>
             <dd class="break-words">
-              <ArtifactStorageDisplay :artifact="artifact" />
+              <ArtifactStorageDisplay
+                :project-id="projectStore.activeProjectId ?? ''"
+                :artifact="artifact"
+              />
             </dd>
           </div>
           <div>
@@ -69,6 +72,7 @@
             <dt>流水线运行</dt>
             <dd>
               <ArtifactPipelineRunLink
+                :project-id="projectStore.activeProjectId ?? ''"
                 :pipeline-run-id="artifact.pipeline_run_id"
                 :pipeline-run-exists="artifact.pipeline_run_exists"
               />
@@ -78,8 +82,8 @@
             <dt>流水线</dt>
             <dd>
               <router-link
-                v-if="artifact.pipeline_id"
-                :to="`/pipeline/${artifact.pipeline_id}`"
+                v-if="artifact.pipeline_id && projectStore.activeProjectId"
+                :to="projectPath(projectStore.activeProjectId, `/pipeline/${artifact.pipeline_id}`)"
                 class="app-link"
               >
                 {{ artifact.pipeline_name || artifact.pipeline_id }}
@@ -95,8 +99,10 @@
             <dt>代码仓库</dt>
             <dd>
               <router-link
-                v-if="artifact.repository_id"
-                :to="`/repository/${artifact.repository_id}`"
+                v-if="artifact.repository_id && projectStore.activeProjectId"
+                :to="
+                  projectPath(projectStore.activeProjectId, `/repository/${artifact.repository_id}`)
+                "
                 class="app-link"
               >
                 {{ artifact.repository_name || artifact.repository_id }}
@@ -119,7 +125,17 @@
           <div v-if="artifact.application_id && artifact.application_name">
             <dt>应用</dt>
             <dd>
-              <router-link :to="`/application/${artifact.application_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/application/${artifact.application_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ artifact.application_name }}
               </router-link>
             </dd>
@@ -127,7 +143,17 @@
           <div v-if="artifact.source_version_id && artifact.source_version_label">
             <dt>来源版本</dt>
             <dd>
-              <router-link :to="`/version/${artifact.source_version_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/version/${artifact.source_version_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ artifact.source_version_label }}
               </router-link>
             </dd>
@@ -135,7 +161,17 @@
           <div v-if="artifact.generated_version_id && artifact.generated_version_label">
             <dt>生成版本</dt>
             <dd>
-              <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/version/${artifact.generated_version_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ artifact.generated_version_label }}
               </router-link>
             </dd>
@@ -150,7 +186,14 @@
             <dt>版本组件</dt>
             <dd>
               <router-link
-                :to="`/version/${artifact.generated_version_id}/component/${artifact.version_component_id}`"
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/version/${artifact.generated_version_id}/component/${artifact.version_component_id}`
+                      )
+                    : '/projects'
+                "
                 class="app-link"
               >
                 {{ artifact.version_component_name }}
@@ -178,6 +221,7 @@
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
   import { formatTime } from '@/utils/time';
+  import { projectPath } from '@/router/projectScope';
 
   const route = useRoute();
   const router = useRouter();
@@ -199,6 +243,11 @@
         artifact.value.version_component_name
       )
   );
+
+  function goBack() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/artifact') : '/projects');
+  }
 
   async function fetchArtifact() {
     const projectId = projectStore.activeProjectId;
@@ -231,7 +280,7 @@
         return;
       }
       toast.error(error instanceof Error ? error.message : '加载制品详情失败');
-      await router.push('/artifact');
+      await router.push(projectPath(projectId, '/artifact'));
     }
   }
 

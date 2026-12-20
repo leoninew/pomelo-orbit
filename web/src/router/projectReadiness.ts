@@ -1,20 +1,23 @@
 import type { Router } from 'vue-router';
 import { projectInitializationApi } from '@/api/project/initialization';
 import type { ProjectInitializationStatusResp } from '@/gen/proto/orbit/v1/project_initialization/project_initialization';
+import { isProjectInitializationPath, projectPath } from '@/router/projectScope';
 
-export const DEFAULT_READY_REDIRECT = '/gateway';
-
-export function isProjectInitializationPath(path: string): boolean {
-  return /^\/project\/[^/]+\/initialization\/?$/.test(path);
+export function defaultReadyRedirect(projectId: string): string {
+  return projectPath(projectId, '/gateway');
 }
 
 /**
  * Resolve the destination after project initialization has completed.
  *
- * On normal setup, open the managed Gateway. A CI or CD action may return to
- * its originating page after initialization; external and wizard URLs are ignored.
+ * On normal setup, open the managed Gateway for the project. A CI or CD action
+ * may return to its originating page after initialization; external and wizard
+ * URLs are ignored.
  */
-export function resolveInitializationCompletionRedirect(returnTo?: unknown): string {
+export function resolveInitializationCompletionRedirect(
+  projectId: string,
+  returnTo?: unknown
+): string {
   if (
     typeof returnTo === 'string' &&
     returnTo.startsWith('/') &&
@@ -23,7 +26,7 @@ export function resolveInitializationCompletionRedirect(returnTo?: unknown): str
   ) {
     return returnTo;
   }
-  return DEFAULT_READY_REDIRECT;
+  return defaultReadyRedirect(projectId);
 }
 
 export type ExecutionPurpose = 'ci' | 'cd';

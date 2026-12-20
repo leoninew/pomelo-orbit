@@ -291,7 +291,7 @@ describe('RepositoryPage', () => {
       variable_overrides: [],
       default_branch: 'master',
     });
-    expect(routerPush).toHaveBeenCalledWith('/repository/repo-new');
+    expect(routerPush).toHaveBeenCalledWith('/p/proj-1/repository/repo-new');
     view.unmount();
   });
 });

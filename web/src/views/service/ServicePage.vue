@@ -84,7 +84,14 @@
             <div class="min-w-0 space-y-1">
               <h2 class="text-sm font-normal text-foreground">
                 <AppTruncatedText :text="svc.application_name" as-child>
-                  <router-link :to="`/service/${svc.id}`" class="app-link text-foreground">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/service/${svc.id}`)
+                        : '/projects'
+                    "
+                    class="app-link text-foreground"
+                  >
                     {{ svc.application_name }}
                   </router-link>
                 </AppTruncatedText>
@@ -101,7 +108,14 @@
               </dt>
               <dd class="min-w-0 text-right">
                 <AppTruncatedText :text="svc.version_label" as-child>
-                  <router-link :to="`/version/${svc.version_id}`" class="app-link text-foreground">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/version/${svc.version_id}`)
+                        : '/projects'
+                    "
+                    class="app-link text-foreground"
+                  >
                     {{ svc.version_label }}
                   </router-link>
                 </AppTruncatedText>
@@ -176,7 +190,14 @@
             <tr v-for="svc in services" :key="svc.id">
               <td>
                 <AppTruncatedText :text="svc.application_name" as-child>
-                  <router-link :to="`/service/${svc.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/service/${svc.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ svc.application_name }}
                   </router-link>
                 </AppTruncatedText>
@@ -184,7 +205,14 @@
               <td class="text-foreground"><AppTruncatedText :text="svc.code" /></td>
               <td>
                 <AppTruncatedText :text="svc.version_label" as-child>
-                  <router-link :to="`/version/${svc.version_id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/version/${svc.version_id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ svc.version_label }}
                   </router-link>
                 </AppTruncatedText>
@@ -290,6 +318,7 @@
   import { useToast } from '@/composables/useToast';
   import type { ServiceResp } from '@/gen/proto/orbit/v1/service/service';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
   import ServiceCreateDialog from './components/ServiceCreateDialog.vue';
   import ServiceStatusCheckDialog from './components/ServiceStatusCheckDialog.vue';

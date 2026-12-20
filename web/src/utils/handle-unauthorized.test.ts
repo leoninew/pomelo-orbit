@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { authStore, router } = vi.hoisted(() => ({
+const { authStore, projectStore, projectInitializationStore, router } = vi.hoisted(() => ({
   authStore: { clearToken: vi.fn(), syncToken: vi.fn() },
+  projectStore: { clearProjects: vi.fn() },
+  projectInitializationStore: { clear: vi.fn() },
   router: {
     currentRoute: { value: {} },
     replace: vi.fn(() => Promise.resolve()),
@@ -30,6 +32,10 @@ const { authStore, router } = vi.hoisted(() => ({
 
 vi.mock('@/router', () => ({ default: router }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => authStore }));
+vi.mock('@/stores/project', () => ({ useProjectStore: () => projectStore }));
+vi.mock('@/stores/projectInitialization', () => ({
+  useProjectInitializationStore: () => projectInitializationStore,
+}));
 
 import { handleUnauthorized } from './handle-unauthorized';
 
@@ -37,6 +43,8 @@ describe('handleUnauthorized', () => {
   beforeEach(() => {
     authStore.clearToken.mockReset();
     authStore.syncToken.mockReturnValue('current-token');
+    projectStore.clearProjects.mockReset();
+    projectInitializationStore.clear.mockReset();
     router.replace.mockClear();
   });
 
@@ -50,6 +58,8 @@ describe('handleUnauthorized', () => {
     expect(handleUnauthorized('current-token')).toBe(true);
 
     expect(authStore.clearToken).toHaveBeenCalledTimes(1);
+    expect(projectStore.clearProjects).toHaveBeenCalledTimes(1);
+    expect(projectInitializationStore.clear).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith({
       name: 'Login',
       query: { redirect: '/gateway?status=healthy' },
@@ -90,6 +100,8 @@ describe('handleUnauthorized', () => {
     (token) => {
       expect(handleUnauthorized(token)).toBe(false);
       expect(authStore.clearToken).not.toHaveBeenCalled();
+      expect(projectStore.clearProjects).not.toHaveBeenCalled();
+      expect(projectInitializationStore.clear).not.toHaveBeenCalled();
       expect(router.replace).not.toHaveBeenCalled();
     }
   );

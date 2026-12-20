@@ -261,6 +261,7 @@
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { VersionComponentResp, VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import ComponentBasicDialog from './components/ComponentBasicDialog.vue';
   import ComponentDependenciesSection from './components/ComponentDependenciesSection.vue';
   import ComponentDevicesSection from './components/ComponentDevicesSection.vue';
@@ -308,17 +309,18 @@
   const breadcrumbs = computed(() => {
     const currentVersion = version.value;
     const currentApplication = application.value;
-    if (!currentVersion || !currentApplication) {
+    const projectId = projectStore.activeProjectId;
+    if (!currentVersion || !currentApplication || !projectId) {
       return [];
     }
     return [
       {
         label: currentApplication.name,
-        to: `/application/${currentApplication.id}`,
+        to: projectPath(projectId, `/application/${currentApplication.id}`),
       },
       {
         label: currentVersion.label,
-        to: `/version/${currentVersion.id}`,
+        to: projectPath(projectId, `/version/${currentVersion.id}`),
       },
     ];
   });
@@ -411,7 +413,7 @@
       toast.error(
         error instanceof Error ? error.message : t('application.toast.loadVersionsFailed')
       );
-      await router.replace(`/version/${currentVersionId}`);
+      await router.replace(projectPath(projectId, `/version/${currentVersionId}`));
     } finally {
       if (requestSeq === loadRequestSeq) {
         loading.value = false;
@@ -459,7 +461,7 @@
       await applicationApi.deleteVersionComponent(projectId, versionId.value, componentId.value);
       deleteDialogOpen.value = false;
       toast.success(t('application.toast.updateSuccess'));
-      await router.replace(`/version/${versionId.value}`);
+      await router.replace(projectPath(projectId, `/version/${versionId.value}`));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('application.toast.updateFailed'));
     } finally {
@@ -468,7 +470,10 @@
   }
 
   function goBack() {
-    void router.push(`/version/${versionId.value}`);
+    const projectId = projectStore.activeProjectId;
+    void router.push(
+      projectId ? projectPath(projectId, `/version/${versionId.value}`) : '/projects'
+    );
   }
 
   watch(

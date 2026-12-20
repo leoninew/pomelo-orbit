@@ -122,6 +122,7 @@
   import { useToast } from '@/composables/useToast';
   import type { CredentialDetailResp } from '@/gen/proto/orbit/v1/credential/credential';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import CredentialDeleteDialog from './components/CredentialDeleteDialog.vue';
   import CredentialFormDialog, {
@@ -167,7 +168,8 @@
   });
 
   function goBack() {
-    void router.push('/repository-credential');
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/repository-credential') : '/projects');
   }
 
   async function fetchCredential() {
@@ -346,7 +348,7 @@
       isDeleteModalOpen.value = false;
       deleteSubmitError.value = '';
       toast.success(t('credential.deleteSuccess'));
-      await router.push('/repository-credential');
+      await router.push(projectPath(projectId, '/repository-credential'));
     } catch (error) {
       if (
         active &&

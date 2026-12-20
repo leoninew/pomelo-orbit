@@ -71,7 +71,11 @@
         </div>
         <p v-else-if="!credentialsLoading && credentialOptions.length === 0" class="app-field-hint">
           {{ t('artifactRegistry.noCredentialsHint') }}
-          <router-link to="/repository-credential" class="app-link">
+          <router-link
+            v-if="projectId"
+            :to="projectPath(projectId, '/repository-credential')"
+            class="app-link"
+          >
             {{ t('artifactRegistry.manageCredentials') }}
           </router-link>
         </p>
@@ -103,6 +107,7 @@
   import AppInput from '@/components/ui/AppInput.vue';
   import SelectControl, { type SelectOption } from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
+  import { projectPath } from '@/router/projectScope';
   import type {
     ArtifactRegistryCreateReq,
     ArtifactRegistryResp,

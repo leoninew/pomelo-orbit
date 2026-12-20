@@ -7,7 +7,7 @@
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button" @click="router.push('/pipeline-stage')">
+        <button class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -169,6 +169,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineStageResp } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import StageArtifactsCard from './components/StageArtifactsCard.vue';
   import StageScriptDrawer from './components/StageScriptDrawer.vue';
@@ -327,6 +328,11 @@
     deleteOpen.value = true;
   }
 
+  function goBack() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/pipeline-stage') : '/projects');
+  }
+
   async function removeStage() {
     if (operating.value) {
       return;
@@ -345,7 +351,7 @@
       }
       deleteOpen.value = false;
       toast.success('阶段已删除');
-      await router.replace('/pipeline-stage');
+      await router.replace(projectPath(projectId, '/pipeline-stage'));
     } catch (reason) {
       if (active) {
         deleteError.value = reason instanceof Error ? reason.message : '删除阶段失败';

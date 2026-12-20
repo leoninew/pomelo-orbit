@@ -116,7 +116,9 @@
           </div>
           <div class="min-w-0">
             <dt>{{ t('route.fields.targetService') }}</dt>
-            <dd><RouteTargetServiceLink :route="routeData" /></dd>
+            <dd>
+              <RouteTargetServiceLink :project-id="selectedProjectId()" :route="routeData" />
+            </dd>
           </div>
           <div>
             <dt>{{ t('route.fields.targetAddress') }}</dt>
@@ -267,6 +269,7 @@
   import type { GatewayResp } from '@/gen/proto/orbit/v1/gateway/gateway';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
 
   const currentRoute = useRoute();
@@ -324,7 +327,7 @@
       });
     } catch {
       toast.error(t('route.toast.loadDetailFailed'));
-      void router.push('/routes');
+      void router.push(projectPath(selectedProjectId(), '/routes'));
     }
   }
 
@@ -380,7 +383,7 @@
       await executeOp(async () => {
         await routeApi.delete(selectedProjectId(), routeId);
         toast.success(t('route.toast.deleteSuccess'));
-        void router.push('/routes');
+        void router.push(projectPath(selectedProjectId(), '/routes'));
       });
     } catch (error) {
       deleteSubmitError.value =
@@ -393,7 +396,7 @@
   }
 
   function goToRoutes() {
-    void router.push('/routes');
+    void router.push(projectPath(selectedProjectId(), '/routes'));
   }
 
   function handleFormSaved(updated: RouteResp, action: 'save' | 'saveAndSync') {

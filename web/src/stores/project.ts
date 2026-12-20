@@ -19,7 +19,10 @@ export const useProjectStore = defineStore('project', () => {
     storageStore.getItem<ProjectSummary>(ACTIVE_PROJECT_SUMMARY_KEY)
   );
   const loading = ref(false);
+  let loadedForUserId: string | null = null;
+  let inflightLoad: { userId: string; promise: Promise<ProjectResp[]> } | null = null;
   let fetchRequestSeq = 0;
+  let clearSeq = 0;
 
   const activeProject = computed(() =>
     projects.value.find((project) => project.id === activeProjectId.value)
@@ -58,6 +61,9 @@ export const useProjectStore = defineStore('project', () => {
 
   function clearProjects() {
     fetchRequestSeq += 1;
+    clearSeq += 1;
+    loadedForUserId = null;
+    inflightLoad = null;
     loading.value = false;
     projects.value = [];
     clearActiveProject();
@@ -100,6 +106,31 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  async function ensureProjectsLoaded(userId: string): Promise<ProjectResp[]> {
+    if (loadedForUserId === userId) {
+      return projects.value;
+    }
+    if (inflightLoad && inflightLoad.userId === userId) {
+      return inflightLoad.promise;
+    }
+    const startClearSeq = clearSeq;
+    const promise = fetchProjects().then((items) => {
+      if (clearSeq === startClearSeq) {
+        loadedForUserId = userId;
+      }
+      return items;
+    });
+    const entry = { userId, promise };
+    inflightLoad = entry;
+    try {
+      return await promise;
+    } finally {
+      if (inflightLoad === entry) {
+        inflightLoad = null;
+      }
+    }
+  }
+
   async function createProject(data: ProjectCreateReq) {
     const project = await projectApi.create(data);
     await fetchProjects();
@@ -135,6 +166,7 @@ export const useProjectStore = defineStore('project', () => {
     activeProjects,
     loading,
     fetchProjects,
+    ensureProjectsLoaded,
     setActiveProject,
     clearProjects,
     createProject,

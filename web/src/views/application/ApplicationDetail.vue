@@ -41,7 +41,7 @@
             <Trash2 class="size-4" />
             {{ t('common.delete') }}
           </button>
-          <button class="app-button" @click="router.push('/applications')">
+          <button class="app-button" @click="goToApplications">
             <ArrowLeft class="size-4" />
             {{ t('common.back') }}
           </button>
@@ -96,6 +96,7 @@
             </div>
             <ApplicationNodeDetails
               v-else-if="selectedVersion"
+              :project-id="projectStore.activeProjectId ?? ''"
               :version="selectedVersion"
               :component="selectedComponent"
               :busy="operating"
@@ -312,6 +313,7 @@
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { VersionComponentResp, VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { applicationKindTone } from '@/utils/status';
   import { formatTime } from '@/utils/time';
   import ApplicationEditDialog from './components/ApplicationEditDialog.vue';
@@ -485,7 +487,7 @@
       }
       toast.error(t('application.toast.loadDetailFailed'));
       if (!props.versionsOnly) {
-        await router.push('/applications');
+        await router.push(projectPath(projectId, '/applications'));
       }
       return false;
     } finally {
@@ -493,6 +495,11 @@
         basicInfoLoading.value = false;
       }
     }
+  }
+
+  function goToApplications() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/applications') : '/projects');
   }
 
   async function loadVersions(preferredSelection = selection.value) {
@@ -726,7 +733,7 @@
       await applicationApi.delete(projectId, applicationId.value);
       toast.success(t('application.toast.deleteSuccess'));
       isDeleteDialogOpen.value = false;
-      await router.push('/applications');
+      await router.push(projectPath(projectId, '/applications'));
     } catch (error) {
       deleteApplicationError.value =
         error instanceof Error ? error.message : t('application.toast.deleteFailed');

@@ -153,6 +153,7 @@
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import ProjectFormDialog from './components/ProjectFormDialog.vue';
   import ProjectLifecycleDialogs from './components/ProjectLifecycleDialogs.vue';
@@ -241,7 +242,7 @@
 
   function openEnvironment() {
     projectStore.setActiveProject(props.id);
-    void router.push('/environment');
+    void router.push(projectPath(props.id, '/environment'));
   }
 
   function openHandoverImport() {

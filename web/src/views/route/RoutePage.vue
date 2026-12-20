@@ -89,7 +89,14 @@
               <tr v-for="route in routes" :key="route.id">
                 <td class="max-w-0">
                   <AppTruncatedText :text="route.name" as-child>
-                    <router-link :to="`/route/${route.id}`" class="app-link">
+                    <router-link
+                      :to="
+                        projectStore.activeProjectId
+                          ? projectPath(projectStore.activeProjectId, `/route/${route.id}`)
+                          : '/projects'
+                      "
+                      class="app-link"
+                    >
                       {{ route.name }}
                     </router-link>
                   </AppTruncatedText>
@@ -119,7 +126,10 @@
                   />
                 </td>
                 <td class="max-w-0 text-foreground">
-                  <RouteTargetServiceLink :route="route" />
+                  <RouteTargetServiceLink
+                    :project-id="projectStore.activeProjectId ?? ''"
+                    :route="route"
+                  />
                 </td>
                 <td class="max-w-0 text-foreground">
                   <AppTruncatedText :text="routeTargetAddress(route)" />
@@ -239,6 +249,7 @@
   import { useToast } from '@/composables/useToast';
   import type { RouteResp } from '@/gen/proto/orbit/v1/route/route';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
   import RouteStatusCheckDialog from '@/views/route/components/RouteStatusCheckDialog.vue';
   import type { RouteStatusSyncTarget } from '@/views/route/components/routeStatusCheck';

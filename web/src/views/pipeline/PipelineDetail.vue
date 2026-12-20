@@ -30,7 +30,7 @@
           <Trash2 class="size-4" />
           删除
         </button>
-        <button class="app-button" @click="router.push('/pipeline')">
+        <button class="app-button" @click="goToPipelines">
           <ArrowLeft class="size-4" />
           返回
         </button>
@@ -57,7 +57,17 @@
             <div>
               <dt>代码仓库</dt>
               <dd>
-                <router-link :to="`/repository/${pipeline.repository_id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(
+                          projectStore.activeProjectId,
+                          `/repository/${pipeline.repository_id}`
+                        )
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ pipeline.repository_name }}
                 </router-link>
               </dd>
@@ -66,8 +76,13 @@
               <dt>应用</dt>
               <dd>
                 <router-link
-                  v-if="hasApplicationBinding"
-                  :to="`/application/${pipeline.application_id}`"
+                  v-if="hasApplicationBinding && projectStore.activeProjectId"
+                  :to="
+                    projectPath(
+                      projectStore.activeProjectId,
+                      `/application/${pipeline.application_id}`
+                    )
+                  "
                   class="app-link"
                 >
                   {{ pipeline.application_name }}
@@ -100,7 +115,17 @@
           <div>
             <dt>来源模板</dt>
             <dd>
-              <router-link :to="`/pipeline/${pipeline.source_pipeline_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/pipeline/${pipeline.source_pipeline_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ pipeline.source_template_name }} v{{ pipeline.source_template_version }}
               </router-link>
             </dd>
@@ -152,7 +177,14 @@
                 <td>{{ stage.sort_order }}</td>
                 <td>
                   <router-link
-                    :to="`/pipeline-stage/${stage.source_template_stage_id}`"
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(
+                            projectStore.activeProjectId,
+                            `/pipeline-stage/${stage.source_template_stage_id}`
+                          )
+                        : '/projects'
+                    "
                     class="app-link"
                   >
                     {{ stage.name }}
@@ -321,6 +353,7 @@
   import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
   import type { PipelineStageNodeResp } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
   import { editableVariableConfiguration } from '@/utils/variableDeclaration';
   import PipelineEditDialog from './components/PipelineEditDialog.vue';
@@ -466,7 +499,7 @@
       }
       loadStatus.value = 'error';
       toast.error(reason instanceof Error ? reason.message : '加载流水线失败');
-      await router.push('/pipeline');
+      await router.push(projectPath(projectId, '/pipeline'));
     }
   }
 
@@ -492,11 +525,17 @@
     runOpen.value = true;
   }
 
+  function goToPipelines() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/pipeline') : '/projects');
+  }
+
   async function handlePipelineTriggered(runId: string) {
-    if (!active) {
+    const projectId = projectStore.activeProjectId;
+    if (!active || !projectId) {
       return;
     }
-    await router.push(`/pipeline-run/${runId}`);
+    await router.push(projectPath(projectId, `/pipeline-run/${runId}`));
   }
 
   function openAddVariableDialog() {
@@ -699,10 +738,14 @@
   }
 
   function goToInstantiation() {
-    if (operating.value) {
+    const projectId = projectStore.activeProjectId;
+    if (operating.value || !projectId) {
       return;
     }
-    void router.push({ path: '/pipeline', query: { instantiate: pipelineId.value } });
+    void router.push({
+      path: projectPath(projectId, '/pipeline'),
+      query: { instantiate: pipelineId.value },
+    });
   }
 
   function openDeleteDialog() {
@@ -731,7 +774,7 @@
       }
       deleteOpen.value = false;
       toast.success('流水线已删除');
-      await router.push('/pipeline');
+      await router.push(projectPath(projectId, '/pipeline'));
     } catch (reason) {
       if (active) {
         deleteError.value = reason instanceof Error ? reason.message : '删除流水线失败';

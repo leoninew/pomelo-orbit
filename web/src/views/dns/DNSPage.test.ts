@@ -216,7 +216,7 @@ describe('DNSPage', () => {
     unmount = () => app.unmount();
   }
 
-  it('renders /gateway configure link when dns_not_configured error occurs', async () => {
+  it('renders /p/:projectId/gateway configure link when dns_not_configured error occurs', async () => {
     mockZones.mockRejectedValueOnce(new ApiError('missing token', 400, 'dns_not_configured'));
 
     mountPage();
@@ -225,7 +225,7 @@ describe('DNSPage', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       i18n.global.t('dns.tokenMissing')
     );
-    const link = container.querySelector('a[href="/gateway"]');
+    const link = container.querySelector('a[href="/p/proj-1/gateway"]');
     expect(link?.textContent?.trim()).toBe(i18n.global.t('dns.configureToken'));
   });
 

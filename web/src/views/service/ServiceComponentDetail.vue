@@ -10,7 +10,7 @@
           <Save class="size-4" />
           {{ t('common.save') }}
         </button>
-        <button class="app-button" @click="router.push(`/service/${serviceId}`)">
+        <button class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
           {{ t('common.back') }}
         </button>
@@ -426,6 +426,7 @@
     ServiceResp,
   } from '@/gen/proto/orbit/v1/service/service';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { parseGroupAdd, validComponentUser } from '@/utils/componentIdentity';
   import ServiceComponentEndpointDialog from './components/ServiceComponentEndpointDialog.vue';
   import {
@@ -487,13 +488,14 @@
   const detail = ref<ServiceComponentDetailResp>();
   const breadcrumbs = computed(() => {
     const currentService = service.value;
-    if (!currentService || !detail.value) {
+    const projectId = projectStore.activeProjectId;
+    if (!currentService || !detail.value || !projectId) {
       return [];
     }
     return [
       {
         label: currentService.application_name,
-        to: `/service/${currentService.id}`,
+        to: projectPath(projectId, `/service/${currentService.id}`),
       },
     ];
   });
@@ -817,7 +819,7 @@
       detail.value = undefined;
       loading.value = false;
       toast.error('请先选择项目');
-      await router.push(`/service/${currentServiceId}`);
+      await router.push('/projects');
       return;
     }
     loading.value = true;
@@ -847,12 +849,19 @@
         return;
       }
       toast.error(error instanceof Error ? error.message : '加载组件配置失败');
-      await router.push(`/service/${currentServiceId}`);
+      await router.push(projectPath(currentProjectId, `/service/${currentServiceId}`));
     } finally {
       if (requestSeq === loadRequestSeq) {
         loading.value = false;
       }
     }
+  }
+
+  function goBack() {
+    const projectId = projectStore.activeProjectId;
+    void router.push(
+      projectId ? projectPath(projectId, `/service/${serviceId.value}`) : '/projects'
+    );
   }
 
   async function save() {

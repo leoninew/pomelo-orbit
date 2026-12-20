@@ -203,6 +203,6 @@ describe('ApplicationPage', () => {
       code: 'new-app',
       kind: 'standard',
     });
-    expect(routerPushMock).toHaveBeenCalledWith('/application/app-new');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-a/application/app-new');
   });
 });

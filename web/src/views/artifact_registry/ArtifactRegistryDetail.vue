@@ -59,8 +59,13 @@
           <dt>{{ t('artifactRegistry.fields.credential') }}</dt>
           <dd class="break-words">
             <router-link
-              v-if="registry.credential_id"
-              :to="`/repository-credential/${encodeURIComponent(registry.credential_id)}`"
+              v-if="registry.credential_id && projectStore.activeProjectId"
+              :to="
+                projectPath(
+                  projectStore.activeProjectId,
+                  `/repository-credential/${encodeURIComponent(registry.credential_id)}`
+                )
+              "
               class="app-link"
             >
               {{ registry.credential_name || registry.credential_id }}
@@ -134,7 +139,17 @@
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
               <td class="break-all">
-                <router-link :to="`/artifact/${encodeURIComponent(artifact.id)}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(
+                          projectStore.activeProjectId,
+                          `/artifact/${encodeURIComponent(artifact.id)}`
+                        )
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ artifact.id }}
                 </router-link>
               </td>
@@ -143,6 +158,7 @@
               </td>
               <td class="overflow-hidden">
                 <ArtifactPipelineRunLink
+                  :project-id="projectStore.activeProjectId ?? ''"
                   :pipeline-run-id="artifact.pipeline_run_id"
                   :pipeline-run-exists="artifact.pipeline_run_exists"
                   truncate
@@ -155,7 +171,14 @@
                   as-child
                 >
                   <router-link
-                    :to="`/version/${encodeURIComponent(artifact.generated_version_id)}`"
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(
+                            projectStore.activeProjectId,
+                            `/version/${encodeURIComponent(artifact.generated_version_id)}`
+                          )
+                        : '/projects'
+                    "
                     class="app-link"
                   >
                     {{ artifact.generated_version_label }}
@@ -228,6 +251,7 @@
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
   import { isAbortError } from './artifactRegistryForm';
@@ -405,7 +429,8 @@
   }
 
   function goBack() {
-    void router.push('/artifact-registry');
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, '/artifact-registry') : '/projects');
   }
 
   function openEditModal() {
@@ -463,7 +488,7 @@
       isDeleteModalOpen.value = false;
       deleteSubmitError.value = '';
       toast.success(t('artifactRegistry.deleted'));
-      await router.push('/artifact-registry');
+      await router.push(projectPath(projectId, '/artifact-registry'));
     } catch (error) {
       if (
         active &&

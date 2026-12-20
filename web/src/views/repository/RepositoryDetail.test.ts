@@ -288,7 +288,7 @@ describe('RepositoryDetail', () => {
     await flush();
 
     expect(repositoryApi.delete).toHaveBeenCalledWith('proj-1', 'repo-1');
-    expect(routerPush).toHaveBeenCalledWith('/repository');
+    expect(routerPush).toHaveBeenCalledWith('/p/proj-1/repository');
     view.unmount();
   });
 });

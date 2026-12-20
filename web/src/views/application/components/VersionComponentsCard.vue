@@ -28,7 +28,10 @@
         <tbody>
           <tr v-for="component in filteredComponents" :key="component.id">
             <td>
-              <router-link :to="`/version/${versionId}/component/${component.id}`" class="app-link">
+              <router-link
+                :to="projectPath(projectId, `/version/${versionId}/component/${component.id}`)"
+                class="app-link"
+              >
                 {{ component.name }}
               </router-link>
             </td>
@@ -73,8 +76,10 @@
   import DetailInfoCard from '@/components/ui/DetailInfoCard.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import type { VersionComponentResp } from '@/gen/proto/orbit/v1/application/version';
+  import { projectPath } from '@/router/projectScope';
 
   const props = defineProps<{
+    projectId: string;
     versionId: string;
     components: VersionComponentResp[];
     editable: boolean;

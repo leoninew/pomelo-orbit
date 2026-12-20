@@ -10,6 +10,7 @@ const router = createRouter({
     { path: '/login', name: 'Login', component: {}, meta: { public: true } },
     { path: '/google/callback', name: 'GoogleCallback', component: {}, meta: { public: true } },
     { path: '/gateway', name: 'Gateway', component: {} },
+    { path: '/p/:projectId/gateway', name: 'ProjectGateway', component: {} },
   ],
 });
 
@@ -17,6 +18,9 @@ describe('resolveLoginRedirect', () => {
   it('preserves a registered protected route and its query and hash', () => {
     expect(resolveLoginRedirect(router, '/gateway?status=healthy#summary')).toBe(
       '/gateway?status=healthy#summary'
+    );
+    expect(resolveLoginRedirect(router, '/p/proj-1/gateway?status=healthy#summary')).toBe(
+      '/p/proj-1/gateway?status=healthy#summary'
     );
   });
 

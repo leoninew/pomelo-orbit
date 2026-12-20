@@ -84,6 +84,7 @@
         </dl>
       </DetailInfoCard>
       <VersionComponentsCard
+        :project-id="projectStore.activeProjectId ?? ''"
         :version-id="version.id"
         :components="version.components"
         :editable="isEditable"
@@ -100,7 +101,17 @@
           <div>
             <dt class="whitespace-nowrap">{{ t('application.detail.dialog.forkVersion') }}</dt>
             <dd>
-              <router-link :to="`/version/${version.created_from_version_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(
+                        projectStore.activeProjectId,
+                        `/version/${version.created_from_version_id}`
+                      )
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ version.created_from_version_id }}
               </router-link>
             </dd>
@@ -167,7 +178,7 @@
       :version="version"
       :busy="operating"
       @update:busy="forkBusy = $event"
-      @forked="router.push(`/version/${$event.id}`)"
+      @forked="openForkedVersion($event.id)"
     />
 
     <AppDialog
@@ -215,6 +226,7 @@
   import type { ApplicationResp } from '@/gen/proto/orbit/v1/application/application';
   import type { VersionComponentResp, VersionResp } from '@/gen/proto/orbit/v1/application/version';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { versionStatusTone } from '@/utils/status';
   import { formatTime } from '@/utils/time';
   import ComponentBasicDialog from './components/ComponentBasicDialog.vue';
@@ -247,13 +259,14 @@
   const breadcrumbs = computed(() => {
     const currentVersion = version.value;
     const currentApplication = application.value;
-    if (!currentVersion || !currentApplication) {
+    const projectId = projectStore.activeProjectId;
+    if (!currentVersion || !currentApplication || !projectId) {
       return [];
     }
     return [
       {
         label: currentApplication.name,
-        to: `/application/${currentApplication.id}`,
+        to: projectPath(projectId, `/application/${currentApplication.id}`),
       },
     ];
   });
@@ -329,7 +342,7 @@
         return;
       }
       toast.error(t('application.toast.loadVersionsFailed'));
-      await router.push('/applications');
+      await router.push(projectPath(projectId, '/applications'));
     } finally {
       if (requestSeq === loadRequestSeq) {
         loading.value = false;
@@ -337,13 +350,23 @@
     }
   }
 
+  function openForkedVersion(id: string) {
+    const projectId = projectStore.activeProjectId;
+    void router.push(projectId ? projectPath(projectId, `/version/${id}`) : '/projects');
+  }
+
   function goBack() {
-    const appId = version.value?.application_id;
-    if (appId) {
-      void router.push(`/application/${appId}`);
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      void router.push('/projects');
       return;
     }
-    void router.push('/applications');
+    const appId = version.value?.application_id;
+    if (appId) {
+      void router.push(projectPath(projectId, `/application/${appId}`));
+      return;
+    }
+    void router.push(projectPath(projectId, '/applications'));
   }
 
   function openComponentCreateDialog() {

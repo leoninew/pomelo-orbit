@@ -9,6 +9,7 @@ const {
   mockToastError,
   mockFetchUser,
   mockFetchProjects,
+  mockEnsureProjectsLoaded,
   mockRepositoryList,
   mockPipelineRunList,
   mockApplicationList,
@@ -20,6 +21,7 @@ const {
   mockToastError: vi.fn(),
   mockFetchUser: vi.fn(),
   mockFetchProjects: vi.fn(),
+  mockEnsureProjectsLoaded: vi.fn(),
   mockRepositoryList: vi.fn(),
   mockPipelineRunList: vi.fn(),
   mockApplicationList: vi.fn(),
@@ -62,6 +64,7 @@ const projectStoreReactive = reactive({
     mockProjectState.activeProjectId = value;
   },
   fetchProjects: mockFetchProjects,
+  ensureProjectsLoaded: mockEnsureProjectsLoaded,
 });
 
 vi.mock('@/stores/project', () => ({
@@ -141,6 +144,10 @@ describe('Home', () => {
       projectStoreReactive.activeProjectId = 'proj-1';
       return [];
     });
+    mockEnsureProjectsLoaded.mockImplementation(async () => {
+      projectStoreReactive.activeProjectId = 'proj-1';
+      return [];
+    });
     mockRepositoryList.mockResolvedValue({ total: 3, items: [] });
     mockPipelineRunList.mockResolvedValue({ total: 2, items: [] });
     mockApplicationList.mockResolvedValue({ total: 4, items: [] });
@@ -158,7 +165,8 @@ describe('Home', () => {
     await flush();
 
     expect(mockFetchUser).not.toHaveBeenCalled();
-    expect(mockFetchProjects).toHaveBeenCalledTimes(1);
+    expect(mockEnsureProjectsLoaded).toHaveBeenCalledWith('u-1');
+    expect(mockFetchProjects).not.toHaveBeenCalled();
     expect(mockRepositoryList).toHaveBeenCalledTimes(1);
     expect(mockApplicationList).toHaveBeenCalledTimes(1);
 

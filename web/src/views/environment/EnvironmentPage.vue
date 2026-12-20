@@ -36,7 +36,11 @@
           <div>
             <dt>{{ t('project.environment.gateway') }}</dt>
             <dd>
-              <router-link v-if="environment.gateway_application_id" to="/gateway" class="app-link">
+              <router-link
+                v-if="environment.gateway_application_id && projectStore.activeProjectId"
+                :to="projectPath(projectStore.activeProjectId, '/gateway')"
+                class="app-link"
+              >
                 {{ t('project.environment.openGateway') }}
               </router-link>
               <span v-else class="text-muted-foreground">{{ t('common.notSet') }}</span>
@@ -284,6 +288,7 @@
     ProjectEnvironmentUpdateReq,
   } from '@/gen/proto/orbit/v1/environment/environment';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { ApiError, isAbortError } from '@/utils/request';
   import { formatTime } from '@/utils/time';
   import EnvironmentTerminalDrawer from '@/views/environment/components/EnvironmentTerminalDrawer.vue';
@@ -408,7 +413,7 @@
         await router.replace({
           name: 'ProjectInitialization',
           params: { id: projectId },
-          query: { redirect: route.fullPath },
+          query: { returnTo: route.fullPath },
         });
         return;
       }

@@ -34,7 +34,14 @@
           <tbody>
             <tr v-for="stage in stages" :key="stage.id">
               <td>
-                <router-link :to="`/pipeline-stage/${stage.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/pipeline-stage/${stage.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ stage.name }}
                 </router-link>
               </td>
@@ -52,7 +59,14 @@
               </td>
               <td class="app-table-actions">
                 <div class="flex items-center gap-3">
-                  <router-link :to="`/pipeline-stage/${stage.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/pipeline-stage/${stage.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     详情
                   </router-link>
                   <button class="app-link-danger" :disabled="operating" @click="openDelete(stage)">
@@ -157,6 +171,7 @@
   import { useToast } from '@/composables/useToast';
   import type { PipelineStageResp } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
 
   const projectStore = useProjectStore();
   const router = useRouter();
@@ -285,7 +300,7 @@
       }
       formOpen.value = false;
       toast.success('阶段已创建');
-      await router.push(`/pipeline-stage/${stage.id}`);
+      await router.push(projectPath(projectId, `/pipeline-stage/${stage.id}`));
     } catch (reason) {
       if (active) {
         formError.value = reason instanceof Error ? reason.message : '保存阶段失败';

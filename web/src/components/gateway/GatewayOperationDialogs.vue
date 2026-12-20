@@ -78,6 +78,7 @@
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import { useDeploymentDirectory } from '@/composables/useDeploymentDirectory';
   import { useToast } from '@/composables/useToast';
+  import { projectPath } from '@/router/projectScope';
   import { MANAGED_GATEWAY_COMPONENT_NAME } from '@/constants/gateway';
   import type { GatewayResp } from '@/gen/proto/orbit/v1/gateway/gateway';
   import { ensureProjectExecutionReady } from '@/router/projectReadiness';
@@ -244,7 +245,7 @@
       toast.success(t('gateway.toast.stopQueued'));
       isStopDialogOpen.value = false;
       if (result.deployment_id) {
-        await router.push(`/deployment/${result.deployment_id}`);
+        await router.push(projectPath(props.projectId, `/deployment/${result.deployment_id}`));
         return;
       }
       emit('stopped');

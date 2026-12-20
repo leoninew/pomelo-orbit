@@ -61,7 +61,14 @@
           <div>
             <dt>{{ t('deployment.fields.service') }}</dt>
             <dd v-if="deployment.service_id">
-              <router-link :to="`/service/${deployment.service_id}`" class="app-link">
+              <router-link
+                :to="
+                  projectStore.activeProjectId
+                    ? projectPath(projectStore.activeProjectId, `/service/${deployment.service_id}`)
+                    : '/projects'
+                "
+                class="app-link"
+              >
                 {{ serviceLabel }}
               </router-link>
             </dd>
@@ -194,6 +201,7 @@
   import type { DeploymentResp } from '@/gen/proto/orbit/v1/deployment/deployment';
   import { useAuthStore } from '@/stores/auth';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { isComplete, statusTone } from '@/utils/status';
   import { delayAsync, formatDuration, formatTime } from '@/utils/time';
   import DeploymentActionDialogs from './components/DeploymentActionDialogs.vue';
@@ -273,8 +281,12 @@
   });
 
   function investigateDeployment(currentDeployment: DeploymentResp) {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      return;
+    }
     void router.push({
-      path: '/assistant',
+      path: projectPath(projectId, '/assistant'),
       query: {
         scope: 'cd',
         readonly: '1',
@@ -288,18 +300,23 @@
   }
 
   function goBack() {
+    const projectId = projectStore.activeProjectId;
+    if (!projectId) {
+      void router.push('/projects');
+      return;
+    }
     if (route.query.from === 'application' && deployment.value?.application_id) {
-      void router.push(`/application/${deployment.value.application_id}`);
+      void router.push(projectPath(projectId, `/application/${deployment.value.application_id}`));
       return;
     }
     if (route.query.from === 'versions' && deployment.value?.application_id) {
       void router.push({
-        path: '/versions',
+        path: projectPath(projectId, '/versions'),
         query: { application_id: deployment.value.application_id },
       });
       return;
     }
-    void router.push('/deployments');
+    void router.push(projectPath(projectId, '/deployments'));
   }
 
   const deploymentStatusTone = computed(() =>
@@ -438,7 +455,7 @@
       }
       loadStatus.value = 'error';
       toast.error(t('deployment.toast.loadFailed'));
-      await router.push('/deployments');
+      await router.push(projectPath(projectId, '/deployments'));
       return;
     }
     if (!isCompleteDeployment.value) {
@@ -553,7 +570,7 @@
       stopAutoRefresh();
       isDeleteDialogOpen.value = false;
       toast.success(t('deployment.toast.deleteSuccess'));
-      await router.replace('/deployments');
+      await router.replace(projectPath(projectId, '/deployments'));
     } catch (err: unknown) {
       if (
         !active ||

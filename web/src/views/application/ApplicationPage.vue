@@ -55,7 +55,14 @@
             <tr v-for="app in applications" :key="app.id">
               <td class="min-w-0">
                 <AppTruncatedText :text="app.name" as-child>
-                  <router-link :to="`/application/${app.id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(projectStore.activeProjectId, `/application/${app.id}`)
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ app.name }}
                   </router-link>
                 </AppTruncatedText>
@@ -184,6 +191,7 @@
     ApplicationResp,
   } from '@/gen/proto/orbit/v1/application/application';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { applicationKindTone } from '@/utils/status';
   import ApplicationEditDialog from '@/views/application/components/ApplicationEditDialog.vue';
   import ApplicationFormFields from '@/views/application/components/ApplicationFormFields.vue';
@@ -362,7 +370,7 @@
       });
       toast.success(t('application.toast.createSuccess'));
       isCreateDialogOpen.value = false;
-      await router.push(`/application/${created.id}`);
+      await router.push(projectPath(projectId, `/application/${created.id}`));
     } catch (error) {
       createSubmitError.value =
         error instanceof Error ? error.message : t('application.toast.createFailed');

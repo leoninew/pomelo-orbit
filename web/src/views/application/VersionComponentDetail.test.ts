@@ -252,6 +252,6 @@ describe('VersionComponentDetail', () => {
 
     expect(deleteComponentMock).toHaveBeenCalledWith('proj-a', 'ver-1', 'comp-1');
     expect(root.querySelector('.mock-dialog')).toBeNull();
-    expect(routerReplaceMock).toHaveBeenCalledWith('/version/ver-1');
+    expect(routerReplaceMock).toHaveBeenCalledWith('/p/proj-a/version/ver-1');
   });
 });

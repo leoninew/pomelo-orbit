@@ -70,18 +70,30 @@
           <tbody>
             <tr v-for="artifact in artifacts" :key="artifact.id">
               <td class="break-all">
-                <router-link :to="`/artifact/${artifact.id}`" class="app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/artifact/${artifact.id}`)
+                      : '/projects'
+                  "
+                  class="app-link"
+                >
                   {{ artifact.id }}
                 </router-link>
               </td>
               <td class="overflow-hidden">
-                <ArtifactStorageDisplay :artifact="artifact" truncate />
+                <ArtifactStorageDisplay
+                  :project-id="projectStore.activeProjectId ?? ''"
+                  :artifact="artifact"
+                  truncate
+                />
               </td>
               <td class="overflow-hidden text-foreground">
                 <AppTruncatedText :text="artifact.image_ref" />
               </td>
               <td class="overflow-hidden">
                 <ArtifactPipelineRunLink
+                  :project-id="projectStore.activeProjectId ?? ''"
                   :pipeline-run-id="artifact.pipeline_run_id"
                   :pipeline-run-exists="artifact.pipeline_run_exists"
                   truncate
@@ -93,7 +105,17 @@
                   :text="artifact.generated_version_label"
                   as-child
                 >
-                  <router-link :to="`/version/${artifact.generated_version_id}`" class="app-link">
+                  <router-link
+                    :to="
+                      projectStore.activeProjectId
+                        ? projectPath(
+                            projectStore.activeProjectId,
+                            `/version/${artifact.generated_version_id}`
+                          )
+                        : '/projects'
+                    "
+                    class="app-link"
+                  >
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
@@ -136,6 +158,7 @@
   import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import {
     ARTIFACT_STORAGE_TYPE_OPTIONS,
     applyRegistryFilter,

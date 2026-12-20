@@ -282,6 +282,6 @@ describe('ArtifactRegistryDetail', () => {
     expect(mockDelete).toHaveBeenCalledWith('proj-1', 'reg-1', expect.any(AbortSignal));
     expect(deleteDialogProps.current.open).toBe(false);
     expect(mockToastSuccess).toHaveBeenCalledWith(i18n.global.t('artifactRegistry.deleted'));
-    expect(mockRouterPush).toHaveBeenCalledWith('/artifact-registry');
+    expect(mockRouterPush).toHaveBeenCalledWith('/p/proj-1/artifact-registry');
   });
 });

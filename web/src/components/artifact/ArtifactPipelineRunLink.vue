@@ -1,11 +1,15 @@
 <template>
   <template v-if="pipelineRunExists">
     <AppTruncatedText v-if="truncate" :text="pipelineRunId" as-child>
-      <router-link :to="`/pipeline-run/${pipelineRunId}`" class="app-link">
+      <router-link :to="projectPath(projectId, `/pipeline-run/${pipelineRunId}`)" class="app-link">
         {{ pipelineRunId }}
       </router-link>
     </AppTruncatedText>
-    <router-link v-else :to="`/pipeline-run/${pipelineRunId}`" class="app-link break-all">
+    <router-link
+      v-else
+      :to="projectPath(projectId, `/pipeline-run/${pipelineRunId}`)"
+      class="app-link break-all"
+    >
       {{ pipelineRunId }}
     </router-link>
   </template>
@@ -24,9 +28,11 @@
 <script setup lang="ts">
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
+  import { projectPath } from '@/router/projectScope';
 
   withDefaults(
     defineProps<{
+      projectId: string;
       pipelineRunId: string;
       pipelineRunExists: boolean;
       truncate?: boolean;

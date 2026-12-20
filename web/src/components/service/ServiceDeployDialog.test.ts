@@ -255,7 +255,7 @@ describe('ServiceDeployDialog', () => {
     });
     expect(toastErrorMock).toHaveBeenCalledWith('port conflict warning');
     expect(toastSuccessMock).toHaveBeenCalledWith(i18n.global.t('service.toast.deployQueued'));
-    expect(routerPushMock).toHaveBeenCalledWith('/deployment/dep-42');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-1/deployment/dep-42');
     expect(onDeployed).not.toHaveBeenCalled();
   });
 

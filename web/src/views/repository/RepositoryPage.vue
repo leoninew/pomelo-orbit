@@ -56,7 +56,14 @@
           <tbody>
             <tr v-for="repo in repositories" :key="repo.id">
               <td>
-                <router-link :to="`/repository/${repo.id}`" class="repository-name app-link">
+                <router-link
+                  :to="
+                    projectStore.activeProjectId
+                      ? projectPath(projectStore.activeProjectId, `/repository/${repo.id}`)
+                      : '/projects'
+                  "
+                  class="repository-name app-link"
+                >
                   <FolderGit2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <AppTruncatedText :text="repo.name" class="min-w-0" />
                 </router-link>
@@ -82,8 +89,13 @@
               </td>
               <td class="repository-credential whitespace-nowrap">
                 <router-link
-                  v-if="repo.git_credential_id"
-                  :to="`/repository-credential/${repo.git_credential_id}`"
+                  v-if="repo.git_credential_id && projectStore.activeProjectId"
+                  :to="
+                    projectPath(
+                      projectStore.activeProjectId,
+                      `/repository-credential/${repo.git_credential_id}`
+                    )
+                  "
                   class="app-link"
                 >
                   {{ t('repository.credentialConfigured') }}
@@ -179,6 +191,7 @@
   import { useToast } from '@/composables/useToast';
   import type { RepositoryResp } from '@/gen/proto/orbit/v1/repository/repository';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import RepositoryDeleteDialog from './components/RepositoryDeleteDialog.vue';
   import RepositoryFormDialog, {
     type RepositoryFormSubmitPayload,
@@ -375,7 +388,7 @@
         }
         toast.success(t('repository.createSuccess'));
         showCreateModal.value = false;
-        await router.push(`/repository/${repository.id}`);
+        await router.push(projectPath(projectId, `/repository/${repository.id}`));
       });
     } catch (error: unknown) {
       if (!isCurrentProject(projectId)) {

@@ -237,6 +237,6 @@ describe('VersionDetail', () => {
     getVersionMock.mockRejectedValueOnce(new Error('not found'));
     reactiveRoute.params.id = 'ver-missing';
     await flushPromises();
-    expect(routerPushMock).toHaveBeenCalledWith('/applications');
+    expect(routerPushMock).toHaveBeenCalledWith('/p/proj-a/applications');
   });
 });

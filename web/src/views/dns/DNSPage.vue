@@ -47,7 +47,11 @@
       <AppLoadingState v-else-if="zonesLoading || recordsLoading" />
       <div v-else-if="loadError" class="space-y-3 py-16 text-center">
         <p class="text-sm text-destructive" role="alert">{{ loadError }}</p>
-        <router-link v-if="loadErrorCode === 'dns_not_configured'" to="/gateway" class="app-link">
+        <router-link
+          v-if="loadErrorCode === 'dns_not_configured' && projectStore.activeProjectId"
+          :to="projectPath(projectStore.activeProjectId, '/gateway')"
+          class="app-link"
+        >
           {{ t('dns.configureToken') }}
         </router-link>
         <button
@@ -182,6 +186,7 @@
   import { useToast } from '@/composables/useToast';
   import type { RecordResp, ZoneResp } from '@/gen/proto/orbit/v1/dns/dns';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import { useStorageStore } from '@/stores/storage';
   import { ApiError } from '@/utils/request';
   import DNSRecordDeleteDialog from './components/DNSRecordDeleteDialog.vue';

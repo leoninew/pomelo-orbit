@@ -198,6 +198,7 @@
   import type { ProjectResp } from '@/gen/proto/orbit/v1/project/project';
   import { useProjectStore } from '@/stores/project';
   import { useProjectInitializationStore } from '@/stores/projectInitialization';
+  import { defaultReadyRedirect } from '@/router/projectReadiness';
   import { useStorageStore } from '@/stores/storage';
   import ProjectFormDialog from './components/ProjectFormDialog.vue';
   import ProjectHandoverImportDialog from './components/ProjectHandoverImportDialog.vue';
@@ -426,7 +427,7 @@
           await router.push({
             name: 'ProjectInitialization',
             params: { id: project.id },
-            query: { returnTo: '/gateway' },
+            query: { returnTo: defaultReadyRedirect(project.id) },
           });
         }
       });

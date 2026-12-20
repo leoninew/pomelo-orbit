@@ -1,5 +1,7 @@
 import router from '@/router';
 import { useAuthStore } from '@/stores/auth';
+import { useProjectStore } from '@/stores/project';
+import { useProjectInitializationStore } from '@/stores/projectInitialization';
 import { resolveLoginRedirect } from '@/utils/login-redirect';
 
 /**
@@ -12,6 +14,8 @@ export function handleUnauthorized(requestToken: string | null): boolean {
     return false;
   }
   authStore.clearToken();
+  useProjectStore().clearProjects();
+  useProjectInitializationStore().clear();
 
   const currentRoute = router.currentRoute.value;
   const redirect = resolveLoginRedirect(router, currentRoute.fullPath);

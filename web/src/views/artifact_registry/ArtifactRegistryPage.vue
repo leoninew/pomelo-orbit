@@ -52,7 +52,11 @@
               <td class="overflow-hidden">
                 <AppTruncatedText :text="registry.name" as-child>
                   <router-link
-                    :to="{ name: 'ArtifactRegistryDetail', params: { id: registry.id } }"
+                    :to="
+                      projectId
+                        ? projectPath(projectId, `/artifact-registry/${registry.id}`)
+                        : '/projects'
+                    "
                     class="app-link"
                   >
                     {{ registry.name }}
@@ -140,6 +144,7 @@
   import { useToast } from '@/composables/useToast';
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import { useProjectStore } from '@/stores/project';
+  import { projectPath } from '@/router/projectScope';
   import ArtifactRegistryDeleteDialog from './ArtifactRegistryDeleteDialog.vue';
   import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
   import { isAbortError } from './artifactRegistryForm';
@@ -259,7 +264,11 @@
       return;
     }
     if (!isEdit) {
-      await router.push({ name: 'ArtifactRegistryDetail', params: { id: saved.id } });
+      await router.push(
+        projectId.value
+          ? projectPath(projectId.value, `/artifact-registry/${saved.id}`)
+          : '/projects'
+      );
       return;
     }
     if (!appliedSearch.value) {

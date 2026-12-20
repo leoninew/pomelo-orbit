@@ -2,11 +2,18 @@
   <AppBadge v-if="display.kind === 'local'">本地镜像</AppBadge>
   <template v-else-if="display.kind === 'registry'">
     <AppTruncatedText v-if="truncate" :text="display.registryName" as-child>
-      <router-link :to="`/artifact-registry/${display.registryId}`" class="app-link">
+      <router-link
+        :to="projectPath(projectId, `/artifact-registry/${display.registryId}`)"
+        class="app-link"
+      >
         {{ display.registryName }}
       </router-link>
     </AppTruncatedText>
-    <router-link v-else :to="`/artifact-registry/${display.registryId}`" class="app-link">
+    <router-link
+      v-else
+      :to="projectPath(projectId, `/artifact-registry/${display.registryId}`)"
+      class="app-link"
+    >
       {{ display.registryName }}
     </router-link>
   </template>
@@ -25,9 +32,11 @@
   import AppBadge from '@/components/ui/AppBadge.vue';
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import { resolveArtifactStorageDisplay, type ArtifactStorageSource } from './artifactStorage';
+  import { projectPath } from '@/router/projectScope';
 
   const props = withDefaults(
     defineProps<{
+      projectId: string;
       artifact: ArtifactStorageSource;
       truncate?: boolean;
     }>(),

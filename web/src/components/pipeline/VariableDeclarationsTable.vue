@@ -19,7 +19,7 @@
         <thead>
           <tr>
             <th>{{ t('variableDeclaration.name') }}</th>
-            <th>类型</th>
+            <th>{{ t('variableDeclaration.type') }}</th>
             <th>{{ t('variableDeclaration.stage') }}</th>
             <th>{{ t('variableDeclaration.description') }}</th>
             <th>{{ t('variableDeclaration.value') }}</th>
@@ -158,8 +158,16 @@
     activeScope.value === 'global' ? globalVariables.value : stageVariables.value
   );
   const tabs = computed(() => [
-    { value: 'global' as const, label: '全局变量', count: globalVariables.value.length },
-    { value: 'stage' as const, label: '阶段变量', count: stageVariables.value.length },
+    {
+      value: 'global' as const,
+      label: t('variableDeclaration.globalVariables'),
+      count: globalVariables.value.length,
+    },
+    {
+      value: 'stage' as const,
+      label: t('variableDeclaration.stageVariables'),
+      count: stageVariables.value.length,
+    },
   ]);
 
   function variableKey(variable: VariableResp) {

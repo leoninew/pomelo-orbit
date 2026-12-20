@@ -1,11 +1,11 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" title="制品详情" />
+      <DetailPageHeader :items="[]" :title="t('artifact.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="app-button" @click="goBack">
-          <ArrowLeft class="size-4" />
-          返回
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          {{ t('common.back') }}
         </button>
       </div>
     </div>
@@ -13,18 +13,18 @@
     <AppLoadingState v-if="loading" size="section" />
 
     <template v-else-if="artifact">
-      <DetailInfoCard title="基本信息">
+      <DetailInfoCard :title="t('artifact.sections.basic')">
         <dl class="app-detail-info-grid">
           <div class="sm:col-span-2">
             <dt>ID</dt>
             <dd class="break-all">{{ artifact.id }}</dd>
           </div>
           <div>
-            <dt>名称</dt>
+            <dt>{{ t('artifact.fields.name') }}</dt>
             <dd class="break-words">{{ artifact.name }}</dd>
           </div>
           <div>
-            <dt>存储位置</dt>
+            <dt>{{ t('artifact.fields.storage') }}</dt>
             <dd class="break-words">
               <ArtifactStorageDisplay
                 :project-id="projectStore.activeProjectId ?? ''"
@@ -33,7 +33,7 @@
             </dd>
           </div>
           <div>
-            <dt>镜像名</dt>
+            <dt>{{ t('artifact.fields.imageName') }}</dt>
             <dd class="break-all">{{ artifact.image_name }}</dd>
           </div>
           <div>
@@ -42,34 +42,34 @@
             <dd v-else class="text-muted-foreground">-</dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>镜像引用</dt>
+            <dt>{{ t('artifact.fields.imageRef') }}</dt>
             <dd class="break-all">
               {{ artifact.image_ref }}
             </dd>
           </div>
           <div v-if="artifact.remote_digest" class="sm:col-span-2">
-            <dt>远端 Digest</dt>
+            <dt>{{ t('artifact.fields.remoteDigest') }}</dt>
             <dd class="break-all">
               {{ artifact.remote_digest }}
             </dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>本地镜像 SHA256</dt>
+            <dt>{{ t('artifact.fields.localImageSha256') }}</dt>
             <dd class="break-all">
               {{ artifact.local_image_sha256 }}
             </dd>
           </div>
           <div>
-            <dt>创建时间</dt>
+            <dt>{{ t('artifact.fields.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(artifact.created_at) }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="构建来源">
+      <DetailInfoCard :title="t('artifact.sections.source')">
         <dl class="app-detail-info-grid">
           <div>
-            <dt>流水线运行</dt>
+            <dt>{{ t('artifact.fields.pipelineRun') }}</dt>
             <dd>
               <ArtifactPipelineRunLink
                 :project-id="projectStore.activeProjectId ?? ''"
@@ -79,7 +79,7 @@
             </dd>
           </div>
           <div>
-            <dt>流水线</dt>
+            <dt>{{ t('artifact.fields.pipeline') }}</dt>
             <dd>
               <router-link
                 v-if="artifact.pipeline_id && projectStore.activeProjectId"
@@ -92,11 +92,11 @@
             </dd>
           </div>
           <div>
-            <dt>构建阶段</dt>
+            <dt>{{ t('artifact.fields.buildStage') }}</dt>
             <dd>{{ artifact.stage_name }}</dd>
           </div>
           <div>
-            <dt>代码仓库</dt>
+            <dt>{{ t('artifact.fields.repository') }}</dt>
             <dd>
               <router-link
                 v-if="artifact.repository_id && projectStore.activeProjectId"
@@ -111,7 +111,7 @@
             </dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>源码提交 SHA</dt>
+            <dt>{{ t('artifact.fields.sourceCommitSha') }}</dt>
             <dd v-if="artifact.source_commit_sha" class="break-all">
               {{ artifact.source_commit_sha }}
             </dd>
@@ -120,10 +120,10 @@
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard v-if="hasVersionLineage" title="版本关联">
+      <DetailInfoCard v-if="hasVersionLineage" :title="t('artifact.sections.versionLineage')">
         <dl class="app-detail-info-grid">
           <div v-if="artifact.application_id && artifact.application_name">
-            <dt>应用</dt>
+            <dt>{{ t('artifact.fields.application') }}</dt>
             <dd>
               <router-link
                 :to="
@@ -141,7 +141,7 @@
             </dd>
           </div>
           <div v-if="artifact.source_version_id && artifact.source_version_label">
-            <dt>来源版本</dt>
+            <dt>{{ t('artifact.fields.sourceVersion') }}</dt>
             <dd>
               <router-link
                 :to="
@@ -159,7 +159,7 @@
             </dd>
           </div>
           <div v-if="artifact.generated_version_id && artifact.generated_version_label">
-            <dt>生成版本</dt>
+            <dt>{{ t('artifact.fields.generatedVersion') }}</dt>
             <dd>
               <router-link
                 :to="
@@ -183,7 +183,7 @@
               artifact.version_component_name
             "
           >
-            <dt>版本组件</dt>
+            <dt>{{ t('artifact.fields.versionComponent') }}</dt>
             <dd>
               <router-link
                 :to="
@@ -209,6 +209,7 @@
 <script setup lang="ts">
   import { ArrowLeft } from '@lucide/vue';
   import { computed, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { artifactApi } from '@/api/artifact/artifact';
   import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
@@ -223,6 +224,7 @@
   import { formatTime } from '@/utils/time';
   import { projectPath } from '@/router/projectScope';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const toast = useToast();
@@ -256,7 +258,7 @@
     artifact.value = undefined;
     if (!projectId || !currentId) {
       if (!projectId) {
-        toast.error('请先选择项目');
+        toast.error(t('artifact.selectProjectFirst'));
       }
       return;
     }
@@ -279,7 +281,7 @@
       ) {
         return;
       }
-      toast.error(error instanceof Error ? error.message : '加载制品详情失败');
+      toast.error(error instanceof Error ? error.message : t('artifact.loadDetailFailed'));
       await router.push(projectPath(projectId, '/artifact'));
     }
   }

@@ -4,6 +4,7 @@ import {
   buildServiceComponentEnvironmentPayload,
   buildServiceComponentOverlayDraft,
   buildServiceComponentOverlayPayload,
+  endpointFields,
   endpointHasChanges,
   normalizeEndpointValues,
   runtimeFieldDiffers,
@@ -116,6 +117,17 @@ describe('serviceComponentOverlay', () => {
     expect(runtimeFieldDiffers(draft.runtimeDraft.entrypoint)).toBe(false);
     expect(draft.endpointRows[0] && endpointHasChanges(draft.endpointRows[0])).toBe(true);
     expect(draft.endpointRows[1]?.deleted).toBe(true);
+    expect(draft.resourceFields.map((field) => field.labelKey)).toEqual([
+      'application.componentDetail.fields.limitCpus',
+      'application.componentDetail.fields.limitMemory',
+      'application.componentDetail.fields.reservationCpus',
+      'application.componentDetail.fields.reservationMemory',
+    ]);
+    expect(endpointFields('http', 'gateway').map((field) => field.labelKey)).toEqual([
+      'service.componentDetail.endpointFields.mode',
+      'service.componentDetail.endpointFields.entrypoint',
+      'service.componentDetail.endpointFields.pathPrefix',
+    ]);
 
     const payload = buildServiceComponentOverlayPayload(draft);
     expect(payload).toEqual({

@@ -141,14 +141,12 @@
 
       <template v-if="form.protocol === 'http'">
         <label class="flex cursor-pointer items-center gap-3">
-          <SwitchRoot
+          <AppSwitch
             :model-value="form.custom_target"
-            class="app-switch-root"
             :disabled="saving"
+            :aria-label="t('route.advancedCustomTarget')"
             @update:model-value="setCustomTarget"
-          >
-            <SwitchThumb class="app-switch-thumb" />
-          </SwitchRoot>
+          />
           <span class="text-sm text-foreground">{{ t('route.advancedCustomTarget') }}</span>
         </label>
 

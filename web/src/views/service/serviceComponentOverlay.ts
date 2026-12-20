@@ -24,7 +24,7 @@ export type EndpointValues = {
 
 export type EndpointField = {
   key: keyof EndpointValues;
-  label: string;
+  labelKey: string;
 };
 
 export type EndpointRow = {
@@ -46,7 +46,7 @@ export type ResourceFieldKey =
 
 export type ResourceField = {
   key: ResourceFieldKey;
-  label: string;
+  labelKey: string;
   base: string;
   value: string;
 };
@@ -100,15 +100,20 @@ export function endpointUsesGateway(protocol: string, mode: string): boolean {
 }
 
 export function endpointFields(protocol: string, mode: string): EndpointField[] {
-  const fields: EndpointField[] = [{ key: 'mode', label: '模式' }];
+  const fields: EndpointField[] = [
+    { key: 'mode', labelKey: 'service.componentDetail.endpointFields.mode' },
+  ];
   if (endpointRequiresListenPort(mode)) {
     fields.push(
-      { key: 'bind_address', label: '监听地址' },
-      { key: 'listen_port', label: '监听端口' }
+      { key: 'bind_address', labelKey: 'service.componentDetail.endpointFields.bindAddress' },
+      { key: 'listen_port', labelKey: 'service.componentDetail.endpointFields.listenPort' }
     );
   }
   if (endpointUsesGateway(protocol, mode)) {
-    fields.push({ key: 'entrypoint', label: '入口' }, { key: 'path_prefix', label: '路径' });
+    fields.push(
+      { key: 'entrypoint', labelKey: 'service.componentDetail.endpointFields.entrypoint' },
+      { key: 'path_prefix', labelKey: 'service.componentDetail.endpointFields.pathPrefix' }
+    );
   }
   return fields;
 }
@@ -257,25 +262,25 @@ export function buildServiceComponentOverlayDraft(
     ? [
         {
           key: 'limit_cpus',
-          label: 'CPU Limit',
+          labelKey: 'application.componentDetail.fields.limitCpus',
           base: resources.limit_cpus ?? '',
           value: resourceOverlay?.limit_cpus ?? resources.limit_cpus ?? '',
         },
         {
           key: 'limit_memory',
-          label: 'Memory Limit',
+          labelKey: 'application.componentDetail.fields.limitMemory',
           base: resources.limit_memory ?? '',
           value: resourceOverlay?.limit_memory ?? resources.limit_memory ?? '',
         },
         {
           key: 'reservation_cpus',
-          label: 'CPU Reservation',
+          labelKey: 'application.componentDetail.fields.reservationCpus',
           base: resources.reservation_cpus ?? '',
           value: resourceOverlay?.reservation_cpus ?? resources.reservation_cpus ?? '',
         },
         {
           key: 'reservation_memory',
-          label: 'Memory Reservation',
+          labelKey: 'application.componentDetail.fields.reservationMemory',
           base: resources.reservation_memory ?? '',
           value: resourceOverlay?.reservation_memory ?? resources.reservation_memory ?? '',
         },

@@ -33,13 +33,13 @@ type ProjectInitializationDefaults struct {
 	TlsMode                 string                 `protobuf:"bytes,7,opt,name=tls_mode,json=tlsMode,proto3" json:"tls_mode,omitempty"`
 	AcmeProfile             string                 `protobuf:"bytes,8,opt,name=acme_profile,json=acmeProfile,proto3" json:"acme_profile,omitempty"`
 	AcmeEmail               string                 `protobuf:"bytes,9,opt,name=acme_email,json=acmeEmail,proto3" json:"acme_email,omitempty"`
-	DnsApiToken             string                 `protobuf:"bytes,10,opt,name=dns_api_token,json=dnsApiToken,proto3" json:"dns_api_token,omitempty"`
 	LocalPlatform           string                 `protobuf:"bytes,11,opt,name=local_platform,json=localPlatform,proto3" json:"local_platform,omitempty"`
 	LocalHost               string                 `protobuf:"bytes,12,opt,name=local_host,json=localHost,proto3" json:"local_host,omitempty"`
 	LocalUsername           string                 `protobuf:"bytes,13,opt,name=local_username,json=localUsername,proto3" json:"local_username,omitempty"`
 	RestApiHostUrl          string                 `protobuf:"bytes,14,opt,name=rest_api_host_url,json=restApiHostUrl,proto3" json:"rest_api_host_url,omitempty"`
 	ExternalDomain          string                 `protobuf:"bytes,15,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
 	LocalNodeId             string                 `protobuf:"bytes,16,opt,name=local_node_id,json=localNodeId,proto3" json:"local_node_id,omitempty"`
+	HasDefaultDnsApiToken   bool                   `protobuf:"varint,17,opt,name=has_default_dns_api_token,json=hasDefaultDnsApiToken,proto3" json:"has_default_dns_api_token,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -137,13 +137,6 @@ func (x *ProjectInitializationDefaults) GetAcmeEmail() string {
 	return ""
 }
 
-func (x *ProjectInitializationDefaults) GetDnsApiToken() string {
-	if x != nil {
-		return x.DnsApiToken
-	}
-	return ""
-}
-
 func (x *ProjectInitializationDefaults) GetLocalPlatform() string {
 	if x != nil {
 		return x.LocalPlatform
@@ -184,6 +177,13 @@ func (x *ProjectInitializationDefaults) GetLocalNodeId() string {
 		return x.LocalNodeId
 	}
 	return ""
+}
+
+func (x *ProjectInitializationDefaults) GetHasDefaultDnsApiToken() bool {
+	if x != nil {
+		return x.HasDefaultDnsApiToken
+	}
+	return false
 }
 
 type ProjectInitializationGatewaySnapshot struct {
@@ -511,6 +511,7 @@ type ProjectInitializationGatewayReq struct {
 	DnsApiToken             string                 `protobuf:"bytes,9,opt,name=dns_api_token,json=dnsApiToken,proto3" json:"dns_api_token,omitempty"`
 	RestApiHostUrl          string                 `protobuf:"bytes,10,opt,name=rest_api_host_url,json=restApiHostUrl,proto3" json:"rest_api_host_url,omitempty"`
 	ExternalDomain          string                 `protobuf:"bytes,11,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
+	UseDefaultDnsApiToken   bool                   `protobuf:"varint,12,opt,name=use_default_dns_api_token,json=useDefaultDnsApiToken,proto3" json:"use_default_dns_api_token,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -622,11 +623,18 @@ func (x *ProjectInitializationGatewayReq) GetExternalDomain() string {
 	return ""
 }
 
+func (x *ProjectInitializationGatewayReq) GetUseDefaultDnsApiToken() bool {
+	if x != nil {
+		return x.UseDefaultDnsApiToken
+	}
+	return false
+}
+
 var File_orbit_v1_project_initialization_project_initialization_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc = "" +
 	"\n" +
-	"<orbit/v1/project_initialization/project_initialization.proto\x12\x1forbit.v1.project_initialization\x1a&orbit/v1/environment/environment.proto\"\x84\x05\n" +
+	"<orbit/v1/project_initialization/project_initialization.proto\x12\x1forbit.v1.project_initialization\x1a&orbit/v1/environment/environment.proto\"\xa0\x05\n" +
 	"\x1dProjectInitializationDefaults\x120\n" +
 	"\x14local_workspace_root\x18\x01 \x01(\tR\x12localWorkspaceRoot\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12 \n" +
@@ -638,16 +646,16 @@ const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc 
 	"\btls_mode\x18\a \x01(\tR\atlsMode\x12!\n" +
 	"\facme_profile\x18\b \x01(\tR\vacmeProfile\x12\x1d\n" +
 	"\n" +
-	"acme_email\x18\t \x01(\tR\tacmeEmail\x12\"\n" +
-	"\rdns_api_token\x18\n" +
-	" \x01(\tR\vdnsApiToken\x12%\n" +
+	"acme_email\x18\t \x01(\tR\tacmeEmail\x12%\n" +
 	"\x0elocal_platform\x18\v \x01(\tR\rlocalPlatform\x12\x1d\n" +
 	"\n" +
 	"local_host\x18\f \x01(\tR\tlocalHost\x12%\n" +
 	"\x0elocal_username\x18\r \x01(\tR\rlocalUsername\x12)\n" +
 	"\x11rest_api_host_url\x18\x0e \x01(\tR\x0erestApiHostUrl\x12'\n" +
 	"\x0fexternal_domain\x18\x0f \x01(\tR\x0eexternalDomain\x12\"\n" +
-	"\rlocal_node_id\x18\x10 \x01(\tR\vlocalNodeId\"\xa4\x02\n" +
+	"\rlocal_node_id\x18\x10 \x01(\tR\vlocalNodeId\x128\n" +
+	"\x19has_default_dns_api_token\x18\x11 \x01(\bR\x15hasDefaultDnsApiTokenJ\x04\b\n" +
+	"\x10\v\"\xa4\x02\n" +
 	"$ProjectInitializationGatewaySnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
@@ -678,7 +686,7 @@ const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc 
 	"public_key\x18\x02 \x01(\tR\tpublicKey\x12$\n" +
 	"\x0ekey_created_at\x18\x03 \x01(\tR\fkeyCreatedAt\x12\x1f\n" +
 	"\vsource_host\x18\x04 \x01(\tR\n" +
-	"sourceHost\"\xc3\x03\n" +
+	"sourceHost\"\xfd\x03\n" +
 	"\x1fProjectInitializationGatewayReq\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x12 \n" +
 	"\frest_api_url\x18\x02 \x01(\tR\n" +
@@ -693,7 +701,8 @@ const file_orbit_v1_project_initialization_project_initialization_proto_rawDesc 
 	"\rdns_api_token\x18\t \x01(\tR\vdnsApiToken\x12)\n" +
 	"\x11rest_api_host_url\x18\n" +
 	" \x01(\tR\x0erestApiHostUrl\x12'\n" +
-	"\x0fexternal_domain\x18\v \x01(\tR\x0eexternalDomainB\xb0\x02\n" +
+	"\x0fexternal_domain\x18\v \x01(\tR\x0eexternalDomain\x128\n" +
+	"\x19use_default_dns_api_token\x18\f \x01(\bR\x15useDefaultDnsApiTokenB\xb0\x02\n" +
 	"#com.orbit.v1.project_initializationB\x1aProjectInitializationProtoP\x01ZSgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/project_initialization\xa2\x02\x03OVP\xaa\x02\x1eOrbit.V1.ProjectInitialization\xca\x02\x1eOrbit\\V1\\ProjectInitialization\xe2\x02*Orbit\\V1\\ProjectInitialization\\GPBMetadata\xea\x02 Orbit::V1::ProjectInitializationb\x06proto3"
 
 var (

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -23,7 +24,10 @@ func runStartupMigrations(cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer func() { _ = migrationDB.Close() }()
-	return RunMigrations(migrationDB, cfg.Database.Driver(), logger)
+	if err := RunMigrations(migrationDB, cfg.Database.Driver(), logger); err != nil {
+		return err
+	}
+	return db.BackfillEncryptedSecrets(context.Background(), migrationDB, cfg.Jwt.SecretKey, logger)
 }
 
 func RunMigrations(database *sql.DB, driver string, logger *slog.Logger) error {

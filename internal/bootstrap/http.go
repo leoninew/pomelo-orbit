@@ -123,7 +123,7 @@ func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies
 }
 
 func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) applicationServices {
-	stores := newDomainStores(database)
+	stores := newDomainStores(database, cfg.Jwt.SecretKey)
 	tokenService := jwt.NewTokenService(cfg.Jwt.SecretKey)
 	taskService := tasksvc.New(taskRepo, cfg.Worker.MaxAttempts, nodeId)
 	pipelineRunDispatcher := queuedispatch.NewPipelineRunDispatcher(taskService)

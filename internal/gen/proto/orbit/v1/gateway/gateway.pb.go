@@ -336,7 +336,6 @@ type GatewayResp struct {
 	RestReadyTimeoutSeconds int32                    `protobuf:"varint,19,opt,name=rest_ready_timeout_seconds,json=restReadyTimeoutSeconds,proto3" json:"rest_ready_timeout_seconds,omitempty"`
 	AcmeProfile             string                   `protobuf:"bytes,20,opt,name=acme_profile,json=acmeProfile,proto3" json:"acme_profile,omitempty"`
 	AcmeEmail               string                   `protobuf:"bytes,21,opt,name=acme_email,json=acmeEmail,proto3" json:"acme_email,omitempty"`
-	DnsApiToken             string                   `protobuf:"bytes,22,opt,name=dns_api_token,json=dnsApiToken,proto3" json:"dns_api_token,omitempty"`
 	VersionBindings         []*GatewayVersionBinding `protobuf:"bytes,23,rep,name=version_bindings,json=versionBindings,proto3" json:"version_bindings,omitempty"`
 	RestApiHostUrl          string                   `protobuf:"bytes,24,opt,name=rest_api_host_url,json=restApiHostUrl,proto3" json:"rest_api_host_url,omitempty"`
 	ExternalDomain          string                   `protobuf:"bytes,25,opt,name=external_domain,json=externalDomain,proto3" json:"external_domain,omitempty"`
@@ -344,6 +343,7 @@ type GatewayResp struct {
 	DirectoryTargetRevision int64                    `protobuf:"varint,27,opt,name=directory_target_revision,json=directoryTargetRevision,proto3" json:"directory_target_revision,omitempty"`
 	RuntimeDirectory        string                   `protobuf:"bytes,28,opt,name=runtime_directory,json=runtimeDirectory,proto3" json:"runtime_directory,omitempty"`
 	RuntimeTargetRevision   int64                    `protobuf:"varint,29,opt,name=runtime_target_revision,json=runtimeTargetRevision,proto3" json:"runtime_target_revision,omitempty"`
+	HasDnsApiToken          bool                     `protobuf:"varint,30,opt,name=has_dns_api_token,json=hasDnsApiToken,proto3" json:"has_dns_api_token,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -518,13 +518,6 @@ func (x *GatewayResp) GetAcmeEmail() string {
 	return ""
 }
 
-func (x *GatewayResp) GetDnsApiToken() string {
-	if x != nil {
-		return x.DnsApiToken
-	}
-	return ""
-}
-
 func (x *GatewayResp) GetVersionBindings() []*GatewayVersionBinding {
 	if x != nil {
 		return x.VersionBindings
@@ -572,6 +565,13 @@ func (x *GatewayResp) GetRuntimeTargetRevision() int64 {
 		return x.RuntimeTargetRevision
 	}
 	return 0
+}
+
+func (x *GatewayResp) GetHasDnsApiToken() bool {
+	if x != nil {
+		return x.HasDnsApiToken
+	}
+	return false
 }
 
 type GatewayPaginatedResp struct {
@@ -700,7 +700,7 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\finternal_dns\x18\t \x01(\tR\vinternalDns\x12\x1f\n" +
 	"\vclient_hint\x18\n" +
 	" \x01(\tR\n" +
-	"clientHint\"\xf1\b\n" +
+	"clientHint\"\xfe\b\n" +
 	"\vGatewayResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -728,15 +728,15 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\x1arest_ready_timeout_seconds\x18\x13 \x01(\x05R\x17restReadyTimeoutSeconds\x12!\n" +
 	"\facme_profile\x18\x14 \x01(\tR\vacmeProfile\x12\x1d\n" +
 	"\n" +
-	"acme_email\x18\x15 \x01(\tR\tacmeEmail\x12\"\n" +
-	"\rdns_api_token\x18\x16 \x01(\tR\vdnsApiToken\x12R\n" +
+	"acme_email\x18\x15 \x01(\tR\tacmeEmail\x12R\n" +
 	"\x10version_bindings\x18\x17 \x03(\v2'.orbit.v1.gateway.GatewayVersionBindingR\x0fversionBindings\x12)\n" +
 	"\x11rest_api_host_url\x18\x18 \x01(\tR\x0erestApiHostUrl\x12'\n" +
 	"\x0fexternal_domain\x18\x19 \x01(\tR\x0eexternalDomain\x121\n" +
 	"\x14deployment_directory\x18\x1a \x01(\tR\x13deploymentDirectory\x12:\n" +
 	"\x19directory_target_revision\x18\x1b \x01(\x03R\x17directoryTargetRevision\x12+\n" +
 	"\x11runtime_directory\x18\x1c \x01(\tR\x10runtimeDirectory\x126\n" +
-	"\x17runtime_target_revision\x18\x1d \x01(\x03R\x15runtimeTargetRevision\"\xa6\x01\n" +
+	"\x17runtime_target_revision\x18\x1d \x01(\x03R\x15runtimeTargetRevision\x12)\n" +
+	"\x11has_dns_api_token\x18\x1e \x01(\bR\x0ehasDnsApiTokenJ\x04\b\x16\x10\x17\"\xa6\x01\n" +
 	"\x14GatewayPaginatedResp\x123\n" +
 	"\x05items\x18\x01 \x03(\v2\x1d.orbit.v1.gateway.GatewayRespR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +

@@ -138,7 +138,7 @@ func (r *Runtime) StageWorkspace(ctx context.Context, target environmentport.Tar
 	if err != nil {
 		return err
 	}
-	if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, composePath, []byte(workspace.Compose), 0o644, false, workspace.DeploymentId); err != nil {
+	if err := writeWorkspaceFile(ctx, client, target.Environment.Platform, composePath, []byte(workspace.Compose), 0o600, false, workspace.DeploymentId); err != nil {
 		return err
 	}
 	return nil

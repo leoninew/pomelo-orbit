@@ -46,7 +46,7 @@ func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProce
 		return deliverycli.Services{}, nil, err
 	}
 	closeDatabase := func() { _ = database.Close() }
-	stores := newDomainStores(database)
+	stores := newDomainStores(database, a.cfg.Jwt.SecretKey)
 	auth := authsvc.New(stores.user, stores.auth, jwt.NewTokenService(a.cfg.Jwt.SecretKey), a.logger, a.cfg.Jwt.SecretKey)
 	actor, err := auth.AuthenticateMCPAccessToken(ctx, a.cfg.MCP.AccessToken)
 	if err != nil {

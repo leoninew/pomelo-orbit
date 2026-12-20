@@ -32,7 +32,7 @@ const (
 
 var (
 	passwordJSONField   = regexp.MustCompile(`(?is)("(?:password|old_password|new_password|current_password)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
-	privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase|dns_api_token|cert_key)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
+	privateKeyJSONField = regexp.MustCompile(`(?is)("(?:deployment_ssh_private_key|deployment_ssh_key_passphrase|private_key|private_key_passphrase|dns_api_token|cert_key|pem_content)"\s*:\s*)("(?:\\.|[^"\\])*"?)`)
 )
 
 type LogRequestConfig struct {

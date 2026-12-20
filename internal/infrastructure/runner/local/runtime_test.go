@@ -5,7 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -81,8 +81,12 @@ func TestRuntimeStagesLocalWorkspaceAndResolvesDockerPath(t *testing.T) {
 	if string(content) != "APP_MODE=local\n" {
 		t.Fatalf("staged file = %q", content)
 	}
-	if _, err := os.Stat(filepath.Join(serviceDir, "docker-compose.yml")); err != nil {
+	composeInfo, err := os.Stat(filepath.Join(serviceDir, "docker-compose.yml"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if goruntime.GOOS != "windows" && composeInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("docker-compose.yml mode = %o, want 0600", composeInfo.Mode().Perm())
 	}
 }
 
@@ -160,7 +164,7 @@ func TestWorkspaceFilePreserveAndExplicitZeroMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0 {
+	if goruntime.GOOS != "windows" && info.Mode().Perm() != 0 {
 		t.Fatalf("mode = %04o, want 0000", info.Mode().Perm())
 	}
 	if err := os.Chmod(filePath, 0o600); err != nil {

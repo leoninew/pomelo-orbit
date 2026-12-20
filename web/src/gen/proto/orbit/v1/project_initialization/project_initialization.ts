@@ -19,13 +19,13 @@ export interface ProjectInitializationDefaults {
   tls_mode: string;
   acme_profile: string;
   acme_email: string;
-  dns_api_token: string;
   local_platform: string;
   local_host: string;
   local_username: string;
   rest_api_host_url: string;
   external_domain: string;
   local_node_id: string;
+  has_default_dns_api_token: boolean;
 }
 
 export interface ProjectInitializationGatewaySnapshot {
@@ -73,4 +73,5 @@ export interface ProjectInitializationGatewayReq {
   dns_api_token: string;
   rest_api_host_url: string;
   external_domain: string;
+  use_default_dns_api_token: boolean;
 }

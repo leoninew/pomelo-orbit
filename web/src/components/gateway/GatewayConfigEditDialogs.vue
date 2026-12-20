@@ -277,12 +277,15 @@
         <div v-if="usesDNS" class="space-y-1.5">
           <label class="app-field-label block" for="gateway-edit-dns-api-token">
             {{ t('gateway.fields.dnsApiToken') }}
-            <span class="text-destructive">*</span>
+            <span v-if="!hasStoredDnsApiToken" class="text-destructive">*</span>
           </label>
           <AppInput
             id="gateway-edit-dns-api-token"
             v-model="form.dns_api_token"
             :type="isTokenVisible ? 'text' : 'password'"
+            autocomplete="new-password"
+            spellcheck="false"
+            :placeholder="hasStoredDnsApiToken ? t('common.emptyKeepUnchanged') : undefined"
             :class="errors.dns_api_token ? 'app-input-error' : ''"
             :aria-invalid="errors.dns_api_token ? 'true' : undefined"
             :aria-describedby="
@@ -397,6 +400,7 @@
   const acmeProfileOptions = computed(() => buildGatewayAcmeProfileOptions(t));
   const acmeProfileValue = computed(() => acmeProfileSelectValue(form.acme_profile));
   const usesDNS = computed(() => usesDNSProfile(form.acme_profile));
+  const hasStoredDnsApiToken = computed(() => Boolean(props.gateway?.has_dns_api_token));
 
   function replaceErrors(next: GatewayConfigFormErrors) {
     for (const field of Object.keys(errors)) {

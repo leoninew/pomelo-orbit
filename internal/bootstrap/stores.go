@@ -44,7 +44,7 @@ type domainStores struct {
 	route                 routerepo.Repository
 }
 
-func newDomainStores(database *sql.DB) domainStores {
+func newDomainStores(database *sql.DB, secretKey string) domainStores {
 	return domainStores{
 		user:                  userrepo.NewRepository(database),
 		auth:                  authrepo.NewRepository(database),
@@ -61,7 +61,7 @@ func newDomainStores(database *sql.DB) domainStores {
 		deployment:            deploymentrepo.NewRepository(database),
 		dialogue:              dialoguerepo.NewRepository(database),
 		environment:           environmentrepo.NewRepository(database),
-		gateway:               gatewayrepo.NewRepository(database),
-		route:                 routerepo.NewRepository(database),
+		gateway:               gatewayrepo.NewRepository(database, secretKey),
+		route:                 routerepo.NewRepository(database, secretKey),
 	}
 }

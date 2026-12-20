@@ -75,8 +75,8 @@ func TestCreateGatewayRequiresEnvironmentAndReachesReadyWithoutProbe(t *testing.
 	if view.Status != initdto.StatusReady || view.Gateway == nil || view.Gateway.Service == nil {
 		t.Fatalf("ready status = %#v", view)
 	}
-	if view.Defaults != (initdto.Defaults{}) || view.Defaults.DNSApiToken != "" {
-		t.Fatalf("ready status must not expose defaults or DNSApiToken, got %#v", view.Defaults)
+	if view.Defaults != (initdto.Defaults{}) || view.Defaults.HasDefaultDNSApiToken {
+		t.Fatalf("ready status must not expose defaults or HasDefaultDNSApiToken, got %#v", view.Defaults)
 	}
 	if view.Gateway.Application.Code != "traefik" || view.Gateway.Application.Name != "Traefik" || view.Gateway.Service.Code != "traefik-default" {
 		t.Fatalf("gateway = app %q %q service %q", view.Gateway.Application.Code, view.Gateway.Application.Name, view.Gateway.Service.Code)
@@ -119,15 +119,21 @@ func TestCreateGatewayDoesNotRepeatProjectLoad(t *testing.T) {
 	if _, err := service.SaveEnvironment(context.Background(), "user-1", projectId, localSaveInput("/srv/orbit")); err != nil {
 		t.Fatal(err)
 	}
-	// Non-ready status keeps defaults including DNSApiToken for wizard.
+	// Non-ready status reports HasDefaultDNSApiToken without exposing the plaintext secret.
 	needsGateway, err := service.Status(context.Background(), "user-1", projectId)
-	if err != nil || needsGateway.Status != initdto.StatusNeedsGateway || needsGateway.Defaults.DNSApiToken != "global-dns-secret" {
+	if err != nil || needsGateway.Status != initdto.StatusNeedsGateway || !needsGateway.Defaults.HasDefaultDNSApiToken {
 		t.Fatalf("needs_gateway status = %#v, err=%v", needsGateway, err)
 	}
 	projects.calls = 0
-	readyView, err := service.CreateGateway(context.Background(), "user-1", projectId, testGatewayInput())
+	gatewayInput := testGatewayInput()
+	gatewayInput.DNSApiToken = ""
+	gatewayInput.UseDefaultDNSApiToken = true
+	readyView, err := service.CreateGateway(context.Background(), "user-1", projectId, gatewayInput)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if gateways.lastCreateToken != "global-dns-secret" {
+		t.Fatalf("CreateGateway injected token = %q, want %q", gateways.lastCreateToken, "global-dns-secret")
 	}
 	// 1 load in initial Status + 1 load in final Status = 2 (no redundant intermediate load).
 	if projects.calls != 2 {
@@ -357,8 +363,9 @@ func (f *fakeInitEnvironment) ProbeForUser(_ context.Context, _ string, _ string
 }
 
 type fakeInitGateway struct {
-	projectId string
-	item      *gatewaydto.GatewayView
+	projectId       string
+	item            *gatewaydto.GatewayView
+	lastCreateToken string
 }
 
 func (f *fakeInitGateway) ListGateways(context.Context, string, string, int, int, string) (repository.Page[gatewaydto.GatewayView], error) {
@@ -371,6 +378,9 @@ func (f *fakeInitGateway) ListGateways(context.Context, string, string, int, int
 func (f *fakeInitGateway) CreateGateway(_ context.Context, _, projectId string, input gatewaydto.GatewayCreateInput) (gatewaydto.GatewayView, error) {
 	if f.item != nil {
 		return gatewaydto.GatewayView{}, errors.New("gateway already created")
+	}
+	if input.DNSApiToken != nil {
+		f.lastCreateToken = *input.DNSApiToken
 	}
 	service := model.Service{Id: "service-1", Code: input.Code + "-default", Status: "stopped"}
 	view := gatewaydto.GatewayView{

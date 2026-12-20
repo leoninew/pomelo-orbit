@@ -85,6 +85,13 @@ func (s ExecutionService) executeUp(ctx context.Context, projectId string, app m
 	if requiresGatewayConfig(plan) && plan.Gateway == nil {
 		return fmt.Errorf("deployment %s is missing Gateway configuration snapshot", deployment.Id)
 	}
+	if isGatewayCarrier(plan) && (plan.Gateway.AcmeProfile == "dns" || plan.Gateway.AcmeProfile == "http-dns") {
+		gatewayCfg, err := s.executionStore.GatewayConfig(ctx, plan.Gateway.ApplicationId)
+		if err != nil {
+			return fmt.Errorf("load gateway config for deployment %s: %w", deployment.Id, err)
+		}
+		plan.Gateway.DNSApiToken = gatewayCfg.DNSApiToken
+	}
 	if err := enrichGatewayPlan(&plan); err != nil {
 		return err
 	}

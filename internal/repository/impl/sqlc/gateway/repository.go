@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	gatewaysqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/gateway"
 	"github.com/leoninew/pomelo-orbit/internal/infrastructure/database/tx"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -19,11 +20,12 @@ import (
 var _ repository.GatewayStore = Repository{}
 
 type Repository struct {
-	db *sql.DB
+	db        *sql.DB
+	secretKey string
 }
 
-func NewRepository(db *sql.DB) Repository {
-	return Repository{db: db}
+func NewRepository(db *sql.DB, secretKey string) Repository {
+	return Repository{db: db, secretKey: secretKey}
 }
 
 func (r Repository) q(ctx context.Context) *gatewaysqlc.Queries {
@@ -49,6 +51,14 @@ func (r Repository) GatewayConfigByProject(ctx context.Context, projectId string
 }
 
 func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayConfig) error {
+	encryptedToken := ""
+	if cfg.DNSApiToken != "" {
+		var err error
+		encryptedToken, err = security.EncryptString(r.secretKey, cfg.DNSApiToken)
+		if err != nil {
+			return fmt.Errorf("encrypt gateway dns_api_token %s: %w", cfg.ApplicationId, err)
+		}
+	}
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		now := time.Now().UTC()
@@ -62,7 +72,7 @@ func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayCo
 			TlsMode:                 cfg.TLSMode,
 			AcmeProfile:             cfg.AcmeProfile,
 			AcmeEmail:               cfg.AcmeEmail,
-			DnsApiToken:             cfg.DNSApiToken,
+			DnsApiToken:             encryptedToken,
 			UpdatedAt:               now,
 			ApplicationId:           cfg.ApplicationId,
 		})
@@ -90,7 +100,7 @@ func (r Repository) UpsertGatewayConfig(ctx context.Context, cfg model.GatewayCo
 			TlsMode:                 cfg.TLSMode,
 			AcmeProfile:             cfg.AcmeProfile,
 			AcmeEmail:               cfg.AcmeEmail,
-			DnsApiToken:             cfg.DNSApiToken,
+			DnsApiToken:             encryptedToken,
 			CreatedAt:               createdAt,
 			UpdatedAt:               updatedAt,
 		}); err != nil {
@@ -137,6 +147,14 @@ func (r Repository) gatewayFrom(ctx context.Context, row gatewaysqlc.GatewayConf
 	if err != nil {
 		return model.GatewayConfig{}, fmt.Errorf("load gateway version bindings %s: %w", row.ApplicationId, sqlcommon.TranslateError(err))
 	}
+	dnsApiToken := ""
+	if row.DnsApiToken != "" {
+		var err error
+		dnsApiToken, err = security.DecryptString(r.secretKey, row.DnsApiToken)
+		if err != nil {
+			return model.GatewayConfig{}, fmt.Errorf("decrypt gateway dns_api_token %s: %w", row.ApplicationId, err)
+		}
+	}
 	result := model.GatewayConfig{
 		ApplicationId:           row.ApplicationId,
 		RestApiUrl:              row.RestApiUrl,
@@ -148,7 +166,7 @@ func (r Repository) gatewayFrom(ctx context.Context, row gatewaysqlc.GatewayConf
 		TLSMode:                 row.TlsMode,
 		AcmeProfile:             row.AcmeProfile,
 		AcmeEmail:               row.AcmeEmail,
-		DNSApiToken:             row.DnsApiToken,
+		DNSApiToken:             dnsApiToken,
 		VersionBindings:         make([]model.GatewayVersionBinding, 0, len(bindings)),
 		NetworkName:             model.GatewayNetworkName(),
 		CreatedAt:               row.CreatedAt,

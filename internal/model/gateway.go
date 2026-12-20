@@ -26,7 +26,7 @@ type GatewayConfig struct {
 	TLSMode                 string                  `db:"tls_mode"`
 	AcmeProfile             string                  `db:"acme_profile"`
 	AcmeEmail               string                  `db:"acme_email"`
-	DNSApiToken             string                  `db:"dns_api_token"`
+	DNSApiToken             string                  `db:"dns_api_token" json:"-"`
 	VersionBindings         []GatewayVersionBinding `db:"-"`
 	RuntimeServiceCode      string                  `db:"-" json:"-"`
 	RuntimeDirectory        string                  `db:"-" json:"-"`

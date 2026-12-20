@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,15 @@ func TestRuntimeUpdatesExistingCompose(t *testing.T) {
 	target.FileScope = directory
 	if body, err := runtime.ReadFile(ctx, target, composePath); err != nil || string(body) != workspace.Compose {
 		t.Fatalf("staged Compose=%q err=%v", body, err)
+	}
+	if goruntime.GOOS != "windows" {
+		info, err := client.Stat(composePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("staged docker-compose.yml mode = %o, want 0600", info.Mode().Perm())
+		}
 	}
 	if body, err := runtime.ReadFile(ctx, target, path.Join(directory, "fixture.txt")); err != nil || string(body) != "fixture" {
 		t.Fatalf("existing file=%q err=%v", body, err)

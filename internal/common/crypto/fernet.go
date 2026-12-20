@@ -28,6 +28,22 @@ func ValidateFernetKey(secretKey string) error {
 	return err
 }
 
+// IsFernetToken reports whether value matches the structural framing of a Fernet token
+// (URL-safe or unpadded URL-safe base64, minimum length, and version byte 0x80).
+func IsFernetToken(value string) bool {
+	if value == "" {
+		return false
+	}
+	token, err := base64.URLEncoding.DecodeString(value)
+	if err != nil {
+		token, err = base64.RawURLEncoding.DecodeString(value)
+	}
+	if err != nil {
+		return false
+	}
+	return len(token) >= 1+8+fernetIVSize+aes.BlockSize+fernetHMACSize && token[0] == fernetVersion
+}
+
 func EncryptString(secretKey string, plainValue string) (string, error) {
 	key, err := parseFernetKey(secretKey)
 	if err != nil {

@@ -24,7 +24,7 @@ import (
 )
 
 func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nodeId string) *worker.Router {
-	stores := newDomainStores(database)
+	stores := newDomainStores(database, cfg.Jwt.SecretKey)
 	pipelineLogStore := executionlog.Store{}
 	deploymentLogStore := executionlog.NewDeploymentStore(cfg.Logging.DeploymentRoot)
 	dockerPathResolver := dockerDaemonPathResolver()
@@ -56,7 +56,7 @@ func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nod
 		localSource,
 	).WithRemoteRuntime(sshrunner.NewPipelineRuntime())
 	deploymentService := deploymentsvc.NewExecutionService(
-		deploymentExecutionStore{stores.application, stores.service, stores.deployment},
+		deploymentExecutionStore{stores.application, stores.service, stores.deployment, stores.gateway},
 		logger,
 		targetResolver,
 		runtime,

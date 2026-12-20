@@ -1127,6 +1127,10 @@ export default {
       acmeEmail: 'ACME 邮箱',
       dnsApiToken: 'Cloudflare DNS API Token',
     },
+    dnsApiTokenStatus: {
+      configured: '已配置',
+      notConfigured: '未配置',
+    },
     acmeProfiles: {
       none: '未启用 ACME',
       http: 'HTTP-01',
@@ -1167,6 +1171,7 @@ export default {
       image: 'traefik:3.6',
       traefikComponentName: '例如: traefik',
       acmeEmail: '例如: ops@example.com',
+      dnsApiTokenDefaultConfigured: '留空则使用系统默认令牌',
     },
     validation: {
       codeInvalid: '必须以小写字母开头，只能包含小写字母、数字和连字符',

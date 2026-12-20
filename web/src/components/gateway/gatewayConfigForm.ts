@@ -120,7 +120,7 @@ export function gatewayConfigFormFromResponse(value: GatewayResp): GatewayConfig
     tls_mode: value.tls_mode,
     acme_profile: normalizeGatewayAcmeProfile(value.acme_profile),
     acme_email: value.acme_email,
-    dns_api_token: value.dns_api_token,
+    dns_api_token: '',
   };
 }
 
@@ -139,7 +139,7 @@ export function gatewayConfigFormFromDefaults(
     tls_mode: defaults.tls_mode,
     acme_profile: normalizeGatewayAcmeProfile(defaults.acme_profile),
     acme_email: defaults.acme_email,
-    dns_api_token: defaults.dns_api_token,
+    dns_api_token: '',
   };
 }
 
@@ -186,7 +186,8 @@ function isValidTimeout(value: string): boolean {
 
 export function validateGatewayConfigForm(
   form: GatewayConfigForm,
-  mode: GatewayConfigFormMode
+  mode: GatewayConfigFormMode,
+  options?: { hasStoredDnsApiToken?: boolean }
 ): GatewayConfigFormErrors {
   const errors: GatewayConfigFormErrors = {};
   if (mode === 'edit' && !form.name.trim()) {
@@ -222,7 +223,11 @@ export function validateGatewayConfigForm(
   if (form.acme_profile !== '' && !isValidEmail(form.acme_email.trim())) {
     errors.acme_email = 'acmeEmailInvalid';
   }
-  if (usesDNSProfile(form.acme_profile) && !form.dns_api_token.trim()) {
+  if (
+    usesDNSProfile(form.acme_profile) &&
+    !form.dns_api_token.trim() &&
+    !options?.hasStoredDnsApiToken
+  ) {
     errors.dns_api_token = 'dnsApiTokenRequired';
   }
   if (form.tls_mode === 'letsencrypt' && !profileUsesHTTP(form.acme_profile)) {
@@ -240,7 +245,9 @@ export function validateGatewayConfigSection(
   for (const field of GATEWAY_CONFIG_SECTION_FIELDS[section]) {
     Object.assign(merged, { [field]: draft[field] });
   }
-  const allErrors = validateGatewayConfigForm(merged, 'edit');
+  const allErrors = validateGatewayConfigForm(merged, 'edit', {
+    hasStoredDnsApiToken: gateway.has_dns_api_token,
+  });
   if (section === 'routeCertificates' && allErrors.tls_mode) {
     allErrors.acme_profile = allErrors.tls_mode;
   }
@@ -275,18 +282,29 @@ export function gatewaySectionUpdateRequest(
         default_entrypoint: form.default_entrypoint,
         tls_mode: form.tls_mode,
       };
-    case 'routeCertificates':
-      return {
+    case 'routeCertificates': {
+      const dnsEnabled = usesDNSProfile(form.acme_profile);
+      const trimmedToken = form.dns_api_token.trim();
+      const payload: GatewayUpdateReq = {
         acme_profile: form.acme_profile,
         acme_email: form.acme_profile ? form.acme_email.trim() : '',
-        dns_api_token: usesDNSProfile(form.acme_profile) ? form.dns_api_token.trim() : '',
       };
+      if (!dnsEnabled) {
+        payload.dns_api_token = '';
+      } else if (trimmedToken) {
+        payload.dns_api_token = trimmedToken;
+      }
+      return payload;
+    }
   }
 }
 
 export function gatewayInitializeRequestFromForm(
-  form: GatewayConfigForm
+  form: GatewayConfigForm,
+  hasDefaultDnsApiToken = false
 ): ProjectInitializationGatewayReq {
+  const dnsEnabled = usesDNSProfile(form.acme_profile);
+  const trimmedToken = form.dns_api_token.trim();
   return {
     image: form.initial_component_image.trim(),
     rest_api_url: form.rest_api_url.trim(),
@@ -298,6 +316,7 @@ export function gatewayInitializeRequestFromForm(
     tls_mode: form.tls_mode,
     acme_profile: form.acme_profile,
     acme_email: form.acme_profile === '' ? '' : form.acme_email.trim(),
-    dns_api_token: usesDNSProfile(form.acme_profile) ? form.dns_api_token.trim() : '',
+    dns_api_token: dnsEnabled ? trimmedToken : '',
+    use_default_dns_api_token: dnsEnabled && !trimmedToken && hasDefaultDnsApiToken,
   };
 }

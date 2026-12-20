@@ -136,6 +136,10 @@ func (s *runtimeQueryStore) ServiceEnvByService(_ context.Context, _, _ string) 
 	return s.serviceEnv, nil
 }
 
+func (s *runtimeQueryStore) GatewayConfig(context.Context, string) (model.GatewayConfig, error) {
+	return model.GatewayConfig{}, repository.ErrNotFound
+}
+
 func (s *runtimeQueryStore) Project(context.Context, string) (model.Project, error) {
 	return model.Project{Id: "project-1"}, nil
 }

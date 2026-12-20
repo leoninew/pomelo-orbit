@@ -109,7 +109,7 @@ func TestCreateGatewayCreatesAtomicServiceBundle(t *testing.T) {
 	if len(components) != 1 || components[0].Image != "traefik:3.6" || components[0].PullPolicy != "missing" {
 		t.Fatalf("initial components = %#v", components)
 	}
-	gatewayConfig, err := gatewayrepo.NewRepository(database).GatewayConfigByProject(context.Background(), gatewayFactoryProjectId)
+	gatewayConfig, err := gatewayrepo.NewRepository(database, testGatewaySecretKey).GatewayConfigByProject(context.Background(), gatewayFactoryProjectId)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestCreateGatewayCreatesAtomicServiceBundle(t *testing.T) {
 	if len(mappings) != 1 || mappings[0].SourceVersionComponentId != components[0].Id {
 		t.Fatalf("service mappings = %#v", mappings)
 	}
-	routes, err := routerepo.NewRepository(database).ListAllRoutes(context.Background(), gatewayFactoryProjectId)
+	routes, err := routerepo.NewRepository(database, testGatewaySecretKey).ListAllRoutes(context.Background(), gatewayFactoryProjectId)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 		projects,
 		environmentrepo.NewRepository(database),
 		applications,
-		failingGatewayConfigStore{GatewayStore: gatewayrepo.NewRepository(database), err: errors.New("gateway config write failed")},
+		failingGatewayConfigStore{GatewayStore: gatewayrepo.NewRepository(database, testGatewaySecretKey), err: errors.New("gateway config write failed")},
 		services,
 		deployments,
 		servicesvc.New(projects, applications, services, deployments),
@@ -292,6 +292,8 @@ func (s failingGatewayConfigStore) UpsertGatewayConfig(context.Context, model.Ga
 	return s.err
 }
 
+const testGatewaySecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
 func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore) (Service, applicationrepo.Repository, servicerepo.Repository, *sql.DB) {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")
@@ -310,7 +312,7 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 	services := servicerepo.NewRepository(database)
 	deployments := deploymentrepo.NewRepository(database)
 	if configStore == nil {
-		configStore = gatewayrepo.NewRepository(database)
+		configStore = gatewayrepo.NewRepository(database, testGatewaySecretKey)
 	}
 	txRunner := databasetx.NewTransactionRunner(database)
 	return New(

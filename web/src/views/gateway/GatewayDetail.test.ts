@@ -170,7 +170,7 @@ function sampleGateway(overrides: Partial<GatewayResp> = {}): GatewayResp {
     tls_mode: 'none',
     acme_profile: '',
     acme_email: '',
-    dns_api_token: '',
+    has_dns_api_token: false,
     created_at: '2026-12-16T00:00:00Z',
     updated_at: '2026-12-16T00:00:00Z',
     config_updated_at: '2026-12-16T00:00:00Z',
@@ -333,5 +333,29 @@ describe('GatewayDetail', () => {
     root.querySelector<HTMLButtonElement>('[data-test="emit-stopped"]')?.click();
     await flushPromises();
     expect(gatewayListMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('displays DNS API token presence status without revealing any secret value', async () => {
+    gatewayListMock.mockResolvedValue({
+      items: [
+        sampleGateway({
+          acme_profile: 'dns',
+          acme_email: 'ops@example.com',
+          has_dns_api_token: true,
+        }),
+      ],
+      total: 1,
+      page: 1,
+      per_page: 20,
+      pages: 1,
+    });
+
+    const root = mountPage();
+    await flushPromises();
+
+    expect(root.textContent).toContain(i18n.global.t('gateway.dnsApiTokenStatus.configured'));
+    expect(
+      root.querySelector(`button[aria-label="${i18n.global.t('common.showValue')}"]`)
+    ).toBeNull();
   });
 });

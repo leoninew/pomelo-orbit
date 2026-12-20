@@ -293,8 +293,8 @@ func newRouteIntegrationService(t *testing.T) (Service, *recordingRoutePublisher
 		projectrepo.NewRepository(database),
 		applicationrepo.NewRepository(database),
 		servicerepo.NewRepository(database),
-		routerepo.NewRepository(database),
-		gatewayrepo.NewRepository(database),
+		routerepo.NewRepository(database, testRouteSecretKey),
+		gatewayrepo.NewRepository(database, testRouteSecretKey),
 		publisher,
 		recordingCertificateGenerator{},
 		client,
@@ -612,12 +612,14 @@ func clearRouteGatewaySeed(t *testing.T, database *sql.DB) {
 	}
 }
 
+const testRouteSecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
 func seedRouteTestGateway(t *testing.T, database *sql.DB) {
 	t.Helper()
 	ctx := context.Background()
 	appRepo := applicationrepo.NewRepository(database)
 	environmentRepo := environmentrepo.NewRepository(database)
-	gwRepo := gatewayrepo.NewRepository(database)
+	gwRepo := gatewayrepo.NewRepository(database, testRouteSecretKey)
 	serviceRepo := servicerepo.NewRepository(database)
 	projectId := routeTestProjectId
 	app := model.Application{
@@ -744,7 +746,7 @@ func TestRouteServicePersistsCertificatesAndDashboardConfiguration(t *testing.T)
 	if err := service.route.CreateRoute(ctx, model.Route{Id: "01KTRAETFIKROUTE0000000001", ProjectId: &dashboardProject, Name: "traefik-dashboard", Protocol: "http", Domain: "traefik.lvh.me", PathPrefix: "/", TargetUrl: "http://traefik:8080", Enabled: true, HTTPSEnabled: true, CertType: "manual", AcmeChallenge: acmeChallengeHTTP}); err != nil {
 		t.Fatal(err)
 	}
-	gwRepo := gatewayrepo.NewRepository(database)
+	gwRepo := gatewayrepo.NewRepository(database, testRouteSecretKey)
 	gw, err := gwRepo.GatewayConfigByProject(ctx, routeTestProjectId)
 	if err != nil {
 		t.Fatal(err)

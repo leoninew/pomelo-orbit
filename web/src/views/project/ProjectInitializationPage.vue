@@ -103,6 +103,7 @@
             v-else
             :form="gatewayForm"
             :errors="gatewayErrors"
+            :has-default-dns-api-token="hasDefaultDnsApiToken"
             :operating="operating"
             :creating="activeOperation === 'creating'"
             :submit-error="gatewaySubmitError"
@@ -227,6 +228,9 @@
     return target === defaultReadyRedirect(currentProjectId.value) ? '' : target;
   });
   const loading = computed(() => initializationStore.loading);
+  const hasDefaultDnsApiToken = computed(() =>
+    Boolean(status.value?.defaults?.has_default_dns_api_token)
+  );
   const localWorkspaceRoot = computed(() => status.value?.defaults?.local_workspace_root || '');
   const isRemoteSSH = computed(() => environmentForm.targetType === 'ssh');
   const localDisplay = computed(() => {
@@ -655,7 +659,9 @@
       return;
     }
     gatewaySubmitError.value = '';
-    const errors = validateGatewayConfigForm(gatewayForm, 'initialize');
+    const errors = validateGatewayConfigForm(gatewayForm, 'initialize', {
+      hasStoredDnsApiToken: hasDefaultDnsApiToken.value,
+    });
     replaceGatewayErrors(errors);
     if (Object.keys(errors).length > 0) {
       return;
@@ -681,7 +687,7 @@
         }
         const view = await initializationStore.createGateway(
           id,
-          gatewayInitializeRequestFromForm(gatewayForm)
+          gatewayInitializeRequestFromForm(gatewayForm, hasDefaultDnsApiToken.value)
         );
         if (!isCurrentProject(id) || seq !== opRequestSeq) {
           return;

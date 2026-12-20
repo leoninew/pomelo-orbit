@@ -25,7 +25,7 @@ type Defaults struct {
 	TLSMode                 string
 	AcmeProfile             string
 	AcmeEmail               string
-	DNSApiToken             string
+	HasDefaultDNSApiToken   bool
 	LocalNodeId             string
 	LocalPlatform           string
 	LocalHost               string
@@ -66,4 +66,5 @@ type CreateGatewayInput struct {
 	AcmeProfile             string
 	AcmeEmail               string
 	DNSApiToken             string
+	UseDefaultDNSApiToken   bool
 }

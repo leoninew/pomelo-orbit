@@ -62,7 +62,6 @@ export interface GatewayResp {
   rest_ready_timeout_seconds: number;
   acme_profile: string;
   acme_email: string;
-  dns_api_token: string;
   version_bindings: GatewayVersionBinding[];
   rest_api_host_url: string;
   external_domain: string;
@@ -70,6 +69,7 @@ export interface GatewayResp {
   directory_target_revision: number;
   runtime_directory: string;
   runtime_target_revision: number;
+  has_dns_api_token: boolean;
 }
 
 export interface GatewayPaginatedResp {

@@ -79,6 +79,7 @@
           :id="passwordId"
           v-model="form.password"
           type="password"
+          autocomplete="new-password"
           :class="errors.password ? 'app-input-error' : ''"
           :minlength="USER_PASSWORD_MIN_LENGTH"
           :maxlength="USER_PASSWORD_MAX_LENGTH"

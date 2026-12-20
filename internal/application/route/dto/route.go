@@ -26,7 +26,8 @@ type RouteCreateInput struct {
 // RouteDefinitionInput is a complete Route configuration for internal
 // workflows. Storage and Project identity are assigned by the Route domain.
 type RouteDefinitionInput struct {
-	Route model.Route
+	Route            model.Route
+	EncryptedCertKey string `json:"encrypted_cert_key,omitempty"`
 }
 
 type RouteUpdateInput struct {

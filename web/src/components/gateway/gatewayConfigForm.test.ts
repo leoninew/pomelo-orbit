@@ -6,6 +6,7 @@ import {
   buildGatewayAcmeProfileOptions,
   emptyGatewayConfigForm,
   gatewayConfigFormFromResponse,
+  gatewayInitializeRequestFromForm,
   gatewaySectionUpdateRequest,
   NO_ACME_PROFILE_VALUE,
   normalizeGatewayAcmeProfile,
@@ -30,7 +31,7 @@ function sampleGateway(overrides: Partial<GatewayResp> = {}): GatewayResp {
     tls_mode: 'none',
     acme_profile: '',
     acme_email: '',
-    dns_api_token: '',
+    has_dns_api_token: false,
     created_at: '2026-12-16T00:00:00Z',
     updated_at: '2026-12-16T00:00:00Z',
     config_updated_at: '2026-12-16T00:00:00Z',
@@ -83,6 +84,11 @@ describe('gatewayConfigForm', () => {
 
     form.dns_api_token = 'cfat_gateway_token';
     expect(validateGatewayConfigForm(form, 'initialize').dns_api_token).toBeUndefined();
+
+    form.dns_api_token = '';
+    expect(
+      validateGatewayConfigForm(form, 'initialize', { hasStoredDnsApiToken: true }).dns_api_token
+    ).toBeUndefined();
   });
 
   it('requires an HTTP-capable profile for the letsencrypt TLS mode', () => {
@@ -141,11 +147,21 @@ describe('gatewayConfigForm', () => {
     });
 
     const certDraft = gatewayConfigFormFromResponse(gateway);
+    expect(certDraft.dns_api_token).toBe('');
     certDraft.acme_profile = 'dns';
     certDraft.dns_api_token = 'cfat_token';
     expect(validateGatewayConfigSection(gateway, 'routeCertificates', certDraft)).toEqual({
       acme_profile: 'tlsModeRequiresHttpProfile',
     });
+
+    const storedGateway = sampleGateway({
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+      has_dns_api_token: true,
+    });
+    const keepDraft = gatewayConfigFormFromResponse(storedGateway);
+    expect(keepDraft.dns_api_token).toBe('');
+    expect(validateGatewayConfigSection(storedGateway, 'routeCertificates', keepDraft)).toEqual({});
   });
 
   it('builds minimal section update payloads and strips unused certificate credentials', () => {
@@ -189,6 +205,46 @@ describe('gatewayConfigForm', () => {
       acme_profile: '',
       acme_email: '',
       dns_api_token: '',
+    });
+
+    form.acme_profile = 'dns';
+    form.acme_email = ' ops@example.com ';
+    form.dns_api_token = '   ';
+    const keepPayload = gatewaySectionUpdateRequest('routeCertificates', form);
+    expect(keepPayload).toEqual({
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+    });
+    expect('dns_api_token' in keepPayload).toBe(false);
+
+    form.dns_api_token = '  cfat_new  ';
+    expect(gatewaySectionUpdateRequest('routeCertificates', form)).toEqual({
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+      dns_api_token: 'cfat_new',
+    });
+  });
+
+  it('sets use_default_dns_api_token only when DNS-01 leaves a server default token blank', () => {
+    const form = emptyGatewayConfigForm();
+    form.acme_profile = 'dns';
+    form.acme_email = 'ops@example.com';
+
+    expect(gatewayInitializeRequestFromForm(form, true)).toMatchObject({
+      dns_api_token: '',
+      use_default_dns_api_token: true,
+    });
+
+    form.dns_api_token = ' cfat_override ';
+    expect(gatewayInitializeRequestFromForm(form, true)).toMatchObject({
+      dns_api_token: 'cfat_override',
+      use_default_dns_api_token: false,
+    });
+
+    form.acme_profile = 'http';
+    expect(gatewayInitializeRequestFromForm(form, true)).toMatchObject({
+      dns_api_token: '',
+      use_default_dns_api_token: false,
     });
   });
 });

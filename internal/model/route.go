@@ -54,7 +54,7 @@ type Route struct {
 	Enabled               bool       `db:"enabled"`
 	HTTPSEnabled          bool       `db:"https_enabled"`
 	CertPEM               *string    `db:"cert_pem"`
-	CertKey               *string    `db:"cert_key"`
+	CertKey               *string    `db:"cert_key" json:"-"`
 	CertType              string     `db:"cert_type"`
 	AcmeChallenge         string     `db:"acme_challenge"`
 	SyncedConfigHash      string     `db:"synced_config_hash"`

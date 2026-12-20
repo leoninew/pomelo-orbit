@@ -551,7 +551,7 @@ CREATE TABLE IF NOT EXISTS gateway_config (
     tls_mode TEXT NOT NULL DEFAULT 'none',
     acme_profile VARCHAR(16) NOT NULL DEFAULT '',
     acme_email VARCHAR(255) NOT NULL DEFAULT '',
-    dns_api_token VARCHAR(255) NOT NULL DEFAULT '',
+    dns_api_token TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (application_id) REFERENCES application(id)

@@ -197,7 +197,7 @@ function makeStatus(
       tls_mode: 'none',
       acme_profile: '',
       acme_email: '',
-      dns_api_token: '',
+      has_default_dns_api_token: false,
     },
     environment: {
       id: 'env-1',
@@ -364,7 +364,7 @@ describe('ProjectInitializationPage', () => {
         ...makeStatus().defaults,
         acme_profile: 'dns',
         acme_email: 'invalid-email',
-        dns_api_token: '',
+        has_default_dns_api_token: false,
       } as ProjectInitializationStatusResp['defaults'],
     });
     vi.mocked(projectApi.get).mockResolvedValue({
@@ -416,5 +416,59 @@ describe('ProjectInitializationPage', () => {
     resolveReady(makeStatus({ status: 'ready' }));
     await flush();
     expect(routerReplace).not.toHaveBeenCalled();
+  });
+
+  it('submits use_default_dns_api_token when system default token exists and input is blank', async () => {
+    const needsGateway = makeStatus({
+      status: 'needs_gateway',
+      defaults: {
+        ...makeStatus().defaults,
+        acme_profile: 'dns',
+        acme_email: 'ops@example.com',
+        has_default_dns_api_token: true,
+      } as ProjectInitializationStatusResp['defaults'],
+    });
+    const readyStatus = makeStatus({ status: 'ready' });
+    vi.mocked(projectApi.get).mockResolvedValue({
+      id: 'proj-1',
+      name: 'Alpha',
+      code: 'alpha',
+      is_active: true,
+      created_at: '',
+      updated_at: '',
+    });
+    vi.mocked(projectInitializationApi.getStatus)
+      .mockResolvedValueOnce(needsGateway)
+      .mockResolvedValueOnce(needsGateway);
+    vi.mocked(projectInitializationApi.createGateway).mockResolvedValueOnce(readyStatus);
+
+    const view = mountPage();
+    await flush();
+
+    const label = view.container.querySelector('label[for="initialization-gateway-dns-token"]');
+    expect(label?.textContent).not.toContain('*');
+
+    const tokenInput = view.container.querySelector<HTMLInputElement>(
+      '#initialization-gateway-dns-token'
+    );
+    expect(tokenInput?.value).toBe('');
+    expect(tokenInput?.getAttribute('autocomplete')).toBe('new-password');
+    expect(tokenInput?.getAttribute('spellcheck')).toBe('false');
+    expect(tokenInput?.placeholder).toBe(
+      i18n.global.t('gateway.placeholders.dnsApiTokenDefaultConfigured')
+    );
+
+    const form = view.container.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+
+    expect(projectInitializationApi.createGateway).toHaveBeenCalledWith(
+      'proj-1',
+      expect.objectContaining({
+        dns_api_token: '',
+        use_default_dns_api_token: true,
+      })
+    );
+    view.unmount();
   });
 });

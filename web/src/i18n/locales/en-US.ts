@@ -1156,6 +1156,10 @@ export default {
       acmeEmail: 'ACME email',
       dnsApiToken: 'Cloudflare DNS API token',
     },
+    dnsApiTokenStatus: {
+      configured: 'Configured',
+      notConfigured: 'Not configured',
+    },
     acmeProfiles: {
       none: 'ACME disabled',
       http: 'HTTP-01',
@@ -1196,6 +1200,7 @@ export default {
       image: 'traefik:3.6',
       traefikComponentName: 'e.g. traefik',
       acmeEmail: 'e.g. ops@example.com',
+      dnsApiTokenDefaultConfigured: 'Leave blank to use the system default token',
     },
     validation: {
       codeInvalid:

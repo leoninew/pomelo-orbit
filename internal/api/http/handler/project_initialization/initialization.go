@@ -91,7 +91,7 @@ func (h Handler) CreateGateway(c *gin.Context) {
 	view, err := h.service.CreateGateway(c.Request.Context(), current.Id, transport.ProjectId(c), initdto.CreateGatewayInput{
 		Image: req.Image, RestApiUrl: req.RestApiUrl, RestApiHostUrl: req.RestApiHostUrl, RestReadyTimeoutSeconds: int(req.RestReadyTimeoutSeconds),
 		InternalDomain: req.InternalDomain, ExternalDomain: req.ExternalDomain, DefaultEntrypoint: req.DefaultEntrypoint, TLSMode: req.TlsMode,
-		AcmeProfile: req.AcmeProfile, AcmeEmail: req.AcmeEmail, DNSApiToken: req.DnsApiToken,
+		AcmeProfile: req.AcmeProfile, AcmeEmail: req.AcmeEmail, DNSApiToken: req.DnsApiToken, UseDefaultDNSApiToken: req.UseDefaultDnsApiToken,
 	})
 	if err != nil {
 		transport.WriteError(c, err)
@@ -108,7 +108,7 @@ func initializationResponse(view initdto.StatusView) *initv1.ProjectInitializati
 			RestApiUrl: view.Defaults.RestApiUrl, RestApiHostUrl: view.Defaults.RestApiHostUrl, RestReadyTimeoutSeconds: int32(view.Defaults.RestReadyTimeoutSeconds),
 			InternalDomain: view.Defaults.InternalDomain, ExternalDomain: view.Defaults.ExternalDomain, DefaultEntrypoint: view.Defaults.DefaultEntrypoint,
 			TlsMode: view.Defaults.TLSMode, AcmeProfile: view.Defaults.AcmeProfile,
-			AcmeEmail: view.Defaults.AcmeEmail, DnsApiToken: view.Defaults.DNSApiToken,
+			AcmeEmail: view.Defaults.AcmeEmail, HasDefaultDnsApiToken: view.Defaults.HasDefaultDNSApiToken,
 			LocalNodeId: view.Defaults.LocalNodeId, LocalPlatform: view.Defaults.LocalPlatform,
 			LocalHost: view.Defaults.LocalHost, LocalUsername: view.Defaults.LocalUsername,
 		},

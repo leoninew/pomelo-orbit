@@ -56,7 +56,7 @@ message GatewayResp {
   int32 rest_ready_timeout_seconds = 19;
   string acme_profile = 20;
   string acme_email = 21;
-  string dns_api_token = 22;
+  reserved 22;
   repeated GatewayVersionBinding version_bindings = 23;
   string rest_api_host_url = 24;
   string external_domain = 25;
@@ -64,6 +64,7 @@ message GatewayResp {
   int64 directory_target_revision = 27;
   string runtime_directory = 28;
   int64 runtime_target_revision = 29;
+  bool has_dns_api_token = 30;
 }
 
 message GatewayPaginatedResp {

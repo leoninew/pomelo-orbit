@@ -117,7 +117,7 @@ function sampleGateway(overrides: Partial<GatewayResp> = {}): GatewayResp {
     tls_mode: 'none',
     acme_profile: '',
     acme_email: '',
-    dns_api_token: '',
+    has_dns_api_token: false,
     created_at: '2026-12-16T00:00:00Z',
     updated_at: '2026-12-16T00:00:00Z',
     config_updated_at: '2026-12-16T00:00:00Z',

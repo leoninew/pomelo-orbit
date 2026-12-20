@@ -418,6 +418,9 @@ func (s Service) RemoveRoute(ctx context.Context, userId, projectId, routeId str
 
 func (s Service) removeRoute(ctx context.Context, projectId, routeId string) error {
 	if err := s.route.DeleteRoute(ctx, projectId, routeId); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete route because it is still referenced by other resources", err)
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete route", err)
 	}
 	return nil

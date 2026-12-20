@@ -255,6 +255,9 @@ func (s Service) DeleteAccessForUser(ctx context.Context, userId string, project
 			}
 		}
 		if err := s.environments.DeleteEnvironmentAccess(txCtx, environment.Id, access.Id); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.Wrap(apperror.KindConflict, "Cannot delete environment access because it is still referenced by other resources", err)
+			}
 			return apperror.Wrap(apperror.KindInternal, "Failed to delete environment access", err)
 		}
 		return nil

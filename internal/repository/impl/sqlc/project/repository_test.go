@@ -182,3 +182,22 @@ func TestDeleteProjectCascadesOwnedRowsAndChecksResources(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteProjectReturnsErrReferencedOnForeignKeyViolation(t *testing.T) {
+	database := openProjectTestDB(t)
+	ctx := context.Background()
+	store := NewRepository(database)
+	now := time.Now().UTC()
+
+	project := model.Project{Id: "proj-ref", Name: "Referenced", Code: "referenced", IsActive: false, CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateProject(ctx, project, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-ref', 'App', 'app', 'standard', 'proj-ref')`); err != nil {
+		t.Fatal(err)
+	}
+	err := store.DeleteProject(ctx, project.Id)
+	if !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("DeleteProject() error = %v, want ErrReferenced", err)
+	}
+}

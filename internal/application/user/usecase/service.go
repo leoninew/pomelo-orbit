@@ -389,6 +389,9 @@ func mapWriteError(err error, userId string) error {
 	if errors.Is(err, repository.ErrMissingReference) {
 		return apperror.New(apperror.KindNotFound, "Referenced resource not found")
 	}
+	if errors.Is(err, repository.ErrReferenced) {
+		return apperror.Wrap(apperror.KindConflict, "Cannot delete user because it is still referenced by other resources", err)
+	}
 	return err
 }
 

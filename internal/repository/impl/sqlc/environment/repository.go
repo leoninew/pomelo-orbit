@@ -205,7 +205,7 @@ func (r Repository) DeleteEnvironmentAccess(ctx context.Context, environmentId s
 		Id:            accessId,
 		EnvironmentId: environmentId,
 	}); err != nil {
-		return fmt.Errorf("delete environment access %s: %w", accessId, sqlcommon.TranslateError(err))
+		return fmt.Errorf("delete environment access %s: %w", accessId, sqlcommon.TranslateDeleteError(err))
 	}
 	return nil
 }

@@ -305,7 +305,7 @@ func (r Repository) SetUserRoles(ctx context.Context, userId string, roleIds []s
 func (r Repository) DeleteUser(ctx context.Context, userId string) error {
 	rowsAffected, err := r.q(ctx).DeleteUser(ctx, userId)
 	if err != nil {
-		return fmt.Errorf("delete user %s: %w", userId, sqlcommon.TranslateWriteError(err))
+		return fmt.Errorf("delete user %s: %w", userId, sqlcommon.TranslateDeleteError(err))
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("delete user %s: %w", userId, repository.ErrNotFound)

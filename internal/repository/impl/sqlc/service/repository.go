@@ -290,7 +290,7 @@ func (r Repository) UpdateServiceComponentOverlay(ctx context.Context, projectId
 
 func (r Repository) DeleteService(ctx context.Context, projectId, id string) error {
 	if err := r.q(ctx).DeleteService(ctx, servicesqlc.DeleteServiceParams{Id: id, ProjectId: projectId}); err != nil {
-		return fmt.Errorf("delete service %s: %w", id, sqlcommon.TranslateError(err))
+		return fmt.Errorf("delete service %s: %w", id, sqlcommon.TranslateDeleteError(err))
 	}
 	return nil
 }

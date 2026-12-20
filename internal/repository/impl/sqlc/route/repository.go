@@ -216,7 +216,7 @@ func (r Repository) UpdateRouteSyncBaseline(ctx context.Context, projectId strin
 
 func (r Repository) DeleteRoute(ctx context.Context, projectId, id string) error {
 	if err := r.q(ctx).DeleteRoute(ctx, routesqlc.DeleteRouteParams{Id: id, ProjectId: sql.NullString{String: strings.TrimSpace(projectId), Valid: true}}); err != nil {
-		return fmt.Errorf("delete route %s: %w", id, err)
+		return fmt.Errorf("delete route %s: %w", id, sqlcommon.TranslateDeleteError(err))
 	}
 	return nil
 }

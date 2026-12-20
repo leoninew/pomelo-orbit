@@ -133,10 +133,10 @@ func (r Repository) DeleteGatewayConfig(ctx context.Context, applicationId strin
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		if err := q.DeleteGatewayVersionBindings(txCtx, applicationId); err != nil {
-			return fmt.Errorf("delete gateway version bindings %s: %w", applicationId, sqlcommon.TranslateError(err))
+			return fmt.Errorf("delete gateway version bindings %s: %w", applicationId, sqlcommon.TranslateDeleteError(err))
 		}
 		if err := q.DeleteGatewayConfig(txCtx, applicationId); err != nil {
-			return fmt.Errorf("delete gateway config %s: %w", applicationId, sqlcommon.TranslateError(err))
+			return fmt.Errorf("delete gateway config %s: %w", applicationId, sqlcommon.TranslateDeleteError(err))
 		}
 		return nil
 	})

@@ -193,3 +193,46 @@ func TestEnvironmentNodeAccessAndSingleLocalConstraint(t *testing.T) {
 		t.Fatalf("node-c binding after failed insert = %v, want ErrNotFound", err)
 	}
 }
+
+func TestDeleteEnvironmentAccessReturnsErrReferencedOnCredentialFK(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	database.SetMaxOpenConns(1)
+	if _, err := database.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repo := NewRepository(database)
+	fixedAt := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+	env := model.Environment{
+		Id: "env-ref", ProjectId: "proj-ref", Code: "proj-ref",
+		Platform: model.EnvironmentPlatformLinux, WorkspaceRoot: "/srv/orbit",
+		TargetRevision: 1, CreatedAt: fixedAt, UpdatedAt: fixedAt,
+	}
+	if err := repo.CreateEnvironment(ctx, env); err != nil {
+		t.Fatal(err)
+	}
+	sshAccess := model.EnvironmentAccess{
+		Id: "acc-ref", EnvironmentId: env.Id, Name: "ssh-ref",
+		TargetType: model.EnvironmentTargetTypeSSH,
+		SSH:        &model.EnvironmentSSHTarget{Host: "10.0.0.9", Port: 22, Username: "orbit", HostIdentityPolicy: model.EnvironmentHostIdentityPolicyNegotiated},
+		Revision:   1, CreatedAt: fixedAt, UpdatedAt: fixedAt,
+	}
+	if err := repo.CreateEnvironmentAccess(ctx, sshAccess); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO environment_credential (id, access_id, public_key, encrypted_private_key, revision) VALUES ('cred-ref', 'acc-ref', 'ssh-ed25519 AAAA', 'cipher', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	err = repo.DeleteEnvironmentAccess(ctx, env.Id, sshAccess.Id)
+	if !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("DeleteEnvironmentAccess() error = %v, want ErrReferenced", err)
+	}
+}

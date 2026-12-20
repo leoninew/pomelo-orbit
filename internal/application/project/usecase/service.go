@@ -138,7 +138,13 @@ func (s Service) Delete(ctx context.Context, project model.Project) error {
 	if hasResources {
 		return apperror.New(apperror.KindValidation, "Cannot delete project with existing applications or services")
 	}
-	return s.repo.DeleteProject(ctx, project.Id)
+	if err := s.repo.DeleteProject(ctx, project.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete project because it is still referenced by other resources", err)
+		}
+		return err
+	}
+	return nil
 }
 
 func (s Service) Members(ctx context.Context, projectId string) ([]model.User, error) {

@@ -184,7 +184,7 @@ func (r Repository) DeleteProject(ctx context.Context, projectId string) error {
 		}
 		for _, step := range steps {
 			if err := step.run(); err != nil {
-				return fmt.Errorf("delete project %s (%s): %w", projectId, step.name, sqlcommon.TranslateError(err))
+				return fmt.Errorf("delete project %s (%s): %w", projectId, step.name, sqlcommon.TranslateDeleteError(err))
 			}
 		}
 		return nil

@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS user_role (
     role_id TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, role_id),
-    FOREIGN KEY (role_id) REFERENCES role(id) ON DELETE CASCADE
+    FOREIGN KEY (role_id) REFERENCES role(id)
 );
 
 
@@ -256,6 +256,7 @@ CREATE TABLE IF NOT EXISTS repository (
 );
 
 CREATE UNIQUE INDEX uq_repository_code ON repository(code);
+CREATE INDEX idx_repository_project_id ON repository (project_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline_run (
@@ -410,6 +411,7 @@ CREATE TABLE IF NOT EXISTS version (
     FOREIGN KEY (created_from_version_id) REFERENCES version(id),
     UNIQUE(application_id, label)
 );
+CREATE INDEX idx_version_created_from_version_id ON version (created_from_version_id);
 
 
 CREATE TABLE IF NOT EXISTS version_component (
@@ -566,6 +568,7 @@ CREATE TABLE IF NOT EXISTS gateway_acme_profile_version (
     FOREIGN KEY (application_id) REFERENCES gateway_config(application_id) ON DELETE CASCADE,
     FOREIGN KEY (version_id) REFERENCES version(id)
 );
+CREATE INDEX idx_gateway_acme_profile_version_version_id ON gateway_acme_profile_version (version_id);
 
 CREATE TABLE IF NOT EXISTS service (
     current_deployment_id VARCHAR(26),
@@ -614,6 +617,7 @@ CREATE TABLE IF NOT EXISTS service_component (
     FOREIGN KEY (service_id) REFERENCES service(id) ON DELETE CASCADE,
     FOREIGN KEY (source_version_component_id) REFERENCES version_component(id)
 );
+CREATE INDEX idx_service_component_source_version_component_id ON service_component (source_version_component_id);
 
 
 CREATE TABLE IF NOT EXISTS service_component_env (
@@ -710,6 +714,7 @@ CREATE TABLE IF NOT EXISTS deployment (
     command_text TEXT NOT NULL DEFAULT '',
     FOREIGN KEY (rollback_from_deployment_id) REFERENCES deployment(id)
 );
+CREATE INDEX idx_deployment_rollback_from_deployment_id ON deployment (rollback_from_deployment_id);
 
 
 CREATE TABLE IF NOT EXISTS route (

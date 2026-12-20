@@ -102,6 +102,9 @@ func (s Service) SaveTargetDefinitionForHandover(ctx context.Context, userId str
 					}
 				}
 				if err := s.environments.DeleteEnvironmentAccess(txCtx, environment.Id, old.Id); err != nil {
+					if errors.Is(err, repository.ErrReferenced) {
+						return apperror.Wrap(apperror.KindConflict, "Cannot remove existing environment access because it is still referenced by other resources", err)
+					}
 					return apperror.Wrap(apperror.KindInternal, "Failed to remove existing environment access", err)
 				}
 			}

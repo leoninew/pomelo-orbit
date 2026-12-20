@@ -137,9 +137,15 @@ func (s Service) RemoveGateway(ctx context.Context, userId, projectId, applicati
 			return apperror.New(apperror.KindConflict, "Project environment gateway binding changed")
 		}
 		if err := s.config.DeleteGatewayConfig(txCtx, applicationId); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.Wrap(apperror.KindConflict, "Cannot remove gateway config because it is still referenced by other resources", err)
+			}
 			return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway config", err)
 		}
 		if err := s.applicationDefinitions.RemoveApplication(txCtx, userId, projectId, applicationId); err != nil {
+			if errors.Is(err, repository.ErrReferenced) {
+				return apperror.Wrap(apperror.KindConflict, "Cannot remove gateway application because it is still referenced by other resources", err)
+			}
 			return apperror.Wrap(apperror.KindInternal, "Failed to remove gateway application", err)
 		}
 		return nil

@@ -58,6 +58,9 @@ func (s Service) DeleteService(ctx context.Context, userId, projectId, serviceId
 		return apperror.New(apperror.KindValidation, "Only stopped or faulted services can be deleted")
 	}
 	if err := s.service.DeleteService(ctx, projectId, item.Id); err != nil {
+		if errors.Is(err, repository.ErrReferenced) {
+			return apperror.Wrap(apperror.KindConflict, "Cannot delete service because it is still referenced by other resources", err)
+		}
 		return apperror.Wrap(apperror.KindInternal, "Failed to delete service", err)
 	}
 	return nil

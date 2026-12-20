@@ -136,7 +136,7 @@ describe('PipelineStageDetail', () => {
     expect(root.textContent).toContain('Build-proj-a');
 
     const addArtifactButton = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('添加制品')
+      button.textContent?.includes(i18n.global.t('pipeline.artifact.add'))
     );
     addArtifactButton?.click();
     await nextTick();
@@ -156,7 +156,7 @@ describe('PipelineStageDetail', () => {
     await nextTick();
 
     expect(updateMock).not.toHaveBeenCalled();
-    expect(root.textContent).toContain('制品名称已存在');
+    expect(root.textContent).toContain(i18n.global.t('pipeline.validation.artifactNameExists'));
 
     reactiveProjectStore.activeProjectId = 'proj-b';
     await flushPromises();
@@ -174,7 +174,7 @@ describe('PipelineStageDetail', () => {
     await flushPromises();
 
     const editButtons = Array.from(root.querySelectorAll('button')).filter(
-      (button) => button.textContent?.trim() === '编辑'
+      (button) => button.textContent?.trim() === i18n.global.t('common.edit')
     );
     editButtons[0]?.click();
     await nextTick();

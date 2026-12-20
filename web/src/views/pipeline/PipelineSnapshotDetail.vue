@@ -1,20 +1,20 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="breadcrumbs" title="执行快照" />
+      <DetailPageHeader :items="breadcrumbs" :title="t('pipeline.snapshot.title')" />
       <div class="flex flex-wrap items-center gap-2">
-        <button class="app-button" @click="router.back()">
+        <button type="button" class="app-button" @click="router.back()">
           <ArrowLeft class="size-4" />
-          返回
+          {{ t('common.back') }}
         </button>
       </div>
     </div>
     <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
     <template v-else-if="snapshot">
-      <DetailInfoCard title="冻结的流水线配置">
+      <DetailInfoCard :title="t('pipeline.sections.frozenConfig')">
         <dl class="app-detail-info-grid">
           <div>
-            <dt>流水线</dt>
+            <dt>{{ t('pipeline.fields.pipeline') }}</dt>
             <dd>
               <router-link
                 :to="
@@ -29,40 +29,42 @@
             </dd>
           </div>
           <div>
-            <dt>配置版本</dt>
+            <dt>{{ t('pipeline.fields.configVersion') }}</dt>
             <dd>v{{ snapshot.pipeline_version }}</dd>
           </div>
           <div>
-            <dt>来源模板</dt>
+            <dt>{{ t('pipeline.fields.sourceTemplate') }}</dt>
             <dd>{{ snapshot.source_template_name }} v{{ snapshot.source_template_version }}</dd>
           </div>
           <div>
-            <dt>应用</dt>
-            <dd>{{ snapshot.application_name || '未绑定' }}</dd>
+            <dt>{{ t('pipeline.fields.application') }}</dt>
+            <dd>{{ snapshot.application_name || t('pipeline.fields.unbound') }}</dd>
           </div>
           <div>
-            <dt>代码仓库</dt>
+            <dt>{{ t('pipeline.fields.repository') }}</dt>
             <dd>{{ snapshot.repository_name }}</dd>
           </div>
           <div>
-            <dt>来源版本策略</dt>
+            <dt>{{ t('pipeline.fields.sourceVersionStrategy') }}</dt>
             <dd>
               {{
                 snapshot.version_fork_strategy === 'fixed'
-                  ? `固定版本 ${snapshot.fixed_version_label || ''}`
+                  ? t('pipeline.versionStrategy.fixedWithLabel', {
+                      label: snapshot.fixed_version_label || '',
+                    })
                   : snapshot.version_fork_strategy === 'latest'
-                    ? '最新版本'
-                    : '不生成应用版本'
+                    ? t('pipeline.versionStrategy.latest')
+                    : t('pipeline.versionStrategy.noAppVersion')
               }}
             </dd>
           </div>
           <div>
-            <dt>创建时间</dt>
+            <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(snapshot.created_at) }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
-      <DetailInfoCard title="阶段快照">
+      <DetailInfoCard :title="t('pipeline.sections.stagesSnapshot')">
         <StageViewTabs v-if="snapshot.stages_snapshot.length > 0" v-model="stagesView" />
         <AppEmptyState v-if="snapshot.stages_snapshot.length === 0" size="compact" />
         <div v-else-if="stagesView === 'list'" class="overflow-x-auto">
@@ -70,10 +72,10 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>名称</th>
-                <th>镜像</th>
-                <th>依赖</th>
-                <th>制品</th>
+                <th>{{ t('common.name') }}</th>
+                <th>{{ t('pipeline.fields.image') }}</th>
+                <th>{{ t('pipeline.fields.dependencies') }}</th>
+                <th>{{ t('pipeline.fields.artifacts') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -99,7 +101,7 @@
           </div>
         </div>
       </DetailInfoCard>
-      <DetailInfoCard title="变量快照">
+      <DetailInfoCard :title="t('pipeline.sections.variablesSnapshot')">
         <VariableDeclarationsTable :variables="snapshot.variables" readonly />
       </DetailInfoCard>
     </template>
@@ -109,6 +111,7 @@
 <script setup lang="ts">
   import { ArrowLeft } from '@lucide/vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import StageDAGView from '@/components/pipeline/StageDAGView.vue';
@@ -126,6 +129,7 @@
   import { projectPath } from '@/router/projectScope';
   import { formatTime } from '@/utils/time';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const projectStore = useProjectStore();
@@ -189,7 +193,7 @@
         return;
       }
       loadStatus.value = 'error';
-      toast.error(reason instanceof Error ? reason.message : '加载快照失败');
+      toast.error(reason instanceof Error ? reason.message : t('pipeline.snapshot.loadFailed'));
       await router.push(projectPath(projectId, '/pipeline'));
     }
   }

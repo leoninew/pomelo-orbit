@@ -157,14 +157,14 @@ describe('PipelineStagePage', () => {
     });
 
     const deleteTrigger = Array.from(root.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === '删除'
+      (button) => button.textContent?.trim() === i18n.global.t('common.delete')
     );
     deleteTrigger?.click();
     await nextTick();
 
     const confirmButton = Array.from(
       root.querySelectorAll<HTMLButtonElement>('.mock-dialog button')
-    ).find((button) => button.textContent?.trim() === '删除');
+    ).find((button) => button.textContent?.trim() === i18n.global.t('common.delete'));
     confirmButton?.click();
     await flushPromises();
 

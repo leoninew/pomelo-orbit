@@ -35,12 +35,12 @@ const imagePath =
 
 export function archiveImageNameError(imageName: string): string {
   if (!imageName) {
-    return '请输入目标镜像名';
+    return 'pipeline.archive.imageNameRequired';
   }
   if (imageName.length > 255) {
-    return '目标镜像名不能超过 255 个字符';
+    return 'pipeline.archive.imageNameTooLong';
   }
-  return imagePath.test(imageName) ? '' : '请输入有效的小写镜像名（不含 tag 或 digest）';
+  return imagePath.test(imageName) ? '' : 'pipeline.archive.imageNameInvalid';
 }
 
 export function archiveImageRef(

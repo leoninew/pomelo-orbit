@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VariableResp } from '@/gen/proto/orbit/v1/common/common';
 import type { PipelineResp } from '@/gen/proto/orbit/v1/pipeline/pipeline';
 import type { PipelineStageNodeResp } from '@/gen/proto/orbit/v1/pipeline/pipeline_stage';
+import i18n from '@/i18n';
 import {
   canPipelineBindApplication,
   formatOriginalVariableHint,
@@ -140,6 +141,10 @@ describe('pipelineVariables', () => {
     const removed = pipelineVariableRequestsWith(requests, undefined, variableScopeKey(first));
     expect(removed).toHaveLength(1);
     expect(removed[0]?.name).toBe('STAGE_FLAG');
-    expect(formatOriginalVariableHint(vars[1] as VariableResp)).toContain('off');
+    const second = vars[1];
+    if (!second) {
+      throw new Error('Expected second variable');
+    }
+    expect(formatOriginalVariableHint(second, i18n.global.t)).toContain('off');
   });
 });

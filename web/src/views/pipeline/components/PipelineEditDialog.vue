@@ -1,9 +1,9 @@
 <template>
-  <AppDialog :open="open" title="编辑流水线" @update:open="handleOpenChange">
+  <AppDialog :open="open" :title="t('pipeline.editPipelineTitle')" @update:open="handleOpenChange">
     <form class="space-y-4" @submit.prevent="save">
       <div class="space-y-1.5">
         <label for="pipeline-edit-name" class="app-field-label block">
-          名称
+          {{ t('common.name') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -20,17 +20,23 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-edit-description" class="app-field-label block">说明</label>
+        <label for="pipeline-edit-description" class="app-field-label block">
+          {{ t('pipeline.fields.description') }}
+        </label>
         <AppInput id="pipeline-edit-description" v-model="form.description" :disabled="isBusy" />
       </div>
       <div v-if="showApplicationField" class="space-y-1.5">
-        <label class="app-field-label block">应用</label>
+        <label class="app-field-label block">{{ t('pipeline.fields.application') }}</label>
         <ComboboxSelect
           v-model="form.applicationId"
           :options="applicationOptions"
           :disabled="isBusy || !canBindApplication || applicationsLoading"
           :placeholder="
-            applicationsLoading ? '正在加载应用…' : canBindApplication ? '可选' : '未绑定'
+            applicationsLoading
+              ? t('pipeline.placeholders.loadingApplications')
+              : canBindApplication
+                ? t('pipeline.fields.optional')
+                : t('pipeline.fields.unbound')
           "
         />
         <p v-if="applicationsLoadError" class="app-field-error" role="alert">
@@ -52,6 +58,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { applicationApi } from '@/api/application/application';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -82,6 +89,7 @@
     saved: [pipeline: PipelineResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const applicationsLoading = ref(false);
@@ -159,7 +167,8 @@
       ) {
         return;
       }
-      applicationsLoadError.value = reason instanceof Error ? reason.message : '加载应用列表失败';
+      applicationsLoadError.value =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadApplicationsFailed');
     } finally {
       if (active && requestSeq === loadRequestSeq) {
         applicationsLoading.value = false;
@@ -202,14 +211,14 @@
       return;
     }
     const trimmedName = form.name.trim();
-    nameError.value = trimmedName ? '' : '请输入流水线名称';
+    nameError.value = trimmedName ? '' : t('pipeline.validation.pipelineNameRequired');
     submitError.value = '';
     if (nameError.value) {
       return;
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const payload: {
@@ -232,10 +241,11 @@
       }
       emit('saved', updated);
       emit('update:open', false);
-      toast.success('流水线信息已保存');
+      toast.success(t('pipeline.toast.infoSaved'));
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '保存失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.saveFailed');
       }
     } finally {
       if (active) {

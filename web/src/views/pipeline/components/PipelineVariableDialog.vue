@@ -3,7 +3,7 @@
     <form class="space-y-4" @submit.prevent="submit">
       <div class="space-y-1.5">
         <label for="pipeline-variable-name" class="app-field-label block">
-          变量名
+          {{ t('pipeline.fields.variableName') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -21,10 +21,12 @@
       </div>
       <label class="flex items-center gap-2 text-sm text-foreground">
         <input v-model="form.secret" type="checkbox" class="app-checkbox" :disabled="isBusy" />
-        敏感变量
+        {{ t('pipeline.fields.secretVariable') }}
       </label>
       <div class="space-y-1.5">
-        <label for="pipeline-variable-description" class="app-field-label block">说明</label>
+        <label for="pipeline-variable-description" class="app-field-label block">
+          {{ t('pipeline.fields.description') }}
+        </label>
         <AppInput
           id="pipeline-variable-description"
           v-model="form.description"
@@ -32,7 +34,9 @@
         />
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-variable-value" class="app-field-label block">当前值</label>
+        <label for="pipeline-variable-value" class="app-field-label block">
+          {{ t('pipeline.fields.currentValue') }}
+        </label>
         <AppInput
           id="pipeline-variable-value"
           v-model="form.value"
@@ -51,6 +55,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
@@ -91,6 +96,7 @@
     saved: [pipeline: PipelineResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const nameError = ref('');
@@ -107,7 +113,11 @@
 
   const isBusy = computed(() => props.busy || saving.value);
   const dialogTitle = computed(() =>
-    props.mode === 'edit' ? '编辑变量' : props.mode === 'override' ? '覆盖变量' : '添加变量'
+    props.mode === 'edit'
+      ? t('pipeline.variableDialog.editTitle')
+      : props.mode === 'override'
+        ? t('pipeline.variableDialog.overrideTitle')
+        : t('pipeline.variableDialog.addTitle')
   );
 
   function syncForm() {
@@ -123,7 +133,7 @@
         secret: configuration?.secret || false,
         stageId: props.targetVariable.stage_binding?.stage_id || '',
       });
-      originalHint.value = formatOriginalVariableHint(props.targetVariable);
+      originalHint.value = formatOriginalVariableHint(props.targetVariable, t);
       return;
     }
     if (props.mode === 'override' && props.targetVariable) {
@@ -135,7 +145,7 @@
         secret: configuration?.secret || false,
         stageId: props.targetVariable.stage_binding?.stage_id || '',
       });
-      originalHint.value = formatOriginalVariableHint(props.targetVariable);
+      originalHint.value = formatOriginalVariableHint(props.targetVariable, t);
       return;
     }
     Object.assign(form, {
@@ -176,12 +186,12 @@
     }
     const name = form.name.trim();
     nameError.value = !name
-      ? '请输入变量名'
+      ? t('pipeline.validation.variableNameRequired')
       : props.mode === 'add' &&
           props.existingVariables.some(
             (variable) => variable.name === name && variable.stage_id === form.stageId
           )
-        ? '变量名已存在'
+        ? t('pipeline.validation.variableNameExists')
         : '';
     submitError.value = '';
     if (nameError.value) {
@@ -189,7 +199,7 @@
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const variable: VariableDeclarationReq = {
@@ -217,14 +227,15 @@
       emit('update:open', false);
       toast.success(
         props.mode === 'edit'
-          ? '变量已更新'
+          ? t('pipeline.variableDialog.updated')
           : props.mode === 'override'
-            ? '变量已覆盖'
-            : '变量已添加'
+            ? t('pipeline.variableDialog.overridden')
+            : t('pipeline.variableDialog.added')
       );
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '保存变量失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.variableDialog.saveFailed');
       }
     } finally {
       if (active) {

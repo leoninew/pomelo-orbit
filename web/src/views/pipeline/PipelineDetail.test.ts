@@ -187,7 +187,7 @@ describe('PipelineDetail', () => {
     expect(listStageTemplatesMock).not.toHaveBeenCalled();
 
     const updateButton = Array.from(root.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('更新')
+      button.textContent?.includes(i18n.global.t('pipeline.actions.update'))
     );
     updateButton?.click();
     await flushPromises();

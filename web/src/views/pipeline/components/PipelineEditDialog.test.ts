@@ -146,7 +146,7 @@ describe('PipelineEditDialog', () => {
 
     root.querySelector<HTMLFormElement>('form')?.dispatchEvent(new Event('submit'));
     await nextTick();
-    expect(root.textContent).toContain('请输入流水线名称');
+    expect(root.textContent).toContain(i18n.global.t('pipeline.validation.pipelineNameRequired'));
     expect(input.getAttribute('aria-invalid')).toBe('true');
 
     input.value = 'New Name';

@@ -1,21 +1,25 @@
 <template>
   <AppDialog
     :open="open"
-    :title="stage ? '编辑阶段' : '添加阶段'"
+    :title="stage ? t('pipeline.stage.editTitle') : t('pipeline.stage.addTitle')"
     width-class="w-[min(760px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
     <form class="space-y-4" @submit.prevent="submit">
       <div v-if="!stage" class="space-y-1.5">
         <label class="app-field-label block">
-          阶段
+          {{ t('pipeline.fields.stage') }}
           <span class="text-destructive">*</span>
         </label>
         <ComboboxSelect
           v-model="form.source_template_stage_id"
           :options="stageTemplateOptions"
           :disabled="isBusy || templatesLoading"
-          :placeholder="templatesLoading ? '正在加载阶段模板…' : '选择阶段'"
+          :placeholder="
+            templatesLoading
+              ? t('pipeline.placeholders.loadingStageTemplates')
+              : t('pipeline.placeholders.selectStage')
+          "
           :invalid="Boolean(errors.sourceTemplateStageId)"
           @update:model-value="selectStageTemplate"
         />
@@ -27,7 +31,9 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-stage-sort-order" class="app-field-label block">排序</label>
+        <label for="pipeline-stage-sort-order" class="app-field-label block">
+          {{ t('pipeline.fields.sortOrder') }}
+        </label>
         <AppInput
           id="pipeline-stage-sort-order"
           v-model="form.sort_order"
@@ -51,7 +57,7 @@
       </div>
       <div class="space-y-1.5">
         <label for="pipeline-stage-name" class="app-field-label block">
-          名称
+          {{ t('common.name') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -68,11 +74,13 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-stage-description" class="app-field-label block">说明</label>
+        <label for="pipeline-stage-description" class="app-field-label block">
+          {{ t('pipeline.fields.description') }}
+        </label>
         <AppInput id="pipeline-stage-description" v-model="form.description" :disabled="isBusy" />
       </div>
       <fieldset class="space-y-2">
-        <legend class="app-field-label">依赖阶段</legend>
+        <legend class="app-field-label">{{ t('pipeline.fields.dependsOnStages') }}</legend>
         <label
           v-for="item in otherStages"
           :key="item.id"
@@ -98,7 +106,11 @@
         :disabled="isBusy"
         @click="openTemplateUpdate"
       >
-        更新至模板 v{{ stage.latest_template_stage_version }}
+        {{
+          t('pipeline.actions.updateToTemplateVersion', {
+            version: stage.latest_template_stage_version,
+          })
+        }}
       </button>
     </template>
     <template #footer>
@@ -113,7 +125,7 @@
 
   <AppDialog
     :open="templateUpdateOpen"
-    title="更新至模板"
+    :title="t('pipeline.stage.templateUpdateTitle')"
     @update:open="handleTemplateUpdateOpenChange"
   >
     <AppLoadingState v-if="templateUpdateLoading" size="compact" />
@@ -135,7 +147,7 @@
             >{{ difference.target }}</pre>
         </div>
       </div>
-      <p class="text-sm text-muted-foreground">私有名称、说明、依赖、排序和制品配置将保留。</p>
+      <p class="text-sm text-muted-foreground">{{ t('pipeline.stage.templateUpdateKeepHint') }}</p>
     </div>
     <p v-if="templateUpdateError" class="app-field-error mt-3" role="alert">
       {{ templateUpdateError }}
@@ -143,7 +155,7 @@
     <template #footer>
       <AppDialogActions
         :busy="isBusy"
-        confirm-label="更新并保存"
+        :confirm-label="t('pipeline.actions.updateAndSave')"
         :confirm-disabled="templateUpdateLoading || !templateUpdatePreview?.available"
         @cancel="closeTemplateUpdate"
         @confirm="applyTemplateUpdate"
@@ -154,6 +166,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -192,6 +205,7 @@
     'refresh-requested': [];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const templatesLoading = ref(false);
@@ -264,7 +278,7 @@
   async function loadStageTemplates() {
     const projectId = props.projectId;
     if (!projectId) {
-      templatesLoadError.value = '请先选择项目';
+      templatesLoadError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const requestSeq = ++templatesRequestSeq;
@@ -290,7 +304,8 @@
       ) {
         return;
       }
-      templatesLoadError.value = reason instanceof Error ? reason.message : '加载阶段模板失败';
+      templatesLoadError.value =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadStageTemplatesFailed');
     } finally {
       if (active && requestSeq === templatesRequestSeq) {
         templatesLoading.value = false;
@@ -356,15 +371,14 @@
   }
 
   function templateUpdateFieldLabel(field: string) {
-    return (
-      {
-        name: '来源名称',
-        image: '执行镜像',
-        script: '脚本',
-        description: '模板说明',
-        artifacts: '制品声明',
-      }[field] || field
-    );
+    const map: Record<string, string> = {
+      name: t('pipeline.stage.templateUpdateFields.name'),
+      image: t('pipeline.stage.templateUpdateFields.image'),
+      script: t('pipeline.stage.templateUpdateFields.script'),
+      description: t('pipeline.stage.templateUpdateFields.description'),
+      artifacts: t('pipeline.stage.templateUpdateFields.artifacts'),
+    };
+    return map[field] || field;
   }
 
   async function openTemplateUpdate() {
@@ -394,7 +408,7 @@
       }
       if (!preview.available) {
         templateUpdateOpen.value = false;
-        toast.error('阶段模板没有可用更新');
+        toast.error(t('pipeline.stage.templateUpdateNoUpdate'));
         emit('refresh-requested');
         return;
       }
@@ -404,7 +418,9 @@
         return;
       }
       templateUpdateOpen.value = false;
-      toast.error(reason instanceof Error ? reason.message : '加载模板更新失败');
+      toast.error(
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadTemplateUpdateFailed')
+      );
     } finally {
       if (active && requestSeq === previewRequestSeq) {
         templateUpdateLoading.value = false;
@@ -433,10 +449,11 @@
       templateUpdateOpen.value = false;
       emit('saved', updated);
       emit('update:open', false);
-      toast.success('阶段已更新至模板版本');
+      toast.success(t('pipeline.toast.stageTemplateUpdated'));
     } catch (reason) {
       if (active) {
-        templateUpdateError.value = reason instanceof Error ? reason.message : '更新阶段模板失败';
+        templateUpdateError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.updateStageTemplateFailed');
         emit('refresh-requested');
       }
     } finally {
@@ -456,9 +473,9 @@
     }
     const sortOrderResult = validateStageSortOrder(form.sort_order);
     errors.sourceTemplateStageId =
-      !props.stage && !form.source_template_stage_id ? '请选择阶段' : '';
-    errors.name = form.name.trim() ? '' : '请输入阶段名称';
-    errors.sortOrder = sortOrderResult.error;
+      !props.stage && !form.source_template_stage_id ? t('pipeline.validation.stageRequired') : '';
+    errors.name = form.name.trim() ? '' : t('pipeline.validation.stageNameRequired');
+    errors.sortOrder = sortOrderResult.error ? t(sortOrderResult.error) : '';
     submitError.value = '';
     if (
       errors.sourceTemplateStageId ||
@@ -470,7 +487,7 @@
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const sortOrder = sortOrderResult.value;
@@ -497,10 +514,11 @@
       }
       emit('saved', updated);
       emit('update:open', false);
-      toast.success('阶段已保存');
+      toast.success(t('pipeline.toast.stageSaved'));
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '保存阶段失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.saveStageFailed');
       }
     } finally {
       if (active) {

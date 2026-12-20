@@ -1,14 +1,14 @@
 <template>
   <AppDialog
     :open="open"
-    title="创建应用流水线"
+    :title="t('pipeline.createAppPipelineTitle')"
     width-class="w-[min(760px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
     <form class="space-y-4" @submit.prevent="submit">
       <div class="space-y-1.5">
         <label for="pipeline-instantiate-name" class="app-field-label block">
-          名称
+          {{ t('common.name') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -30,7 +30,9 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="pipeline-instantiate-description" class="app-field-label block">说明</label>
+        <label for="pipeline-instantiate-description" class="app-field-label block">
+          {{ t('pipeline.fields.description') }}
+        </label>
         <AppInput
           id="pipeline-instantiate-description"
           v-model="form.description"
@@ -39,7 +41,7 @@
       </div>
       <div class="space-y-1.5">
         <label class="app-field-label block">
-          代码仓库
+          {{ t('pipeline.fields.repository') }}
           <span class="text-destructive">*</span>
         </label>
         <RepositorySelect
@@ -47,7 +49,7 @@
           :project-id="projectId"
           :disabled="isBusy"
           :invalid="Boolean(errors.repositoryId)"
-          placeholder="选择仓库"
+          :placeholder="t('pipeline.placeholders.selectRepository')"
           @update:model-value="errors.repositoryId = ''"
         />
         <p v-if="errors.repositoryId" class="app-field-error" role="alert">
@@ -55,12 +57,16 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label class="app-field-label block">应用</label>
+        <label class="app-field-label block">{{ t('pipeline.fields.application') }}</label>
         <ComboboxSelect
           v-model="form.applicationId"
           :options="applicationOptions"
           :disabled="isBusy || applicationsLoading"
-          :placeholder="applicationsLoading ? '正在加载应用…' : '可选'"
+          :placeholder="
+            applicationsLoading
+              ? t('pipeline.placeholders.loadingApplications')
+              : t('pipeline.fields.optional')
+          "
           @update:model-value="changeApplication"
         />
         <p v-if="applicationsLoadError" class="app-field-error" role="alert">
@@ -73,12 +79,12 @@
             :class="['space-y-1.5', form.versionForkStrategy === 'fixed' ? '' : 'sm:col-span-2']"
           >
             <label class="app-field-label block">
-              来源版本策略
+              {{ t('pipeline.fields.sourceVersionStrategy') }}
               <span class="text-destructive">*</span>
             </label>
             <SelectControl
               :model-value="form.versionForkStrategy"
-              :options="pipelineVersionForkStrategyOptions"
+              :options="versionForkStrategyOptions"
               :disabled="isBusy"
               :invalid="Boolean(errors.versionForkStrategy)"
               @update:model-value="changeVersionForkStrategy"
@@ -89,7 +95,7 @@
           </div>
           <div v-if="form.versionForkStrategy === 'fixed'" class="space-y-1.5">
             <label class="app-field-label block">
-              来源版本
+              {{ t('pipeline.fields.sourceVersion') }}
               <span class="text-destructive">*</span>
             </label>
             <ComboboxSelect
@@ -97,7 +103,11 @@
               :options="versionOptions"
               :disabled="isBusy || versionsLoading"
               :invalid="Boolean(errors.fixedVersionId)"
-              :placeholder="versionsLoading ? '正在加载版本…' : '选择版本'"
+              :placeholder="
+                versionsLoading
+                  ? t('pipeline.placeholders.loadingVersions')
+                  : t('pipeline.placeholders.selectVersion')
+              "
               @update:model-value="changeFixedVersion"
             />
             <p v-if="errors.fixedVersionId" class="app-field-error" role="alert">
@@ -113,7 +123,11 @@
           <div v-else class="space-y-4">
             <div v-for="artifact in dockerArtifacts" :key="artifact.key" class="space-y-1.5">
               <label class="app-field-label block">
-                {{ dockerArtifacts.length === 1 ? '组件' : `${artifact.name} 的组件` }}
+                {{
+                  dockerArtifacts.length === 1
+                    ? t('pipeline.fields.component')
+                    : t('pipeline.fields.componentForArtifact', { name: artifact.name })
+                }}
                 <span class="text-destructive">*</span>
               </label>
               <ComboboxSelect
@@ -121,7 +135,7 @@
                 :options="componentOptions"
                 :invalid="Boolean(artifactBindingErrors[artifact.key])"
                 :disabled="isBusy || componentOptions.length === 0"
-                placeholder="选择组件"
+                :placeholder="t('pipeline.placeholders.selectComponent')"
                 @update:model-value="clearArtifactBindingError(artifact.key)"
               />
               <p v-if="artifactBindingErrors[artifact.key]" class="app-field-error" role="alert">
@@ -146,6 +160,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { applicationApi } from '@/api/application/application';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import RepositorySelect from '@/components/repository/RepositorySelect.vue';
@@ -184,6 +199,7 @@
     created: [pipeline: PipelineResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const applicationsLoading = ref(false);
@@ -219,6 +235,12 @@
   let active = true;
 
   const isBusy = computed(() => props.busy || saving.value);
+  const versionForkStrategyOptions = computed(() =>
+    pipelineVersionForkStrategyOptions.map((option) => ({
+      value: option.value,
+      label: t(option.labelKey),
+    }))
+  );
   const dockerArtifacts = computed(() => dockerArtifactsFromPipeline(props.template));
   const applicationOptions = computed(() =>
     applications.value.map((application) => ({ value: application.id, label: application.name }))
@@ -313,7 +335,8 @@
       ) {
         return;
       }
-      applicationsLoadError.value = reason instanceof Error ? reason.message : '加载应用列表失败';
+      applicationsLoadError.value =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadApplicationsFailed');
     } finally {
       if (active && requestSeq === optionsRequestSeq) {
         applicationsLoading.value = false;
@@ -331,7 +354,7 @@
     }
     if (versions.value.length === 0) {
       sourceVersionLoading.value = false;
-      sourceVersionError.value = '应用尚无可用版本，无法选择组件。';
+      sourceVersionError.value = t('pipeline.validation.noAvailableVersion');
       return;
     }
     if (form.versionForkStrategy === 'fixed' && !form.fixedVersionId) {
@@ -370,7 +393,8 @@
       ) {
         return;
       }
-      sourceVersionError.value = reason instanceof Error ? reason.message : '加载来源版本失败';
+      sourceVersionError.value =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadSourceVersionFailed');
     } finally {
       if (active && requestSeq === sourceVersionRequestSeq) {
         sourceVersionLoading.value = false;
@@ -421,7 +445,8 @@
       ) {
         return;
       }
-      sourceVersionError.value = reason instanceof Error ? reason.message : '加载应用版本失败';
+      sourceVersionError.value =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadVersionsFailed');
     } finally {
       if (active && requestSeq === versionsRequestSeq) {
         versionsLoading.value = false;
@@ -494,11 +519,11 @@
       for (const artifact of dockerArtifacts.value) {
         const componentName = String(artifactBindings[artifact.key] || '').trim();
         if (!componentName) {
-          artifactBindingErrors[artifact.key] = '请选择组件';
+          artifactBindingErrors[artifact.key] = t('pipeline.validation.componentRequired');
           continue;
         }
         if (selectedComponents.has(componentName)) {
-          artifactBindingErrors[artifact.key] = '同一组件只能绑定一个 Docker 制品';
+          artifactBindingErrors[artifact.key] = t('pipeline.validation.duplicateDockerComponent');
         } else {
           selectedComponents.set(componentName, artifact.key);
         }
@@ -506,17 +531,19 @@
     }
     const bindings = needsVersionBinding ? selectedArtifactBindings.value : [];
 
-    errors.name = form.name.trim() ? '' : '请输入流水线名称';
-    errors.repositoryId = form.repositoryId ? '' : '请选择代码仓库';
+    errors.name = form.name.trim() ? '' : t('pipeline.validation.pipelineNameRequired');
+    errors.repositoryId = form.repositoryId ? '' : t('pipeline.validation.repositoryRequired');
     errors.versionForkStrategy =
-      needsVersionBinding && !form.versionForkStrategy ? '请选择来源版本策略' : '';
+      needsVersionBinding && !form.versionForkStrategy
+        ? t('pipeline.validation.versionStrategyRequired')
+        : '';
     errors.fixedVersionId =
       needsVersionBinding && form.versionForkStrategy === 'fixed' && !form.fixedVersionId
-        ? '请选择来源版本'
+        ? t('pipeline.validation.fixedVersionRequired')
         : '';
     if (needsVersionBinding && !sourceVersion.value) {
       for (const artifact of dockerArtifacts.value) {
-        artifactBindingErrors[artifact.key] = '请先加载包含目标组件的来源版本';
+        artifactBindingErrors[artifact.key] = t('pipeline.validation.sourceVersionNotLoaded');
       }
     }
     submitError.value = '';
@@ -530,7 +557,7 @@
     }
     const projectId = props.projectId;
     if (!projectId) {
-      submitError.value = '请先选择项目';
+      submitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     saving.value = true;
@@ -552,11 +579,12 @@
         return;
       }
       emit('update:open', false);
-      toast.success('应用流水线已创建');
+      toast.success(t('pipeline.toast.appPipelineCreated'));
       emit('created', pipeline);
     } catch (reason) {
       if (active) {
-        submitError.value = reason instanceof Error ? reason.message : '创建应用流水线失败';
+        submitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.createAppPipelineFailed');
       }
     } finally {
       if (active) {

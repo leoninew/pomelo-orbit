@@ -1,59 +1,83 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <DetailPageHeader :items="[]" :title="stage?.name || '阶段详情'" />
+      <DetailPageHeader :items="[]" :title="stage?.name || t('pipeline.stage.detailTitle')" />
       <div class="flex flex-wrap items-center gap-2">
-        <button v-if="stage" class="app-button-danger" :disabled="operating" @click="openDelete">
+        <button
+          v-if="stage"
+          type="button"
+          class="app-button-danger"
+          :disabled="operating"
+          @click="openDelete"
+        >
           <Trash2 class="size-4" />
-          删除
+          {{ t('common.delete') }}
         </button>
-        <button class="app-button" @click="goBack">
+        <button type="button" class="app-button" @click="goBack">
           <ArrowLeft class="size-4" />
-          返回
+          {{ t('common.back') }}
         </button>
       </div>
     </div>
 
     <AppLoadingState v-if="loadStatus === 'loading'" size="section" />
     <p v-else-if="loadStatus === 'error'" class="py-16 text-center text-sm text-destructive">
-      {{ loadError || '加载阶段失败' }}
+      {{ loadError || t('pipeline.toast.loadStageFailed') }}
     </p>
 
     <template v-else-if="stage">
-      <DetailInfoCard title="基本信息" editable :disabled="operating" @edit="openBasicEdit">
+      <DetailInfoCard
+        :title="t('pipeline.sections.basic')"
+        editable
+        :disabled="operating"
+        @edit="openBasicEdit"
+      >
         <dl class="app-detail-info-grid">
           <div>
-            <dt>名称</dt>
+            <dt>{{ t('common.name') }}</dt>
             <dd>{{ stage.name }}</dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>执行镜像</dt>
+            <dt>{{ t('pipeline.fields.executionImage') }}</dt>
             <dd class="break-all">{{ stage.image }}</dd>
           </div>
           <div>
-            <dt>版本</dt>
+            <dt>{{ t('pipeline.fields.version') }}</dt>
             <dd>v{{ stage.version }}</dd>
           </div>
           <div class="sm:col-span-2">
-            <dt>说明</dt>
-            <dd class="whitespace-pre-wrap">{{ stage.description || '未填写' }}</dd>
+            <dt>{{ t('pipeline.fields.description') }}</dt>
+            <dd class="whitespace-pre-wrap">
+              {{ stage.description || t('pipeline.fields.emptyDescription') }}
+            </dd>
           </div>
           <div>
-            <dt>创建时间</dt>
+            <dt>{{ t('common.createdAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(stage.created_at) }}</dd>
           </div>
           <div>
-            <dt>更新时间</dt>
+            <dt>{{ t('common.updatedAt') }}</dt>
             <dd class="text-muted-foreground">{{ formatTime(stage.updated_at) }}</dd>
           </div>
         </dl>
       </DetailInfoCard>
 
-      <DetailInfoCard title="脚本" editable :disabled="operating" @edit="openScriptEdit">
+      <DetailInfoCard
+        :title="t('pipeline.sections.script')"
+        editable
+        :disabled="operating"
+        @edit="openScriptEdit"
+      >
         <template #actions>
-          <button v-if="stage.script" class="app-button" :disabled="operating" @click="copyScript">
+          <button
+            v-if="stage.script"
+            type="button"
+            class="app-button"
+            :disabled="operating"
+            @click="copyScript"
+          >
             <Copy class="size-4" />
-            复制
+            {{ t('common.copy') }}
           </button>
         </template>
         <div v-if="stage.script" class="pt-4">
@@ -64,7 +88,9 @@
             :readonly="true"
           />
         </div>
-        <div v-else class="px-5 py-10 text-center text-sm text-muted-foreground">暂无脚本</div>
+        <div v-else class="px-5 py-10 text-center text-sm text-muted-foreground">
+          {{ t('pipeline.stage.noScript') }}
+        </div>
       </DetailInfoCard>
 
       <StageArtifactsCard
@@ -77,11 +103,11 @@
       />
     </template>
 
-    <AppDialog v-model:open="basicOpen" title="编辑阶段">
+    <AppDialog v-model:open="basicOpen" :title="t('pipeline.stage.editTitle')">
       <form class="space-y-4" @submit.prevent="saveBasic">
         <div class="space-y-1.5">
           <label for="pipeline-stage-basic-name" class="app-field-label">
-            名称
+            {{ t('common.name') }}
             <span class="text-destructive">*</span>
           </label>
           <AppInput
@@ -96,7 +122,7 @@
         </div>
         <div class="space-y-1.5">
           <label for="pipeline-stage-basic-image" class="app-field-label">
-            执行镜像
+            {{ t('pipeline.fields.executionImage') }}
             <span class="text-destructive">*</span>
           </label>
           <AppInput
@@ -112,7 +138,9 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label for="pipeline-stage-basic-description" class="app-field-label">说明</label>
+          <label for="pipeline-stage-basic-description" class="app-field-label">
+            {{ t('pipeline.fields.description') }}
+          </label>
           <AppTextarea
             id="pipeline-stage-basic-description"
             v-model="basicForm.description"
@@ -137,13 +165,13 @@
       @saved="stage = $event"
     />
 
-    <AppDialog v-model:open="deleteOpen" title="删除阶段">
-      <p class="text-sm text-muted-foreground">删除不会影响已引入到流水线的阶段或历史执行记录。</p>
+    <AppDialog v-model:open="deleteOpen" :title="t('pipeline.stage.deleteTitle')">
+      <p class="text-sm text-muted-foreground">{{ t('pipeline.stage.deleteConfirm') }}</p>
       <p v-if="deleteError" class="app-field-error mt-3" role="alert">{{ deleteError }}</p>
       <template #footer>
         <AppDialogActions
           :busy="operating"
-          confirm-label="删除"
+          :confirm-label="t('common.delete')"
           variant="destructive"
           @cancel="deleteOpen = false"
           @confirm="removeStage"
@@ -156,6 +184,7 @@
 <script setup lang="ts">
   import { ArrowLeft, Copy, Trash2 } from '@lucide/vue';
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { pipelineStageApi } from '@/api/pipeline/pipeline_stage';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -174,6 +203,7 @@
   import StageArtifactsCard from './components/StageArtifactsCard.vue';
   import StageScriptDrawer from './components/StageScriptDrawer.vue';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const toast = useToast();
@@ -241,7 +271,8 @@
       ) {
         return;
       }
-      const message = reason instanceof Error ? reason.message : '加载阶段失败';
+      const message =
+        reason instanceof Error ? reason.message : t('pipeline.toast.loadStageFailed');
       loadError.value = message;
       loadStatus.value = 'error';
       toast.error(message);
@@ -266,15 +297,15 @@
     if (operating.value) {
       return;
     }
-    basicErrors.name = basicForm.name.trim() ? '' : '请输入阶段名称';
-    basicErrors.image = basicForm.image.trim() ? '' : '请输入执行镜像';
+    basicErrors.name = basicForm.name.trim() ? '' : t('pipeline.validation.stageNameRequired');
+    basicErrors.image = basicForm.image.trim() ? '' : t('pipeline.validation.stageImageRequired');
     basicSubmitError.value = '';
     if (basicErrors.name || basicErrors.image) {
       return;
     }
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      basicSubmitError.value = '请先选择项目';
+      basicSubmitError.value = t('pipeline.selectProjectFirst');
       return;
     }
     localSaving.value = true;
@@ -289,10 +320,11 @@
       }
       stage.value = updated;
       basicOpen.value = false;
-      toast.success('阶段已保存');
+      toast.success(t('pipeline.toast.stageSaved'));
     } catch (reason) {
       if (active) {
-        basicSubmitError.value = reason instanceof Error ? reason.message : '保存阶段失败';
+        basicSubmitError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.saveStageFailed');
       }
     } finally {
       if (active) {
@@ -314,9 +346,9 @@
     }
     try {
       await navigator.clipboard.writeText(stage.value.script);
-      toast.success('脚本已复制到剪贴板');
+      toast.success(t('pipeline.toast.scriptCopied'));
     } catch (reason) {
-      toast.error(reason instanceof Error ? reason.message : '复制脚本失败');
+      toast.error(reason instanceof Error ? reason.message : t('pipeline.toast.copyScriptFailed'));
     }
   }
 
@@ -340,7 +372,7 @@
     deleteError.value = '';
     const projectId = projectStore.activeProjectId;
     if (!projectId) {
-      deleteError.value = '请先选择项目';
+      deleteError.value = t('pipeline.selectProjectFirst');
       return;
     }
     localSaving.value = true;
@@ -350,11 +382,12 @@
         return;
       }
       deleteOpen.value = false;
-      toast.success('阶段已删除');
+      toast.success(t('pipeline.toast.stageDeleted'));
       await router.replace(projectPath(projectId, '/pipeline-stage'));
     } catch (reason) {
       if (active) {
-        deleteError.value = reason instanceof Error ? reason.message : '删除阶段失败';
+        deleteError.value =
+          reason instanceof Error ? reason.message : t('pipeline.toast.deleteStageFailed');
       }
     } finally {
       if (active) {

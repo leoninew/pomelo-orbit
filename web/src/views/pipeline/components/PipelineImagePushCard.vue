@@ -1,15 +1,15 @@
 <template>
-  <DetailInfoCard title="镜像推送">
+  <DetailInfoCard :title="t('pipeline.sections.imagePush')">
     <div class="overflow-x-auto">
       <table class="app-data-table min-w-[920px]">
         <thead>
           <tr>
-            <th>构建阶段</th>
-            <th>制品名</th>
-            <th>制品仓库</th>
-            <th>目标镜像名</th>
-            <th>推送地址</th>
-            <th class="w-32">操作</th>
+            <th>{{ t('pipeline.sections.stages') }}</th>
+            <th>{{ t('pipeline.fields.artifactName') }}</th>
+            <th>{{ t('pipeline.fields.registry') }}</th>
+            <th>{{ t('pipeline.fields.targetImageName') }}</th>
+            <th>{{ t('pipeline.fields.pushAddress') }}</th>
+            <th class="w-32">{{ t('common.operation') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -24,7 +24,9 @@
               >
                 {{ output.artifact.registry_name }}
               </router-link>
-              <span v-else class="text-muted-foreground">未配置</span>
+              <span v-else class="text-muted-foreground">
+                {{ t('pipeline.fields.unconfigured') }}
+              </span>
             </td>
             <td>
               <code v-if="output.artifact.image_name" class="break-all font-sans">
@@ -50,16 +52,22 @@
             </td>
             <td class="app-table-actions">
               <div class="flex items-center gap-3">
-                <button class="app-link" :disabled="isBusy" @click="openArchiveDialog(output)">
-                  配置
+                <button
+                  type="button"
+                  class="app-link"
+                  :disabled="isBusy"
+                  @click="openArchiveDialog(output)"
+                >
+                  {{ t('pipeline.actions.configure') }}
                 </button>
                 <button
                   v-if="output.artifact.registry_id"
+                  type="button"
                   class="app-link-danger"
                   :disabled="isBusy"
                   @click="updateImagePush(output)"
                 >
-                  清除
+                  {{ t('pipeline.actions.clear') }}
                 </button>
               </div>
             </td>
@@ -69,21 +77,29 @@
     </div>
   </DetailInfoCard>
 
-  <AppDialog :open="archiveOpen" title="配置镜像推送" @update:open="handleOpenChange">
+  <AppDialog
+    :open="archiveOpen"
+    :title="t('pipeline.archive.configureTitle')"
+    @update:open="handleOpenChange"
+  >
     <form v-if="editingImageOutput" class="space-y-4" @submit.prevent="saveImagePush">
       <p class="break-words text-muted-foreground">
         {{ editingImageOutput.stage.name }} / {{ editingImageOutput.artifact.name }}
       </p>
       <div class="space-y-1.5">
         <label for="archive-registry" class="app-field-label">
-          制品仓库
+          {{ t('pipeline.fields.registry') }}
           <span class="text-destructive">*</span>
         </label>
         <SelectControl
           id="archive-registry"
           v-model="archiveForm.registry_id"
           :options="registryOptions"
-          :placeholder="registriesLoading ? '正在加载仓库…' : '选择制品仓库'"
+          :placeholder="
+            registriesLoading
+              ? t('pipeline.placeholders.loadingRegistries')
+              : t('pipeline.placeholders.selectRegistry')
+          "
           :disabled="isBusy || registriesLoading || Boolean(registryLoadError)"
           :invalid="Boolean(archiveErrors.registry_id)"
           :aria-invalid="Boolean(archiveErrors.registry_id)"
@@ -101,7 +117,7 @@
       </div>
       <div class="space-y-1.5">
         <label for="archive-image" class="app-field-label">
-          目标镜像名
+          {{ t('pipeline.fields.targetImageName') }}
           <span class="text-destructive">*</span>
         </label>
         <AppInput
@@ -124,7 +140,7 @@
         </p>
       </div>
       <dl class="space-y-1.5">
-        <dt class="app-field-label">推送地址预览</dt>
+        <dt class="app-field-label">{{ t('pipeline.fields.pushAddressPreview') }}</dt>
         <dd v-if="archivePreview" class="break-all font-sans">
           {{ archivePreview }}
         </dd>
@@ -139,7 +155,7 @@
       <AppDialogActions
         :busy="isBusy"
         :confirm-disabled="registriesLoading || Boolean(registryLoadError)"
-        confirm-label="保存"
+        :confirm-label="t('common.save')"
         @cancel="closeArchiveDialog"
         @confirm="saveImagePush"
       />
@@ -149,6 +165,7 @@
 
 <script setup lang="ts">
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
   import { pipelineApi } from '@/api/pipeline/pipeline';
   import AppDialog from '@/components/ui/AppDialog.vue';
@@ -189,6 +206,7 @@
     updated: [pipeline: PipelineResp];
   }>();
 
+  const { t } = useI18n();
   const toast = useToast();
   const saving = ref(false);
   const archiveOpen = ref(false);
@@ -264,7 +282,7 @@
   async function loadArchiveRegistries() {
     const projectId = props.projectId;
     if (!projectId) {
-      registryLoadError.value = '请先选择项目';
+      registryLoadError.value = t('pipeline.selectProjectFirst');
       return;
     }
     const requestId = ++archiveRegistryLoadId;
@@ -298,7 +316,8 @@
         requestId === archiveRegistryLoadId &&
         projectId === props.projectId
       ) {
-        registryLoadError.value = reason instanceof Error ? reason.message : '加载制品仓库失败';
+        registryLoadError.value =
+          reason instanceof Error ? reason.message : t('pipeline.archive.loadRegistriesFailed');
       }
     } finally {
       if (active && requestId === archiveRegistryLoadId) {
@@ -314,8 +333,11 @@
     }
     archiveSubmitError.value = '';
     const imageName = archiveForm.image_name.trim();
-    archiveErrors.registry_id = archiveForm.registry_id ? '' : '请选择制品仓库';
-    archiveErrors.image_name = archiveImageNameError(imageName);
+    archiveErrors.registry_id = archiveForm.registry_id
+      ? ''
+      : t('pipeline.validation.registryRequired');
+    const imageNameErrorKey = archiveImageNameError(imageName);
+    archiveErrors.image_name = imageNameErrorKey ? t(imageNameErrorKey) : '';
     if (archiveErrors.registry_id || archiveErrors.image_name) {
       return;
     }
@@ -332,9 +354,9 @@
     const projectId = props.projectId;
     if (!projectId) {
       if (binding) {
-        archiveSubmitError.value = '请先选择项目';
+        archiveSubmitError.value = t('pipeline.selectProjectFirst');
       } else {
-        toast.error('请先选择项目');
+        toast.error(t('pipeline.selectProjectFirst'));
       }
       return;
     }
@@ -350,10 +372,11 @@
       }
       resetArchiveDialog();
       emit('updated', updated);
-      toast.success(binding ? '镜像推送配置已保存' : '镜像推送配置已清除');
+      toast.success(binding ? t('pipeline.archive.saved') : t('pipeline.archive.cleared'));
     } catch (reason) {
       if (active) {
-        const message = reason instanceof Error ? reason.message : '更新镜像推送配置失败';
+        const message =
+          reason instanceof Error ? reason.message : t('pipeline.archive.updateFailed');
         if (binding) {
           archiveSubmitError.value = message;
         } else {

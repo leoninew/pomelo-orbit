@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,6 +29,36 @@ func TestDecodeJSONRejectsUnknownProtoFields(t *testing.T) {
 
 	if err := DecodeJSON(context, &request); err == nil {
 		t.Fatal("DecodeJSON() error = nil, want unknown field error")
+	}
+}
+
+func TestDecodeJSONEnforcesMaxBytesAndPreventsDoubleWrite(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/test", func(c *gin.Context) {
+		var request repositoryv1.RepositoryCreateReq
+		if err := DecodeJSON(c, &request); err != nil {
+			WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
+			return
+		}
+		WriteProtoJSON(c, http.StatusOK, &request)
+	})
+
+	oversized := `{"name":"` + strings.Repeat("a", int(MaxJSONRequestBodyBytes)+16) + `"}`
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(oversized))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp ErrorResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("expected single JSON ErrorResp, got err=%v body=%s", err, rec.Body.String())
+	}
+	if resp.Code != "payload_too_large" || resp.Error != "Request body is too large" {
+		t.Fatalf("unexpected ErrorResp: %+v", resp)
 	}
 }
 

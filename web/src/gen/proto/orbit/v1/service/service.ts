@@ -242,10 +242,6 @@ export interface ServiceDeployResp {
   warnings: string[];
 }
 
-export interface ServiceStopReq {
-  remove_volumes: boolean;
-}
-
 export interface ServiceStatusCheckPreviewResp {
   token: string;
   observed_at: string;

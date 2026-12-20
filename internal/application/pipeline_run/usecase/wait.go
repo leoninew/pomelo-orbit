@@ -6,6 +6,7 @@ import (
 	"time"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
@@ -28,7 +29,7 @@ func (s Service) WaitPipelineRun(ctx context.Context, userId, projectId, runId s
 	if projectId == "" {
 		return pipelinerundto.PipelineRunWaitResult{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return pipelinerundto.PipelineRunWaitResult{}, err
 	}
 	deadline := time.NewTimer(limit)

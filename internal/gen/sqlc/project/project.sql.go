@@ -75,6 +75,24 @@ func (q *Queries) CountProjectServices(ctx context.Context, projectID string) (i
 	return count, err
 }
 
+const countSoleMemberProjectsByUser = `-- name: CountSoleMemberProjectsByUser :one
+SELECT COUNT(*)
+FROM project_member pm
+WHERE pm.user_id = ?
+  AND (
+    SELECT COUNT(*)
+    FROM project_member pm2
+    WHERE pm2.project_id = pm.project_id
+  ) <= 1
+`
+
+func (q *Queries) CountSoleMemberProjectsByUser(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSoleMemberProjectsByUser, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createProject = `-- name: CreateProject :exec
 INSERT INTO project (id, name, code, is_active, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)

@@ -230,10 +230,6 @@ message ServiceDeployResp {
   repeated string warnings = 2;
 }
 
-message ServiceStopReq {
-  bool remove_volumes = 1;
-}
-
 message ServiceStatusCheckPreviewResp {
   string token = 1;
   string observed_at = 2;

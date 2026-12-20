@@ -7,6 +7,7 @@ import (
 	"time"
 
 	artifactregistrydto "github.com/leoninew/pomelo-orbit/internal/application/artifact_registry/dto"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -130,24 +131,7 @@ func (s Service) applyInput(ctx context.Context, item *model.ArtifactRegistry, i
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, userId, projectId string) error {
-	projectId = strings.TrimSpace(projectId)
-	if projectId == "" {
-		return apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if _, err := s.projects.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.projects.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.projects, projectId, userId)
 }
 
 func writeError(message string, err error) error {

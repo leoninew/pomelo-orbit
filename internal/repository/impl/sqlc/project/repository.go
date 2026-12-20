@@ -253,6 +253,14 @@ func (r Repository) RemoveProjectMember(ctx context.Context, projectId string, u
 	return nil
 }
 
+func (r Repository) CountSoleMemberProjectsByUser(ctx context.Context, userId string) (int64, error) {
+	count, err := r.q(ctx).CountSoleMemberProjectsByUser(ctx, userId)
+	if err != nil {
+		return 0, fmt.Errorf("count sole member projects for user %s: %w", userId, err)
+	}
+	return count, nil
+}
+
 func (r Repository) RemoveUserFromAllProjects(ctx context.Context, userId string) error {
 	if err := r.q(ctx).RemoveUserFromAllProjects(ctx, userId); err != nil {
 		return fmt.Errorf("remove user %s from all projects: %w", userId, err)

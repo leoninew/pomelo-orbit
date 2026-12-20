@@ -13,6 +13,7 @@ import (
 	pipelinevariable "github.com/leoninew/pomelo-orbit/internal/application/pipeline/rule/pipelinevariable"
 	pipelinesvc "github.com/leoninew/pomelo-orbit/internal/application/pipeline/usecase"
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -25,7 +26,7 @@ func (s Service) TriggerPipeline(ctx context.Context, userId string, projectId s
 	if projectId == "" {
 		return pipelinerundto.PipelineRunDetail{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
-	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
+	if err := projectaccess.EnsureMember(ctx, s.projects, projectId, userId); err != nil {
 		return pipelinerundto.PipelineRunDetail{}, err
 	}
 	overrides := pipelinevariable.RuntimeVariableOverrides{}

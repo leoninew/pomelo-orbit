@@ -8,6 +8,7 @@ import (
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	applicationport "github.com/leoninew/pomelo-orbit/internal/application/application/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
@@ -116,10 +117,21 @@ func (s Service) ApplicationDefinitionForUser(ctx context.Context, userId, proje
 		return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list application versions", err)
 	}
 	definition := applicationdto.ApplicationDefinition{Application: app, Versions: make([]applicationdto.VersionDefinition, 0, len(versions))}
+	if len(versions) == 0 {
+		return definition, nil
+	}
+	versionIds := make([]string, len(versions))
+	for i, version := range versions {
+		versionIds[i] = version.Id
+	}
+	componentsByVersion, err := s.application.VersionComponentsByVersions(ctx, projectId, versionIds)
+	if err != nil {
+		return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
+	}
 	for _, version := range versions {
-		components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
-		if err != nil {
-			return applicationdto.ApplicationDefinition{}, apperror.Wrap(apperror.KindInternal, "Failed to list version components", err)
+		components := componentsByVersion[version.Id]
+		if components == nil {
+			components = []model.VersionComponent{}
 		}
 		definition.Versions = append(definition.Versions, applicationdto.VersionDefinition{Version: version, Components: components})
 	}
@@ -251,20 +263,7 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId string, proj
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.project, projectId, userId)
 }
 
 func (s Service) ensureApplicationNameAvailable(ctx context.Context, projectId string, name string) error {

@@ -12,10 +12,6 @@ export interface HealthResp {
   status: string;
 }
 
-export interface StringListResp {
-  items: string[];
-}
-
 export interface VariableConfigurationResp {
   description: string;
   default: any | undefined;
@@ -54,8 +50,4 @@ export interface VariableDeclarationReq {
 
 export interface VariableDeclarationListReq {
   items: VariableDeclarationReq[];
-}
-
-export interface RawJsonReq {
-  fields: { [key: string]: any } | undefined;
 }

@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	routedto "github.com/leoninew/pomelo-orbit/internal/application/route/dto"
 	routeport "github.com/leoninew/pomelo-orbit/internal/application/route/port"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -58,21 +59,7 @@ func (s Service) ensureProjectMembership(ctx context.Context, projectId string, 
 }
 
 func (s Service) projectForMember(ctx context.Context, projectId string, userId string) (model.Project, error) {
-	project, err := s.project.Project(ctx, projectId)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return model.Project{}, apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return model.Project{}, apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return project, nil
+	return projectaccess.LoadForMember(ctx, s.project, projectId, userId)
 }
 
 func (s Service) resolveGatewayForRender(ctx context.Context, projectId string) (*model.GatewayConfig, error) {

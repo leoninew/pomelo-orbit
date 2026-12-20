@@ -3,12 +3,15 @@ package sshrunner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
 	"github.com/pkg/sftp"
 )
+
+const maxRemoteReadFileBytes int64 = 16 << 20
 
 func (r *Runtime) workspaceFileClient(ctx context.Context, target environmentport.Target, value string) (*sftp.Client, string, func(), error) {
 	client, cleanup, err := r.openSFTP(ctx, target)
@@ -41,7 +44,18 @@ func (r *Runtime) ReadFile(ctx context.Context, target environmentport.Target, v
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	return io.ReadAll(file)
+	return readLimitedFile(file, maxRemoteReadFileBytes)
+}
+
+func readLimitedFile(reader io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("remote file exceeds maximum allowed size (%d bytes)", limit)
+	}
+	return data, nil
 }
 
 func (r *Runtime) ListFiles(ctx context.Context, target environmentport.Target, value string) ([]string, error) {

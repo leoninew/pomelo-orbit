@@ -63,6 +63,27 @@ func (s *stubProjectStore) ProjectMembers(_ context.Context, projectId string) (
 	return s.members, nil
 }
 
+func (s *stubProjectStore) CountSoleMemberProjectsByUser(_ context.Context, userId string) (int64, error) {
+	if s.membersByProject == nil {
+		return 0, nil
+	}
+	var count int64
+	for _, project := range s.memberProjects {
+		members := s.membersByProject[project.Id]
+		hasUser := false
+		for _, member := range members {
+			if member.Id == userId {
+				hasUser = true
+				break
+			}
+		}
+		if hasUser && len(members) <= 1 {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func (s *stubProjectStore) RemoveUserFromAllProjects(_ context.Context, userId string) error {
 	s.removedAllUsers = append(s.removedAllUsers, userId)
 	return nil

@@ -130,6 +130,7 @@ func (a App) Serve(ctx context.Context) error {
 		Addr:              server.Addr(),
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	router := NewTaskRouter(database, a.cfg, a.logger, nodeId)
 	backgroundWorker := worker.New(taskRepo, router, a.logger, worker.Config{

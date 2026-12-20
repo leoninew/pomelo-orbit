@@ -9,10 +9,6 @@ message HealthResp {
   string status = 1;
 }
 
-message StringListResp {
-  repeated string items = 1;
-}
-
 message VariableConfigurationResp {
   string description = 1;
   google.protobuf.Value default = 2;
@@ -51,8 +47,4 @@ message VariableDeclarationReq {
 
 message VariableDeclarationListReq {
   repeated VariableDeclarationReq items = 1;
-}
-
-message RawJsonReq {
-  google.protobuf.Struct fields = 1;
 }

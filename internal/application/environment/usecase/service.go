@@ -13,6 +13,7 @@ import (
 
 	environmentdto "github.com/leoninew/pomelo-orbit/internal/application/environment/dto"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -564,23 +565,7 @@ func (s Service) findAccessByIdOrName(ctx context.Context, environmentId string,
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
-	if projectId == "" {
-		return apperror.New(apperror.KindValidation, "project_id is required")
-	}
-	if _, err := s.projects.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.projects.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.projects, projectId, userId)
 }
 
 func validateEnvironment(item model.Environment, allowEmptyWorkspace bool) error {

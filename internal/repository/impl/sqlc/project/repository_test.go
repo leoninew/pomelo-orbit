@@ -132,6 +132,14 @@ func TestProjectMembershipIdempotencyRemovalAndRemoveUserFromAllProjects(t *test
 	if err != nil || len(members) != 1 || members[0].Id != "user-1" {
 		t.Fatalf("members after remove = %+v, err=%v", members, err)
 	}
+	soleUser1, err := store.CountSoleMemberProjectsByUser(ctx, "user-1")
+	if err != nil || soleUser1 != 1 {
+		t.Fatalf("CountSoleMemberProjectsByUser(user-1) = %d, err=%v; want 1", soleUser1, err)
+	}
+	soleUser2, err := store.CountSoleMemberProjectsByUser(ctx, "user-2")
+	if err != nil || soleUser2 != 0 {
+		t.Fatalf("CountSoleMemberProjectsByUser(user-2) = %d, err=%v; want 0", soleUser2, err)
+	}
 
 	if err := store.RemoveUserFromAllProjects(ctx, "user-2"); err != nil {
 		t.Fatal(err)

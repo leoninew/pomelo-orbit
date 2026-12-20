@@ -9,6 +9,7 @@ import (
 
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewayport "github.com/leoninew/pomelo-orbit/internal/application/gateway/port"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -424,20 +425,7 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId string, proj
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.project, projectId, userId)
 }
 
 func (s Service) ensureApplicationNameAvailable(ctx context.Context, projectId string, name string) error {

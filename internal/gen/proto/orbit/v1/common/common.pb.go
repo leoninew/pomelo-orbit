@@ -66,50 +66,6 @@ func (x *HealthResp) GetStatus() string {
 	return ""
 }
 
-type StringListResp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []string               `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *StringListResp) Reset() {
-	*x = StringListResp{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *StringListResp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*StringListResp) ProtoMessage() {}
-
-func (x *StringListResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use StringListResp.ProtoReflect.Descriptor instead.
-func (*StringListResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *StringListResp) GetItems() []string {
-	if x != nil {
-		return x.Items
-	}
-	return nil
-}
-
 type VariableConfigurationResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Description   string                 `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`
@@ -123,7 +79,7 @@ type VariableConfigurationResp struct {
 
 func (x *VariableConfigurationResp) Reset() {
 	*x = VariableConfigurationResp{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[2]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -135,7 +91,7 @@ func (x *VariableConfigurationResp) String() string {
 func (*VariableConfigurationResp) ProtoMessage() {}
 
 func (x *VariableConfigurationResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[2]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -148,7 +104,7 @@ func (x *VariableConfigurationResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariableConfigurationResp.ProtoReflect.Descriptor instead.
 func (*VariableConfigurationResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{2}
+	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *VariableConfigurationResp) GetDescription() string {
@@ -196,7 +152,7 @@ type VariableStageBindingResp struct {
 
 func (x *VariableStageBindingResp) Reset() {
 	*x = VariableStageBindingResp{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[3]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -208,7 +164,7 @@ func (x *VariableStageBindingResp) String() string {
 func (*VariableStageBindingResp) ProtoMessage() {}
 
 func (x *VariableStageBindingResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[3]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -221,7 +177,7 @@ func (x *VariableStageBindingResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariableStageBindingResp.ProtoReflect.Descriptor instead.
 func (*VariableStageBindingResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{3}
+	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *VariableStageBindingResp) GetStageId() string {
@@ -255,7 +211,7 @@ type VariableResp struct {
 
 func (x *VariableResp) Reset() {
 	*x = VariableResp{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[4]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -267,7 +223,7 @@ func (x *VariableResp) String() string {
 func (*VariableResp) ProtoMessage() {}
 
 func (x *VariableResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[4]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -280,7 +236,7 @@ func (x *VariableResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariableResp.ProtoReflect.Descriptor instead.
 func (*VariableResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{4}
+	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *VariableResp) GetName() string {
@@ -362,7 +318,7 @@ type VariableDeclarationReq struct {
 
 func (x *VariableDeclarationReq) Reset() {
 	*x = VariableDeclarationReq{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[5]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +330,7 @@ func (x *VariableDeclarationReq) String() string {
 func (*VariableDeclarationReq) ProtoMessage() {}
 
 func (x *VariableDeclarationReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[5]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +343,7 @@ func (x *VariableDeclarationReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariableDeclarationReq.ProtoReflect.Descriptor instead.
 func (*VariableDeclarationReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{5}
+	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *VariableDeclarationReq) GetName() string {
@@ -455,7 +411,7 @@ type VariableDeclarationListReq struct {
 
 func (x *VariableDeclarationListReq) Reset() {
 	*x = VariableDeclarationListReq{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[6]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +423,7 @@ func (x *VariableDeclarationListReq) String() string {
 func (*VariableDeclarationListReq) ProtoMessage() {}
 
 func (x *VariableDeclarationListReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[6]
+	mi := &file_orbit_v1_common_common_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,56 +436,12 @@ func (x *VariableDeclarationListReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VariableDeclarationListReq.ProtoReflect.Descriptor instead.
 func (*VariableDeclarationListReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{6}
+	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *VariableDeclarationListReq) GetItems() []*VariableDeclarationReq {
 	if x != nil {
 		return x.Items
-	}
-	return nil
-}
-
-type RawJsonReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Fields        *structpb.Struct       `protobuf:"bytes,1,opt,name=fields,proto3" json:"fields,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RawJsonReq) Reset() {
-	*x = RawJsonReq{}
-	mi := &file_orbit_v1_common_common_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RawJsonReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RawJsonReq) ProtoMessage() {}
-
-func (x *RawJsonReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_common_common_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RawJsonReq.ProtoReflect.Descriptor instead.
-func (*RawJsonReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_common_common_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *RawJsonReq) GetFields() *structpb.Struct {
-	if x != nil {
-		return x.Fields
 	}
 	return nil
 }
@@ -541,9 +453,7 @@ const file_orbit_v1_common_common_proto_rawDesc = "" +
 	"\x1corbit/v1/common/common.proto\x12\x0forbit.v1.common\x1a\x1cgoogle/protobuf/struct.proto\"$\n" +
 	"\n" +
 	"HealthResp\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"&\n" +
-	"\x0eStringListResp\x12\x14\n" +
-	"\x05items\x18\x01 \x03(\tR\x05items\"\xd1\x01\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"\xd1\x01\n" +
 	"\x19VariableConfigurationResp\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x120\n" +
 	"\adefault\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\adefault\x12,\n" +
@@ -580,10 +490,7 @@ const file_orbit_v1_common_common_proto_rawDesc = "" +
 	"\beditable\x18\a \x01(\bR\beditable\x12\x19\n" +
 	"\bstage_id\x18\b \x01(\tR\astageId\"[\n" +
 	"\x1aVariableDeclarationListReq\x12=\n" +
-	"\x05items\x18\x01 \x03(\v2'.orbit.v1.common.VariableDeclarationReqR\x05items\"=\n" +
-	"\n" +
-	"RawJsonReq\x12/\n" +
-	"\x06fields\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x06fieldsB\xc5\x01\n" +
+	"\x05items\x18\x01 \x03(\v2'.orbit.v1.common.VariableDeclarationReqR\x05itemsB\xc5\x01\n" +
 	"\x13com.orbit.v1.commonB\vCommonProtoP\x01ZCgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common\xa2\x02\x03OVC\xaa\x02\x0fOrbit.V1.Common\xca\x02\x0fOrbit\\V1\\Common\xe2\x02\x1bOrbit\\V1\\Common\\GPBMetadata\xea\x02\x11Orbit::V1::Commonb\x06proto3"
 
 var (
@@ -598,36 +505,32 @@ func file_orbit_v1_common_common_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_common_common_proto_rawDescData
 }
 
-var file_orbit_v1_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_orbit_v1_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_orbit_v1_common_common_proto_goTypes = []any{
 	(*HealthResp)(nil),                 // 0: orbit.v1.common.HealthResp
-	(*StringListResp)(nil),             // 1: orbit.v1.common.StringListResp
-	(*VariableConfigurationResp)(nil),  // 2: orbit.v1.common.VariableConfigurationResp
-	(*VariableStageBindingResp)(nil),   // 3: orbit.v1.common.VariableStageBindingResp
-	(*VariableResp)(nil),               // 4: orbit.v1.common.VariableResp
-	(*VariableDeclarationReq)(nil),     // 5: orbit.v1.common.VariableDeclarationReq
-	(*VariableDeclarationListReq)(nil), // 6: orbit.v1.common.VariableDeclarationListReq
-	(*RawJsonReq)(nil),                 // 7: orbit.v1.common.RawJsonReq
-	(*structpb.Value)(nil),             // 8: google.protobuf.Value
-	(*structpb.Struct)(nil),            // 9: google.protobuf.Struct
+	(*VariableConfigurationResp)(nil),  // 1: orbit.v1.common.VariableConfigurationResp
+	(*VariableStageBindingResp)(nil),   // 2: orbit.v1.common.VariableStageBindingResp
+	(*VariableResp)(nil),               // 3: orbit.v1.common.VariableResp
+	(*VariableDeclarationReq)(nil),     // 4: orbit.v1.common.VariableDeclarationReq
+	(*VariableDeclarationListReq)(nil), // 5: orbit.v1.common.VariableDeclarationListReq
+	(*structpb.Value)(nil),             // 6: google.protobuf.Value
 }
 var file_orbit_v1_common_common_proto_depIdxs = []int32{
-	8,  // 0: orbit.v1.common.VariableConfigurationResp.default:type_name -> google.protobuf.Value
-	8,  // 1: orbit.v1.common.VariableConfigurationResp.value:type_name -> google.protobuf.Value
-	3,  // 2: orbit.v1.common.VariableResp.stage_binding:type_name -> orbit.v1.common.VariableStageBindingResp
-	2,  // 3: orbit.v1.common.VariableResp.configuration:type_name -> orbit.v1.common.VariableConfigurationResp
-	2,  // 4: orbit.v1.common.VariableResp.global_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
-	2,  // 5: orbit.v1.common.VariableResp.stage_override:type_name -> orbit.v1.common.VariableConfigurationResp
-	2,  // 6: orbit.v1.common.VariableResp.template_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
-	8,  // 7: orbit.v1.common.VariableDeclarationReq.default:type_name -> google.protobuf.Value
-	8,  // 8: orbit.v1.common.VariableDeclarationReq.value:type_name -> google.protobuf.Value
-	5,  // 9: orbit.v1.common.VariableDeclarationListReq.items:type_name -> orbit.v1.common.VariableDeclarationReq
-	9,  // 10: orbit.v1.common.RawJsonReq.fields:type_name -> google.protobuf.Struct
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	6,  // 0: orbit.v1.common.VariableConfigurationResp.default:type_name -> google.protobuf.Value
+	6,  // 1: orbit.v1.common.VariableConfigurationResp.value:type_name -> google.protobuf.Value
+	2,  // 2: orbit.v1.common.VariableResp.stage_binding:type_name -> orbit.v1.common.VariableStageBindingResp
+	1,  // 3: orbit.v1.common.VariableResp.configuration:type_name -> orbit.v1.common.VariableConfigurationResp
+	1,  // 4: orbit.v1.common.VariableResp.global_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
+	1,  // 5: orbit.v1.common.VariableResp.stage_override:type_name -> orbit.v1.common.VariableConfigurationResp
+	1,  // 6: orbit.v1.common.VariableResp.template_configuration:type_name -> orbit.v1.common.VariableConfigurationResp
+	6,  // 7: orbit.v1.common.VariableDeclarationReq.default:type_name -> google.protobuf.Value
+	6,  // 8: orbit.v1.common.VariableDeclarationReq.value:type_name -> google.protobuf.Value
+	4,  // 9: orbit.v1.common.VariableDeclarationListReq.items:type_name -> orbit.v1.common.VariableDeclarationReq
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_common_common_proto_init() }
@@ -635,14 +538,14 @@ func file_orbit_v1_common_common_proto_init() {
 	if File_orbit_v1_common_common_proto != nil {
 		return
 	}
-	file_orbit_v1_common_common_proto_msgTypes[4].OneofWrappers = []any{}
+	file_orbit_v1_common_common_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_common_common_proto_rawDesc), len(file_orbit_v1_common_common_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

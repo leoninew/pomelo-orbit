@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	pipelinevariable "github.com/leoninew/pomelo-orbit/internal/application/pipeline/rule/pipelinevariable"
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	repositorydto "github.com/leoninew/pomelo-orbit/internal/application/repository/dto"
 	"github.com/leoninew/pomelo-orbit/internal/application/variableview"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -206,20 +207,7 @@ func (s Service) loadRepositoryForUser(ctx context.Context, userId string, proje
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId, userId string) error {
-	if _, err := s.projects.Project(ctx, projectId); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return apperror.New(apperror.KindNotFound, "Project "+projectId+" not found")
-		}
-		return apperror.Wrap(apperror.KindInternal, "Failed to load project", err)
-	}
-	member, err := s.projects.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.projects, projectId, userId)
 }
 
 func (s Service) ensureRepositoryCodeAvailable(ctx context.Context, code string) error {

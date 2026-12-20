@@ -19,6 +19,9 @@ func WriteStatusError(c *gin.Context, status int, message string) {
 }
 
 func WriteError(c *gin.Context, err error) {
+	if c.Writer != nil && c.Writer.Written() {
+		return
+	}
 	classification := apperror.Classify(err)
 	status := httpStatus(err)
 	if err != nil {

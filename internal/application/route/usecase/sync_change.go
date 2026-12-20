@@ -71,10 +71,12 @@ func (s Service) buildOrphanSyncPlan(ctx context.Context, projectId string, orph
 	if err != nil {
 		return plan, apperror.Wrap(apperror.KindInternal, "Failed to list routes", err)
 	}
+	liveRouteIds := make(map[string]struct{}, len(routes))
 	for _, route := range routes {
 		if route.Name == orphanName {
 			return plan, apperror.New(apperror.KindConflict, "A live Route with this name already exists. Sync that Route instead.")
 		}
+		liveRouteIds[route.Id] = struct{}{}
 	}
 	owners, err := s.routePublisher.FindPublicationOwners(ctx, projectId, gateway, []string{orphanName})
 	if err != nil {
@@ -83,13 +85,9 @@ func (s Service) buildOrphanSyncPlan(ctx context.Context, projectId string, orph
 	var hasLiveOwner bool
 	var deletedOwners []routeport.Publication
 	for _, pub := range owners[orphanName] {
-		_, err := s.route.Route(ctx, projectId, pub.Route.Id)
-		if err == nil {
+		if _, exists := liveRouteIds[pub.Route.Id]; exists {
 			hasLiveOwner = true
 			continue
-		}
-		if !errors.Is(err, repository.ErrNotFound) {
-			return plan, err
 		}
 		deletedOwners = append(deletedOwners, pub)
 	}

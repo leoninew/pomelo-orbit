@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	serviceport "github.com/leoninew/pomelo-orbit/internal/application/service/port"
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
@@ -547,17 +548,7 @@ func (s Service) loadApplicationForUser(ctx context.Context, userId, projectId, 
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId, userId string) error {
-	if _, err := s.project.Project(ctx, projectId); err != nil {
-		return serviceReadError("Project", projectId, err)
-	}
-	member, err := s.project.IsProjectMember(ctx, projectId, userId)
-	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to check project member", err)
-	}
-	if !member {
-		return apperror.New(apperror.KindForbidden, "Permission denied")
-	}
-	return nil
+	return projectaccess.EnsureMember(ctx, s.project, projectId, userId)
 }
 
 func serviceReadError(kind, id string, err error) error {

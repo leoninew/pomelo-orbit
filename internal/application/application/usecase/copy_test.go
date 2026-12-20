@@ -53,6 +53,19 @@ func (f *copyApplicationStore) VersionComponentsByVersion(_ context.Context, _, 
 	return nil, repository.ErrNotFound
 }
 
+func (f *copyApplicationStore) VersionComponentsByVersions(_ context.Context, _ string, versionIds []string) (map[string][]model.VersionComponent, error) {
+	result := make(map[string][]model.VersionComponent, len(versionIds))
+	for _, id := range versionIds {
+		for _, version := range f.versions {
+			if version.Version.Id == id {
+				result[id] = version.Components
+				break
+			}
+		}
+	}
+	return result, nil
+}
+
 func (f *copyApplicationStore) ApplicationByProjectAndName(context.Context, string, string) (model.Application, error) {
 	if f.nameExists {
 		return model.Application{Name: f.application.Name}, nil

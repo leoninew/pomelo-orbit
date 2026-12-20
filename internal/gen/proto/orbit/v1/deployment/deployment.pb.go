@@ -321,114 +321,6 @@ func (x *DeploymentPaginatedResp) GetPages() int32 {
 	return 0
 }
 
-type ApplicationDeployTaskReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApplicationDeployTaskReq) Reset() {
-	*x = ApplicationDeployTaskReq{}
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApplicationDeployTaskReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApplicationDeployTaskReq) ProtoMessage() {}
-
-func (x *ApplicationDeployTaskReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApplicationDeployTaskReq.ProtoReflect.Descriptor instead.
-func (*ApplicationDeployTaskReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_deployment_deployment_proto_rawDescGZIP(), []int{3}
-}
-
-type ApplicationRestartTaskReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApplicationRestartTaskReq) Reset() {
-	*x = ApplicationRestartTaskReq{}
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApplicationRestartTaskReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApplicationRestartTaskReq) ProtoMessage() {}
-
-func (x *ApplicationRestartTaskReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApplicationRestartTaskReq.ProtoReflect.Descriptor instead.
-func (*ApplicationRestartTaskReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_deployment_deployment_proto_rawDescGZIP(), []int{4}
-}
-
-type ApplicationStopTaskReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApplicationStopTaskReq) Reset() {
-	*x = ApplicationStopTaskReq{}
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApplicationStopTaskReq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApplicationStopTaskReq) ProtoMessage() {}
-
-func (x *ApplicationStopTaskReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_deployment_deployment_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApplicationStopTaskReq.ProtoReflect.Descriptor instead.
-func (*ApplicationStopTaskReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_deployment_deployment_proto_rawDescGZIP(), []int{5}
-}
-
 var File_orbit_v1_deployment_deployment_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_deployment_deployment_proto_rawDesc = "" +
@@ -480,10 +372,7 @@ const file_orbit_v1_deployment_deployment_proto_rawDesc = "" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x19\n" +
 	"\bper_page\x18\x04 \x01(\x05R\aperPage\x12\x14\n" +
-	"\x05pages\x18\x05 \x01(\x05R\x05pages\"\x1a\n" +
-	"\x18ApplicationDeployTaskReq\"\x1b\n" +
-	"\x19ApplicationRestartTaskReq\"\x18\n" +
-	"\x16ApplicationStopTaskReqB\xe1\x01\n" +
+	"\x05pages\x18\x05 \x01(\x05R\x05pagesB\xe1\x01\n" +
 	"\x17com.orbit.v1.deploymentB\x0fDeploymentProtoP\x01ZGgithub.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/deployment\xa2\x02\x03OVD\xaa\x02\x13Orbit.V1.Deployment\xca\x02\x13Orbit\\V1\\Deployment\xe2\x02\x1fOrbit\\V1\\Deployment\\GPBMetadata\xea\x02\x15Orbit::V1::Deploymentb\x06proto3"
 
 var (
@@ -498,14 +387,11 @@ func file_orbit_v1_deployment_deployment_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_deployment_deployment_proto_rawDescData
 }
 
-var file_orbit_v1_deployment_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_orbit_v1_deployment_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_orbit_v1_deployment_deployment_proto_goTypes = []any{
-	(*DeploymentResp)(nil),            // 0: orbit.v1.deployment.DeploymentResp
-	(*DeploymentCancelReq)(nil),       // 1: orbit.v1.deployment.DeploymentCancelReq
-	(*DeploymentPaginatedResp)(nil),   // 2: orbit.v1.deployment.DeploymentPaginatedResp
-	(*ApplicationDeployTaskReq)(nil),  // 3: orbit.v1.deployment.ApplicationDeployTaskReq
-	(*ApplicationRestartTaskReq)(nil), // 4: orbit.v1.deployment.ApplicationRestartTaskReq
-	(*ApplicationStopTaskReq)(nil),    // 5: orbit.v1.deployment.ApplicationStopTaskReq
+	(*DeploymentResp)(nil),          // 0: orbit.v1.deployment.DeploymentResp
+	(*DeploymentCancelReq)(nil),     // 1: orbit.v1.deployment.DeploymentCancelReq
+	(*DeploymentPaginatedResp)(nil), // 2: orbit.v1.deployment.DeploymentPaginatedResp
 }
 var file_orbit_v1_deployment_deployment_proto_depIdxs = []int32{
 	0, // 0: orbit.v1.deployment.DeploymentPaginatedResp.items:type_name -> orbit.v1.deployment.DeploymentResp
@@ -528,7 +414,7 @@ func file_orbit_v1_deployment_deployment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_deployment_deployment_proto_rawDesc), len(file_orbit_v1_deployment_deployment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

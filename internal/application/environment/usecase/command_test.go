@@ -1,9 +1,12 @@
 package environmentsvc
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -58,6 +61,10 @@ func (r *commandRunnerFake) Run(ctx context.Context, c environmentport.Command, 
 	return r.run(ctx, c, out, errOut)
 }
 func newCommandTest(t *testing.T) (*CommandService, *memoryEnvironmentStore, *terminalProjectReader, *commandRunnerFake) {
+	return newCommandTestWithLogger(t, nil)
+}
+
+func newCommandTestWithLogger(t *testing.T, logger *slog.Logger) (*CommandService, *memoryEnvironmentStore, *terminalProjectReader, *commandRunnerFake) {
 	t.Helper()
 	environment, access := readyTargetEnvironment()
 	environment.Code = "project"
@@ -66,7 +73,7 @@ func newCommandTest(t *testing.T) (*CommandService, *memoryEnvironmentStore, *te
 	environment.GatewayApplicationId = nil
 	store := &memoryEnvironmentStore{environment: environment, access: access}
 	projects := &terminalProjectReader{member: true}
-	service := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, nil).
+	service := New(store, projects, credentialsForAccess(t, access, "managed-key"), testCredentialSecret, nil, logger).
 		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId})
 	accessService := NewAccessService(service, cliProjects{projects, []model.Project{{Id: environment.ProjectId, Code: "production"}}}, NewTerminalService(service))
 	runner := &commandRunnerFake{fingerprint: "SHA256:abcdefghijk"}
@@ -224,4 +231,43 @@ func TestCommandValidationAndQuota(t *testing.T) {
 	if service.total != 0 {
 		t.Fatal("quota not released")
 	}
+}
+
+func TestCommandLogsDereferencedExitCode(t *testing.T) {
+	t.Run("exited logs integer exit_code", func(t *testing.T) {
+		var buf bytes.Buffer
+		service, _, _, runner := newCommandTestWithLogger(t, slog.New(slog.NewJSONHandler(&buf, nil)))
+		runner.run = func(context.Context, environmentport.Command, io.Writer, io.Writer) (environmentport.CommandOutcome, error) {
+			code := int32(7)
+			return environmentport.CommandOutcome{Sent: true, ExitCode: &code}, nil
+		}
+		if _, err := service.Execute(context.Background(), "actor", environmentdto.CommandInput{ProjectCode: "production", Argv: []string{"true"}}); err != nil {
+			t.Fatalf("Execute() err = %v", err)
+		}
+		var entry map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry); err != nil {
+			t.Fatalf("invalid log JSON %q: %v", buf.String(), err)
+		}
+		if entry["msg"] != "environment command completed" || entry["state"] != "exited" || entry["exit_code"] != float64(7) {
+			t.Fatalf("log entry = %#v, want integer exit_code=7", entry)
+		}
+	})
+
+	t.Run("transport_lost omits exit_code", func(t *testing.T) {
+		var buf bytes.Buffer
+		service, _, _, runner := newCommandTestWithLogger(t, slog.New(slog.NewJSONHandler(&buf, nil)))
+		runner.run = func(context.Context, environmentport.Command, io.Writer, io.Writer) (environmentport.CommandOutcome, error) {
+			return environmentport.CommandOutcome{Sent: true}, errors.New("broken pipe")
+		}
+		if _, err := service.Execute(context.Background(), "actor", environmentdto.CommandInput{ProjectCode: "production", Argv: []string{"true"}}); err != nil {
+			t.Fatalf("Execute() err = %v", err)
+		}
+		var entry map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry); err != nil {
+			t.Fatalf("invalid log JSON %q: %v", buf.String(), err)
+		}
+		if _, exists := entry["exit_code"]; exists || entry["state"] != "transport_lost" {
+			t.Fatalf("log entry = %#v, want transport_lost without exit_code", entry)
+		}
+	})
 }

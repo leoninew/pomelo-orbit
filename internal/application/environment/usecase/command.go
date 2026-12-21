@@ -200,11 +200,16 @@ func (s *CommandService) Execute(ctx context.Context, actorId string, input envi
 		result.ExitCode = completed.outcome.ExitCode
 	}
 	if logger := s.access.environments.logger; logger != nil {
-		logger.Info("environment command completed",
+		attrs := []any{
 			"actor_id", actorId, "project_id", p.Id, "environment_id", result.EnvironmentId,
 			"access_id", result.AccessId, "target_revision", result.TargetRevision,
 			"access_revision", result.AccessRevision, "credential_revision", target.Access.SSH.CredentialRevision,
-			"duration_ms", result.DurationMs, "state", result.State, "exit_code", result.ExitCode)
+			"duration_ms", result.DurationMs, "state", result.State,
+		}
+		if result.ExitCode != nil {
+			attrs = append(attrs, "exit_code", *result.ExitCode)
+		}
+		logger.Info("environment command completed", attrs...)
 	}
 	return result, nil
 }

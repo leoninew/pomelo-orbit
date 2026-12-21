@@ -2,6 +2,7 @@ package deploymentsvc
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -9,6 +10,7 @@ import (
 
 	deploymentdto "github.com/leoninew/pomelo-orbit/internal/application/deployment/dto"
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
@@ -109,6 +111,69 @@ func TestRuntimeProbeRequiresDeclaredComponent(t *testing.T) {
 	if err != nil || result.Text != "healthy" || len(inspector.probes) != 1 {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
+}
+
+func TestRuntimeProbeChecksRunningContainerAndReusesSingleSession(t *testing.T) {
+	t.Run("reuses single session when component is running", func(t *testing.T) {
+		service, inspector, target := newRuntimeInspectionService()
+		workspace := &sessionCountingWorkspace{workspaceFake: &workspaceFake{hasServiceDir: true}}
+		service.runtime = workspace
+
+		result, err := service.RuntimeHTTPProbe(context.Background(), target, "web", 8080, "/health")
+		if err != nil || result.Text != "healthy" {
+			t.Fatalf("RuntimeHTTPProbe = %+v, err=%v", result, err)
+		}
+		if workspace.sessionsOpened != 1 || workspace.sessionsClosed != 1 {
+			t.Fatalf("sessions = (%d, %d), want (1, 1)", workspace.sessionsOpened, workspace.sessionsClosed)
+		}
+		if workspace.dirChecks != 1 {
+			t.Fatalf("ServiceDirExists calls = %d, want 1", workspace.dirChecks)
+		}
+		if len(inspector.scopes) != 1 || len(inspector.probes) != 1 {
+			t.Fatalf("containers=%d probes=%d, want (1, 1)", len(inspector.scopes), len(inspector.probes))
+		}
+	})
+
+	for _, tc := range []struct {
+		name       string
+		containers []deploymentdto.RuntimeContainer
+	}{
+		{"exited container", []deploymentdto.RuntimeContainer{{Id: "container-1", Service: "web", State: "exited"}}},
+		{"no containers", nil},
+		{"only other component running", []deploymentdto.RuntimeContainer{{Id: "container-2", Service: "worker", State: "running"}}},
+	} {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			service, inspector, target := newRuntimeInspectionService()
+			workspace := &sessionCountingWorkspace{workspaceFake: &workspaceFake{hasServiceDir: true}}
+			service.runtime = workspace
+			inspector.observation = deploymentport.ContainerObservation{Containers: tc.containers}
+
+			_, err := service.RuntimeHTTPProbe(context.Background(), target, "web", 8080, "/health")
+			if !apperror.IsKind(err, apperror.KindConflict) {
+				t.Fatalf("err = %v, want KindConflict", err)
+			}
+			if len(inspector.probes) != 0 {
+				t.Fatalf("HTTPProbe must not run when component is not running: %v", inspector.probes)
+			}
+			if workspace.sessionsOpened != 1 || workspace.sessionsClosed != 1 {
+				t.Fatalf("sessions = (%d, %d), want (1, 1)", workspace.sessionsOpened, workspace.sessionsClosed)
+			}
+		})
+	}
+
+	t.Run("propagates container observation failure", func(t *testing.T) {
+		service, inspector, target := newRuntimeInspectionService()
+		cause := apperror.Wrap(apperror.KindUnavailable, "Failed to query runtime containers", errors.New("ssh down"))
+		inspector.err = cause
+
+		_, err := service.RuntimeHTTPProbe(context.Background(), target, "web", 8080, "/health")
+		if !errors.Is(err, cause) || !apperror.IsKind(err, apperror.KindUnavailable) {
+			t.Fatalf("err = %v, want %v", err, cause)
+		}
+		if len(inspector.probes) != 0 {
+			t.Fatalf("HTTPProbe must not run after container observation error: %v", inspector.probes)
+		}
+	})
 }
 
 func TestRuntimeStabilityRejectsIncreasingRestartCount(t *testing.T) {

@@ -3,6 +3,7 @@ package orbit
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
@@ -38,6 +39,7 @@ import (
 // concrete services are composed in bootstrap; tool handlers never see stores
 // or infrastructure implementations.
 type Dependencies struct {
+	Logger             *slog.Logger
 	ActorUserId        string
 	ActorAuthenticator ActorAuthenticator
 	SelectedProjectId  string

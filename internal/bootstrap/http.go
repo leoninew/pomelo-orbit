@@ -87,8 +87,8 @@ type applicationServices struct {
 	DNSService                   dnssvc.Service
 }
 
-func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, options dialogueport.SessionOptions) (*mcp.Server, error) {
-	deps := newOrbitMCPDependencies(services)
+func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, logger *slog.Logger, options dialogueport.SessionOptions) (*mcp.Server, error) {
+	deps := newOrbitMCPDependencies(services, logger)
 	deps.ActorUserId = actorUserId
 	deps.SelectedProjectId = projectId
 	deps.ScopeFixed = true
@@ -102,8 +102,9 @@ func newOrbitMCPServer(actorUserId string, projectId string, services applicatio
 	return orbitmcp.NewServer(deps, orbitmcp.SessionOptions{Toolsets: sets, ReadOnly: options.ReadOnly})
 }
 
-func newOrbitMCPDependencies(services applicationServices) orbitmcp.Dependencies {
+func newOrbitMCPDependencies(services applicationServices, logger *slog.Logger) orbitmcp.Dependencies {
 	return orbitmcp.Dependencies{
+		Logger:             logger,
 		Project:            services.ProjectService,
 		Repository:         services.RepositoryService,
 		Credential:         services.CredentialService,
@@ -266,7 +267,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		cfg.LLM.MaxToolCallRounds,
 		llmclient.New(cfg.LLM),
 		orbitmcpclient.NewFactory(func(actorUserId string, projectId string, options dialogueport.SessionOptions) (*mcp.Server, error) {
-			return newOrbitMCPServer(actorUserId, projectId, services, options)
+			return newOrbitMCPServer(actorUserId, projectId, services, logger, options)
 		}),
 	)
 	return services

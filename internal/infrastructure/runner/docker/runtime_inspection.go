@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
@@ -22,20 +23,33 @@ func NewRuntimeInspector(runner RuntimeQueryRunner) RuntimeInspector {
 	return RuntimeInspector{runner: runner}
 }
 
-func (r RuntimeInspector) query(ctx context.Context, scope deploymentport.RuntimeScope, args ...string) (string, error) {
+func (r RuntimeInspector) query(ctx context.Context, scope deploymentport.RuntimeScope, publicMessage string, args ...string) (string, error) {
 	output, err := r.runner.Query(ctx, scope.Target, scope.Location, "docker", args...)
 	if err != nil {
-		message := output
-		if message == "" {
-			message = err.Error()
+		cause := err
+		if diagnostic := boundedRuntimeDiagnostic(output); diagnostic != "" {
+			cause = fmt.Errorf("%w\n%s", err, diagnostic)
 		}
-		return output, apperror.New(apperror.KindInternal, message)
+		return output, apperror.Wrap(apperror.KindUnavailable, publicMessage, cause)
 	}
 	return output, nil
 }
 
+func boundedRuntimeDiagnostic(output string) string {
+	const maxDiagnosticBytes = 8192
+	diagnostic := strings.TrimSpace(output)
+	if len(diagnostic) <= maxDiagnosticBytes {
+		return diagnostic
+	}
+	cut := len(diagnostic) - maxDiagnosticBytes
+	for cut < len(diagnostic) && !utf8.RuneStart(diagnostic[cut]) {
+		cut++
+	}
+	return "...\n" + diagnostic[cut:]
+}
+
 func (r RuntimeInspector) Containers(ctx context.Context, scope deploymentport.RuntimeScope) (deploymentport.ContainerObservation, error) {
-	output, err := r.query(ctx, scope, "compose", "-p", scope.Project, "-f", "docker-compose.yml", "ps", "--format", "json")
+	output, err := r.query(ctx, scope, "Failed to query runtime containers", "compose", "-p", scope.Project, "-f", "docker-compose.yml", "ps", "--format", "json")
 	if err != nil {
 		return deploymentport.ContainerObservation{}, err
 	}
@@ -51,7 +65,7 @@ func (r RuntimeInspector) Containers(ctx context.Context, scope deploymentport.R
 }
 
 func (r RuntimeInspector) Config(ctx context.Context, scope deploymentport.RuntimeScope) (string, error) {
-	return r.query(ctx, scope, "compose", "-f", "docker-compose.yml", "config")
+	return r.query(ctx, scope, "Failed to read runtime Compose configuration", "compose", "-f", "docker-compose.yml", "config")
 }
 
 func (r RuntimeInspector) Logs(ctx context.Context, scope deploymentport.RuntimeScope, tail int, since string, services []string) (string, error) {
@@ -62,17 +76,17 @@ func (r RuntimeInspector) Logs(ctx context.Context, scope deploymentport.Runtime
 		args = append(args, "--tail", strconv.Itoa(tail))
 	}
 	args = append(args, services...)
-	return r.query(ctx, scope, args...)
+	return r.query(ctx, scope, "Failed to read runtime Compose logs", args...)
 }
 
 func (r RuntimeInspector) InspectContainer(ctx context.Context, scope deploymentport.RuntimeScope, id string) (deploymentport.ContainerInspection, error) {
-	output, err := r.query(ctx, scope, "inspect", id)
+	output, err := r.query(ctx, scope, "Failed to inspect runtime container", "inspect", id)
 	if err != nil {
 		return deploymentport.ContainerInspection{}, err
 	}
 	var raw any
-	if json.Unmarshal([]byte(output), &raw) != nil {
-		return deploymentport.ContainerInspection{}, apperror.New(apperror.KindInternal, "invalid container inspect output")
+	if err := json.Unmarshal([]byte(output), &raw); err != nil {
+		return deploymentport.ContainerInspection{}, apperror.Wrap(apperror.KindInternal, "invalid container inspect output", err)
 	}
 	result := deploymentport.ContainerInspection{Raw: raw}
 	// Raw is retained for the diagnostic API; business callers consume these facts.
@@ -97,22 +111,22 @@ func (r RuntimeInspector) InspectContainer(ctx context.Context, scope deployment
 }
 
 func (r RuntimeInspector) InspectNetwork(ctx context.Context, scope deploymentport.RuntimeScope, name string) (any, error) {
-	output, err := r.query(ctx, scope, "network", "inspect", name)
+	output, err := r.query(ctx, scope, "Failed to inspect runtime network", "network", "inspect", name)
 	if err != nil {
 		return nil, err
 	}
 	var raw any
-	if json.Unmarshal([]byte(output), &raw) != nil {
-		return nil, apperror.New(apperror.KindInternal, "invalid network inspect output")
+	if err := json.Unmarshal([]byte(output), &raw); err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "invalid network inspect output", err)
 	}
 	return raw, nil
 }
 
 func (r RuntimeInspector) HTTPProbe(ctx context.Context, scope deploymentport.RuntimeScope, component string, port int, path string) (string, error) {
-	return r.query(ctx, scope, "compose", "-p", scope.Project, "-f", "docker-compose.yml", "exec", "-T", component, "curl", "-fsS", "--max-time", "10", fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
+	return r.query(ctx, scope, "Runtime HTTP probe failed; ensure curl is available in the container and the target endpoint is reachable", "compose", "-p", scope.Project, "-f", "docker-compose.yml", "exec", "-T", component, "curl", "-fsS", "--max-time", "10", fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
 }
 
 func (r RuntimeInspector) Version(ctx context.Context, scope deploymentport.RuntimeScope) (string, error) {
-	output, err := r.query(ctx, scope, "version", "--format", "json")
+	output, err := r.query(ctx, scope, "Failed to query runtime Docker version", "version", "--format", "json")
 	return strings.TrimSpace(output), err
 }

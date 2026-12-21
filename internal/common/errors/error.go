@@ -69,6 +69,19 @@ func IsKind(err error, kind Kind) bool {
 	return ok && appErr.Kind == kind
 }
 
+// IsServerError reports whether err represents a server-side failure (internal,
+// unavailable, or unclassified) that should be logged at ERROR level.
+func IsServerError(err error) bool {
+	if err == nil {
+		return false
+	}
+	appErr, ok := As(err)
+	if !ok {
+		return true
+	}
+	return !isPublicKind(appErr.Kind) || appErr.Kind == KindUnavailable
+}
+
 func Classify(err error) Classification {
 	appErr, ok := As(err)
 	if !ok {

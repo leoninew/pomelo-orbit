@@ -44,3 +44,34 @@ func TestAsSupportsWrappedPointerError(t *testing.T) {
 		t.Fatalf("unexpected application error: got %+v, found=%t", appErr, ok)
 	}
 }
+
+func TestIsServerError(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "validation", err: New(KindValidation, "bad input"), want: false},
+		{name: "unauthorized", err: New(KindUnauthorized, "missing token"), want: false},
+		{name: "forbidden", err: New(KindForbidden, "denied"), want: false},
+		{name: "not found", err: New(KindNotFound, "missing"), want: false},
+		{name: "conflict", err: New(KindConflict, "already exists"), want: false},
+		{name: "method not allowed", err: New(KindMethodNotAllowed, "wrong method"), want: false},
+		{name: "rate limited", err: New(KindRateLimited, "slow down"), want: false},
+		{name: "unavailable", err: Wrap(KindUnavailable, "upstream down", errors.New("eof")), want: true},
+		{name: "internal", err: Wrap(KindInternal, "db failed", errors.New("eof")), want: true},
+		{name: "unknown kind", err: New(Kind("unexpected"), "weird"), want: true},
+		{name: "unclassified error", err: errors.New("raw error"), want: true},
+		{name: "wrapped pointer client error", err: errors.Join(errors.New("ctx"), &Error{Kind: KindConflict, Message: "conflict"}), want: false},
+		{name: "wrapped pointer server error", err: errors.Join(errors.New("ctx"), &Error{Kind: KindUnavailable, Message: "unavailable"}), want: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsServerError(tc.err); got != tc.want {
+				t.Fatalf("IsServerError(%v) = %t, want %t", tc.err, got, tc.want)
+			}
+		})
+	}
+}

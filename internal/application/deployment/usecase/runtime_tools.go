@@ -246,15 +246,43 @@ func (s Service) RuntimeHTTPProbe(ctx context.Context, target deploymentdto.Runt
 	if err := s.ensureRuntimeServiceNames(ctx, target.ProjectId, target.ServiceId, []string{componentName}); err != nil {
 		return deploymentdto.RuntimeTextResult{}, err
 	}
-	scope, err := s.runtimeScope(ctx, target)
+	if s.runtime == nil || s.targetResolver == nil || s.inspector == nil {
+		return deploymentdto.RuntimeTextResult{}, apperror.New(apperror.KindInternal, "remote deployment runtime is not configured")
+	}
+	sshTarget, err := resolveProjectTarget(ctx, s.targetResolver, target.ProjectId)
 	if err != nil {
 		return deploymentdto.RuntimeTextResult{}, err
 	}
-	output, err := s.inspector.HTTPProbe(ctx, scope, componentName, port, path)
+	sessionCtx, closeSession, err := s.openRuntimeSession(ctx, sshTarget)
+	if err != nil {
+		return deploymentdto.RuntimeTextResult{}, err
+	}
+	defer closeSession()
+	scope, err := s.runtimeScopeForTarget(sessionCtx, sshTarget, target)
+	if err != nil {
+		return deploymentdto.RuntimeTextResult{}, err
+	}
+	observation, err := s.inspector.Containers(sessionCtx, scope)
+	if err != nil {
+		return deploymentdto.RuntimeTextResult{}, err
+	}
+	if !runtimeComponentRunning(observation.Containers, componentName) {
+		return deploymentdto.RuntimeTextResult{}, apperror.New(apperror.KindConflict, "component container is not running")
+	}
+	output, err := s.inspector.HTTPProbe(sessionCtx, scope, componentName, port, path)
 	if err != nil {
 		return deploymentdto.RuntimeTextResult{}, err
 	}
 	return deploymentdto.RuntimeTextResult{Target: target, Text: output}, nil
+}
+
+func runtimeComponentRunning(containers []deploymentdto.RuntimeContainer, componentName string) bool {
+	for _, container := range containers {
+		if container.Service == componentName && strings.EqualFold(strings.TrimSpace(container.State), "running") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s Service) RuntimeDoctor(ctx context.Context, target *deploymentdto.RuntimeTarget) (map[string]any, error) {

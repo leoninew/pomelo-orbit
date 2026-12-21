@@ -6,9 +6,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	deploymentport "github.com/leoninew/pomelo-orbit/internal/application/deployment/port"
 	environmentport "github.com/leoninew/pomelo-orbit/internal/application/environment/port"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
 type runtimeQuery struct {
@@ -99,24 +101,76 @@ func TestRuntimeInspectionReturnsFactsAndRawEvidence(t *testing.T) {
 
 func TestRuntimeInspectionPropagatesCommandAndDecodeFailures(t *testing.T) {
 	ctx := context.Background()
-	for _, call := range []func(RuntimeInspector) error{
-		func(r RuntimeInspector) error { _, err := r.Containers(ctx, deploymentport.RuntimeScope{}); return err },
-		func(r RuntimeInspector) error {
+	for _, tc := range []struct {
+		name        string
+		call        func(RuntimeInspector) error
+		checkDecode bool
+	}{
+		{"containers", func(r RuntimeInspector) error { _, err := r.Containers(ctx, deploymentport.RuntimeScope{}); return err }, true},
+		{"config", func(r RuntimeInspector) error { _, err := r.Config(ctx, deploymentport.RuntimeScope{}); return err }, false},
+		{"logs", func(r RuntimeInspector) error {
+			_, err := r.Logs(ctx, deploymentport.RuntimeScope{}, 20, "", nil)
+			return err
+		}, false},
+		{"inspect container", func(r RuntimeInspector) error {
 			_, err := r.InspectContainer(ctx, deploymentport.RuntimeScope{}, "one")
 			return err
-		},
-		func(r RuntimeInspector) error {
+		}, true},
+		{"inspect network", func(r RuntimeInspector) error {
 			_, err := r.InspectNetwork(ctx, deploymentport.RuntimeScope{}, "backend")
 			return err
-		},
+		}, true},
+		{"http probe", func(r RuntimeInspector) error {
+			_, err := r.HTTPProbe(ctx, deploymentport.RuntimeScope{Project: "svc"}, "web", 8080, "/health")
+			return err
+		}, false},
+		{"version", func(r RuntimeInspector) error { _, err := r.Version(ctx, deploymentport.RuntimeScope{}); return err }, false},
 	} {
-		query := &runtimeQuery{output: "daemon unavailable", err: errors.New("exit status 1")}
-		if err := call(NewRuntimeInspector(query)); err == nil || !strings.Contains(err.Error(), query.output) {
-			t.Fatalf("command error=%v", err)
-		}
-		query.err, query.output = nil, "not JSON"
-		if err := call(NewRuntimeInspector(query)); err == nil {
-			t.Fatal("invalid observation was accepted")
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("exit status 126")
+			query := &runtimeQuery{output: "OCI runtime exec failed: secret-path-detail", err: cause}
+			err := tc.call(NewRuntimeInspector(query))
+			if err == nil {
+				t.Fatal("expected command failure error")
+			}
+			if !apperror.IsKind(err, apperror.KindUnavailable) {
+				t.Fatalf("command error kind = %v, want KindUnavailable", err)
+			}
+			if !errors.Is(err, cause) {
+				t.Fatalf("command error lost wrapped cause: %v", err)
+			}
+			if !strings.Contains(err.Error(), query.output) {
+				t.Fatalf("server error missing diagnostic output: %v", err)
+			}
+			classified := apperror.Classify(err)
+			if classified.Code != "service_unavailable" {
+				t.Fatalf("classified code = %q, want service_unavailable", classified.Code)
+			}
+			if strings.Contains(classified.Message, query.output) || strings.Contains(classified.Message, "secret-path-detail") {
+				t.Fatalf("public message leaked raw command output: %q", classified.Message)
+			}
+
+			if tc.checkDecode {
+				query.err, query.output = nil, "not JSON"
+				decodeErr := tc.call(NewRuntimeInspector(query))
+				if decodeErr == nil || !apperror.IsKind(decodeErr, apperror.KindInternal) {
+					t.Fatalf("decode error = %v, want KindInternal", decodeErr)
+				}
+			}
+		})
+	}
+}
+
+func TestBoundedRuntimeDiagnosticTruncatesOnUTF8Boundary(t *testing.T) {
+	oversized := strings.Repeat("错", 4000)
+	got := boundedRuntimeDiagnostic(oversized)
+	if !strings.HasPrefix(got, "...\n") {
+		t.Fatalf("expected truncation prefix, got %q", got[:min(16, len(got))])
+	}
+	if !utf8.ValidString(got) {
+		t.Fatal("truncated diagnostic broke UTF-8 boundary")
+	}
+	if len(got) > 8192+len("...\n") {
+		t.Fatalf("truncated diagnostic length = %d, exceeded cap", len(got))
 	}
 }

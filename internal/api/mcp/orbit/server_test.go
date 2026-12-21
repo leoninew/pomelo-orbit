@@ -1,9 +1,11 @@
 package orbit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -1017,6 +1019,199 @@ type rawErrorApplicationService struct{ ApplicationService }
 
 func (rawErrorApplicationService) ApplicationForUser(context.Context, string, string, string) (model.Application, error) {
 	return model.Application{}, errors.New("dial tcp 10.0.0.8:3306: secret failure")
+}
+
+type configurableErrorApplicationService struct {
+	ApplicationService
+	err error
+}
+
+func (s configurableErrorApplicationService) ApplicationForUser(context.Context, string, string, string) (model.Application, error) {
+	return model.Application{}, s.err
+}
+
+func TestToolErrorLoggingLevelsCauseAndRedaction(t *testing.T) {
+	cases := []struct {
+		name            string
+		err             error
+		wantLevel       string
+		wantCode        string
+		wantClientText  string
+		wantLogContains string
+		clientForbids   []string
+	}{
+		{
+			name:            "business error logs WARN with code and cause",
+			err:             apperror.New(apperror.KindNotFound, "Application missing not found"),
+			wantLevel:       "WARN",
+			wantCode:        "not_found",
+			wantClientText:  "not_found: Application missing not found",
+			wantLogContains: "Application missing not found",
+		},
+		{
+			name:            "unavailable error logs ERROR with underlying cause and keeps client redacted",
+			err:             apperror.Wrap(apperror.KindUnavailable, "Runtime HTTP probe failed", errors.New("exit status 126\nexec: curl: executable file not found")),
+			wantLevel:       "ERROR",
+			wantCode:        "service_unavailable",
+			wantClientText:  "service_unavailable: Runtime HTTP probe failed",
+			wantLogContains: "executable file not found",
+			clientForbids:   []string{"exit status 126", "executable file not found"},
+		},
+		{
+			name:            "internal error logs ERROR with cause and redacts client response",
+			err:             apperror.Wrap(apperror.KindInternal, "Failed to query database", errors.New("driver: bad connection")),
+			wantLevel:       "ERROR",
+			wantCode:        "internal_error",
+			wantClientText:  "internal_error: Internal server error.",
+			wantLogContains: "driver: bad connection",
+			clientForbids:   []string{"Failed to query database", "driver: bad connection"},
+		},
+		{
+			name:            "unclassified error logs ERROR with cause and redacts client response",
+			err:             errors.New("dial tcp 10.0.0.8:5432: connection refused"),
+			wantLevel:       "ERROR",
+			wantCode:        "internal_error",
+			wantClientText:  "internal_error: Internal server error.",
+			wantLogContains: "connection refused",
+			clientForbids:   []string{"10.0.0.8", "connection refused"},
+		},
+	}
+
+	const secretArgValue = "sensitive-application-arg-do-not-log"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var logBuf bytes.Buffer
+			deps := withReadyScope(Dependencies{
+				Logger:      slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				Application: configurableErrorApplicationService{err: tc.err},
+			})
+			server, err := NewServer(deps, SessionOptions{})
+			if err != nil {
+				t.Fatalf("NewServer() error = %v", err)
+			}
+
+			result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{
+				Name:      "orbit_get_application",
+				Arguments: map[string]any{"application_id": secretArgValue},
+			})
+			if err != nil {
+				t.Fatalf("CallTool() error = %v", err)
+			}
+			if !result.IsError || len(result.Content) != 1 {
+				t.Fatalf("CallTool() result = %#v, want 1 error content item", result)
+			}
+			text, ok := result.Content[0].(*mcp.TextContent)
+			if !ok || text.Text != tc.wantClientText {
+				t.Fatalf("client error text = %#v, want %q", result.Content[0], tc.wantClientText)
+			}
+			for _, forbidden := range tc.clientForbids {
+				if strings.Contains(text.Text, forbidden) {
+					t.Fatalf("client error text %q leaked %q", text.Text, forbidden)
+				}
+			}
+
+			rawLog := strings.TrimSpace(logBuf.String())
+			if strings.Contains(rawLog, secretArgValue) {
+				t.Fatalf("tool error log leaked tool arguments: %s", rawLog)
+			}
+			var entry map[string]any
+			if err := json.Unmarshal([]byte(rawLog), &entry); err != nil {
+				t.Fatalf("unmarshal log %q: %v", rawLog, err)
+			}
+			if entry["level"] != tc.wantLevel || entry["msg"] != "MCP tool call failed" || entry["tool"] != "orbit_get_application" || entry["code"] != tc.wantCode {
+				t.Fatalf("unexpected log entry: %#v", entry)
+			}
+			if errText, _ := entry["error"].(string); !strings.Contains(errText, tc.wantLogContains) {
+				t.Fatalf("logged error = %q, want substring %q", errText, tc.wantLogContains)
+			}
+		})
+	}
+}
+
+func TestAuthorizeToolCallsLoggingLevelsAndCodeParity(t *testing.T) {
+	cases := []struct {
+		name            string
+		authErr         error
+		wantLevel       string
+		wantCode        string
+		wantClientText  string
+		wantLogContains string
+	}{
+		{
+			name:            "unauthorized logs WARN with unauthorized code",
+			authErr:         apperror.New(apperror.KindUnauthorized, "Invalid MCP access token"),
+			wantLevel:       "WARN",
+			wantCode:        "unauthorized",
+			wantClientText:  "unauthorized: MCP authentication is required before tools can be used",
+			wantLogContains: "Invalid MCP access token",
+		},
+		{
+			name:            "unavailable logs ERROR with service_unavailable code and cause",
+			authErr:         apperror.Wrap(apperror.KindUnavailable, "Database is unavailable while authenticating MCP access token", errors.New("begin transaction: EOF")),
+			wantLevel:       "ERROR",
+			wantCode:        "service_unavailable",
+			wantClientText:  "service_unavailable: Database is unavailable while authenticating MCP access token",
+			wantLogContains: "begin transaction: EOF",
+		},
+		{
+			name:            "unexpected error logs ERROR with internal_error code and cause",
+			authErr:         errors.New("credential store unavailable"),
+			wantLevel:       "ERROR",
+			wantCode:        "internal_error",
+			wantClientText:  "internal_error: MCP authentication is unavailable",
+			wantLogContains: "credential store unavailable",
+		},
+	}
+
+	const secretArgValue = "sensitive-auth-call-arg"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var logBuf bytes.Buffer
+			server, err := NewServer(Dependencies{
+				Logger: slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				ActorAuthenticator: func(context.Context) (string, error) {
+					return "", tc.authErr
+				},
+				Project: &actorProjectService{},
+			}, SessionOptions{})
+			if err != nil {
+				t.Fatalf("NewServer() error = %v", err)
+			}
+
+			result, err := connectInMemory(t, server).CallTool(context.Background(), &mcp.CallToolParams{
+				Name:      "orbit_get_application",
+				Arguments: map[string]any{"application_id": secretArgValue},
+			})
+			if err != nil {
+				t.Fatalf("CallTool() error = %v", err)
+			}
+			if !result.IsError || len(result.Content) != 1 {
+				t.Fatalf("CallTool() result = %#v, want 1 error content item", result)
+			}
+			text, ok := result.Content[0].(*mcp.TextContent)
+			if !ok || text.Text != tc.wantClientText {
+				t.Fatalf("client error text = %#v, want %q", result.Content[0], tc.wantClientText)
+			}
+			if !strings.HasPrefix(text.Text, tc.wantCode+": ") {
+				t.Fatalf("client error %q does not match logged code %q", text.Text, tc.wantCode)
+			}
+
+			rawLog := strings.TrimSpace(logBuf.String())
+			if strings.Contains(rawLog, secretArgValue) {
+				t.Fatalf("auth error log leaked tool arguments: %s", rawLog)
+			}
+			var entry map[string]any
+			if err := json.Unmarshal([]byte(rawLog), &entry); err != nil {
+				t.Fatalf("unmarshal log %q: %v", rawLog, err)
+			}
+			if entry["level"] != tc.wantLevel || entry["msg"] != "MCP tool authentication failed" || entry["tool"] != "orbit_get_application" || entry["code"] != tc.wantCode {
+				t.Fatalf("unexpected auth log entry: %#v", entry)
+			}
+			if errText, _ := entry["error"].(string); !strings.Contains(errText, tc.wantLogContains) {
+				t.Fatalf("logged auth error = %q, want substring %q", errText, tc.wantLogContains)
+			}
+		})
+	}
 }
 
 func (s *mountApplicationService) UpdateVersionComponentMounts(_ context.Context, _, _ string, versionId, componentId string, input applicationdto.VersionComponentMountsUpdateInput) (model.VersionComponent, error) {

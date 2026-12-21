@@ -41,11 +41,12 @@ func (options SessionOptions) validate() error {
 
 type toolRegistry struct {
 	server   *mcp.Server
+	logger   *slog.Logger
 	readOnly bool
 }
 
 func (c *core) registerTools(server *mcp.Server, options SessionOptions) {
-	reg := toolRegistry{server: server, readOnly: options.ReadOnly}
+	reg := toolRegistry{server: server, logger: c.logger, readOnly: options.ReadOnly}
 	enabled := func(set Toolset) bool { return options.Toolsets == nil || slices.Contains(options.Toolsets, set) }
 	if enabled(ToolsetCore) {
 		c.registerCoreTools(reg)
@@ -81,20 +82,20 @@ func (c *core) registerTools(server *mcp.Server, options SessionOptions) {
 type toolHandler[Input any] func(context.Context, Input) (map[string]any, error)
 
 func addReadTool[Input any](reg toolRegistry, name, description string, handle toolHandler[Input]) {
-	registerTool(reg.server, name, description, handle)
+	registerTool(reg.server, reg.logger, name, description, handle)
 }
 
 func addWriteTool[Input any](reg toolRegistry, name, description string, handle toolHandler[Input]) {
 	if !reg.readOnly {
-		registerTool(reg.server, name, description, handle)
+		registerTool(reg.server, reg.logger, name, description, handle)
 	}
 }
 
-func registerTool[Input any](server *mcp.Server, name, description string, handle toolHandler[Input]) {
+func registerTool[Input any](server *mcp.Server, logger *slog.Logger, name, description string, handle toolHandler[Input]) {
 	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, input Input) (result *mcp.CallToolResult, output map[string]any, err error) {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				slog.Default().Error("MCP tool handler panicked", "tool", name, "panic", recovered, "stack", string(debug.Stack()))
+				logger.ErrorContext(ctx, "MCP tool handler panicked", "tool", name, "panic", recovered, "stack", string(debug.Stack()))
 				result = nil
 				output = nil
 				err = toolError(apperror.New(apperror.KindInternal, "Internal server error."))
@@ -102,7 +103,13 @@ func registerTool[Input any](server *mcp.Server, name, description string, handl
 		}()
 		output, err = handle(ctx, input)
 		if err != nil {
-			return nil, nil, toolError(err)
+			classification := apperror.Classify(err)
+			level := slog.LevelWarn
+			if apperror.IsServerError(err) {
+				level = slog.LevelError
+			}
+			logger.Log(ctx, level, "MCP tool call failed", "tool", name, "code", classification.Code, "error", err)
+			return nil, nil, fmt.Errorf("%s: %s", classification.Code, classification.Message)
 		}
 		return nil, output, nil
 	})

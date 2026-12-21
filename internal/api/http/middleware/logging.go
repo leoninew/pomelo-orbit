@@ -105,7 +105,7 @@ func LogRequest(logger *slog.Logger, cfg LogRequestConfig) gin.HandlerFunc {
 			failureAttrs := append([]any{}, requestAttrs...)
 			failureAttrs = append(failureAttrs, "status", status, "code", apperror.Classify(lastError.Err).Code, "error", lastError.Err)
 			level := slog.LevelWarn
-			if status >= http.StatusInternalServerError || isServerError(lastError.Err) {
+			if status >= http.StatusInternalServerError || apperror.IsServerError(lastError.Err) {
 				level = slog.LevelError
 			}
 			logger.Log(c.Request.Context(), level, "request failed", failureAttrs...)
@@ -270,14 +270,6 @@ func (r *prefixReadCloser) Read(data []byte) (int, error) {
 
 func (r *prefixReadCloser) Close() error {
 	return r.closer.Close()
-}
-
-func isServerError(err error) bool {
-	appErr, ok := apperror.As(err)
-	if !ok {
-		return true
-	}
-	return appErr.Kind == apperror.KindInternal || appErr.Kind == apperror.KindUnavailable
 }
 
 type bodyLogWriter struct {

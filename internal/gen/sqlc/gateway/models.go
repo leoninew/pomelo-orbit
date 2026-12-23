@@ -25,7 +25,6 @@ type GatewayConfig struct {
 	TlsMode                 string    `db:"tls_mode"`
 	AcmeProfile             string    `db:"acme_profile"`
 	AcmeEmail               string    `db:"acme_email"`
-	DnsApiToken             string    `db:"dns_api_token"`
 	CreatedAt               time.Time `db:"created_at"`
 	UpdatedAt               time.Time `db:"updated_at"`
 }

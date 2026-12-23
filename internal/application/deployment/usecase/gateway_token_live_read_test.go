@@ -15,7 +15,7 @@ import (
 
 func TestExecuteUpLiveReadsGatewayDNSApiTokenAndMatchesPlanHash(t *testing.T) {
 	const liveToken = "cf-live-secret-token"
-	plan := testGatewayEnrichmentPlan("dns", "ops@example.test", liveToken)
+	plan := testGatewayEnrichmentPlan("dns", "ops@example.test")
 	versionId := plan.Version.Id
 	serviceId := "svc-gw-1"
 	workingDir := "/srv/orbit/deployments/traefik-default"
@@ -49,7 +49,7 @@ func TestExecuteUpLiveReadsGatewayDNSApiTokenAndMatchesPlanHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectedPlan.Gateway = cloneGatewayConfig(plan.Gateway)
-	if err := enrichGatewayPlan(&expectedPlan); err != nil {
+	if err := enrichGatewayPlan(&expectedPlan, liveToken); err != nil {
 		t.Fatal(err)
 	}
 	planHash, err := model.EffectiveServicePlanHash(expectedPlan)
@@ -57,7 +57,7 @@ func TestExecuteUpLiveReadsGatewayDNSApiTokenAndMatchesPlanHash(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Serialize options_json — model.GatewayConfig.DNSApiToken must be omitted via json:"-".
+	// options_json carries only non-secret Gateway metadata and must never leak project DNS token.
 	optsBytes, err := json.Marshal(deploymentdto.DeployOptionsJSON{
 		PullPolicy:    "missing",
 		GatewayConfig: plan.Gateway,
@@ -79,7 +79,7 @@ func TestExecuteUpLiveReadsGatewayDNSApiTokenAndMatchesPlanHash(t *testing.T) {
 		ver:        plan.Version,
 		components: components,
 		overlays:   overlays,
-		gatewayCfg: *plan.Gateway,
+		dnsToken:   liveToken,
 	}
 	envId := target.Environment.Id
 	targetType := target.Access.TargetType
@@ -111,19 +111,19 @@ func TestExecuteUpLiveReadsGatewayDNSApiTokenAndMatchesPlanHash(t *testing.T) {
 	if !strings.Contains(err.Error(), "deployment runtime is not configured") {
 		t.Fatalf("executeUp failed before reaching runtime (hash or live read failed): %v", err)
 	}
-	if store.gatewayCalls != 1 {
-		t.Fatalf("GatewayConfig calls = %d, want 1", store.gatewayCalls)
+	if store.dnsCalls != 1 {
+		t.Fatalf("DNSConfigByProject calls = %d, want 1", store.dnsCalls)
 	}
 }
 
 type liveTokenExecutionStore struct {
 	deploymentport.ExecutionStore
-	svc          model.Service
-	ver          model.Version
-	components   []model.VersionComponent
-	overlays     []model.ServiceComponent
-	gatewayCfg   model.GatewayConfig
-	gatewayCalls int
+	svc        model.Service
+	ver        model.Version
+	components []model.VersionComponent
+	overlays   []model.ServiceComponent
+	dnsToken   string
+	dnsCalls   int
 }
 
 func (s *liveTokenExecutionStore) Service(context.Context, string, string) (model.Service, error) {
@@ -146,10 +146,10 @@ func (s *liveTokenExecutionStore) ServiceEnvByService(context.Context, string, s
 	return nil, nil
 }
 
-func (s *liveTokenExecutionStore) GatewayConfig(_ context.Context, applicationId string) (model.GatewayConfig, error) {
-	s.gatewayCalls++
-	if applicationId != s.gatewayCfg.ApplicationId {
-		return model.GatewayConfig{}, errors.New("unexpected gateway application id")
+func (s *liveTokenExecutionStore) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	s.dnsCalls++
+	if projectId != "proj-1" {
+		return model.ProjectDNSConfig{}, errors.New("unexpected project id")
 	}
-	return s.gatewayCfg, nil
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: s.dnsToken}, nil
 }

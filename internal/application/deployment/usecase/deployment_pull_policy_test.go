@@ -24,7 +24,7 @@ func TestDeploymentPullPolicyIsSavedAndExecuted(t *testing.T) {
 				service := Service{project: store, application: store, service: store, deployment: store, commands: description, dispatcher: directoryDispatcher{}, targetResolver: executor.targetResolver, transactionRunner: testDeploymentTransaction{}}
 				config := &model.GatewayConfig{ApplicationId: "gateway-1", NetworkName: "traefik"}
 				if gateway {
-					config = testGatewayEnrichmentPlan("", "", "").Gateway
+					config = testGatewayEnrichmentPlan("", "").Gateway
 					config.ApplicationId = store.application.Id
 				}
 				service.gatewayCoordinator = &gatewayDeploymentCoordinatorFake{gateway: config}

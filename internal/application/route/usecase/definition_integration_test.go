@@ -14,6 +14,7 @@ import (
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
+	dnsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dns"
 	gatewayrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/gateway"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
 	routerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/route"
@@ -41,12 +42,12 @@ func TestCreateRouteFromDefinitionPreservesConfigurationAndState(t *testing.T) {
 		applicationrepo.NewRepository(database),
 		servicerepo.NewRepository(database),
 		routerepo.NewRepository(database, testRouteSecretKey),
-		gatewayrepo.NewRepository(database, testRouteSecretKey),
+		gatewayrepo.NewRepository(database),
 		nil,
 		nil,
 		nil,
 		testRouteSyncTimeouts(),
-	)
+	).WithDNSConfigReader(dnsrepo.NewRepository(database, testRouteSecretKey))
 	certPEM, certKey := "-----BEGIN CERTIFICATE-----\nsource\n-----END CERTIFICATE-----", "-----BEGIN PRIVATE KEY-----\nsource\n-----END PRIVATE KEY-----"
 	created, err := service.CreateRouteFromDefinition(ctx, "user-1", "project-1", routedto.RouteDefinitionInput{Route: model.Route{
 		Id: "source-route", Name: "api", Protocol: routeProtocolHTTP, Domain: "api.example.test", PathPrefix: "/v1",

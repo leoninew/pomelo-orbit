@@ -1,8 +1,6 @@
 package gatewayhandler
 
 import (
-	"strings"
-
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	gatewayv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/gateway"
@@ -20,7 +18,6 @@ func gatewayUpdateInput(req *gatewayv1.GatewayUpdateReq) gatewaydto.GatewayUpdat
 		TLSMode:                 req.TlsMode,
 		AcmeProfile:             req.AcmeProfile,
 		AcmeEmail:               req.AcmeEmail,
-		DNSApiToken:             req.DnsApiToken,
 	}
 }
 
@@ -91,7 +88,7 @@ func gatewayResponse(view gatewaydto.GatewayView) gatewayv1.GatewayResp {
 		RestReadyTimeoutSeconds: int32(cfg.RestReadyTimeoutSeconds),
 		AcmeEmail:               cfg.AcmeEmail,
 		AcmeProfile:             cfg.AcmeProfile,
-		HasDnsApiToken:          strings.TrimSpace(cfg.DNSApiToken) != "",
+		HasDnsApiToken:          view.HasDNSApiToken,
 		VersionBindings:         bindings,
 	}
 }

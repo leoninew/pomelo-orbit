@@ -153,7 +153,23 @@ func (s *stubServiceDomain) RemoveService(context.Context, string, string, strin
 	return nil
 }
 
+type stubDNSConfigReader struct {
+	token string
+}
+
+func (s *stubDNSConfigReader) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	if s == nil || strings.TrimSpace(s.token) == "" {
+		return model.ProjectDNSConfig{}, repository.ErrNotFound
+	}
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: s.token}, nil
+}
+
 func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore, *spyEnvironmentStore, *spyServiceStore, *stubApplicationDefinitions, *stubServiceDomain) {
+	service, appStore, cfgStore, envStore, svcStore, appDefs, svcDomain, _ := newGatewayUsecaseFixtureWithDNS("")
+	return service, appStore, cfgStore, envStore, svcStore, appDefs, svcDomain
+}
+
+func newGatewayUsecaseFixtureWithDNS(token string) (Service, *spyApplicationStore, *spyConfigStore, *spyEnvironmentStore, *spyServiceStore, *stubApplicationDefinitions, *stubServiceDomain, *stubDNSConfigReader) {
 	projectId := "project-1"
 	appId := "gateway-app-1"
 	app := model.Application{Id: appId, ProjectId: &projectId, Code: "traefik", Name: "Traefik", Kind: status.ApplicationKindGateway}
@@ -174,6 +190,7 @@ func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore,
 	svcStore := &spyServiceStore{services: []model.Service{svc}}
 	appDefs := &stubApplicationDefinitions{def: applicationdto.ApplicationDefinition{Application: app}}
 	svcDomain := &stubServiceDomain{def: servicedto.ServiceDefinition{Service: svc}}
+	dnsReader := &stubDNSConfigReader{token: token}
 
 	service := New(
 		createProjectFacts{},
@@ -184,9 +201,9 @@ func newGatewayUsecaseFixture() (Service, *spyApplicationStore, *spyConfigStore,
 		stubDeploymentReader{},
 		svcDomain,
 		&recordingTransaction{},
-	).WithApplicationDefinitions(appDefs)
+	).WithApplicationDefinitions(appDefs).WithDNSConfigReader(dnsReader)
 
-	return service, appStore, cfgStore, envStore, svcStore, appDefs, svcDomain
+	return service, appStore, cfgStore, envStore, svcStore, appDefs, svcDomain, dnsReader
 }
 
 func TestUpdateGatewayValidatesAllFieldsBeforeWriting(t *testing.T) {
@@ -375,5 +392,32 @@ func TestValidateGatewayVersionBindingsBoundaries(t *testing.T) {
 				t.Fatalf("validateGatewayVersionBindings() error = %v, want validation containing %q", err, tc.wantError)
 			}
 		})
+	}
+}
+
+func TestGatewayDNS01UsesProjectTokenAndProfileSwitchPreservesIt(t *testing.T) {
+	ctx := context.Background()
+	dnsProfile, httpProfile, email := "dns", "http", "ops@example.test"
+
+	service, _, cfgStore, _, _, _, _, dnsReader := newGatewayUsecaseFixtureWithDNS("")
+	if _, err := service.UpdateGateway(ctx, "user-1", "project-1", "gateway-app-1", gatewaydto.GatewayUpdateInput{
+		AcmeProfile: &dnsProfile, AcmeEmail: &email,
+	}); !apperror.IsKind(err, apperror.KindValidation) || cfgStore.upsertCalls != 0 {
+		t.Fatalf("expected DNS-01 without project token to fail before write, err=%v upserts=%d", err, cfgStore.upsertCalls)
+	}
+
+	dnsReader.token = "cf-project-token"
+	enabled, err := service.UpdateGateway(ctx, "user-1", "project-1", "gateway-app-1", gatewaydto.GatewayUpdateInput{
+		AcmeProfile: &dnsProfile, AcmeEmail: &email,
+	})
+	if err != nil || !enabled.HasDNSApiToken || enabled.Config.AcmeProfile != "dns" {
+		t.Fatalf("enabled DNS-01 view = %+v err=%v", enabled, err)
+	}
+
+	switched, err := service.UpdateGateway(ctx, "user-1", "project-1", "gateway-app-1", gatewaydto.GatewayUpdateInput{
+		AcmeProfile: &httpProfile,
+	})
+	if err != nil || !switched.HasDNSApiToken || switched.Config.AcmeProfile != "http" || dnsReader.token != "cf-project-token" {
+		t.Fatalf("switched HTTP view = %+v token=%q err=%v", switched, dnsReader.token, err)
 	}
 }

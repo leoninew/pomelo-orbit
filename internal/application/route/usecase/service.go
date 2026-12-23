@@ -29,6 +29,7 @@ type Service struct {
 	service              repository.ServiceStore
 	route                repository.RouteStore
 	gateway              repository.GatewayStore
+	dnsConfig            routeport.DNSConfigReader
 	routePublisher       routeport.RouteConfigPublisher
 	certificateGenerator routeport.RouteCertificateGenerator
 	traefikRouterClient  routeport.TraefikRouterClient
@@ -51,6 +52,26 @@ func New(
 		routePublisher: routePublisher, certificateGenerator: certificateGenerator,
 		traefikRouterClient: traefikRouterClient, syncTimeouts: syncTimeouts,
 	}
+}
+
+// WithDNSConfigReader wires project-scoped DNS credentials for DNS-01 capability checks.
+func (s Service) WithDNSConfigReader(reader routeport.DNSConfigReader) Service {
+	s.dnsConfig = reader
+	return s
+}
+
+func (s Service) hasProjectDNSToken(ctx context.Context, projectId string) (bool, error) {
+	if s.dnsConfig == nil {
+		return false, apperror.New(apperror.KindInternal, "route DNS config reader is not configured")
+	}
+	cfg, err := s.dnsConfig.DNSConfigByProject(ctx, projectId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return false, nil
+		}
+		return false, apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
+	}
+	return strings.TrimSpace(cfg.ApiToken) != "", nil
 }
 
 func (s Service) ensureProjectMembership(ctx context.Context, projectId string, userId string) error {
@@ -84,7 +105,7 @@ func (s Service) optionalGatewayConfig(ctx context.Context, projectId string) (*
 	return &cfg, nil
 }
 
-func applyGatewayACMECapabilities(gateway *model.GatewayConfig, http01 *bool, dns01 *bool, hint *string) {
+func applyGatewayACMECapabilities(gateway *model.GatewayConfig, hasDNSToken bool, http01 *bool, dns01 *bool, hint *string) {
 	if gateway == nil {
 		*http01 = false
 		*dns01 = false
@@ -92,24 +113,24 @@ func applyGatewayACMECapabilities(gateway *model.GatewayConfig, http01 *bool, dn
 		return
 	}
 	*http01 = gatewaySupportsHTTP01(gateway.AcmeProfile)
-	*dns01 = gatewaySupportsDNS01(gateway.AcmeProfile) && strings.TrimSpace(gateway.DNSApiToken) != ""
+	*dns01 = gatewaySupportsDNS01(gateway.AcmeProfile) && hasDNSToken
 	*hint = ""
 	switch {
 	case !*http01 && !gatewaySupportsDNS01(gateway.AcmeProfile):
 		*hint = "Select an ACME profile in Gateway settings"
 	case gatewaySupportsDNS01(gateway.AcmeProfile) && !*dns01:
-		*hint = "Gateway DNS API token is required for DNS-01"
+		*hint = "Configure a Cloudflare DNS API token in Domain Management for DNS-01"
 	}
 }
 
-func enrichRouteView(view model.RouteView, gateway *model.GatewayConfig, now time.Time) model.RouteView {
+func enrichRouteView(view model.RouteView, gateway *model.GatewayConfig, hasDNSToken bool, now time.Time) model.RouteView {
 	if view.ProjectId == nil {
 		view.ACMEChallengeHint = "Route project is required"
 	} else {
 		if gateway != nil {
 			view.GatewayApplicationId = gateway.ApplicationId
 		}
-		applyGatewayACMECapabilities(gateway, &view.HTTP01Available, &view.DNS01Available, &view.ACMEChallengeHint)
+		applyGatewayACMECapabilities(gateway, hasDNSToken, &view.HTTP01Available, &view.DNS01Available, &view.ACMEChallengeHint)
 	}
 	view.SyncStatus = model.RouteSyncStatus(view.Route)
 	view.CertSummary = model.ParseCertificateSummary(view.CertPEM, view.Domain, now)
@@ -124,7 +145,15 @@ func (s Service) enrichRouteView(ctx context.Context, projectId string, view mod
 			return model.RouteView{}, err
 		}
 	}
-	return enrichRouteView(view, gateway, time.Now().UTC()), nil
+	hasDNSToken := false
+	if gateway != nil && gatewaySupportsDNS01(gateway.AcmeProfile) {
+		var err error
+		hasDNSToken, err = s.hasProjectDNSToken(ctx, projectId)
+		if err != nil {
+			return model.RouteView{}, err
+		}
+	}
+	return enrichRouteView(view, gateway, hasDNSToken, time.Now().UTC()), nil
 }
 
 const (
@@ -193,9 +222,16 @@ func (s Service) ListRoutes(ctx context.Context, userId string, projectId string
 	if err != nil {
 		return repository.Page[model.RouteView]{}, err
 	}
+	hasDNSToken := false
+	if gateway != nil && gatewaySupportsDNS01(gateway.AcmeProfile) {
+		hasDNSToken, err = s.hasProjectDNSToken(ctx, projectId)
+		if err != nil {
+			return repository.Page[model.RouteView]{}, err
+		}
+	}
 	now := time.Now().UTC()
 	for index := range items.Items {
-		items.Items[index] = enrichRouteView(items.Items[index], gateway, now)
+		items.Items[index] = enrichRouteView(items.Items[index], gateway, hasDNSToken, now)
 	}
 	return items, nil
 }
@@ -638,8 +674,12 @@ func (s Service) validateGatewayACMECapability(ctx context.Context, route model.
 		if !gatewaySupportsDNS01(gatewayConfig.AcmeProfile) {
 			return nil, apperror.New(apperror.KindValidation, "DNS-01 requires the Gateway dns or http-dns ACME profile")
 		}
-		if strings.TrimSpace(gatewayConfig.DNSApiToken) == "" {
-			return nil, apperror.New(apperror.KindValidation, "Gateway DNS API token is required for DNS-01")
+		hasDNSToken, err := s.hasProjectDNSToken(ctx, *route.ProjectId)
+		if err != nil {
+			return nil, err
+		}
+		if !hasDNSToken {
+			return nil, apperror.New(apperror.KindValidation, "Configure a Cloudflare DNS API token in Domain Management for DNS-01")
 		}
 	}
 	return gatewayConfig, nil
@@ -708,7 +748,14 @@ func (s Service) TraefikRouteConfig(ctx context.Context, userId string, projectI
 		InternalDomain:  gw.InternalDomain,
 		ExternalDomain:  gw.ExternalDomain,
 	}
-	applyGatewayACMECapabilities(gw, &configView.HTTP01Available, &configView.DNS01Available, &configView.ACMEChallengeHint)
+	hasDNSToken := false
+	if gatewaySupportsDNS01(gw.AcmeProfile) {
+		hasDNSToken, err = s.hasProjectDNSToken(ctx, projectId)
+		if err != nil {
+			return routedto.TraefikConfigView{}, err
+		}
+	}
+	applyGatewayACMECapabilities(gw, hasDNSToken, &configView.HTTP01Available, &configView.DNS01Available, &configView.ACMEChallengeHint)
 	route, err := s.route.RouteByProjectAndDomain(ctx, projectId, dashboardDomain)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {

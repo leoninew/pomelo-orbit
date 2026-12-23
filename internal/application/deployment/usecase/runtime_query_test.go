@@ -94,10 +94,13 @@ func TestComposePreviewsDoNotRequireConfiguredProjectEnvironment(t *testing.T) {
 }
 
 func TestGatewayComposePreviewPreparesManagedSettings(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("dns", "ops@example.test", "preview-token")
+	plan := testGatewayEnrichmentPlan("dns", "ops@example.test")
 	plan.Components[0].Image = "traefik:3.6"
 	plan.Components[0].Mounts = plan.Components[0].Mounts[:1]
-	service := Service{gatewayCoordinator: &gatewayDeploymentCoordinatorFake{gateway: plan.Gateway}}
+	service := Service{
+		gatewayCoordinator: &gatewayDeploymentCoordinatorFake{gateway: plan.Gateway},
+		dnsConfig:          staticDNSConfigReader{token: "preview-token"},
+	}
 	plan.Gateway = nil
 	compose, err := service.renderComposePreview(context.Background(), "project-1", plan.Application, plan)
 	if err != nil {
@@ -108,6 +111,14 @@ func TestGatewayComposePreviewPreparesManagedSettings(t *testing.T) {
 			t.Fatalf("preview missing %q:\n%s", want, compose)
 		}
 	}
+}
+
+type staticDNSConfigReader struct {
+	token string
+}
+
+func (r staticDNSConfigReader) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: r.token}, nil
 }
 
 func newRuntimeQueryService() (Service, *runtimeQueryStore) {
@@ -138,6 +149,10 @@ func (s *runtimeQueryStore) ServiceEnvByService(_ context.Context, _, _ string) 
 
 func (s *runtimeQueryStore) GatewayConfig(context.Context, string) (model.GatewayConfig, error) {
 	return model.GatewayConfig{}, repository.ErrNotFound
+}
+
+func (s *runtimeQueryStore) DNSConfigByProject(context.Context, string) (model.ProjectDNSConfig, error) {
+	return model.ProjectDNSConfig{}, repository.ErrNotFound
 }
 
 func (s *runtimeQueryStore) Project(context.Context, string) (model.Project, error) {

@@ -48,7 +48,7 @@ func (q *Queries) GatewayBindingByProjectId(ctx context.Context, projectID strin
 const gatewayConfigByApplication = `-- name: GatewayConfigByApplication :one
 SELECT application_id, rest_api_url, rest_api_host_url, rest_ready_timeout_seconds,
        internal_domain, external_domain, default_entrypoint, tls_mode, acme_profile, acme_email,
-       dns_api_token, created_at, updated_at
+       created_at, updated_at
 FROM gateway_config
 WHERE application_id = ?
 `
@@ -67,7 +67,6 @@ func (q *Queries) GatewayConfigByApplication(ctx context.Context, applicationID 
 		&i.TlsMode,
 		&i.AcmeProfile,
 		&i.AcmeEmail,
-		&i.DnsApiToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -137,9 +136,9 @@ const insertGatewayConfig = `-- name: InsertGatewayConfig :exec
 INSERT INTO gateway_config (
   application_id, rest_api_url, rest_api_host_url, rest_ready_timeout_seconds,
   internal_domain, external_domain, default_entrypoint, tls_mode, acme_profile, acme_email,
-  dns_api_token, created_at, updated_at
+  created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertGatewayConfigParams struct {
@@ -153,7 +152,6 @@ type InsertGatewayConfigParams struct {
 	TlsMode                 string    `db:"tls_mode"`
 	AcmeProfile             string    `db:"acme_profile"`
 	AcmeEmail               string    `db:"acme_email"`
-	DnsApiToken             string    `db:"dns_api_token"`
 	CreatedAt               time.Time `db:"created_at"`
 	UpdatedAt               time.Time `db:"updated_at"`
 }
@@ -170,7 +168,6 @@ func (q *Queries) InsertGatewayConfig(ctx context.Context, arg InsertGatewayConf
 		arg.TlsMode,
 		arg.AcmeProfile,
 		arg.AcmeEmail,
-		arg.DnsApiToken,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -197,7 +194,7 @@ const updateGatewayConfig = `-- name: UpdateGatewayConfig :execrows
 UPDATE gateway_config
 SET rest_api_url = ?, rest_api_host_url = ?, rest_ready_timeout_seconds = ?,
     internal_domain = ?, external_domain = ?, default_entrypoint = ?, tls_mode = ?, acme_profile = ?, acme_email = ?,
-    dns_api_token = ?, updated_at = ?
+    updated_at = ?
 WHERE application_id = ?
 `
 
@@ -211,7 +208,6 @@ type UpdateGatewayConfigParams struct {
 	TlsMode                 string    `db:"tls_mode"`
 	AcmeProfile             string    `db:"acme_profile"`
 	AcmeEmail               string    `db:"acme_email"`
-	DnsApiToken             string    `db:"dns_api_token"`
 	UpdatedAt               time.Time `db:"updated_at"`
 	ApplicationId           string    `db:"application_id"`
 }
@@ -227,7 +223,6 @@ func (q *Queries) UpdateGatewayConfig(ctx context.Context, arg UpdateGatewayConf
 		arg.TlsMode,
 		arg.AcmeProfile,
 		arg.AcmeEmail,
-		arg.DnsApiToken,
 		arg.UpdatedAt,
 		arg.ApplicationId,
 	)

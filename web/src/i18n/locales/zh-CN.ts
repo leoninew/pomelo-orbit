@@ -20,17 +20,32 @@ export default {
     zone: '域名 Zone',
     selectZone: '选择域名 Zone',
     selectProject: '请先选择项目',
-    tokenMissing:
-      '当前环境尚未配置 Cloudflare DNS API Token，请在网关证书设置中配置 DNS-01 Token。',
+    tokenMissing: '当前项目尚未配置 Cloudflare DNS API Token，请先在域名管理中配置。',
     permissionDenied:
       'Cloudflare Token 无效或权限不足，需要目标 Zone 的 Zone Read 和 DNS Edit 权限。',
-    configureToken: '前往网关配置 Token',
+    configureToken: '前往域名管理配置 API Token',
+    configureTokenNow: '配置 API Token',
+    apiTokenButton: 'API Token',
+    tokenDialogTitle: 'Cloudflare DNS API Token',
+    apiTokenLabel: 'API Token',
+    apiTokenPlaceholder: '输入 Cloudflare DNS API Token',
+    apiTokenClearPlaceholder: '留空保存可清空当前 Token',
+    apiTokenHint: '需具备目标 Zone 的 Zone Read 与 DNS Edit 权限。',
+    tokenRequired: '请输入 Cloudflare DNS API Token',
+    tokenInvalid: 'Token 格式无效（不能包含换行且不超过 4096 字符）',
+    tokenSaved: 'Cloudflare DNS API Token 已保存',
+    tokenReplacedGatewayNotice:
+      'Token 已更新；当前网关正在使用 DNS-01，请前往网关页重新部署以生效。',
+    tokenCleared: 'Cloudflare DNS API Token 已清空',
+    tokenInUseByGateway:
+      '当前网关 ACME 配置正在使用 DNS-01，请先切换网关域名证书策略后再清空 Token。',
+    tokenSaveFailed: '保存 Cloudflare DNS API Token 失败',
     noEnabledZones: '当前项目尚未启用任何可用域名，请先在域名管理中启用。',
     zoneNotEnabled: '该域名未在当前项目中启用，请先前往域名管理启用后再操作。',
     goToDomainManagement: '前往域名管理启用可用域名',
     domainsTitle: '域名管理',
     domainsToolbar: '域名管理工具栏',
-    searchDomainsPlaceholder: '搜索域名或 Zone ID',
+    searchDomainsPlaceholder: '搜索域名',
     manageInCloudflare: '前往 Cloudflare 管理域名',
     openInCloudflare: '前往 Cloudflare',
     noCloudflareDomains: '当前 Token 下没有可访问的 Cloudflare 域名。',
@@ -43,7 +58,6 @@ export default {
     disableDomain: '禁用',
     removeStaleDomain: '移除',
     domainNameColumn: '域名',
-    zoneIdColumn: 'Zone ID',
     domainStatusColumn: '状态',
     domainStatusActive: '已生效',
     domainStatusPending: '待生效',
@@ -895,7 +909,7 @@ export default {
       basicInfo: '基本信息',
       traefikApi: 'Traefik API',
       ingressDefaults: '组件入口默认策略',
-      routeCertificates: '自定义 Route 证书',
+      routeCertificates: '域名证书策略',
     },
     fields: {
       name: '名称',
@@ -912,9 +926,10 @@ export default {
       acmeEmail: 'ACME 邮箱',
       dnsApiToken: 'Cloudflare DNS API Token',
     },
-    dnsApiTokenStatus: {
-      configured: '已配置',
-      notConfigured: '未配置',
+    configureDnsTokenInDomains: '前往域名管理配置',
+    hints: {
+      dnsApiTokenSavedToProject:
+        '初始化时填写或使用默认的 Token 将直接保存为当前项目的 Cloudflare DNS 凭据，后续可在「域名管理」中更换或清空。',
     },
     acmeProfiles: {
       none: '未启用 ACME',
@@ -952,6 +967,8 @@ export default {
       acmeProfileInvalid: '请选择有效的 ACME 配置',
       acmeEmailInvalid: '启用证书验证时请输入有效的 ACME 邮箱',
       dnsApiTokenRequired: 'DNS-01 配置需要 Cloudflare DNS API Token',
+      dnsApiTokenRequiredInDomainManagement:
+        '启用 DNS-01 前，请先在「域名管理」中配置项目 Cloudflare DNS API Token',
       requiredFields: '请填写名称、Traefik API URL、基础域名与镜像',
     },
     toast: {

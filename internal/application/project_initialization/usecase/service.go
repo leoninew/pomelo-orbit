@@ -18,12 +18,21 @@ type Service struct {
 	projects     initport.ProjectService
 	environments initport.EnvironmentService
 	gateways     initport.GatewayService
+	dnsConfigs   initport.DNSConfigStore
+	transactions initport.TransactionRunner
 	defaults     config.ProjectInitializationConfig
 	localDisplay environmentdto.LocalDisplaySnapshot
 }
 
 func New(projects initport.ProjectService, environments initport.EnvironmentService, gateways initport.GatewayService, defaults config.ProjectInitializationConfig, localDisplay environmentdto.LocalDisplaySnapshot) Service {
 	return Service{projects: projects, environments: environments, gateways: gateways, defaults: defaults, localDisplay: localDisplay}
+}
+
+// WithDNSConfig wires project-scoped DNS token writes performed atomically during Gateway initialization.
+func (s Service) WithDNSConfig(dnsConfigs initport.DNSConfigStore, transactions initport.TransactionRunner) Service {
+	s.dnsConfigs = dnsConfigs
+	s.transactions = transactions
+	return s
 }
 
 func (s Service) Status(ctx context.Context, userId string, projectId string) (initdto.StatusView, error) {
@@ -138,21 +147,47 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 	if input.UseDefaultDNSApiToken && dnsToken == "" {
 		dnsToken = strings.TrimSpace(s.defaults.Gateway.DNSApiToken)
 	}
-	if _, err := s.gateways.CreateGateway(ctx, userId, projectId, gatewaydto.GatewayCreateInput{
-		Code:                    gatewaysvc.ManagedGatewayCode(),
-		Name:                    gatewaysvc.ManagedGatewayName(),
-		RestApiUrl:              input.RestApiUrl,
-		RestApiHostUrl:          input.RestApiHostUrl,
-		RestReadyTimeoutSeconds: &timeout,
-		InternalDomain:          input.InternalDomain,
-		ExternalDomain:          input.ExternalDomain,
-		InitialComponentImage:   &image,
-		DefaultEntrypoint:       &entrypoint,
-		TLSMode:                 &tlsMode,
-		AcmeProfile:             &acmeProfile,
-		AcmeEmail:               &acmeEmail,
-		DNSApiToken:             &dnsToken,
-	}); err != nil {
+	createFn := func(txCtx context.Context) error {
+		if acmeProfile == "dns" || acmeProfile == "http-dns" {
+			if dnsToken == "" {
+				return apperror.New(apperror.KindValidation, "dns_api_token is required for the selected ACME profile")
+			}
+			if len(dnsToken) > 4096 || strings.ContainsAny(dnsToken, "\r\n") {
+				return apperror.New(apperror.KindValidation, "dns_api_token is invalid")
+			}
+			if s.dnsConfigs == nil {
+				return apperror.New(apperror.KindInternal, "project initialization DNS config store is not configured")
+			}
+			if err := s.dnsConfigs.UpsertDNSConfig(txCtx, model.ProjectDNSConfig{
+				ProjectId: projectId,
+				Provider:  "cloudflare",
+				ApiToken:  dnsToken,
+			}); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to save project DNS configuration", err)
+			}
+		}
+		_, err := s.gateways.CreateGateway(txCtx, userId, projectId, gatewaydto.GatewayCreateInput{
+			Code:                    gatewaysvc.ManagedGatewayCode(),
+			Name:                    gatewaysvc.ManagedGatewayName(),
+			RestApiUrl:              input.RestApiUrl,
+			RestApiHostUrl:          input.RestApiHostUrl,
+			RestReadyTimeoutSeconds: &timeout,
+			InternalDomain:          input.InternalDomain,
+			ExternalDomain:          input.ExternalDomain,
+			InitialComponentImage:   &image,
+			DefaultEntrypoint:       &entrypoint,
+			TLSMode:                 &tlsMode,
+			AcmeProfile:             &acmeProfile,
+			AcmeEmail:               &acmeEmail,
+		})
+		return err
+	}
+	if s.transactions != nil {
+		err = s.transactions.RunInTransaction(ctx, createFn)
+	} else {
+		err = createFn(ctx)
+	}
+	if err != nil {
 		return initdto.StatusView{}, err
 	}
 	return s.Status(ctx, userId, projectId)

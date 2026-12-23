@@ -274,47 +274,6 @@
             {{ validationMessage(errors.acme_email) }}
           </p>
         </div>
-        <div v-if="usesDNS" class="space-y-1.5">
-          <label class="app-field-label block" for="gateway-edit-dns-api-token">
-            {{ t('gateway.fields.dnsApiToken') }}
-            <span v-if="!hasStoredDnsApiToken" class="text-destructive">*</span>
-          </label>
-          <AppInput
-            id="gateway-edit-dns-api-token"
-            v-model="form.dns_api_token"
-            :type="isTokenVisible ? 'text' : 'password'"
-            autocomplete="new-password"
-            spellcheck="false"
-            :placeholder="hasStoredDnsApiToken ? t('common.emptyKeepUnchanged') : undefined"
-            :class="errors.dns_api_token ? 'app-input-error' : ''"
-            :aria-invalid="errors.dns_api_token ? 'true' : undefined"
-            :aria-describedby="
-              errors.dns_api_token ? 'gateway-edit-dns-api-token-error' : undefined
-            "
-            @input="clearError('dns_api_token')"
-          >
-            <template #trailing>
-              <button
-                type="button"
-                class="app-icon-button size-6 shrink-0"
-                :aria-label="isTokenVisible ? t('common.hideValue') : t('common.showValue')"
-                :title="isTokenVisible ? t('common.hideValue') : t('common.showValue')"
-                @click="isTokenVisible = !isTokenVisible"
-              >
-                <EyeOff v-if="isTokenVisible" class="size-4" />
-                <Eye v-else class="size-4" />
-              </button>
-            </template>
-          </AppInput>
-          <p
-            v-if="errors.dns_api_token"
-            id="gateway-edit-dns-api-token-error"
-            class="app-field-error"
-            role="alert"
-          >
-            {{ validationMessage(errors.dns_api_token) }}
-          </p>
-        </div>
       </div>
 
       <p v-if="submitError" class="app-field-error mt-3" role="alert">
@@ -329,7 +288,6 @@
 </template>
 
 <script setup lang="ts">
-  import { Eye, EyeOff } from '@lucide/vue';
   import { computed, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { gatewayApi } from '@/api/gateway/gateway';
@@ -348,7 +306,6 @@
     gatewayConfigFormFromResponse,
     gatewaySectionUpdateRequest,
     normalizeGatewayAcmeProfile,
-    usesDNSProfile,
     validateGatewayConfigSection,
     type GatewayConfigForm,
     type GatewayConfigFormErrors,
@@ -387,7 +344,6 @@
   const errors = reactive<GatewayConfigFormErrors>({});
   const submitError = ref('');
   const saving = ref(false);
-  const isTokenVisible = ref(false);
 
   const isOpen = computed(() => props.section !== null && props.gateway !== null);
   const isBusy = computed(() => saving.value || props.busy);
@@ -399,8 +355,6 @@
   );
   const acmeProfileOptions = computed(() => buildGatewayAcmeProfileOptions(t));
   const acmeProfileValue = computed(() => acmeProfileSelectValue(form.acme_profile));
-  const usesDNS = computed(() => usesDNSProfile(form.acme_profile));
-  const hasStoredDnsApiToken = computed(() => Boolean(props.gateway?.has_dns_api_token));
 
   function replaceErrors(next: GatewayConfigFormErrors) {
     for (const field of Object.keys(errors)) {
@@ -420,7 +374,6 @@
   function resetDialogState() {
     replaceErrors({});
     submitError.value = '';
-    isTokenVisible.value = false;
   }
 
   watch(
@@ -451,9 +404,6 @@
     clearError('acme_profile');
     if (!form.acme_profile) {
       clearError('acme_email');
-    }
-    if (!usesDNSProfile(form.acme_profile)) {
-      clearError('dns_api_token');
     }
   }
 

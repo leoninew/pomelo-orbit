@@ -21,13 +21,13 @@ func encryptPackagePrivateKey(secretKey string, item *handoverdto.Package) error
 		credential.EncryptedPrivateKey = encryptedPrivateKey
 		credential.PrivateKey = ""
 	}
-	if item.Gateway != nil && item.Gateway.Config.DNSApiToken != "" {
-		encryptedToken, err := security.EncryptString(secretKey, item.Gateway.Config.DNSApiToken)
+	if item.DNS != nil && item.DNS.ApiToken != "" {
+		encryptedToken, err := security.EncryptString(secretKey, item.DNS.ApiToken)
 		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to encrypt handover gateway DNS API token", err)
+			return apperror.Wrap(apperror.KindInternal, "Failed to encrypt handover DNS API token", err)
 		}
-		item.Gateway.EncryptedDNSApiToken = encryptedToken
-		item.Gateway.Config.DNSApiToken = ""
+		item.DNS.EncryptedApiToken = encryptedToken
+		item.DNS.ApiToken = ""
 	}
 	for index := range item.Routes {
 		certKey := item.Routes[index].Route.CertKey
@@ -63,13 +63,13 @@ func decryptPackageSecrets(systemKey string, suppliedKey string, item *handoverd
 			credential.EncryptedPrivateKey = ""
 		}
 	}
-	if item.Gateway != nil && item.Gateway.EncryptedDNSApiToken != "" {
-		dnsApiToken, err := security.DecryptString(decryptionKey, item.Gateway.EncryptedDNSApiToken)
+	if item.DNS != nil && item.DNS.EncryptedApiToken != "" {
+		dnsApiToken, err := security.DecryptString(decryptionKey, item.DNS.EncryptedApiToken)
 		if err != nil {
-			return apperror.Wrap(apperror.KindValidation, "Failed to decrypt handover gateway DNS API token", err)
+			return apperror.Wrap(apperror.KindValidation, "Failed to decrypt handover DNS API token", err)
 		}
-		item.Gateway.Config.DNSApiToken = dnsApiToken
-		item.Gateway.EncryptedDNSApiToken = ""
+		item.DNS.ApiToken = dnsApiToken
+		item.DNS.EncryptedApiToken = ""
 	}
 	for index := range item.Routes {
 		if item.Routes[index].EncryptedCertKey == "" {

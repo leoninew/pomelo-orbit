@@ -21,10 +21,26 @@ export default {
     selectZone: 'Select a Zone',
     selectProject: 'Select a project first',
     tokenMissing:
-      'No Cloudflare DNS API token is configured for this environment. Configure a DNS-01 token in Gateway certificate settings.',
+      'No Cloudflare DNS API token is configured for this project. Configure it in Domain Management first.',
     permissionDenied:
       'The Cloudflare token is invalid or lacks Zone Read and DNS Edit permissions for the target Zone.',
-    configureToken: 'Configure Gateway token',
+    configureToken: 'Configure API Token in Domain Management',
+    configureTokenNow: 'Configure API Token',
+    apiTokenButton: 'API Token',
+    tokenDialogTitle: 'Cloudflare DNS API Token',
+    apiTokenLabel: 'API Token',
+    apiTokenPlaceholder: 'Enter Cloudflare DNS API token',
+    apiTokenClearPlaceholder: 'Leave empty and save to clear the current token',
+    apiTokenHint: 'Requires Zone Read and DNS Edit permissions on target Zones.',
+    tokenRequired: 'Enter a Cloudflare DNS API token',
+    tokenInvalid: 'Invalid token format (no newlines, up to 4096 characters)',
+    tokenSaved: 'Cloudflare DNS API token saved',
+    tokenReplacedGatewayNotice:
+      'Token updated. Your Gateway uses DNS-01; redeploy the Gateway to apply the new token.',
+    tokenCleared: 'Cloudflare DNS API token cleared',
+    tokenInUseByGateway:
+      'The Gateway ACME profile currently uses DNS-01. Switch the Gateway domain certificate policy before clearing the token.',
+    tokenSaveFailed: 'Failed to save Cloudflare DNS API token',
     noEnabledZones:
       'No DNS domains are enabled for this project yet. Enable domains in Domain Management first.',
     zoneNotEnabled:
@@ -32,7 +48,7 @@ export default {
     goToDomainManagement: 'Go to Domain Management',
     domainsTitle: 'Domain Management',
     domainsToolbar: 'Domain management toolbar',
-    searchDomainsPlaceholder: 'Search domain name or Zone ID',
+    searchDomainsPlaceholder: 'Search domain',
     manageInCloudflare: 'Manage domains in Cloudflare',
     openInCloudflare: 'Open in Cloudflare',
     noCloudflareDomains: 'No Cloudflare domains are accessible with this token.',
@@ -45,7 +61,6 @@ export default {
     disableDomain: 'Disable',
     removeStaleDomain: 'Remove',
     domainNameColumn: 'Domain',
-    zoneIdColumn: 'Zone ID',
     domainStatusColumn: 'Cloudflare status',
     domainStatusActive: 'Active',
     domainStatusPending: 'Pending',
@@ -917,7 +932,7 @@ export default {
       basicInfo: 'Basic information',
       traefikApi: 'Traefik API',
       ingressDefaults: 'Component ingress defaults',
-      routeCertificates: 'Custom Route certificates',
+      routeCertificates: 'Domain certificate policy',
     },
     fields: {
       name: 'Name',
@@ -934,9 +949,10 @@ export default {
       acmeEmail: 'ACME email',
       dnsApiToken: 'Cloudflare DNS API token',
     },
-    dnsApiTokenStatus: {
-      configured: 'Configured',
-      notConfigured: 'Not configured',
+    configureDnsTokenInDomains: 'Configure in Domain Management',
+    hints: {
+      dnsApiTokenSavedToProject:
+        'The token entered or defaulted here is saved directly as this project’s Cloudflare DNS credential and can be updated or cleared later in Domain Management.',
     },
     acmeProfiles: {
       none: 'ACME disabled',
@@ -976,6 +992,8 @@ export default {
       acmeProfileInvalid: 'Select a valid ACME profile',
       acmeEmailInvalid: 'Enter a valid ACME email when a certificate challenge is enabled',
       dnsApiTokenRequired: 'DNS-01 requires a Cloudflare DNS API token',
+      dnsApiTokenRequiredInDomainManagement:
+        'Configure a Cloudflare DNS API token in Domain Management before enabling DNS-01',
       requiredFields: 'Name, Traefik API URL, base domain and image are required',
     },
     toast: {

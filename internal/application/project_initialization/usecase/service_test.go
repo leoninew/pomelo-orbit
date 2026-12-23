@@ -102,6 +102,8 @@ func TestCreateGatewayDoesNotRepeatProjectLoad(t *testing.T) {
 	projects := &countingInitProject{project: model.Project{Id: projectId, Code: "demo", Name: "Demo"}}
 	environments := &fakeInitEnvironment{projectId: projectId}
 	gateways := &fakeInitGateway{projectId: projectId}
+	dnsConfigs := &fakeInitDNSConfigStore{}
+	tx := &fakeInitTxRunner{}
 	service := New(
 		projects,
 		environments,
@@ -115,7 +117,7 @@ func TestCreateGatewayDoesNotRepeatProjectLoad(t *testing.T) {
 			},
 		},
 		environmentdto.LocalDisplaySnapshot{Platform: "windows", Host: "orbit-host", Username: "orbit"},
-	)
+	).WithDNSConfig(dnsConfigs, tx)
 	if _, err := service.SaveEnvironment(context.Background(), "user-1", projectId, localSaveInput("/srv/orbit")); err != nil {
 		t.Fatal(err)
 	}
@@ -126,14 +128,17 @@ func TestCreateGatewayDoesNotRepeatProjectLoad(t *testing.T) {
 	}
 	projects.calls = 0
 	gatewayInput := testGatewayInput()
+	gatewayInput.TLSMode = "letsencrypt"
+	gatewayInput.AcmeProfile = "dns"
+	gatewayInput.AcmeEmail = "ops@example.test"
 	gatewayInput.DNSApiToken = ""
 	gatewayInput.UseDefaultDNSApiToken = true
 	readyView, err := service.CreateGateway(context.Background(), "user-1", projectId, gatewayInput)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gateways.lastCreateToken != "global-dns-secret" {
-		t.Fatalf("CreateGateway injected token = %q, want %q", gateways.lastCreateToken, "global-dns-secret")
+	if !tx.called || !dnsConfigs.inTx || dnsConfigs.lastConfig.ApiToken != "global-dns-secret" || dnsConfigs.lastConfig.Provider != "cloudflare" || dnsConfigs.lastConfig.ProjectId != projectId {
+		t.Fatalf("expected atomic project_dns_config write with default token: tx=%v inTx=%v cfg=%+v", tx.called, dnsConfigs.inTx, dnsConfigs.lastConfig)
 	}
 	// 1 load in initial Status + 1 load in final Status = 2 (no redundant intermediate load).
 	if projects.calls != 2 {
@@ -362,10 +367,31 @@ func (f *fakeInitEnvironment) ProbeForUser(_ context.Context, _ string, _ string
 	return *f.item, nil
 }
 
+type fakeInitTxKey struct{}
+
+type fakeInitTxRunner struct {
+	called bool
+}
+
+func (r *fakeInitTxRunner) RunInTransaction(ctx context.Context, fn func(context.Context) error) error {
+	r.called = true
+	return fn(context.WithValue(ctx, fakeInitTxKey{}, true))
+}
+
+type fakeInitDNSConfigStore struct {
+	lastConfig model.ProjectDNSConfig
+	inTx       bool
+}
+
+func (s *fakeInitDNSConfigStore) UpsertDNSConfig(ctx context.Context, cfg model.ProjectDNSConfig) error {
+	s.inTx, _ = ctx.Value(fakeInitTxKey{}).(bool)
+	s.lastConfig = cfg
+	return nil
+}
+
 type fakeInitGateway struct {
-	projectId       string
-	item            *gatewaydto.GatewayView
-	lastCreateToken string
+	projectId string
+	item      *gatewaydto.GatewayView
 }
 
 func (f *fakeInitGateway) ListGateways(context.Context, string, string, int, int, string) (repository.Page[gatewaydto.GatewayView], error) {
@@ -378,9 +404,6 @@ func (f *fakeInitGateway) ListGateways(context.Context, string, string, int, int
 func (f *fakeInitGateway) CreateGateway(_ context.Context, _, projectId string, input gatewaydto.GatewayCreateInput) (gatewaydto.GatewayView, error) {
 	if f.item != nil {
 		return gatewaydto.GatewayView{}, errors.New("gateway already created")
-	}
-	if input.DNSApiToken != nil {
-		f.lastCreateToken = *input.DNSApiToken
 	}
 	service := model.Service{Id: "service-1", Code: input.Code + "-default", Status: "stopped"}
 	view := gatewaydto.GatewayView{

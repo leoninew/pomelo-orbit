@@ -76,6 +76,9 @@ func (s Service) CreateGatewayFromDefinition(ctx context.Context, userId, projec
 		if err != nil {
 			return err
 		}
+		if err := s.ensureDNS01TokenConfigured(txCtx, projectId, cfg.AcmeProfile); err != nil {
+			return err
+		}
 		if err := s.validateGatewayVersionBindings(txCtx, projectId, createdApplication.Application.Id, cfg.VersionBindings); err != nil {
 			return err
 		}

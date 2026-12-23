@@ -553,7 +553,6 @@ CREATE TABLE IF NOT EXISTS gateway_config (
     tls_mode TEXT NOT NULL DEFAULT 'none',
     acme_profile VARCHAR(16) NOT NULL DEFAULT '',
     acme_email VARCHAR(255) NOT NULL DEFAULT '',
-    dns_api_token TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (application_id) REFERENCES application(id)
@@ -839,4 +838,13 @@ CREATE TABLE IF NOT EXISTS project_dns_zone (
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (project_id, zone_id),
     CONSTRAINT fk_project_dns_zone_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS project_dns_config (
+    project_id VARCHAR(26) PRIMARY KEY,
+    provider VARCHAR(32) NOT NULL DEFAULT 'cloudflare',
+    api_token TEXT NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT fk_project_dns_config_project FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE
 );

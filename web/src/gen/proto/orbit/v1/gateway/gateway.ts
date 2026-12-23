@@ -22,7 +22,6 @@ export interface GatewayUpdateReq {
   rest_ready_timeout_seconds?: number | undefined;
   acme_profile?: string | undefined;
   acme_email?: string | undefined;
-  dns_api_token?: string | undefined;
   rest_api_host_url?: string | undefined;
   external_domain?: string | undefined;
 }

@@ -132,11 +132,35 @@ describe('gatewayConfigForm', () => {
     ]);
   });
 
+  it('requires a project DNS token for DNS profiles on edit without sending token in payload', () => {
+    const missingTokenGateway = sampleGateway({
+      acme_profile: 'http',
+      acme_email: 'ops@example.com',
+      has_dns_api_token: false,
+    });
+    const draft = gatewayConfigFormFromResponse(missingTokenGateway);
+    draft.acme_profile = 'dns';
+    expect(validateGatewayConfigSection(missingTokenGateway, 'routeCertificates', draft)).toEqual({
+      acme_profile: 'dnsApiTokenRequiredInDomainManagement',
+    });
+
+    const configuredGateway = sampleGateway({
+      acme_profile: 'dns',
+      acme_email: 'ops@example.com',
+      has_dns_api_token: true,
+    });
+    const keepDraft = gatewayConfigFormFromResponse(configuredGateway);
+    expect(validateGatewayConfigSection(configuredGateway, 'routeCertificates', keepDraft)).toEqual(
+      {}
+    );
+  });
+
   it('validates section edits in isolation and attributes letsencrypt conflicts to acme_profile', () => {
     const gateway = sampleGateway({
       tls_mode: 'letsencrypt',
       acme_profile: 'http',
       acme_email: 'ops@example.com',
+      has_dns_api_token: true,
     });
 
     const basicDraft = gatewayConfigFormFromResponse(gateway);
@@ -147,24 +171,13 @@ describe('gatewayConfigForm', () => {
     });
 
     const certDraft = gatewayConfigFormFromResponse(gateway);
-    expect(certDraft.dns_api_token).toBe('');
     certDraft.acme_profile = 'dns';
-    certDraft.dns_api_token = 'cfat_token';
     expect(validateGatewayConfigSection(gateway, 'routeCertificates', certDraft)).toEqual({
       acme_profile: 'tlsModeRequiresHttpProfile',
     });
-
-    const storedGateway = sampleGateway({
-      acme_profile: 'dns',
-      acme_email: 'ops@example.com',
-      has_dns_api_token: true,
-    });
-    const keepDraft = gatewayConfigFormFromResponse(storedGateway);
-    expect(keepDraft.dns_api_token).toBe('');
-    expect(validateGatewayConfigSection(storedGateway, 'routeCertificates', keepDraft)).toEqual({});
   });
 
-  it('builds minimal section update payloads and strips unused certificate credentials', () => {
+  it('builds minimal section update payloads and never includes dns_api_token', () => {
     const form = gatewayConfigFormFromResponse(sampleGateway());
     form.name = '  Edge Gateway  ';
     form.internal_domain = '  edge.local  ';
@@ -194,35 +207,30 @@ describe('gatewayConfigForm', () => {
     form.acme_profile = 'http';
     form.acme_email = ' ops@example.com ';
     form.dns_api_token = 'stale-token';
-    expect(gatewaySectionUpdateRequest('routeCertificates', form)).toEqual({
+    const httpPayload = gatewaySectionUpdateRequest('routeCertificates', form);
+    expect(httpPayload).toEqual({
       acme_profile: 'http',
       acme_email: 'ops@example.com',
-      dns_api_token: '',
     });
+    expect('dns_api_token' in httpPayload).toBe(false);
 
     form.acme_profile = '';
-    expect(gatewaySectionUpdateRequest('routeCertificates', form)).toEqual({
+    const emptyPayload = gatewaySectionUpdateRequest('routeCertificates', form);
+    expect(emptyPayload).toEqual({
       acme_profile: '',
       acme_email: '',
-      dns_api_token: '',
     });
+    expect('dns_api_token' in emptyPayload).toBe(false);
 
     form.acme_profile = 'dns';
     form.acme_email = ' ops@example.com ';
-    form.dns_api_token = '   ';
-    const keepPayload = gatewaySectionUpdateRequest('routeCertificates', form);
-    expect(keepPayload).toEqual({
-      acme_profile: 'dns',
-      acme_email: 'ops@example.com',
-    });
-    expect('dns_api_token' in keepPayload).toBe(false);
-
     form.dns_api_token = '  cfat_new  ';
-    expect(gatewaySectionUpdateRequest('routeCertificates', form)).toEqual({
+    const dnsPayload = gatewaySectionUpdateRequest('routeCertificates', form);
+    expect(dnsPayload).toEqual({
       acme_profile: 'dns',
       acme_email: 'ops@example.com',
-      dns_api_token: 'cfat_new',
     });
+    expect('dns_api_token' in dnsPayload).toBe(false);
   });
 
   it('sets use_default_dns_api_token only when DNS-01 leaves a server default token blank', () => {

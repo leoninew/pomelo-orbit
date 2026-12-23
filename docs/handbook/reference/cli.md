@@ -75,7 +75,7 @@ pomelo-orbit cli env forward stop -p 15432
 
 ## 管理 Cloudflare DNS
 
-`cli dns` 通过当前项目环境[网关](../guides/gateway.md)保存的 Cloudflare DNS API Token 管理 Zone 与记录，不启动 WebAPI、Worker 或数据库迁移。`--project` 使用**精确项目编码**；成员权限与参数校验与 Web / MCP 同源。
+`cli dns` 通过当前项目在[域名管理](../guides/dns.md)保存的 Cloudflare DNS API Token 管理 Zone 与记录，不启动 WebAPI、Worker 或数据库迁移。`--project` 使用**精确项目编码**；成员权限与参数校验与 Web / MCP 同源。
 
 ```bash
 pomelo-orbit cli dns --help
@@ -88,7 +88,7 @@ pomelo-orbit cli dns records delete --project demo --zone <ZONE_ID> --record <RE
 
 | 子命令 / 参数 | 规则 |
 | --- | --- |
-| `dns zones` | 列出当前项目在域名管理中已启用且网关 Token 仍可访问的 Cloudflare Zone；文本输出 `id\tname`，`--json` 返回 `{"zones":[...]}` |
+| `dns zones` | 列出当前项目在域名管理中已启用且项目 Cloudflare Token 仍可访问的 Cloudflare Zone；文本输出 `id\tname`，`--json` 返回 `{"zones":[...]}` |
 | `dns records list` | 仅限当前项目已启用的 Zone（未启用返回 `dns_zone_not_enabled`）；支持 `--type`（逗号分隔如 `A,CNAME` 或重复传参）、`--search`、`--page`（默认 `1`）与 `--per-page`（默认 `50`，范围 `1–100`）；文本输出 `id\tname\ttype\tcontent\tttl\tproxied\tproxiable` |
 | `dns records create` / `update` | 仅限已启用 Zone 且仅支持 `A` 与 `CNAME` 记录；`--ttl 1` 表示自动，启用 `--proxied` 时强制使用自动 TTL；`update` 保留原名称与类型，仅改记录值、TTL 与代理状态 |
 | `dns records delete` | 仅限已启用 Zone 且仅支持删除 `A` 与 `CNAME` 记录；操作**立即写入外部 Cloudflare** |

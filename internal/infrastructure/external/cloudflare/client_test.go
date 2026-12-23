@@ -35,16 +35,17 @@ func TestListZonesReadsAllPages(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"success": true,
 			"result": []map[string]any{{
-				"id":      name,
-				"name":    name,
-				"status":  "active",
-				"account": map[string]string{"id": "acct-1"},
+				"id":          name,
+				"name":        name,
+				"status":      "active",
+				"modified_on": "2026-10-06T09:32:49.123456Z",
+				"account":     map[string]string{"id": "acct-1"},
 			}},
 			"result_info": map[string]int{"total_pages": 2},
 		})
 	})
 	zones, err := client.ListZones(context.Background(), "test-token")
-	if err != nil || len(zones) != 2 || zones[1].Name != "second.test" || zones[1].Status != "active" || zones[1].AccountId != "acct-1" || calls != 2 {
+	if err != nil || len(zones) != 2 || zones[1].Name != "second.test" || zones[1].Status != "active" || zones[1].AccountId != "acct-1" || zones[1].UpdatedAt.IsZero() || calls != 2 {
 		t.Fatalf("zones=%#v calls=%d err=%v", zones, calls, err)
 	}
 }
@@ -54,10 +55,10 @@ func TestZoneReadsSingleZoneMetadataAndErrors(t *testing.T) {
 		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/zones/..%2Fzone" || r.Header.Get("Authorization") != "Bearer test-token" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		}
-		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"z1","name":"example.test","status":"pending","account":{"id":"acct-9"}}}`))
+		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"z1","name":"example.test","status":"pending","modified_on":"2026-10-06T09:32:49Z","account":{"id":"acct-9"}}}`))
 	})
 	got, err := client.Zone(context.Background(), "test-token", "../zone")
-	if err != nil || got.Id != "z1" || got.Name != "example.test" || got.Status != "pending" || got.AccountId != "acct-9" {
+	if err != nil || got.Id != "z1" || got.Name != "example.test" || got.Status != "pending" || got.AccountId != "acct-9" || got.UpdatedAt.IsZero() {
 		t.Fatalf("zone=%#v err=%v", got, err)
 	}
 

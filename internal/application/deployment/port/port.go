@@ -50,6 +50,7 @@ type ExecutionStore interface {
 	Application(ctx context.Context, projectId string, id string) (model.Application, error)
 	Deployment(ctx context.Context, projectId string, id string) (model.Deployment, error)
 	GatewayConfig(ctx context.Context, applicationId string) (model.GatewayConfig, error)
+	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
 	Version(ctx context.Context, projectId string, id string) (model.Version, error)
 	VersionComponentsByVersion(ctx context.Context, projectId string, versionId string) ([]model.VersionComponent, error)
 	ServiceEnvByService(ctx context.Context, projectId string, serviceId string) ([]model.ServiceEnv, error)
@@ -135,6 +136,11 @@ type Runtime interface {
 
 type GatewayReadinessChecker interface {
 	WaitUntilReady(ctx context.Context, projectId string, gateway model.GatewayConfig, timeout time.Duration) error
+}
+
+// DNSConfigReader reads project-scoped DNS credentials for Gateway DNS-01 deployments.
+type DNSConfigReader interface {
+	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
 }
 
 // GatewayDeploymentCoordinator resolves and selects Gateway state required by

@@ -129,14 +129,14 @@ func independentDeploymentTestService(t *testing.T, gateway bool) (ExecutionServ
 		store.service.Code = "traefik-default"
 		store.components[0].Name, store.components[0].Image = "traefik", "traefik:3.6"
 		store.serviceComponents[0].ComponentName = "traefik"
-		store.components[0].Mounts = testGatewayEnrichmentPlan("", "", "").Components[0].Mounts
+		store.components[0].Mounts = testGatewayEnrichmentPlan("", "").Components[0].Mounts
 	}
 	plan, _, err := model.BuildEffectiveServicePlan(store.application, store.version, store.service, store.components, store.serviceComponents, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan.Gateway = config
-	if err := enrichGatewayPlan(&plan); err != nil {
+	if err := enrichGatewayPlan(&plan, ""); err != nil {
 		t.Fatal(err)
 	}
 	planHash, err := model.EffectiveServicePlanHash(plan)

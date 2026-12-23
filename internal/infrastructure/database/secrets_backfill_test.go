@@ -40,7 +40,7 @@ func TestBackfillEncryptedSecretsEncryptsIdempotentlyAndStripsOptions(t *testing
 	}
 
 	var storedToken, storedKey, storedOpts string
-	if err := database.QueryRow("SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-gw'").Scan(&storedToken); err != nil {
+	if err := database.QueryRow("SELECT api_token FROM project_dns_config WHERE project_id = 'proj-1'").Scan(&storedToken); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.QueryRow("SELECT cert_key FROM route WHERE id = 'route-1'").Scan(&storedKey); err != nil {
@@ -51,10 +51,10 @@ func TestBackfillEncryptedSecretsEncryptsIdempotentlyAndStripsOptions(t *testing
 	}
 
 	if storedToken == "cf-plain-token" || !security.IsFernetToken(storedToken) {
-		t.Fatalf("gateway_config.dns_api_token was not encrypted: %q", storedToken)
+		t.Fatalf("project_dns_config.api_token was not encrypted: %q", storedToken)
 	}
 	if plain, err := security.DecryptString(backfillTestKeyA, storedToken); err != nil || plain != "cf-plain-token" {
-		t.Fatalf("decrypt gateway token = %q, %v", plain, err)
+		t.Fatalf("decrypt dns token = %q, %v", plain, err)
 	}
 	if storedKey == "-----BEGIN PRIVATE KEY-----\nroute-key\n-----END PRIVATE KEY-----" || !security.IsFernetToken(storedKey) {
 		t.Fatalf("route.cert_key was not encrypted: %q", storedKey)
@@ -78,7 +78,7 @@ func TestBackfillEncryptedSecretsEncryptsIdempotentlyAndStripsOptions(t *testing
 		t.Fatalf("second backfill failed: %v", err)
 	}
 	var tokenAfter, keyAfter string
-	if err := database.QueryRow("SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-gw'").Scan(&tokenAfter); err != nil {
+	if err := database.QueryRow("SELECT api_token FROM project_dns_config WHERE project_id = 'proj-1'").Scan(&tokenAfter); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.QueryRow("SELECT cert_key FROM route WHERE id = 'route-1'").Scan(&keyAfter); err != nil {
@@ -122,14 +122,14 @@ func TestBackfillEncryptedSecretsFailsFastOnWrongKey(t *testing.T) {
 
 	// Ensure transaction rolled back: stored values untouched.
 	var storedToken, storedOpts string
-	if err := database.QueryRow("SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-gw'").Scan(&storedToken); err != nil {
+	if err := database.QueryRow("SELECT api_token FROM project_dns_config WHERE project_id = 'proj-1'").Scan(&storedToken); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.QueryRow("SELECT options_json FROM deployment WHERE id = 'dep-1'").Scan(&storedOpts); err != nil {
 		t.Fatal(err)
 	}
 	if storedToken != encryptedToken {
-		t.Fatalf("gateway_config.dns_api_token changed after failed backfill")
+		t.Fatalf("project_dns_config.api_token changed after failed backfill")
 	}
 	if !strings.Contains(storedOpts, "DNSApiToken") {
 		t.Fatalf("deployment.options_json modified despite rolled-back backfill")
@@ -144,7 +144,8 @@ func seedBackfillFixtures(t *testing.T, database *sql.DB, token, certKey, option
 	}{
 		{"INSERT INTO project (id, name, code, is_active) VALUES ('proj-1', 'Demo', 'demo', 1)", nil},
 		{"INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-gw', 'Gateway', 'gateway', 'gateway', 'proj-1')", nil},
-		{"INSERT INTO gateway_config (application_id, rest_api_url, rest_api_host_url, internal_domain, dns_api_token) VALUES ('app-gw', 'http://traefik:8080', 'http://127.0.0.1:8080', 'internal.test', ?)", []any{token}},
+		{"INSERT INTO gateway_config (application_id, rest_api_url, rest_api_host_url, internal_domain) VALUES ('app-gw', 'http://traefik:8080', 'http://127.0.0.1:8080', 'internal.test')", nil},
+		{"INSERT INTO project_dns_config (project_id, provider, api_token) VALUES ('proj-1', 'cloudflare', ?)", []any{token}},
 		{"INSERT INTO route (id, name, protocol, domain, path_prefix, target_url, enabled, https_enabled, cert_key, cert_type, project_id) VALUES ('route-1', 'Route', 'http', 'app.test', '/', 'http://svc:8080', 1, 1, ?, 'custom', 'proj-1')", []any{certKey}},
 		{"INSERT INTO deployment (id, application_id, application_name, operation_type, trigger_type, status, is_rollback, project_id, options_json) VALUES ('dep-1', 'app-gw', 'Gateway', 'deploy', 'manual', 'ran_to_completion', 0, 'proj-1', ?)", []any{optionsJSON}},
 	}

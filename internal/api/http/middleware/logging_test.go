@@ -434,15 +434,15 @@ func TestLogRequestMasksPrivateKeysAndPreservesBodies(t *testing.T) {
 }
 
 func TestLogRequestMasksDNSApiTokenAndCertKey(t *testing.T) {
-	requestBody := `{"dns_api_token":"cf-secret-token-9876","cert_key":"-----BEGIN PRIVATE KEY-----abcd","pem_content":"-----BEGIN PRIVATE KEY-----wxyz","domain":"example.test"}`
-	responseBody := `{"defaults":{"dns_api_token":"global-token-4321"},"cert_key":"pem-key-5678","pem_content":"pem-body-1234"}`
+	requestBody := `{"api_token":"cf-project-token-1122","dns_api_token":"cf-secret-token-9876","cert_key":"-----BEGIN PRIVATE KEY-----abcd","pem_content":"-----BEGIN PRIVATE KEY-----wxyz","domain":"example.test"}`
+	responseBody := `{"api_token":"cf-response-token-3344","defaults":{"dns_api_token":"global-token-4321"},"cert_key":"pem-key-5678","pem_content":"pem-body-1234"}`
 	entries, recorder := runLoggedRequestWithConfig(t, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}, http.MethodPost, "/api/project-initialization/gateway", "application/json", requestBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(responseBody))
 	}))
 	started, completed := assertStartedAndCompleted(t, entries)
-	assertLogValue(t, started, "request_body", `{"dns_api_token":"******9876","cert_key":"******abcd","pem_content":"******wxyz","domain":"example.test"}`)
-	assertLogValue(t, completed, "response_body", `{"defaults":{"dns_api_token":"******4321"},"cert_key":"******5678","pem_content":"******1234"}`)
+	assertLogValue(t, started, "request_body", `{"api_token":"******1122","dns_api_token":"******9876","cert_key":"******abcd","pem_content":"******wxyz","domain":"example.test"}`)
+	assertLogValue(t, completed, "response_body", `{"api_token":"******3344","defaults":{"dns_api_token":"******4321"},"cert_key":"******5678","pem_content":"******1234"}`)
 	if recorder.Body.String() != responseBody {
 		t.Fatalf("expected response body %q, got %q", responseBody, recorder.Body.String())
 	}

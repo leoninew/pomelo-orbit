@@ -52,7 +52,7 @@ export const GATEWAY_CONFIG_SECTION_FIELDS: Record<
   basicInfo: ['name', 'internal_domain', 'external_domain'],
   traefikApi: ['rest_api_url', 'rest_api_host_url', 'rest_ready_timeout_seconds'],
   ingressDefaults: ['default_entrypoint', 'tls_mode'],
-  routeCertificates: ['acme_profile', 'acme_email', 'dns_api_token'],
+  routeCertificates: ['acme_profile', 'acme_email'],
 };
 
 export function emptyGatewayConfigForm(): GatewayConfigForm {
@@ -223,12 +223,12 @@ export function validateGatewayConfigForm(
   if (form.acme_profile !== '' && !isValidEmail(form.acme_email.trim())) {
     errors.acme_email = 'acmeEmailInvalid';
   }
-  if (
-    usesDNSProfile(form.acme_profile) &&
-    !form.dns_api_token.trim() &&
-    !options?.hasStoredDnsApiToken
-  ) {
-    errors.dns_api_token = 'dnsApiTokenRequired';
+  if (usesDNSProfile(form.acme_profile)) {
+    if (mode === 'initialize' && !form.dns_api_token.trim() && !options?.hasStoredDnsApiToken) {
+      errors.dns_api_token = 'dnsApiTokenRequired';
+    } else if (mode === 'edit' && !options?.hasStoredDnsApiToken) {
+      errors.acme_profile = 'dnsApiTokenRequiredInDomainManagement';
+    }
   }
   if (form.tls_mode === 'letsencrypt' && !profileUsesHTTP(form.acme_profile)) {
     errors.tls_mode = 'tlsModeRequiresHttpProfile';
@@ -282,20 +282,11 @@ export function gatewaySectionUpdateRequest(
         default_entrypoint: form.default_entrypoint,
         tls_mode: form.tls_mode,
       };
-    case 'routeCertificates': {
-      const dnsEnabled = usesDNSProfile(form.acme_profile);
-      const trimmedToken = form.dns_api_token.trim();
-      const payload: GatewayUpdateReq = {
+    case 'routeCertificates':
+      return {
         acme_profile: form.acme_profile,
         acme_email: form.acme_profile ? form.acme_email.trim() : '',
       };
-      if (!dnsEnabled) {
-        payload.dns_api_token = '';
-      } else if (trimmedToken) {
-        payload.dns_api_token = trimmedToken;
-      }
-      return payload;
-    }
   }
 }
 

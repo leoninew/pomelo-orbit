@@ -41,7 +41,7 @@ func TestGatewayDeploymentPreservesFilePolicyWhenRecreatingContainer(t *testing.
 		t.Run(map[bool]string{true: "gateway", false: "ordinary-service"}[gateway], func(t *testing.T) {
 			workspace := &gatewayDeploymentRuntimeFake{workspaceFake: testWorkspace(t.TempDir())}
 			service := ExecutionService{runtime: workspace, logStore: workspace, lifecycle: workspace}
-			plan := testGatewayEnrichmentPlan("", "", "")
+			plan := testGatewayEnrichmentPlan("", "")
 			plan.Service.Code = "traefik-default"
 			plan.Service.DeploymentDirectory = "/custom/traefik"
 			deploymentId := "deployment-1"
@@ -56,7 +56,7 @@ func TestGatewayDeploymentPreservesFilePolicyWhenRecreatingContainer(t *testing.
 				plan.Gateway = nil
 				plan.JoinTraefikNetwork = new(bool)
 			}
-			if err := enrichGatewayPlan(&plan); err != nil {
+			if err := enrichGatewayPlan(&plan, ""); err != nil {
 				t.Fatal(err)
 			}
 			if err := service.renderAndDeployWithOptions(context.Background(), environmentport.Target{}, plan, "deployment-1", deploymentdto.DeployOptionsJSON{PullPolicy: "missing"}); err != nil {

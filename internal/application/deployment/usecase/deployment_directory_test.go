@@ -290,7 +290,7 @@ func TestComposeMapsEachRelativeBindSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan.Gateway = testGatewayEnrichmentPlan("", "", "").Gateway
+	plan.Gateway = testGatewayEnrichmentPlan("", "").Gateway
 	result, err := RenderComposeDetailed(context.Background(), RenderInput{
 		Plan: plan, LogicalSvcDir: "/app/custom", ComposeMountSourceDir: "/host/custom",
 		ResolveMountSource: func(_ context.Context, source string) (string, error) {

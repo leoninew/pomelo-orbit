@@ -40,7 +40,7 @@ type domainStores struct {
 	service               servicerepo.Repository
 	deployment            deploymentrepo.Repository
 	dialogue              dialoguerepo.Repository
-	dnsZone               dnsrepo.Repository
+	dns                   dnsrepo.Repository
 	environment           environmentrepo.Repository
 	gateway               gatewayrepo.Repository
 	route                 routerepo.Repository
@@ -62,9 +62,9 @@ func newDomainStores(database *sql.DB, secretKey string) domainStores {
 		service:               servicerepo.NewRepository(database),
 		deployment:            deploymentrepo.NewRepository(database),
 		dialogue:              dialoguerepo.NewRepository(database),
-		dnsZone:               dnsrepo.NewRepository(database),
+		dns:                   dnsrepo.NewRepository(database, secretKey),
 		environment:           environmentrepo.NewRepository(database),
-		gateway:               gatewayrepo.NewRepository(database, secretKey),
+		gateway:               gatewayrepo.NewRepository(database),
 		route:                 routerepo.NewRepository(database, secretKey),
 	}
 }

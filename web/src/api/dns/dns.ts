@@ -1,4 +1,5 @@
 import type {
+  DNSConfigResp,
   ManagedDomainListResp,
   ManagedDomainResp,
   RecordCreateReq,
@@ -14,6 +15,22 @@ function requestConfig(params: Record<string, unknown>, signal?: AbortSignal) {
 }
 
 export const dnsApi = {
+  getConfig(projectId: string, signal?: AbortSignal): Promise<DNSConfigResp> {
+    return request.get('/api/dns/config', requestConfig({ project_id: projectId }, signal));
+  },
+
+  updateToken(projectId: string, apiToken: string, signal?: AbortSignal): Promise<DNSConfigResp> {
+    return request.put(
+      '/api/dns/config',
+      { api_token: apiToken },
+      requestConfig({ project_id: projectId }, signal)
+    );
+  },
+
+  clearToken(projectId: string, signal?: AbortSignal): Promise<DNSConfigResp> {
+    return request.delete('/api/dns/config', requestConfig({ project_id: projectId }, signal));
+  },
+
   zones(projectId: string, signal?: AbortSignal): Promise<ZoneListResp> {
     return request.get('/api/dns/zone', requestConfig({ project_id: projectId }, signal));
   },

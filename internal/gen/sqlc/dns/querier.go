@@ -9,10 +9,14 @@ import (
 )
 
 type Querier interface {
+	DeleteProjectDNSConfig(ctx context.Context, projectID string) error
 	DeleteProjectDNSZone(ctx context.Context, arg DeleteProjectDNSZoneParams) error
+	GetProjectDNSConfig(ctx context.Context, projectID string) (ProjectDnsConfig, error)
 	GetProjectDNSZone(ctx context.Context, arg GetProjectDNSZoneParams) (ProjectDnsZone, error)
+	InsertProjectDNSConfig(ctx context.Context, arg InsertProjectDNSConfigParams) error
 	InsertProjectDNSZone(ctx context.Context, arg InsertProjectDNSZoneParams) error
 	ListProjectDNSZones(ctx context.Context, projectID string) ([]ProjectDnsZone, error)
+	UpdateProjectDNSConfig(ctx context.Context, arg UpdateProjectDNSConfigParams) (int64, error)
 	UpdateProjectDNSZoneName(ctx context.Context, arg UpdateProjectDNSZoneNameParams) (int64, error)
 }
 

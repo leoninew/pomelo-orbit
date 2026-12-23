@@ -96,3 +96,8 @@ type TraefikRouterClient interface {
 	// decoding failures, must return ok=false.
 	TraefikUnavailableMessage(err error) (message string, ok bool)
 }
+
+// DNSConfigReader reads project-scoped DNS credentials to determine DNS-01 availability.
+type DNSConfigReader interface {
+	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
+}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -48,16 +49,35 @@ type envelope[T any] struct {
 }
 
 type zone struct {
-	Id      string `json:"id"`
-	Name    string `json:"name"`
-	Status  string `json:"status"`
-	Account struct {
+	Id         string `json:"id"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	ModifiedOn string `json:"modified_on"`
+	Account    struct {
 		Id string `json:"id"`
 	} `json:"account"`
 }
 
+func parseCloudflareTime(raw string) time.Time {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return time.Time{}
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return time.Time{}
+	}
+	return parsed.UTC()
+}
+
 func (z zone) view() dnsdto.Zone {
-	return dnsdto.Zone{Id: z.Id, Name: z.Name, Status: z.Status, AccountId: z.Account.Id}
+	return dnsdto.Zone{
+		Id:        z.Id,
+		Name:      z.Name,
+		Status:    z.Status,
+		AccountId: z.Account.Id,
+		UpdatedAt: parseCloudflareTime(z.ModifiedOn),
+	}
 }
 
 type record struct {

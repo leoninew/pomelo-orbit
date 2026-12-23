@@ -15,7 +15,7 @@ type secretRow struct {
 	value string
 }
 
-// BackfillEncryptedSecrets idempotently encrypts legacy plaintext gateway_config.dns_api_token
+// BackfillEncryptedSecrets idempotently encrypts legacy plaintext project_dns_config.api_token
 // and route.cert_key values using Fernet, and strips legacy gateway_config.DNSApiToken entries
 // from deployment.options_json. It fails fast if an existing Fernet token cannot be decrypted
 // with secretKey so a wrong key never double-encrypts stored secrets.
@@ -32,11 +32,11 @@ func BackfillEncryptedSecrets(ctx context.Context, database *sql.DB, secretKey s
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	gatewayUpdated, err := backfillEncryptedColumn(
+	dnsUpdated, err := backfillEncryptedColumn(
 		ctx, tx, secretKey,
-		"gateway_config", "application_id", "dns_api_token",
-		"SELECT application_id, dns_api_token FROM gateway_config WHERE dns_api_token <> ''",
-		"UPDATE gateway_config SET dns_api_token = ? WHERE application_id = ?",
+		"project_dns_config", "project_id", "api_token",
+		"SELECT project_id, api_token FROM project_dns_config WHERE api_token <> ''",
+		"UPDATE project_dns_config SET api_token = ? WHERE project_id = ?",
 	)
 	if err != nil {
 		return err
@@ -57,9 +57,9 @@ func BackfillEncryptedSecrets(ctx context.Context, database *sql.DB, secretKey s
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("backfill encrypted secrets: commit: %w", err)
 	}
-	if logger != nil && (gatewayUpdated > 0 || routeUpdated > 0 || deploymentUpdated > 0) {
+	if logger != nil && (dnsUpdated > 0 || routeUpdated > 0 || deploymentUpdated > 0) {
 		logger.Info("backfill encrypted secrets complete",
-			"gateway_configs_encrypted", gatewayUpdated,
+			"dns_configs_encrypted", dnsUpdated,
 			"routes_encrypted", routeUpdated,
 			"deployments_sanitized", deploymentUpdated,
 		)

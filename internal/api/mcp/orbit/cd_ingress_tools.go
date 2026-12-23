@@ -65,16 +65,15 @@ func (c *core) registerGatewayTools(reg toolRegistry) {
 		TLSMode                 *string `json:"tls_mode,omitempty"`
 		AcmeProfile             *string `json:"acme_profile,omitempty"`
 		AcmeEmail               *string `json:"acme_email,omitempty"`
-		DNSApiToken             *string `json:"dns_api_token,omitempty"`
 	}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyGateway(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if input.Name == nil && input.RestApiUrl == nil && input.RestApiHostUrl == nil && input.RestReadyTimeoutSeconds == nil && input.InternalDomain == nil && input.ExternalDomain == nil && input.DefaultEntrypoint == nil && input.TLSMode == nil && input.AcmeProfile == nil && input.AcmeEmail == nil && input.DNSApiToken == nil {
+		if input.Name == nil && input.RestApiUrl == nil && input.RestApiHostUrl == nil && input.RestReadyTimeoutSeconds == nil && input.InternalDomain == nil && input.ExternalDomain == nil && input.DefaultEntrypoint == nil && input.TLSMode == nil && input.AcmeProfile == nil && input.AcmeEmail == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one Gateway field must be supplied")
 		}
-		gateway, err := c.deps.Gateway.UpdateGateway(ctx, c.actorUserId(), projectId, input.GatewayId, gatewaydto.GatewayUpdateInput{Name: input.Name, RestApiUrl: input.RestApiUrl, RestApiHostUrl: input.RestApiHostUrl, RestReadyTimeoutSeconds: input.RestReadyTimeoutSeconds, InternalDomain: input.InternalDomain, ExternalDomain: input.ExternalDomain, DefaultEntrypoint: input.DefaultEntrypoint, TLSMode: input.TLSMode, AcmeProfile: input.AcmeProfile, AcmeEmail: input.AcmeEmail, DNSApiToken: input.DNSApiToken})
+		gateway, err := c.deps.Gateway.UpdateGateway(ctx, c.actorUserId(), projectId, input.GatewayId, gatewaydto.GatewayUpdateInput{Name: input.Name, RestApiUrl: input.RestApiUrl, RestApiHostUrl: input.RestApiHostUrl, RestReadyTimeoutSeconds: input.RestReadyTimeoutSeconds, InternalDomain: input.InternalDomain, ExternalDomain: input.ExternalDomain, DefaultEntrypoint: input.DefaultEntrypoint, TLSMode: input.TLSMode, AcmeProfile: input.AcmeProfile, AcmeEmail: input.AcmeEmail})
 		if err != nil {
 			return nil, err
 		}
@@ -349,7 +348,7 @@ func routeSyncPreviewOutput(projectId string, preview routedto.RouteSyncPreview)
 }
 
 func (c *core) registerDNSTools(reg toolRegistry) {
-	addReadTool(reg, "orbit_list_dns_zones", "List Cloudflare Zones enabled in Domain Management for the selected Project and still accessible to its Gateway DNS token. Requires Zone Read permission; no running Gateway is needed.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
+	addReadTool(reg, "orbit_list_dns_zones", "List Cloudflare Zones enabled in Domain Management for the selected Project and still accessible to the project's Cloudflare DNS API token. Requires Zone Read permission; no running Gateway is needed.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyGateway(ctx)
 		if err != nil {
 			return nil, err
@@ -364,7 +363,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"zones": items}, nil
 	})
-	addReadTool(reg, "orbit_list_dns_records", "List DNS records in an enabled Cloudflare Zone using the selected Project's Gateway DNS token. Fails with dns_zone_not_enabled if the Zone is not enabled in Domain Management. Optionally filter by type (comma-separated DNS record types such as A,CNAME,TXT); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_list_dns_records", "List DNS records in an enabled Cloudflare Zone using the selected Project's Cloudflare DNS API token. Fails with dns_zone_not_enabled if the Zone is not enabled in Domain Management. Optionally filter by type (comma-separated DNS record types such as A,CNAME,TXT); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
 		Type    string `json:"type,omitempty"`
 		Search  string `json:"search,omitempty"`

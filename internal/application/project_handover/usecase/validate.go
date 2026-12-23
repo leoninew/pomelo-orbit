@@ -1,6 +1,8 @@
 package handoversvc
 
 import (
+	"strings"
+
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
 	handoverdto "github.com/leoninew/pomelo-orbit/internal/application/project_handover/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -94,7 +96,17 @@ func sourceDefinitionIds(item handoverdto.Package) (packageIdMaps, error) {
 			maps.services[gatewayServiceId] = ""
 		}
 	}
+	if item.Gateway != nil && (item.Gateway.Config.AcmeProfile == "dns" || item.Gateway.Config.AcmeProfile == "http-dns") {
+		if !hasHandoverDNSToken(item.DNS) {
+			return packageIdMaps{}, apperror.New(apperror.KindValidation, "Project Cloudflare DNS API token is required when Gateway ACME profile uses DNS-01")
+		}
+	}
 	for _, definition := range item.Routes {
+		if definition.Route.CertType == "letsencrypt" && definition.Route.AcmeChallenge == "dns" {
+			if !hasHandoverDNSToken(item.DNS) {
+				return packageIdMaps{}, apperror.New(apperror.KindValidation, "Route "+definition.Route.Name+" requires a project Cloudflare DNS API token")
+			}
+		}
 		if definition.Route.ServiceId == nil || *definition.Route.ServiceId == "" {
 			continue
 		}
@@ -105,7 +117,14 @@ func sourceDefinitionIds(item handoverdto.Package) (packageIdMaps, error) {
 	return maps, nil
 }
 
-func validateRouteForExport(route model.Route, exportedServiceIds map[string]struct{}, gateway *gatewaydto.GatewayDefinition) error {
+func hasHandoverDNSToken(dns *handoverdto.DNSDefinition) bool {
+	if dns == nil {
+		return false
+	}
+	return strings.TrimSpace(dns.ApiToken) != "" || strings.TrimSpace(dns.EncryptedApiToken) != ""
+}
+
+func validateRouteForExport(route model.Route, exportedServiceIds map[string]struct{}, gateway *gatewaydto.GatewayDefinition, dns *handoverdto.DNSDefinition) error {
 	if route.ServiceId != nil && *route.ServiceId != "" {
 		if _, exists := exportedServiceIds[*route.ServiceId]; !exists {
 			return apperror.New(apperror.KindValidation, "Route "+route.Name+" references a Service that is unavailable for export")
@@ -127,8 +146,8 @@ func validateRouteForExport(route model.Route, exportedServiceIds map[string]str
 		if gateway.Config.AcmeProfile != "dns" && gateway.Config.AcmeProfile != "http-dns" {
 			return apperror.New(apperror.KindValidation, "Route "+route.Name+" requires the Gateway dns or http-dns ACME profile")
 		}
-		if gateway.Config.DNSApiToken == "" {
-			return apperror.New(apperror.KindValidation, "Route "+route.Name+" requires the Gateway DNS API token")
+		if !hasHandoverDNSToken(dns) {
+			return apperror.New(apperror.KindValidation, "Route "+route.Name+" requires a project Cloudflare DNS API token")
 		}
 		return nil
 	default:

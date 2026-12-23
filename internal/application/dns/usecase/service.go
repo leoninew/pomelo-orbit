@@ -7,12 +7,19 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
 	dnsport "github.com/leoninew/pomelo-orbit/internal/application/dns/port"
 	"github.com/leoninew/pomelo-orbit/internal/application/projectaccess"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
+)
+
+const (
+	providerCloudflare = "cloudflare"
+	maxAPITokenLen     = 4096
 )
 
 var resourceIdPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
@@ -20,16 +27,17 @@ var resourceIdPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 type Service struct {
 	project  dnsport.ProjectReader
 	gateway  dnsport.GatewayReader
+	configs  dnsport.ConfigStore
 	zones    dnsport.ZoneStore
 	provider dnsport.Provider
 }
 
-func New(project dnsport.ProjectReader, gateway dnsport.GatewayReader, zones dnsport.ZoneStore, provider dnsport.Provider) Service {
-	return Service{project: project, gateway: gateway, zones: zones, provider: provider}
+func New(project dnsport.ProjectReader, gateway dnsport.GatewayReader, configs dnsport.ConfigStore, zones dnsport.ZoneStore, provider dnsport.Provider) Service {
+	return Service{project: project, gateway: gateway, configs: configs, zones: zones, provider: provider}
 }
 
 func (s Service) ensureReady() error {
-	if s.project == nil || s.gateway == nil || s.zones == nil || s.provider == nil {
+	if s.project == nil || s.gateway == nil || s.configs == nil || s.zones == nil || s.provider == nil {
 		return apperror.New(apperror.KindInternal, "DNS service dependencies are not configured")
 	}
 	return nil
@@ -42,15 +50,113 @@ func (s Service) tokenForUser(ctx context.Context, userId, projectId string) (st
 	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
 		return "", err
 	}
-	cfg, err := s.gateway.GatewayConfigByProject(ctx, projectId)
+	cfg, err := s.configs.DNSConfigByProject(ctx, projectId)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		return "", apperror.Wrap(apperror.KindInternal, "Failed to load gateway DNS configuration", err)
+		return "", apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
 	}
-	token := strings.TrimSpace(cfg.DNSApiToken)
+	token := strings.TrimSpace(cfg.ApiToken)
 	if errors.Is(err, repository.ErrNotFound) || token == "" {
-		return "", apperror.NewWithCode(apperror.KindValidation, "dns_not_configured", "Configure a Cloudflare DNS API token in this environment's Gateway certificate settings")
+		return "", apperror.NewWithCode(apperror.KindValidation, "dns_not_configured", "Configure a Cloudflare DNS API token in Domain Management first")
 	}
 	return token, nil
+}
+
+func (s Service) gatewayUsesDNS01(ctx context.Context, projectId string) (bool, error) {
+	cfg, err := s.gateway.GatewayConfigByProject(ctx, projectId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return false, nil
+		}
+		return false, apperror.Wrap(apperror.KindInternal, "Failed to load gateway configuration", err)
+	}
+	return cfg.AcmeProfile == "dns" || cfg.AcmeProfile == "http-dns", nil
+}
+
+func (s Service) GetConfig(ctx context.Context, userId, projectId string) (dnsdto.ConfigStatus, error) {
+	if err := s.ensureReady(); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	projectId = strings.TrimSpace(projectId)
+	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	cfg, err := s.configs.DNSConfigByProject(ctx, projectId)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return dnsdto.ConfigStatus{}, apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
+	}
+	usesDNS01, err := s.gatewayUsesDNS01(ctx, projectId)
+	if err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	provider := providerCloudflare
+	configured := false
+	apiToken := ""
+	var updatedAt time.Time
+	if err == nil {
+		if cfg.Provider != "" {
+			provider = cfg.Provider
+		}
+		apiToken = strings.TrimSpace(cfg.ApiToken)
+		configured = apiToken != ""
+		updatedAt = cfg.UpdatedAt
+	}
+	return dnsdto.ConfigStatus{
+		Provider:         provider,
+		Configured:       configured,
+		GatewayUsesDNS01: usesDNS01,
+		UpdatedAt:        updatedAt,
+		ApiToken:         apiToken,
+	}, nil
+}
+
+func (s Service) UpdateToken(ctx context.Context, userId, projectId, rawToken string) (dnsdto.ConfigStatus, error) {
+	if err := s.ensureReady(); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	projectId = strings.TrimSpace(projectId)
+	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	token := strings.TrimSpace(rawToken)
+	if token == "" {
+		return dnsdto.ConfigStatus{}, apperror.New(apperror.KindValidation, "api_token is required")
+	}
+	if len(token) > maxAPITokenLen || strings.ContainsAny(token, "\r\n") {
+		return dnsdto.ConfigStatus{}, apperror.New(apperror.KindValidation, "api_token is invalid")
+	}
+	if err := s.configs.UpsertDNSConfig(ctx, model.ProjectDNSConfig{
+		ProjectId: projectId,
+		Provider:  providerCloudflare,
+		ApiToken:  token,
+	}); err != nil {
+		return dnsdto.ConfigStatus{}, apperror.Wrap(apperror.KindInternal, "Failed to save project DNS configuration", err)
+	}
+	return s.GetConfig(ctx, userId, projectId)
+}
+
+func (s Service) ClearToken(ctx context.Context, userId, projectId string) (dnsdto.ConfigStatus, error) {
+	if err := s.ensureReady(); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	projectId = strings.TrimSpace(projectId)
+	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	usesDNS01, err := s.gatewayUsesDNS01(ctx, projectId)
+	if err != nil {
+		return dnsdto.ConfigStatus{}, err
+	}
+	if usesDNS01 {
+		return dnsdto.ConfigStatus{}, apperror.NewWithCode(apperror.KindConflict, "dns_token_in_use_by_gateway", "Gateway ACME profile currently uses DNS-01; switch the Gateway ACME profile before clearing the Cloudflare DNS API token")
+	}
+	if err := s.configs.DeleteDNSConfig(ctx, projectId); err != nil {
+		return dnsdto.ConfigStatus{}, apperror.Wrap(apperror.KindInternal, "Failed to clear project DNS configuration", err)
+	}
+	return dnsdto.ConfigStatus{
+		Provider:         providerCloudflare,
+		Configured:       false,
+		GatewayUsesDNS01: false,
+	}, nil
 }
 
 func (s Service) ensureEnabledZone(ctx context.Context, projectId, zoneId string) error {
@@ -122,6 +228,7 @@ func (s Service) ListManagedDomains(ctx context.Context, userId, projectId strin
 			Name:      zone.Name,
 			Status:    zone.Status,
 			AccountId: zone.AccountId,
+			UpdatedAt: zone.UpdatedAt,
 			Enabled:   enabled,
 			Available: true,
 		})
@@ -193,6 +300,7 @@ func (s Service) SetDomainEnabled(ctx context.Context, userId, projectId, zoneId
 		Name:      zone.Name,
 		Status:    zone.Status,
 		AccountId: zone.AccountId,
+		UpdatedAt: zone.UpdatedAt,
 		Enabled:   true,
 		Available: true,
 	}, nil

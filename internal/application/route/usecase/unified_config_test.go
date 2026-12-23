@@ -62,7 +62,7 @@ func TestUnifiedCreateAndUpdateRouteHTTPSModes(t *testing.T) {
 
 	t.Run("create supports all five https modes and populates cert summary", func(t *testing.T) {
 		service, _, _, facts := newRouteRuleService()
-		facts.gateway.DNSApiToken = "cfat_token"
+		facts.dnsToken = "cfat_token"
 		gen := &countingCertificateGenerator{cert: "MKCERT-CERT", key: "MKCERT-KEY"}
 		service.certificateGenerator = gen
 		pemText := generateDomainCertPEM(t, "manual.example.com")
@@ -242,7 +242,6 @@ func TestUnifiedCreateAndUpdateRouteHTTPSModes(t *testing.T) {
 			InternalDomain: "internal.test",
 			ExternalDomain: "external.test",
 			AcmeProfile:    "dns",
-			DNSApiToken:    "",
 		}
 		cfg, err := service.TraefikRouteConfig(ctx, routeTestUserId, routeTestProjectId)
 		if err != nil {

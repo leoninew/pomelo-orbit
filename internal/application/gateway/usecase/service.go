@@ -30,6 +30,7 @@ type Service struct {
 	environment            gatewayport.EnvironmentStore
 	application            gatewayport.ApplicationStore
 	config                 gatewayport.ConfigStore
+	dnsConfig              gatewayport.DNSConfigReader
 	service                gatewayport.ServiceStore
 	deployment             gatewayport.DeploymentReader
 	serviceDomain          gatewayport.ServiceDomain
@@ -71,6 +72,40 @@ func (s Service) WithStaticConfigPath(path string) Service {
 func (s Service) WithApplicationDefinitions(application gatewayport.ApplicationDefinitions) Service {
 	s.applicationDefinitions = application
 	return s
+}
+
+// WithDNSConfigReader connects Gateway read-only DNS-01 credential checks to project DNS config.
+func (s Service) WithDNSConfigReader(reader gatewayport.DNSConfigReader) Service {
+	s.dnsConfig = reader
+	return s
+}
+
+func (s Service) hasProjectDNSToken(ctx context.Context, projectId string) (bool, error) {
+	if s.dnsConfig == nil {
+		return false, apperror.New(apperror.KindInternal, "gateway DNS config reader is not configured")
+	}
+	cfg, err := s.dnsConfig.DNSConfigByProject(ctx, projectId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return false, nil
+		}
+		return false, apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
+	}
+	return strings.TrimSpace(cfg.ApiToken) != "", nil
+}
+
+func (s Service) ensureDNS01TokenConfigured(ctx context.Context, projectId, acmeProfile string) error {
+	if acmeProfile != "dns" && acmeProfile != "http-dns" {
+		return nil
+	}
+	hasToken, err := s.hasProjectDNSToken(ctx, projectId)
+	if err != nil {
+		return err
+	}
+	if !hasToken {
+		return apperror.NewWithCode(apperror.KindValidation, "dns_not_configured", "Configure a Cloudflare DNS API token in Domain Management before enabling DNS-01 ACME")
+	}
+	return nil
 }
 
 func ManagedGatewayCode() string {
@@ -167,9 +202,11 @@ func (s Service) CreateGateway(ctx context.Context, userId string, projectId str
 		TLSMode:                 derefString(input.TLSMode),
 		AcmeProfile:             derefString(input.AcmeProfile),
 		AcmeEmail:               derefString(input.AcmeEmail),
-		DNSApiToken:             derefString(input.DNSApiToken),
 	}, app.Id)
 	if err != nil {
+		return gatewaydto.GatewayView{}, err
+	}
+	if err := s.ensureDNS01TokenConfigured(ctx, projectId, cfg.AcmeProfile); err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
 	if err := s.ensureApplicationNameAvailable(ctx, projectId, name); err != nil {
@@ -276,11 +313,16 @@ func (s Service) gatewayView(ctx context.Context, projectId string, app model.Ap
 	if err != nil {
 		return gatewaydto.GatewayView{}, apperror.Wrap(apperror.KindInternal, "Failed to load gateway deployment state", err)
 	}
+	hasDNSToken, err := s.hasProjectDNSToken(ctx, projectId)
+	if err != nil {
+		return gatewaydto.GatewayView{}, err
+	}
 	view := gatewaydto.GatewayView{
 		Application:      app,
 		Config:           cfg,
 		Service:          &services[0],
 		ActiveDeployment: activeDeployment,
+		HasDNSApiToken:   hasDNSToken,
 	}
 	if !includeExposures {
 		return view, nil
@@ -341,11 +383,11 @@ func (s Service) UpdateGateway(ctx context.Context, userId string, projectId str
 	if input.AcmeEmail != nil {
 		cfg.AcmeEmail = *input.AcmeEmail
 	}
-	if input.DNSApiToken != nil {
-		cfg.DNSApiToken = *input.DNSApiToken
-	}
 	cfg, err = normalizeGatewayConfig(cfg, app.Id)
 	if err != nil {
+		return gatewaydto.GatewayView{}, err
+	}
+	if err := s.ensureDNS01TokenConfigured(ctx, projectId, cfg.AcmeProfile); err != nil {
 		return gatewaydto.GatewayView{}, err
 	}
 	if err := s.runInTransaction(ctx, func(txCtx context.Context) error {

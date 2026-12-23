@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+const deleteProjectDNSConfig = `-- name: DeleteProjectDNSConfig :exec
+DELETE FROM project_dns_config
+WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectDNSConfig(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectDNSConfig, projectID)
+	return err
+}
+
 const deleteProjectDNSZone = `-- name: DeleteProjectDNSZone :exec
 DELETE FROM project_dns_zone
 WHERE project_id = ? AND zone_id = ?
@@ -23,6 +33,25 @@ type DeleteProjectDNSZoneParams struct {
 func (q *Queries) DeleteProjectDNSZone(ctx context.Context, arg DeleteProjectDNSZoneParams) error {
 	_, err := q.db.ExecContext(ctx, deleteProjectDNSZone, arg.ProjectId, arg.ZoneId)
 	return err
+}
+
+const getProjectDNSConfig = `-- name: GetProjectDNSConfig :one
+SELECT project_id, provider, api_token, created_at, updated_at
+FROM project_dns_config
+WHERE project_id = ?
+`
+
+func (q *Queries) GetProjectDNSConfig(ctx context.Context, projectID string) (ProjectDnsConfig, error) {
+	row := q.db.QueryRowContext(ctx, getProjectDNSConfig, projectID)
+	var i ProjectDnsConfig
+	err := row.Scan(
+		&i.ProjectId,
+		&i.Provider,
+		&i.ApiToken,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getProjectDNSZone = `-- name: GetProjectDNSZone :one
@@ -46,6 +75,30 @@ func (q *Queries) GetProjectDNSZone(ctx context.Context, arg GetProjectDNSZonePa
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertProjectDNSConfig = `-- name: InsertProjectDNSConfig :exec
+INSERT INTO project_dns_config (project_id, provider, api_token, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertProjectDNSConfigParams struct {
+	ProjectId string    `db:"project_id"`
+	Provider  string    `db:"provider"`
+	ApiToken  string    `db:"api_token"`
+	CreatedAt time.Time `db:"created_at"`
+	UpdatedAt time.Time `db:"updated_at"`
+}
+
+func (q *Queries) InsertProjectDNSConfig(ctx context.Context, arg InsertProjectDNSConfigParams) error {
+	_, err := q.db.ExecContext(ctx, insertProjectDNSConfig,
+		arg.ProjectId,
+		arg.Provider,
+		arg.ApiToken,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const insertProjectDNSZone = `-- name: InsertProjectDNSZone :exec
@@ -103,6 +156,32 @@ func (q *Queries) ListProjectDNSZones(ctx context.Context, projectID string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateProjectDNSConfig = `-- name: UpdateProjectDNSConfig :execrows
+UPDATE project_dns_config
+SET provider = ?, api_token = ?, updated_at = ?
+WHERE project_id = ?
+`
+
+type UpdateProjectDNSConfigParams struct {
+	Provider  string    `db:"provider"`
+	ApiToken  string    `db:"api_token"`
+	UpdatedAt time.Time `db:"updated_at"`
+	ProjectId string    `db:"project_id"`
+}
+
+func (q *Queries) UpdateProjectDNSConfig(ctx context.Context, arg UpdateProjectDNSConfigParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateProjectDNSConfig,
+		arg.Provider,
+		arg.ApiToken,
+		arg.UpdatedAt,
+		arg.ProjectId,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateProjectDNSZoneName = `-- name: UpdateProjectDNSZoneName :execrows

@@ -3,22 +3,17 @@ package gatewayrepo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
-	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
 	"github.com/leoninew/pomelo-orbit/internal/config"
 	databaseinfra "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
-
-const testGatewayRepoSecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 func openGatewayTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -55,7 +50,7 @@ func TestUpsertGatewayConfigLifecycleAndNetworkNameConsistency(t *testing.T) {
 		}
 	}
 
-	store := NewRepository(database, testGatewayRepoSecretKey)
+	store := NewRepository(database)
 	if _, err := store.GatewayConfig(ctx, "app-gw-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("missing GatewayConfig error = %v, want ErrNotFound", err)
 	}
@@ -118,7 +113,6 @@ func TestUpsertGatewayConfigLifecycleAndNetworkNameConsistency(t *testing.T) {
 	updated.TLSMode = "tls"
 	updated.AcmeProfile = "dns"
 	updated.AcmeEmail = "ops@updated.test"
-	updated.DNSApiToken = "token-123"
 	if err := store.UpsertGatewayConfig(ctx, updated); err != nil {
 		t.Fatalf("update UpsertGatewayConfig() error = %v", err)
 	}
@@ -126,7 +120,7 @@ func TestUpsertGatewayConfigLifecycleAndNetworkNameConsistency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GatewayConfig() after update error = %v", err)
 	}
-	if afterUpdate.InternalDomain != "updated.test" || afterUpdate.TLSMode != "tls" || afterUpdate.AcmeProfile != "dns" || afterUpdate.DNSApiToken != "token-123" {
+	if afterUpdate.InternalDomain != "updated.test" || afterUpdate.TLSMode != "tls" || afterUpdate.AcmeProfile != "dns" || afterUpdate.AcmeEmail != "ops@updated.test" {
 		t.Fatalf("updated config = %+v", afterUpdate)
 	}
 	if !afterUpdate.CreatedAt.Equal(createdAt) {
@@ -162,64 +156,5 @@ func TestUpsertGatewayConfigLifecycleAndNetworkNameConsistency(t *testing.T) {
 	}
 	if _, err := store.GatewayConfig(ctx, "app-gw-1"); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("GatewayConfig() after delete error = %v, want ErrNotFound", err)
-	}
-}
-
-func TestGatewayRepositoryEncryptsDNSApiTokenAndRejectsPlaintext(t *testing.T) {
-	ctx := context.Background()
-	database := openGatewayTestDB(t)
-	for _, statement := range []string{
-		`INSERT INTO project (id, name, code) VALUES ('proj-enc', 'Enc', 'enc')`,
-		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-enc', 'GW', 'gw', 'gateway', 'proj-enc')`,
-	} {
-		if _, err := database.ExecContext(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	store := NewRepository(database, testGatewayRepoSecretKey)
-	const secret = "cf-secret-dns-token"
-	cfg := model.GatewayConfig{
-		ApplicationId:           "app-enc",
-		RestApiUrl:              "http://traefik:8080",
-		RestApiHostUrl:          "http://127.0.0.1:8080",
-		RestReadyTimeoutSeconds: 20,
-		InternalDomain:          "internal.test",
-		DefaultEntrypoint:       "web",
-		TLSMode:                 "none",
-		AcmeProfile:             "dns",
-		AcmeEmail:               "ops@example.test",
-		DNSApiToken:             secret,
-	}
-	if err := store.UpsertGatewayConfig(ctx, cfg); err != nil {
-		t.Fatalf("UpsertGatewayConfig failed: %v", err)
-	}
-	var raw string
-	if err := database.QueryRowContext(ctx, `SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-enc'`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-	if raw == secret || !security.IsFernetToken(raw) {
-		t.Fatalf("stored dns_api_token was not Fernet encrypted: %q", raw)
-	}
-	loaded, err := store.GatewayConfig(ctx, "app-enc")
-	if err != nil {
-		t.Fatalf("GatewayConfig failed: %v", err)
-	}
-	if loaded.DNSApiToken != secret {
-		t.Fatalf("loaded DNSApiToken = %q, want %q", loaded.DNSApiToken, secret)
-	}
-	encoded, err := json.Marshal(loaded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(encoded), secret) || strings.Contains(string(encoded), "DNSApiToken") {
-		t.Fatalf("GatewayConfig JSON leaked DNSApiToken: %s", encoded)
-	}
-
-	if _, err := database.ExecContext(ctx, `UPDATE gateway_config SET dns_api_token = 'legacy-plaintext' WHERE application_id = 'app-enc'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.GatewayConfig(ctx, "app-enc"); err == nil {
-		t.Fatal("expected strict decrypt error for plaintext dns_api_token")
 	}
 }

@@ -19,7 +19,6 @@ type GatewayCreateInput struct {
 	TLSMode                 *string
 	AcmeProfile             *string
 	AcmeEmail               *string
-	DNSApiToken             *string
 }
 
 type GatewayUpdateInput struct {
@@ -33,17 +32,15 @@ type GatewayUpdateInput struct {
 	TLSMode                 *string
 	AcmeProfile             *string
 	AcmeEmail               *string
-	DNSApiToken             *string
 }
 
 // GatewayDefinition is the complete saved configuration of the managed
 // Gateway. It owns its Application, Versions, runtime Service, Config,
 // profile bindings, and Environment binding.
 type GatewayDefinition struct {
-	Application          applicationdto.ApplicationDefinition
-	Config               model.GatewayConfig
-	EncryptedDNSApiToken string `json:"encrypted_dns_api_token,omitempty"`
-	RuntimeService       servicedto.ServiceDefinition
+	Application    applicationdto.ApplicationDefinition
+	Config         model.GatewayConfig
+	RuntimeService servicedto.ServiceDefinition
 }
 
 // GatewayExposureItem is an active local or public application exposure.
@@ -65,6 +62,7 @@ type GatewayView struct {
 	Config           model.GatewayConfig
 	Service          *model.Service
 	ActiveDeployment bool
+	HasDNSApiToken   bool
 	Exposures        []GatewayExposureItem
 }
 

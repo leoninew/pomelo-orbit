@@ -17,6 +17,12 @@ type GatewayReader interface {
 	GatewayConfigByProject(context.Context, string) (model.GatewayConfig, error)
 }
 
+type ConfigStore interface {
+	DNSConfigByProject(context.Context, string) (model.ProjectDNSConfig, error)
+	UpsertDNSConfig(context.Context, model.ProjectDNSConfig) error
+	DeleteDNSConfig(context.Context, string) error
+}
+
 type ZoneStore interface {
 	ListEnabledZones(context.Context, string) ([]model.ProjectDNSZone, error)
 	HasEnabledZone(context.Context, string, string) (bool, error)

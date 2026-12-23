@@ -97,19 +97,14 @@ func TestRouteLetsEncryptRequiresDNSTokenBeforeSavingChallenge(t *testing.T) {
 	ctx := context.Background()
 	route := facts.routes["dns-route"]
 	dnsMode := httpsModeLetsEncryptDNS
-	if _, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &dnsMode}); err == nil || !strings.Contains(err.Error(), "Gateway DNS API token") {
+	if _, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &dnsMode}); err == nil || !strings.Contains(err.Error(), "Cloudflare DNS API token") {
 		t.Fatalf("missing DNS token error = %v", err)
 	}
 	stored, err := service.route.Route(ctx, routeTestProjectId, route.Id)
 	if err != nil || stored.HTTPSEnabled || stored.CertType != certTypeManual || facts.updates != 0 {
 		t.Fatalf("route changed after token refusal: %+v, err=%v", stored, err)
 	}
-	gateway, err := service.gateway.GatewayConfigByProject(ctx, routeTestProjectId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gateway.DNSApiToken = "cfat_test_token"
-	facts.gateway = gateway
+	facts.dnsToken = "cfat_test_token"
 	enabled, err := service.UpdateRoute(ctx, routeTestUserId, routeTestProjectId, route.Id, routedto.RouteUpdateInput{HTTPSMode: &dnsMode})
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +249,7 @@ func TestRouteViewsIgnoreMissingGatewayButPropagateGatewayErrors(t *testing.T) {
 func TestLetsEncryptRouteLoadsGatewayOnceAndSyncChecksMembershipOnce(t *testing.T) {
 	ctx := context.Background()
 	service, _, _, facts := newRouteRuleService()
-	facts.gateway.DNSApiToken = "cfat_token"
+	facts.dnsToken = "cfat_token"
 
 	created, err := service.CreateRoute(ctx, routeTestUserId, routeTestProjectId, routedto.RouteCreateInput{
 		Name: "le-api", Protocol: routeProtocolHTTP, Domain: "le.example.com", PathPrefix: "/",

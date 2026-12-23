@@ -47,7 +47,7 @@ func normalizeGatewayConfig(input model.GatewayConfig, applicationId string) (mo
 	if err != nil {
 		return model.GatewayConfig{}, err
 	}
-	acmeProfile, acmeEmail, dnsToken, err := normalizeGatewayCertificateConfig(input.AcmeProfile, input.AcmeEmail, input.DNSApiToken, policy.TLSMode)
+	acmeProfile, acmeEmail, err := normalizeGatewayCertificateConfig(input.AcmeProfile, input.AcmeEmail, policy.TLSMode)
 	if err != nil {
 		return model.GatewayConfig{}, err
 	}
@@ -62,7 +62,6 @@ func normalizeGatewayConfig(input model.GatewayConfig, applicationId string) (mo
 		TLSMode:                 policy.TLSMode,
 		AcmeProfile:             acmeProfile,
 		AcmeEmail:               acmeEmail,
-		DNSApiToken:             dnsToken,
 		VersionBindings:         append([]model.GatewayVersionBinding(nil), input.VersionBindings...),
 	}, nil
 }
@@ -167,33 +166,22 @@ func normalizeRestReadyTimeoutSeconds(value int) (int, error) {
 	return value, nil
 }
 
-func normalizeGatewayCertificateConfig(profileValue, emailValue, tokenValue, tlsMode string) (string, string, string, error) {
+func normalizeGatewayCertificateConfig(profileValue, emailValue, tlsMode string) (string, string, error) {
 	profile := strings.ToLower(strings.TrimSpace(profileValue))
 	if profile != "" && profile != "http" && profile != "dns" && profile != "http-dns" {
-		return "", "", "", apperror.New(apperror.KindValidation, "acme_profile must be http, dns, http-dns, or empty")
+		return "", "", apperror.New(apperror.KindValidation, "acme_profile must be http, dns, http-dns, or empty")
 	}
 	email := strings.TrimSpace(emailValue)
-	token := strings.TrimSpace(tokenValue)
 	if profile != "" {
 		parsed, err := mail.ParseAddress(email)
 		if err != nil || parsed.Address != email {
-			return "", "", "", apperror.New(apperror.KindValidation, "acme_email must be a valid email address when an ACME profile is selected")
+			return "", "", apperror.New(apperror.KindValidation, "acme_email must be a valid email address when an ACME profile is selected")
 		}
-	}
-	if profile == "dns" || profile == "http-dns" {
-		if token == "" {
-			return "", "", "", apperror.New(apperror.KindValidation, "dns_api_token is required for the selected ACME profile")
-		}
-		if len(token) > 4096 || strings.ContainsAny(token, "\r\n") {
-			return "", "", "", apperror.New(apperror.KindValidation, "dns_api_token is invalid")
-		}
-	} else {
-		token = ""
 	}
 	if strings.EqualFold(strings.TrimSpace(tlsMode), "letsencrypt") && profile != "http" && profile != "http-dns" {
-		return "", "", "", apperror.New(apperror.KindValidation, "acme_profile must support HTTP-01 when tls_mode=letsencrypt")
+		return "", "", apperror.New(apperror.KindValidation, "acme_profile must support HTTP-01 when tls_mode=letsencrypt")
 	}
-	return profile, email, token, nil
+	return profile, email, nil
 }
 
 func derefString(value *string) string {

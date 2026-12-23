@@ -25,6 +25,7 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
 	deploymentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/deployment"
+	dnsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dns"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	gatewayrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/gateway"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
@@ -109,7 +110,7 @@ func TestCreateGatewayCreatesAtomicServiceBundle(t *testing.T) {
 	if len(components) != 1 || components[0].Image != "traefik:3.6" || components[0].PullPolicy != "missing" {
 		t.Fatalf("initial components = %#v", components)
 	}
-	gatewayConfig, err := gatewayrepo.NewRepository(database, testGatewaySecretKey).GatewayConfigByProject(context.Background(), gatewayFactoryProjectId)
+	gatewayConfig, err := gatewayrepo.NewRepository(database).GatewayConfigByProject(context.Background(), gatewayFactoryProjectId)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +184,16 @@ func TestSelectGatewayDeploymentVersionUsesProfileBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, email, token := "dns", "ops@example.test", "cfat_gateway_token"
+	if err := dnsrepo.NewRepository(database, testGatewaySecretKey).UpsertDNSConfig(context.Background(), model.ProjectDNSConfig{
+		ProjectId: gatewayFactoryProjectId,
+		Provider:  "cloudflare",
+		ApiToken:  "cfat_gateway_token",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	profile, email := "dns", "ops@example.test"
 	updated, err := service.UpdateGateway(context.Background(), gatewayFactoryUserId, gatewayFactoryProjectId, created.Application.Id, gatewaydto.GatewayUpdateInput{
-		AcmeProfile: &profile, AcmeEmail: &email, DNSApiToken: &token,
+		AcmeProfile: &profile, AcmeEmail: &email,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +241,7 @@ func TestCreateGatewayRollsBackWhenGatewayConfigWriteFails(t *testing.T) {
 		projects,
 		environmentrepo.NewRepository(database),
 		applications,
-		failingGatewayConfigStore{GatewayStore: gatewayrepo.NewRepository(database, testGatewaySecretKey), err: errors.New("gateway config write failed")},
+		failingGatewayConfigStore{GatewayStore: gatewayrepo.NewRepository(database), err: errors.New("gateway config write failed")},
 		services,
 		deployments,
 		servicesvc.New(projects, applications, services, deployments),
@@ -312,7 +320,7 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 	services := servicerepo.NewRepository(database)
 	deployments := deploymentrepo.NewRepository(database)
 	if configStore == nil {
-		configStore = gatewayrepo.NewRepository(database, testGatewaySecretKey)
+		configStore = gatewayrepo.NewRepository(database)
 	}
 	txRunner := databasetx.NewTransactionRunner(database)
 	return New(
@@ -324,7 +332,7 @@ func newGatewayFactoryService(t *testing.T, configStore gatewayport.ConfigStore)
 		deployments,
 		servicesvc.New(projects, applications, services, deployments).WithTransactionRunner(txRunner),
 		txRunner,
-	).WithStaticConfigPath(testTraefikConfigPath), applications, services, database
+	).WithStaticConfigPath(testTraefikConfigPath).WithDNSConfigReader(dnsrepo.NewRepository(database, testGatewaySecretKey)), applications, services, database
 }
 
 func seedGatewayFactoryEnvironment(t *testing.T, database *sql.DB) {

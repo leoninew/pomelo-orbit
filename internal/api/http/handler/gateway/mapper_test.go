@@ -25,7 +25,6 @@ func TestGatewayUpdateInputMapsOptionalFields(t *testing.T) {
 	tlsMode := "letsencrypt"
 	acmeProfile := "http-dns"
 	acmeEmail := "ops@edge.test"
-	token := "cf_secret"
 
 	mapped := gatewayUpdateInput(&gatewayv1.GatewayUpdateReq{
 		Name:                    &name,
@@ -38,7 +37,6 @@ func TestGatewayUpdateInputMapsOptionalFields(t *testing.T) {
 		TlsMode:                 &tlsMode,
 		AcmeProfile:             &acmeProfile,
 		AcmeEmail:               &acmeEmail,
-		DnsApiToken:             &token,
 	})
 	if mapped.Name != &name || mapped.RestApiUrl != &restURL || mapped.RestApiHostUrl != &hostURL {
 		t.Fatalf("mapped URLs/name = %+v", mapped)
@@ -47,7 +45,7 @@ func TestGatewayUpdateInputMapsOptionalFields(t *testing.T) {
 		t.Fatalf("mapped timeout = %v, want 45", mapped.RestReadyTimeoutSeconds)
 	}
 	if mapped.InternalDomain != &internalDomain || mapped.ExternalDomain != &externalDomain || mapped.DefaultEntrypoint != &entrypoint ||
-		mapped.TLSMode != &tlsMode || mapped.AcmeProfile != &acmeProfile || mapped.AcmeEmail != &acmeEmail || mapped.DNSApiToken != &token {
+		mapped.TLSMode != &tlsMode || mapped.AcmeProfile != &acmeProfile || mapped.AcmeEmail != &acmeEmail {
 		t.Fatalf("mapped policy/certificate fields = %+v", mapped)
 	}
 }
@@ -79,13 +77,13 @@ func TestGatewayResponseMapsFullAndMinimalViews(t *testing.T) {
 			TLSMode:                 "tls",
 			AcmeProfile:             "dns",
 			AcmeEmail:               "ops@example.test",
-			DNSApiToken:             "secret-token",
 			VersionBindings: []model.GatewayVersionBinding{
 				{Profile: "base", VersionId: "ver-base"},
 				{Profile: "dns", VersionId: "ver-dns"},
 			},
 			UpdatedAt: configUpdatedAt,
 		},
+		HasDNSApiToken: true,
 		Service: &model.Service{
 			Id:                      "svc-1",
 			Code:                    "traefik-default",

@@ -246,6 +246,9 @@
           <p v-if="errors.dns_api_token" class="app-field-error" role="alert">
             {{ validationMessage('dns_api_token') }}
           </p>
+          <p class="text-sm text-muted-foreground">
+            {{ t('gateway.hints.dnsApiTokenSavedToProject') }}
+          </p>
         </div>
       </div>
     </section>

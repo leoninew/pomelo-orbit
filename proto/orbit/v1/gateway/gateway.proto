@@ -16,7 +16,7 @@ message GatewayUpdateReq {
   optional int32 rest_ready_timeout_seconds = 7;
   optional string acme_profile = 8;
   optional string acme_email = 9;
-  optional string dns_api_token = 10;
+  reserved 10;
   optional string rest_api_host_url = 11;
   optional string external_domain = 12;
 }

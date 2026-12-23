@@ -143,25 +143,20 @@
         <dl class="app-detail-info-grid">
           <div>
             <dt>{{ t('gateway.fields.acmeProfile') }}</dt>
-            <dd>
+            <dd class="flex flex-wrap items-center gap-3">
               <AppBadge variant="pill">{{ t(acmeProfileLabelKey(gateway.acme_profile)) }}</AppBadge>
+              <router-link
+                v-if="projectStore.activeProjectId"
+                :to="projectPath(projectStore.activeProjectId, '/dns/domains')"
+                class="app-link"
+              >
+                {{ t('gateway.configureDnsTokenInDomains') }}
+              </router-link>
             </dd>
           </div>
           <div v-if="gateway.acme_profile">
             <dt>{{ t('gateway.fields.acmeEmail') }}</dt>
             <dd>{{ gateway.acme_email }}</dd>
-          </div>
-          <div v-if="usesDNSProfile(gateway.acme_profile)">
-            <dt>{{ t('gateway.fields.dnsApiToken') }}</dt>
-            <dd>
-              <AppBadge :tone="gateway.has_dns_api_token ? 'success' : 'default'" variant="pill">
-                {{
-                  gateway.has_dns_api_token
-                    ? t('gateway.dnsApiTokenStatus.configured')
-                    : t('gateway.dnsApiTokenStatus.notConfigured')
-                }}
-              </AppBadge>
-            </dd>
           </div>
         </dl>
       </DetailInfoCard>
@@ -208,7 +203,6 @@
   import GatewayOperationDialogs from '@/components/gateway/GatewayOperationDialogs.vue';
   import {
     acmeProfileLabelKey,
-    usesDNSProfile,
     type GatewayConfigSection,
   } from '@/components/gateway/gatewayConfigForm';
   import RuntimeContainerLogsDrawer from '@/components/service/RuntimeContainerLogsDrawer.vue';

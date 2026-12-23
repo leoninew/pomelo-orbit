@@ -34,7 +34,7 @@ func TestUpdateAndRemoveGatewayRollBackAtomically(t *testing.T) {
 			t.Fatal(err)
 		}
 		service.config = failingGatewayConfigStore{
-			GatewayStore: gatewayrepo.NewRepository(database, testGatewaySecretKey),
+			GatewayStore: gatewayrepo.NewRepository(database),
 			err:          context.DeadlineExceeded,
 		}
 		newName := "Renamed Gateway"
@@ -63,7 +63,7 @@ func TestUpdateAndRemoveGatewayRollBackAtomically(t *testing.T) {
 			t.Fatal(err)
 		}
 		service.config = failingDeleteGatewayConfigStore{
-			GatewayStore: gatewayrepo.NewRepository(database, testGatewaySecretKey),
+			GatewayStore: gatewayrepo.NewRepository(database),
 			err:          context.DeadlineExceeded,
 		}
 		if err := service.RemoveGateway(ctx, gatewayFactoryUserId, gatewayFactoryProjectId, created.Application.Id); err == nil {

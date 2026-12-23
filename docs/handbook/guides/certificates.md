@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | 未启用 | 无 Let's Encrypt resolver | 无 |
 | `http` | HTTP-01 | ACME 邮箱 |
-| `dns` | Cloudflare DNS-01 | 邮箱和 DNS API Token |
-| `http-dns` | 两种挑战 | 邮箱和 DNS API Token |
+| `dns` | Cloudflare DNS-01 | 邮箱；复用项目在[域名管理](./dns.md)配置的 Cloudflare DNS API Token |
+| `http-dns` | 两种挑战 | 邮箱；复用项目在[域名管理](./dns.md)配置的 Cloudflare DNS API Token |
 
 组件默认 TLS 模式 `letsencrypt` 需要 `http` 或 `http-dns`。仅启用 `dns` 不满足该模式。更改能力后重新部署网关，组件入口策略更改后重新部署相关服务。
 
@@ -23,7 +23,7 @@
 | `HTTPS · PEM` | 粘贴或读取包含证书与私钥的 PEM，保存时校验证书与私钥配对；编辑非证书字段时默认保留已存证书，无需重传 |
 | `HTTPS · mkcert` | 后端具备 `mkcert` 与本地 CA 时自动生成并保存证书；客户端需自行信任 CA。编辑其他字段时保留已有证书，修改域名或显式勾选重签时重新签发 |
 | `Let's Encrypt · HTTP-01` | 公开注册域名，网关已启用 `http` 或 `http-dns`，挑战入口可达 |
-| `Let's Encrypt · DNS-01` | 公开注册域名，网关已启用 `dns` 或 `http-dns` 且已配置 Cloudflare DNS API Token |
+| `Let's Encrypt · DNS-01` | 公开注册域名，网关已启用 `dns` 或 `http-dns`，且当前项目已在[域名管理](./dns.md)配置 Cloudflare DNS API Token |
 
 HTTPS 路由使用 `websecure`。保存配置后不会触发远端网关或 TLS 握手；需按[自定义路由](./routes.md)执行同步使规则与证书在 Traefik 生效。
 
@@ -33,4 +33,4 @@ HTTPS 路由使用 `websecure`。保存配置后不会触发远端网关或 TLS 
 
 ## Token 与私钥
 
-切换到不含 DNS 的网关 profile 会清空 Token，同时影响[DNS 管理](./dns.md)。PEM 私钥、mkcert CA 材料及 Cloudflare Token 都按秘密保管，不放入公开配置或截图。
+Cloudflare DNS API Token 由项目在[域名管理](./dns.md)页内模态窗统一查看（默认遮罩可显隐）、配置、更换与清空（删空保存），网关“域名证书策略”卡片的“ACME 配置”值后提供跳转域名管理的入口，不再单独展示或录入 Token；将网关 ACME 切回 `http` 或未启用**不会**清空项目 Token，反之若网关仍使用 `dns` / `http-dns` 则需先切换网关 profile 后才允许清空 Token，更换 Token 后需重新部署网关生效。PEM 私钥、mkcert CA 材料及 Cloudflare Token 都按秘密保管，不放入公开配置或截图。

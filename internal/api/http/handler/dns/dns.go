@@ -22,6 +22,50 @@ func New(service dnssvc.Service, authenticator security.Authenticator) Handler {
 	return Handler{service: service, authenticator: authenticator}
 }
 
+func (h Handler) GetConfig(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	status, err := h.service.GetConfig(c.Request.Context(), current.Id, transport.ProjectId(c))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, dnsConfigResponse(status))
+}
+
+func (h Handler) UpdateConfig(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	var req dnsv1.DNSConfigUpdateReq
+	if err := transport.DecodeJSON(c, &req); err != nil {
+		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+	status, err := h.service.UpdateToken(c.Request.Context(), current.Id, transport.ProjectId(c), req.ApiToken)
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, dnsConfigResponse(status))
+}
+
+func (h Handler) ClearConfig(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	status, err := h.service.ClearToken(c.Request.Context(), current.Id, transport.ProjectId(c))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, dnsConfigResponse(status))
+}
+
 func (h Handler) ListZones(c *gin.Context) {
 	current, ok := h.authenticator.CurrentUser(c)
 	if !ok {
@@ -39,6 +83,7 @@ func (h Handler) ListZones(c *gin.Context) {
 			Name:      item.Name,
 			Status:    item.Status,
 			AccountId: item.AccountId,
+			UpdatedAt: transport.FormatTime(item.UpdatedAt),
 		})
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, resp)
@@ -196,12 +241,23 @@ func recordTypes(raw string) []string {
 	return values
 }
 
+func dnsConfigResponse(status dnsdto.ConfigStatus) *dnsv1.DNSConfigResp {
+	return &dnsv1.DNSConfigResp{
+		Provider:         status.Provider,
+		Configured:       status.Configured,
+		GatewayUsesDns01: status.GatewayUsesDNS01,
+		UpdatedAt:        transport.FormatTime(status.UpdatedAt),
+		ApiToken:         status.ApiToken,
+	}
+}
+
 func managedDomainResponse(item dnsdto.ManagedDomain) *dnsv1.ManagedDomainResp {
 	return &dnsv1.ManagedDomainResp{
 		Id:        item.Id,
 		Name:      item.Name,
 		Status:    item.Status,
 		AccountId: item.AccountId,
+		UpdatedAt: transport.FormatTime(item.UpdatedAt),
 		Enabled:   item.Enabled,
 		Available: item.Available,
 	}

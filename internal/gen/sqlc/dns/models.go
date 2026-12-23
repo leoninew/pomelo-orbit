@@ -8,6 +8,14 @@ import (
 	"time"
 )
 
+type ProjectDnsConfig struct {
+	ProjectId string    `db:"project_id"`
+	Provider  string    `db:"provider"`
+	ApiToken  string    `db:"api_token"`
+	CreatedAt time.Time `db:"created_at"`
+	UpdatedAt time.Time `db:"updated_at"`
+}
+
 type ProjectDnsZone struct {
 	ProjectId string    `db:"project_id"`
 	ZoneId    string    `db:"zone_id"`

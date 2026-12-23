@@ -83,7 +83,6 @@ type GatewayUpdateReq struct {
 	RestReadyTimeoutSeconds *int32                 `protobuf:"varint,7,opt,name=rest_ready_timeout_seconds,json=restReadyTimeoutSeconds,proto3,oneof" json:"rest_ready_timeout_seconds,omitempty"`
 	AcmeProfile             *string                `protobuf:"bytes,8,opt,name=acme_profile,json=acmeProfile,proto3,oneof" json:"acme_profile,omitempty"`
 	AcmeEmail               *string                `protobuf:"bytes,9,opt,name=acme_email,json=acmeEmail,proto3,oneof" json:"acme_email,omitempty"`
-	DnsApiToken             *string                `protobuf:"bytes,10,opt,name=dns_api_token,json=dnsApiToken,proto3,oneof" json:"dns_api_token,omitempty"`
 	RestApiHostUrl          *string                `protobuf:"bytes,11,opt,name=rest_api_host_url,json=restApiHostUrl,proto3,oneof" json:"rest_api_host_url,omitempty"`
 	ExternalDomain          *string                `protobuf:"bytes,12,opt,name=external_domain,json=externalDomain,proto3,oneof" json:"external_domain,omitempty"`
 	unknownFields           protoimpl.UnknownFields
@@ -172,13 +171,6 @@ func (x *GatewayUpdateReq) GetAcmeProfile() string {
 func (x *GatewayUpdateReq) GetAcmeEmail() string {
 	if x != nil && x.AcmeEmail != nil {
 		return *x.AcmeEmail
-	}
-	return ""
-}
-
-func (x *GatewayUpdateReq) GetDnsApiToken() string {
-	if x != nil && x.DnsApiToken != nil {
-		return *x.DnsApiToken
 	}
 	return ""
 }
@@ -658,7 +650,7 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\x15GatewayVersionBinding\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1d\n" +
 	"\n" +
-	"version_id\x18\x02 \x01(\tR\tversionId\"\xb6\x05\n" +
+	"version_id\x18\x02 \x01(\tR\tversionId\"\x81\x05\n" +
 	"\x10GatewayUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
 	"\frest_api_url\x18\x02 \x01(\tH\x01R\n" +
@@ -669,12 +661,9 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\x1arest_ready_timeout_seconds\x18\a \x01(\x05H\x05R\x17restReadyTimeoutSeconds\x88\x01\x01\x12&\n" +
 	"\facme_profile\x18\b \x01(\tH\x06R\vacmeProfile\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"acme_email\x18\t \x01(\tH\aR\tacmeEmail\x88\x01\x01\x12'\n" +
-	"\rdns_api_token\x18\n" +
-	" \x01(\tH\bR\vdnsApiToken\x88\x01\x01\x12.\n" +
-	"\x11rest_api_host_url\x18\v \x01(\tH\tR\x0erestApiHostUrl\x88\x01\x01\x12,\n" +
-	"\x0fexternal_domain\x18\f \x01(\tH\n" +
-	"R\x0eexternalDomain\x88\x01\x01B\a\n" +
+	"acme_email\x18\t \x01(\tH\aR\tacmeEmail\x88\x01\x01\x12.\n" +
+	"\x11rest_api_host_url\x18\v \x01(\tH\bR\x0erestApiHostUrl\x88\x01\x01\x12,\n" +
+	"\x0fexternal_domain\x18\f \x01(\tH\tR\x0eexternalDomain\x88\x01\x01B\a\n" +
 	"\x05_nameB\x0f\n" +
 	"\r_rest_api_urlB\x12\n" +
 	"\x10_internal_domainB\x15\n" +
@@ -682,10 +671,10 @@ const file_orbit_v1_gateway_gateway_proto_rawDesc = "" +
 	"\t_tls_modeB\x1d\n" +
 	"\x1b_rest_ready_timeout_secondsB\x0f\n" +
 	"\r_acme_profileB\r\n" +
-	"\v_acme_emailB\x10\n" +
-	"\x0e_dns_api_tokenB\x14\n" +
+	"\v_acme_emailB\x14\n" +
 	"\x12_rest_api_host_urlB\x12\n" +
-	"\x10_external_domain\"\xef\x02\n" +
+	"\x10_external_domainJ\x04\b\n" +
+	"\x10\v\"\xef\x02\n" +
 	"\x13GatewayExposureItem\x12%\n" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12)\n" +
 	"\x10application_code\x18\x02 \x01(\tR\x0fapplicationCode\x12%\n" +

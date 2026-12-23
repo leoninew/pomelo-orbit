@@ -2,6 +2,7 @@ package routesvc
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/leoninew/pomelo-orbit/internal/model"
@@ -26,6 +27,8 @@ type routeRuleFacts struct {
 	gatewayMissing             bool
 	gatewayErr                 error
 	gatewayReads               int
+	dnsToken                   string
+	dnsErr                     error
 	membershipChecks           int
 	listServicesByProjectCalls int
 	updates                    int
@@ -54,7 +57,7 @@ func newRouteRuleService(names ...string) (Service, *recordingRoutePublisher, *r
 		}
 	}
 	publisher, client := &recordingRoutePublisher{}, &recordingTraefikClient{}
-	return New(facts, facts, facts, facts, facts, publisher, recordingCertificateGenerator{}, client, testRouteSyncTimeouts()), publisher, client, facts
+	return New(facts, facts, facts, facts, facts, publisher, recordingCertificateGenerator{}, client, testRouteSyncTimeouts()).WithDNSConfigReader(facts), publisher, client, facts
 }
 
 func (*routeRuleFacts) Project(_ context.Context, projectId string) (model.Project, error) {
@@ -75,6 +78,16 @@ func (f *routeRuleFacts) GatewayConfigByProject(context.Context, string) (model.
 		return model.GatewayConfig{}, repository.ErrNotFound
 	}
 	return f.gateway, nil
+}
+
+func (f *routeRuleFacts) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	if f.dnsErr != nil {
+		return model.ProjectDNSConfig{}, f.dnsErr
+	}
+	if strings.TrimSpace(f.dnsToken) == "" {
+		return model.ProjectDNSConfig{}, repository.ErrNotFound
+	}
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: f.dnsToken}, nil
 }
 
 func (f *routeRuleFacts) Route(_ context.Context, _ string, id string) (model.Route, error) {

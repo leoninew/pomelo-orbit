@@ -17,6 +17,7 @@ import (
 	db "github.com/leoninew/pomelo-orbit/internal/infrastructure/database"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	applicationrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/application"
+	dnsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dns"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	gatewayrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/gateway"
 	projectrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/project"
@@ -294,12 +295,12 @@ func newRouteIntegrationService(t *testing.T) (Service, *recordingRoutePublisher
 		applicationrepo.NewRepository(database),
 		servicerepo.NewRepository(database),
 		routerepo.NewRepository(database, testRouteSecretKey),
-		gatewayrepo.NewRepository(database, testRouteSecretKey),
+		gatewayrepo.NewRepository(database),
 		publisher,
 		recordingCertificateGenerator{},
 		client,
 		testRouteSyncTimeouts(),
-	)
+	).WithDNSConfigReader(dnsrepo.NewRepository(database, testRouteSecretKey))
 	seedRouteTestGateway(t, database)
 	return service, publisher, client, database
 }
@@ -619,7 +620,7 @@ func seedRouteTestGateway(t *testing.T, database *sql.DB) {
 	ctx := context.Background()
 	appRepo := applicationrepo.NewRepository(database)
 	environmentRepo := environmentrepo.NewRepository(database)
-	gwRepo := gatewayrepo.NewRepository(database, testRouteSecretKey)
+	gwRepo := gatewayrepo.NewRepository(database)
 	serviceRepo := servicerepo.NewRepository(database)
 	projectId := routeTestProjectId
 	app := model.Application{
@@ -746,7 +747,7 @@ func TestRouteServicePersistsCertificatesAndDashboardConfiguration(t *testing.T)
 	if err := service.route.CreateRoute(ctx, model.Route{Id: "01KTRAETFIKROUTE0000000001", ProjectId: &dashboardProject, Name: "traefik-dashboard", Protocol: "http", Domain: "traefik.lvh.me", PathPrefix: "/", TargetUrl: "http://traefik:8080", Enabled: true, HTTPSEnabled: true, CertType: "manual", AcmeChallenge: acmeChallengeHTTP}); err != nil {
 		t.Fatal(err)
 	}
-	gwRepo := gatewayrepo.NewRepository(database, testRouteSecretKey)
+	gwRepo := gatewayrepo.NewRepository(database)
 	gw, err := gwRepo.GatewayConfigByProject(ctx, routeTestProjectId)
 	if err != nil {
 		t.Fatal(err)

@@ -431,14 +431,20 @@ func TestEncryptPackagePrivateKeyRemovesPlaintext(t *testing.T) {
 	}
 }
 
-func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *testing.T) {
+func TestHandoverEncryptsAndUnconditionallyDecryptsDNSAndRouteSecrets(t *testing.T) {
 	const (
 		dnsToken = "cf-handover-dns-secret"
 		certKey  = "-----BEGIN PRIVATE KEY-----\nhandover-route-key\n-----END PRIVATE KEY-----"
+		zoneId   = "11111111111111111111111111111111"
 	)
 	certKeyCopy := certKey
 	calls := []string{}
 	projectDomain := &testProjectDomain{calls: &calls, created: &projectdto.ProjectDefinition{}}
+	dnsStore := &testDNSDomain{
+		calls: &calls,
+		token: dnsToken,
+		zones: []model.ProjectDNSZone{{ProjectId: "source-project", ZoneId: zoneId, ZoneName: "example.test"}},
+	}
 	gatewayDomain := &testGatewayDomain{
 		calls: &calls,
 		items: repository.Page[gatewaydto.GatewayView]{
@@ -449,7 +455,7 @@ func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *tes
 			Application: applicationdto.ApplicationDefinition{
 				Application: model.Application{Id: "gw-app", Name: "Traefik", Code: "traefik", Kind: "gateway"},
 			},
-			Config: model.GatewayConfig{ApplicationId: "gw-app", InternalDomain: "internal.test", DNSApiToken: dnsToken},
+			Config: model.GatewayConfig{ApplicationId: "gw-app", InternalDomain: "internal.test", AcmeProfile: "dns"},
 			RuntimeService: servicedto.ServiceDefinition{
 				Service: model.Service{Id: "gw-svc", ApplicationId: "gw-app", Code: "traefik-default"},
 			},
@@ -477,7 +483,7 @@ func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *tes
 		&testPipelineRunDomain{calls: &calls},
 		&testDeploymentDomain{calls: &calls},
 		testHandoverSecretKey,
-	).WithTransactionRunner(testTransactionRunner{
+	).WithDNSStore(dnsStore).WithTransactionRunner(testTransactionRunner{
 		run: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 	})
 
@@ -488,10 +494,14 @@ func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *tes
 	if strings.Contains(string(doc), dnsToken) || strings.Contains(string(doc), "handover-route-key") {
 		t.Fatalf("ExportDocument() leaked plaintext secrets: %s", doc)
 	}
-	if !strings.Contains(string(doc), `"encrypted_dns_api_token"`) || !strings.Contains(string(doc), `"encrypted_cert_key"`) {
-		t.Fatalf("ExportDocument() missing encrypted secret fields: %s", doc)
+	if !strings.Contains(string(doc), `"encrypted_api_token"`) || !strings.Contains(string(doc), `"enabled_zones"`) || !strings.Contains(string(doc), `"encrypted_cert_key"`) {
+		t.Fatalf("ExportDocument() missing expected dns/route fields: %s", doc)
+	}
+	if strings.Contains(string(doc), `"encrypted_dns_api_token"`) {
+		t.Fatalf("ExportDocument() must not emit legacy gateway encrypted_dns_api_token: %s", doc)
 	}
 
+	calls = nil
 	if _, err := service.ImportDocument(context.Background(), "operator", handoverdto.ImportInput{
 		Mode:                handoverdto.ImportModeNew,
 		Name:                "Imported",
@@ -500,11 +510,41 @@ func TestHandoverEncryptsAndUnconditionallyDecryptsGatewayAndRouteSecrets(t *tes
 	}, doc); err != nil {
 		t.Fatalf("ImportDocument() error = %v", err)
 	}
-	if gatewayDomain.lastCreated.Config.DNSApiToken != dnsToken || gatewayDomain.lastCreated.EncryptedDNSApiToken != "" {
-		t.Fatalf("imported gateway secrets = %+v", gatewayDomain.lastCreated)
+	if dnsStore.upserted.ApiToken != dnsToken || dnsStore.upserted.Provider != "cloudflare" {
+		t.Fatalf("imported DNS config = %+v", dnsStore.upserted)
+	}
+	if len(dnsStore.enabled) != 1 || dnsStore.enabled[0].ZoneId != zoneId || dnsStore.enabled[0].ZoneName != "example.test" {
+		t.Fatalf("imported DNS zones = %+v", dnsStore.enabled)
+	}
+	// DNS credentials and whitelist must be restored before Gateway creation.
+	dnsIdx := -1
+	gwIdx := -1
+	for i, call := range calls {
+		if call == "dns.config.upsert" && dnsIdx == -1 {
+			dnsIdx = i
+		}
+		if call == "gateway.create" && gwIdx == -1 {
+			gwIdx = i
+		}
+	}
+	if dnsIdx == -1 || gwIdx == -1 || dnsIdx > gwIdx {
+		t.Fatalf("expected dns.config.upsert before gateway.create, calls=%v", calls)
 	}
 	if len(routeDomain.created) != 1 || routeDomain.created[0].Route.CertKey == nil || *routeDomain.created[0].Route.CertKey != certKey || routeDomain.created[0].EncryptedCertKey != "" {
 		t.Fatalf("imported route secrets = %+v", routeDomain.created)
+	}
+
+	// Replace clears old DNS zones and config before restoring.
+	calls = nil
+	if _, err := service.ImportDocument(context.Background(), "operator", handoverdto.ImportInput{
+		Mode:                handoverdto.ImportModeReplace,
+		TargetProjectId:     "target-project",
+		OverrideEnvironment: false,
+	}, doc); err != nil {
+		t.Fatalf("ImportDocument(replace) error = %v", err)
+	}
+	if len(dnsStore.disabled) != 1 || dnsStore.disabled[0] != zoneId || dnsStore.deleted != 1 {
+		t.Fatalf("replace did not clear prior DNS state: disabled=%v deleted=%d", dnsStore.disabled, dnsStore.deleted)
 	}
 }
 
@@ -758,5 +798,50 @@ type testDeploymentDomain struct{ calls *[]string }
 
 func (d *testDeploymentDomain) ClearProjectDeploymentHistory(context.Context, string, string) error {
 	*d.calls = append(*d.calls, "deployment.clear")
+	return nil
+}
+
+type testDNSDomain struct {
+	calls    *[]string
+	token    string
+	zones    []model.ProjectDNSZone
+	upserted model.ProjectDNSConfig
+	enabled  []model.ProjectDNSZone
+	disabled []string
+	deleted  int
+}
+
+func (d *testDNSDomain) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	if strings.TrimSpace(d.token) == "" {
+		return model.ProjectDNSConfig{}, repository.ErrNotFound
+	}
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: d.token}, nil
+}
+
+func (d *testDNSDomain) UpsertDNSConfig(_ context.Context, cfg model.ProjectDNSConfig) error {
+	*d.calls = append(*d.calls, "dns.config.upsert")
+	d.upserted = cfg
+	return nil
+}
+
+func (d *testDNSDomain) DeleteDNSConfig(context.Context, string) error {
+	*d.calls = append(*d.calls, "dns.config.delete")
+	d.deleted++
+	return nil
+}
+
+func (d *testDNSDomain) ListEnabledZones(context.Context, string) ([]model.ProjectDNSZone, error) {
+	return d.zones, nil
+}
+
+func (d *testDNSDomain) EnableZone(_ context.Context, projectId, zoneId, zoneName string) error {
+	*d.calls = append(*d.calls, "dns.zone.enable")
+	d.enabled = append(d.enabled, model.ProjectDNSZone{ProjectId: projectId, ZoneId: zoneId, ZoneName: zoneName})
+	return nil
+}
+
+func (d *testDNSDomain) DisableZone(_ context.Context, _, zoneId string) error {
+	*d.calls = append(*d.calls, "dns.zone.disable")
+	d.disabled = append(d.disabled, zoneId)
 	return nil
 }

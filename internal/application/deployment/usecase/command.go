@@ -106,7 +106,11 @@ func (s Service) prepareDeploymentPlan(ctx context.Context, projectId string, ap
 	}
 	plan.Gateway = gateway
 	setPlanJoinTraefikNetwork(&plan, joinTraefikNetwork)
-	if err := enrichGatewayPlan(&plan); err != nil {
+	dnsApiToken, err := s.gatewayDNSApiToken(ctx, projectId, plan)
+	if err != nil {
+		return preparedDeploymentPlan{}, err
+	}
+	if err := enrichGatewayPlan(&plan, dnsApiToken); err != nil {
 		return preparedDeploymentPlan{}, apperror.New(apperror.KindValidation, err.Error())
 	}
 	planHash, err := model.EffectiveServicePlanHash(plan)

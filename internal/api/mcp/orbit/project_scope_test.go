@@ -340,27 +340,43 @@ func TestGatewayOutputIncludesSafeReadbackFieldsWithoutRawToken(t *testing.T) {
 	view.Config.RestReadyTimeoutSeconds = 45
 	view.Config.AcmeProfile = "dns"
 	view.Config.AcmeEmail = "ops@example.com"
-	view.Config.DNSApiToken = "cf-secret-readback-token"
+	view.HasDNSApiToken = true
 
 	out := gatewayOutput(view)
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(encoded), "cf-secret-readback-token") {
-		t.Fatalf("gatewayOutput leaked raw DNSApiToken: %s", encoded)
-	}
-	if _, hasRawKey := out["dns_api_token"]; hasRawKey {
-		t.Fatalf("gatewayOutput must not expose dns_api_token field: %#v", out)
+	if strings.Contains(string(encoded), `"dns_api_token"`) {
+		t.Fatalf("gatewayOutput must not expose dns_api_token field: %s", encoded)
 	}
 	if out["rest_ready_timeout_seconds"] != 45 || out["acme_profile"] != "dns" || out["acme_email"] != "ops@example.com" || out["has_dns_api_token"] != true {
 		t.Fatalf("gatewayOutput safe readback fields = %#v", out)
 	}
 
-	view.Config.DNSApiToken = "   "
+	view.HasDNSApiToken = false
 	if gatewayOutput(view)["has_dns_api_token"] != false {
-		t.Fatal("expected has_dns_api_token=false when token is blank")
+		t.Fatal("expected has_dns_api_token=false when project DNS token is unset")
 	}
+
+	server, err := NewServer(Dependencies{ActorUserId: "actor"}, SessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := connectInMemory(t, server).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "orbit_update_gateway" {
+			schema := toolInputSchema(t, tool)
+			if _, ok := schema.Properties["dns_api_token"]; ok {
+				t.Fatal("orbit_update_gateway schema must omit dns_api_token")
+			}
+			return
+		}
+	}
+	t.Fatal("orbit_update_gateway tool not found")
 }
 
 type missingEnvironmentService struct{ EnvironmentService }

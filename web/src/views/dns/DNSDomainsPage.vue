@@ -10,6 +10,15 @@
         @search="handleSearch"
       />
       <div class="ml-auto flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="app-button"
+          :disabled="!projectStore.activeProjectId || loading || togglingZoneIds.size > 0"
+          @click="tokenDialogOpen = true"
+        >
+          <KeyRound class="size-4" aria-hidden="true" />
+          {{ t('dns.apiTokenButton') }}
+        </button>
         <a :href="dashboardUrl" target="_blank" rel="noopener noreferrer" class="app-button">
           <ExternalLink class="size-4" aria-hidden="true" />
           {{ t('dns.manageInCloudflare') }}
@@ -28,13 +37,14 @@
       <AppLoadingState v-else-if="loading" />
       <div v-else-if="loadError" class="space-y-3 py-16 text-center">
         <p class="text-sm text-destructive" role="alert">{{ loadError }}</p>
-        <router-link
+        <button
           v-if="loadErrorCode === 'dns_not_configured' && projectStore.activeProjectId"
-          :to="projectPath(projectStore.activeProjectId, '/gateway')"
-          class="app-link"
+          type="button"
+          class="app-link mx-auto block"
+          @click="tokenDialogOpen = true"
         >
-          {{ t('dns.configureToken') }}
-        </router-link>
+          {{ t('dns.configureTokenNow') }}
+        </button>
         <button
           v-else
           type="button"
@@ -67,16 +77,15 @@
           <thead>
             <tr>
               <th>{{ t('dns.domainNameColumn') }}</th>
-              <th>{{ t('dns.zoneIdColumn') }}</th>
               <th>{{ t('dns.domainStatusColumn') }}</th>
               <th>{{ t('dns.domainEnabledColumn') }}</th>
+              <th>{{ t('common.updatedAt') }}</th>
               <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="domain in filteredDomains" :key="domain.id">
               <td class="text-foreground">{{ domain.name || '-' }}</td>
-              <td class="whitespace-nowrap text-foreground">{{ domain.id }}</td>
               <td class="whitespace-nowrap">
                 <AppBadge variant="status" :tone="statusBadge(domain).tone">
                   {{ statusLabel(domain) }}
@@ -86,6 +95,9 @@
                 <AppBadge variant="status" :tone="domain.enabled ? 'success' : 'default'">
                   {{ domain.enabled ? t('dns.domainEnabled') : t('dns.domainDisabled') }}
                 </AppBadge>
+              </td>
+              <td class="whitespace-nowrap text-muted-foreground">
+                {{ formatTime(domain.updated_at) }}
               </td>
               <td class="app-table-actions whitespace-nowrap">
                 <div class="flex items-center gap-3">
@@ -137,10 +149,17 @@
       </div>
     </div>
   </div>
+
+  <DNSTokenDialog
+    v-model:open="tokenDialogOpen"
+    :project-id="projectStore.activeProjectId"
+    :config="dnsConfig"
+    @updated="handleTokenUpdated"
+  />
 </template>
 
 <script setup lang="ts">
-  import { ArrowLeft, ExternalLink } from '@lucide/vue';
+  import { ArrowLeft, ExternalLink, KeyRound } from '@lucide/vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
@@ -151,10 +170,12 @@
   import AppToolbar from '@/components/ui/AppToolbar.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
   import { useToast } from '@/composables/useToast';
-  import type { ManagedDomainResp } from '@/gen/proto/orbit/v1/dns/dns';
+  import type { DNSConfigResp, ManagedDomainResp } from '@/gen/proto/orbit/v1/dns/dns';
   import { projectPath } from '@/router/projectScope';
   import { useProjectStore } from '@/stores/project';
   import { ApiError, isAbortError } from '@/utils/api-error';
+  import { formatTime } from '@/utils/time';
+  import DNSTokenDialog from './components/DNSTokenDialog.vue';
   import {
     cloudflareDashboardUrl,
     cloudflareZoneUrl,
@@ -168,6 +189,8 @@
   const toast = useToast();
 
   const domains = ref<ManagedDomainResp[]>([]);
+  const dnsConfig = ref<DNSConfigResp | null>(null);
+  const tokenDialogOpen = ref(false);
   const searchText = ref('');
   const appliedSearch = ref('');
   const loading = ref(false);
@@ -254,22 +277,23 @@
     const controller = new AbortController();
     loadAbort = controller;
     try {
-      const result = await dnsApi.domains(projectId, controller.signal);
+      const [configResult, domainsResult] = await Promise.allSettled([
+        dnsApi.getConfig(projectId, controller.signal),
+        dnsApi.domains(projectId, controller.signal),
+      ]);
       if (!active || scopeVersion !== version || projectStore.activeProjectId !== projectId) {
         return;
       }
-      domains.value = result.items;
-    } catch (error) {
-      if (
-        !active ||
-        scopeVersion !== version ||
-        projectStore.activeProjectId !== projectId ||
-        isAbortError(error)
-      ) {
-        return;
+      if (configResult.status === 'fulfilled') {
+        dnsConfig.value = configResult.value;
       }
-      loadError.value = errorMessage(error);
-      loadErrorCode.value = error instanceof ApiError ? (error.code ?? '') : '';
+      if (domainsResult.status === 'fulfilled') {
+        domains.value = domainsResult.value.items;
+      } else if (!isAbortError(domainsResult.reason)) {
+        loadError.value = errorMessage(domainsResult.reason);
+        loadErrorCode.value =
+          domainsResult.reason instanceof ApiError ? (domainsResult.reason.code ?? '') : '';
+      }
     } finally {
       if (loadAbort === controller) {
         loadAbort = undefined;
@@ -278,6 +302,11 @@
         loading.value = false;
       }
     }
+  }
+
+  function handleTokenUpdated(config: DNSConfigResp) {
+    dnsConfig.value = config;
+    void loadDomains();
   }
 
   async function toggleDomain(domain: ManagedDomainResp, enabled: boolean) {
@@ -342,6 +371,8 @@
   watch(
     () => projectStore.activeProjectId,
     () => {
+      tokenDialogOpen.value = false;
+      dnsConfig.value = null;
       searchText.value = '';
       appliedSearch.value = '';
       void loadDomains();

@@ -830,3 +830,57 @@ func TestGitCloneLockCleanupMigrationUpdatesDefaultAndPreservesCustomScripts(t *
 		t.Fatalf("rollback did not restore template: version=%d script=%q", rolledBackVersion, rolledBackScript)
 	}
 }
+
+func TestMigrateProjectDNSConfigSQLite(t *testing.T) {
+	database := openMemoryDb(t)
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 75); err != nil {
+		t.Fatalf("migrate to 75: %v", err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-with-tok', 'With Token', 'with-tok')`,
+		`INSERT INTO project (id, name, code) VALUES ('proj-no-tok', 'No Token', 'no-tok')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-with-tok', 'GW1', 'gw1', 'gateway', 'proj-with-tok')`,
+		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('app-no-tok', 'GW2', 'gw2', 'gateway', 'proj-no-tok')`,
+		`INSERT INTO environment (id, project_id, code, platform, target_revision, gateway_application_id) VALUES ('env-with-tok', 'proj-with-tok', 'with-tok', 'linux', 1, 'app-with-tok')`,
+		`INSERT INTO environment (id, project_id, code, platform, target_revision, gateway_application_id) VALUES ('env-no-tok', 'proj-no-tok', 'no-tok', 'linux', 1, 'app-no-tok')`,
+		`INSERT INTO gateway_config (application_id, rest_api_url, rest_api_host_url, internal_domain, dns_api_token) VALUES ('app-with-tok', 'http://traefik:8080', 'http://127.0.0.1:8080', 'a.test', 'enc-token-value')`,
+		`INSERT INTO gateway_config (application_id, rest_api_url, rest_api_host_url, internal_domain, dns_api_token) VALUES ('app-no-tok', 'http://traefik:8080', 'http://127.0.0.1:8080', 'b.test', '   ')`,
+	} {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatalf("seed v75 fixture: %v", err)
+		}
+	}
+
+	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("migrate up to 76: %v", err)
+	}
+	var provider, token string
+	if err := database.QueryRow(`SELECT provider, api_token FROM project_dns_config WHERE project_id = 'proj-with-tok'`).Scan(&provider, &token); err != nil || provider != "cloudflare" || token != "enc-token-value" {
+		t.Fatalf("migrated project_dns_config = provider:%q token:%q err:%v", provider, token, err)
+	}
+	var emptyCount int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM project_dns_config WHERE project_id = 'proj-no-tok'`).Scan(&emptyCount); err != nil || emptyCount != 0 {
+		t.Fatalf("expected blank gateway token not migrated, count=%d err=%v", emptyCount, err)
+	}
+	if _, err := database.Exec(`SELECT dns_api_token FROM gateway_config LIMIT 1`); err == nil {
+		t.Fatal("expected gateway_config.dns_api_token column to be dropped")
+	}
+
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 75); err != nil {
+		t.Fatalf("migrate down to 75: %v", err)
+	}
+	var restoredA, restoredB string
+	if err := database.QueryRow(`SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-with-tok'`).Scan(&restoredA); err != nil || restoredA != "enc-token-value" {
+		t.Fatalf("restored gateway token A = %q, err=%v", restoredA, err)
+	}
+	if err := database.QueryRow(`SELECT dns_api_token FROM gateway_config WHERE application_id = 'app-no-tok'`).Scan(&restoredB); err != nil || restoredB != "" {
+		t.Fatalf("restored gateway token B = %q, err=%v", restoredB, err)
+	}
+	if _, err := database.Exec(`SELECT project_id FROM project_dns_config LIMIT 1`); err == nil {
+		t.Fatal("expected project_dns_config table to be dropped on downgrade")
+	}
+
+	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatalf("re-migrate up to 76: %v", err)
+	}
+}

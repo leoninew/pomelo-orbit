@@ -9,6 +9,45 @@ vi.mock('@/utils/request', () => ({
 describe('DNS API project scope', () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it('reads, updates, and clears project DNS config with optional AbortSignal', async () => {
+    await dnsApi.getConfig('project-1');
+    expect(request.get).toHaveBeenCalledWith('/api/dns/config', {
+      params: { project_id: 'project-1' },
+    });
+
+    const controller = new AbortController();
+    await dnsApi.getConfig('project-1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/dns/config', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+
+    await dnsApi.updateToken('project-1', 'cf-secret');
+    expect(request.put).toHaveBeenCalledWith(
+      '/api/dns/config',
+      { api_token: 'cf-secret' },
+      { params: { project_id: 'project-1' } }
+    );
+
+    await dnsApi.updateToken('project-1', 'cf-secret-2', controller.signal);
+    expect(request.put).toHaveBeenLastCalledWith(
+      '/api/dns/config',
+      { api_token: 'cf-secret-2' },
+      { params: { project_id: 'project-1' }, signal: controller.signal }
+    );
+
+    await dnsApi.clearToken('project-1');
+    expect(request.delete).toHaveBeenCalledWith('/api/dns/config', {
+      params: { project_id: 'project-1' },
+    });
+
+    await dnsApi.clearToken('project-1', controller.signal);
+    expect(request.delete).toHaveBeenLastCalledWith('/api/dns/config', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+  });
+
   it('lists zones with optional AbortSignal and omits signal key when unset', async () => {
     await dnsApi.zones('project-1');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone', {

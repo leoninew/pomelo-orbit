@@ -17,11 +17,12 @@ import (
 func TestEnrichGatewayPlanPreservesDeclarationOwnership(t *testing.T) {
 	for _, scenario := range []string{"success", "missing-token", "invalid-resolver"} {
 		t.Run(scenario, func(t *testing.T) {
-			declaration := testGatewayEnrichmentPlan("dns", "ops@example.test", "new-token")
+			declaration := testGatewayEnrichmentPlan("dns", "ops@example.test")
 			declaration.Components[0].Env = []model.VersionComponentEnv{{Key: gatewayDNSApiEnvKey, Value: "old-token"}}
 			declaration.Components[0].Mounts[1].ReadOnly = false
+			token := "new-token"
 			if scenario == "missing-token" {
-				declaration.Gateway.DNSApiToken = ""
+				token = ""
 			}
 			if scenario == "invalid-resolver" {
 				declaration.Components[0].Mounts[0].Content = "providers: {}\n"
@@ -31,7 +32,7 @@ func TestEnrichGatewayPlanPreservesDeclarationOwnership(t *testing.T) {
 				t.Fatal(err)
 			}
 			plan := declaration
-			err = enrichGatewayPlan(&plan)
+			err = enrichGatewayPlan(&plan, token)
 			if (err != nil) != (scenario != "success") {
 				t.Fatalf("enrichment error = %v", err)
 			}
@@ -56,9 +57,9 @@ func TestEnrichGatewayPlanPreservesDeclarationOwnership(t *testing.T) {
 }
 
 func TestRenderPreparedGatewayPlanPreservesPlan(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("dns", "ops@example.test", "token")
+	plan := testGatewayEnrichmentPlan("dns", "ops@example.test")
 	plan.Components[0].Image = "traefik:3.6"
-	if err := enrichGatewayPlan(&plan); err != nil {
+	if err := enrichGatewayPlan(&plan, "token"); err != nil {
 		t.Fatal(err)
 	}
 	before, err := json.Marshal(plan)
@@ -79,13 +80,13 @@ func TestRenderPreparedGatewayPlanPreservesPlan(t *testing.T) {
 }
 
 func TestEnrichGatewayPlanPatchesDeclaredResolverAndInjectsDNSToken(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("http-dns", "ops@example.test", "cfat_gateway_token")
+	plan := testGatewayEnrichmentPlan("http-dns", "ops@example.test")
 	template, err := os.ReadFile("../../../../" + config.DefaultTraefikConfigFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan.Components[0].Mounts[0].Content = string(template)
-	if err := enrichGatewayPlan(&plan); err != nil {
+	if err := enrichGatewayPlan(&plan, "cfat_gateway_token"); err != nil {
 		t.Fatal(err)
 	}
 	component := plan.Components[0]
@@ -131,8 +132,8 @@ func TestEnrichGatewayPlanPatchesDeclaredResolverAndInjectsDNSToken(t *testing.T
 }
 
 func TestEnrichGatewayBaseProfileDoesNotRequireEmailOrToken(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("", "", "")
-	if err := enrichGatewayPlan(&plan); err != nil {
+	plan := testGatewayEnrichmentPlan("", "")
+	if err := enrichGatewayPlan(&plan, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(plan.Components[0].Env) != 0 {
@@ -141,7 +142,7 @@ func TestEnrichGatewayBaseProfileDoesNotRequireEmailOrToken(t *testing.T) {
 }
 
 func TestEnrichGatewayPlanReplacesManagedProviderAndMounts(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("", "", "")
+	plan := testGatewayEnrichmentPlan("", "")
 	plan.Components[0].Mounts[0].Content = `api:
   dashboard: true
 entryPoints:
@@ -175,7 +176,7 @@ certificatesResolvers:
 	if err := yaml.Unmarshal([]byte(plan.Components[0].Mounts[0].Content), &before); err != nil {
 		t.Fatal(err)
 	}
-	if err := enrichGatewayPlan(&plan); err != nil {
+	if err := enrichGatewayPlan(&plan, ""); err != nil {
 		t.Fatal(err)
 	}
 	var after map[string]any
@@ -221,7 +222,7 @@ certificatesResolvers:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := enrichGatewayPlan(&plan); err != nil {
+	if err := enrichGatewayPlan(&plan, ""); err != nil {
 		t.Fatal(err)
 	}
 	repeatedHash, err := model.EffectiveServicePlanHash(plan)
@@ -233,7 +234,7 @@ certificatesResolvers:
 	}
 }
 
-func testGatewayEnrichmentPlan(profile, email, token string) model.EffectiveServicePlan {
+func testGatewayEnrichmentPlan(profile, email string) model.EffectiveServicePlan {
 	role := profile
 	if role == "" {
 		role = "base"
@@ -243,7 +244,7 @@ func testGatewayEnrichmentPlan(profile, email, token string) model.EffectiveServ
 		Application: model.Application{Id: "gateway-1", Code: "traefik", Kind: status.ApplicationKindGateway},
 		Version:     model.Version{Id: versionId},
 		Gateway: &model.GatewayConfig{
-			ApplicationId: "gateway-1", NetworkName: "traefik", AcmeProfile: profile, AcmeEmail: email, DNSApiToken: token,
+			ApplicationId: "gateway-1", NetworkName: "traefik", AcmeProfile: profile, AcmeEmail: email,
 			InternalDomain: "example.test", DefaultEntrypoint: "web",
 			VersionBindings: []model.GatewayVersionBinding{{Profile: role, VersionId: versionId}},
 		},

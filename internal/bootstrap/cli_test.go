@@ -98,7 +98,7 @@ func TestOpenCLIWiresDNSAndProjectResolver(t *testing.T) {
 		t.Fatalf("ProjectIdByCode(demo) = %q, err=%v", projectId, err)
 	}
 	if _, err := services.DNS.ListZones(ctx, services.ActorId, projectId); err == nil {
-		t.Fatal("expected dns_not_configured validation error when gateway DNS token is unset")
+		t.Fatal("expected dns_not_configured validation error when project DNS token is unset")
 	} else if classified := apperror.Classify(err); classified.Code != "dns_not_configured" {
 		t.Fatalf("ListZones error classification = %+v, want dns_not_configured", classified)
 	}

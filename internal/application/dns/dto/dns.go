@@ -1,10 +1,21 @@
 package dnsdto
 
+import "time"
+
+type ConfigStatus struct {
+	Provider         string
+	Configured       bool
+	GatewayUsesDNS01 bool
+	UpdatedAt        time.Time
+	ApiToken         string
+}
+
 type Zone struct {
 	Id        string
 	Name      string
 	Status    string
 	AccountId string
+	UpdatedAt time.Time
 }
 
 type ManagedDomain struct {
@@ -12,6 +23,7 @@ type ManagedDomain struct {
 	Name      string
 	Status    string
 	AccountId string
+	UpdatedAt time.Time
 	Enabled   bool
 	Available bool
 }

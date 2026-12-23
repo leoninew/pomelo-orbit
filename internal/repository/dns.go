@@ -6,6 +6,13 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
+// DNSConfigStore persists project-scoped encrypted DNS provider credentials.
+type DNSConfigStore interface {
+	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
+	UpsertDNSConfig(ctx context.Context, cfg model.ProjectDNSConfig) error
+	DeleteDNSConfig(ctx context.Context, projectId string) error
+}
+
 // DNSZoneStore persists per-project enabled Cloudflare DNS zone whitelists.
 type DNSZoneStore interface {
 	ListEnabledZones(ctx context.Context, projectId string) ([]model.ProjectDNSZone, error)

@@ -14,6 +14,18 @@ const (
 	FormatVersion = 3
 )
 
+type EnabledZoneDefinition struct {
+	ZoneId   string `json:"zone_id"`
+	ZoneName string `json:"zone_name"`
+}
+
+type DNSDefinition struct {
+	Provider          string                  `json:"provider"`
+	ApiToken          string                  `json:"api_token,omitempty"`
+	EncryptedApiToken string                  `json:"encrypted_api_token,omitempty"`
+	EnabledZones      []EnabledZoneDefinition `json:"enabled_zones,omitempty"`
+}
+
 type Package struct {
 	Format       string                                 `json:"format"`
 	Version      int                                    `json:"version"`
@@ -21,6 +33,7 @@ type Package struct {
 	Environment  environmentdto.TargetDefinition        `json:"environment"`
 	Applications []applicationdto.ApplicationDefinition `json:"applications"`
 	Gateway      *gatewaydto.GatewayDefinition          `json:"gateway,omitempty"`
+	DNS          *DNSDefinition                         `json:"dns,omitempty"`
 	Services     []servicedto.ServiceDefinition         `json:"services"`
 	Routes       []routedto.RouteDefinitionInput        `json:"routes"`
 }

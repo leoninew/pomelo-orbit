@@ -44,6 +44,11 @@ type ConfigStore interface {
 	DeleteGatewayConfig(ctx context.Context, applicationId string) error
 }
 
+// DNSConfigReader reads project-scoped DNS credentials to check DNS-01 readiness.
+type DNSConfigReader interface {
+	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
+}
+
 // EnvironmentStore persists and loads the project's gateway environment binding.
 type EnvironmentStore interface {
 	EnvironmentByProject(ctx context.Context, projectId string) (model.Environment, error)

@@ -155,9 +155,25 @@ func (s Service) removeProjectConfiguration(ctx context.Context, userId, project
 	if applications.Total > handoverPageSize {
 		return apperror.New(apperror.KindValidation, "Project has too many applications to replace")
 	}
-	for _, application := range applications.Items {
-		if err := s.application.RemoveApplication(ctx, userId, projectId, application.Id); err != nil {
-			return err
+	if len(applications.Items) > 0 {
+		for _, application := range applications.Items {
+			if err := s.application.RemoveApplication(ctx, userId, projectId, application.Id); err != nil {
+				return err
+			}
+		}
+	}
+	if s.dns != nil {
+		zones, err := s.dns.ListEnabledZones(ctx, projectId)
+		if err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to load project DNS zones", err)
+		}
+		for _, zone := range zones {
+			if err := s.dns.DisableZone(ctx, projectId, zone.ZoneId); err != nil {
+				return apperror.Wrap(apperror.KindInternal, "Failed to clear project DNS zone", err)
+			}
+		}
+		if err := s.dns.DeleteDNSConfig(ctx, projectId); err != nil {
+			return apperror.Wrap(apperror.KindInternal, "Failed to clear project DNS configuration", err)
 		}
 	}
 	return nil
@@ -187,6 +203,29 @@ func (s Service) restoreProjectConfigurationWithMaps(ctx context.Context, userId
 			return model.Project{}, err
 		}
 		maps.services[definition.Service.Id] = created.Service.Id
+	}
+	if item.DNS != nil {
+		if s.dns == nil {
+			return model.Project{}, apperror.New(apperror.KindInternal, "project handover DNS store is not configured")
+		}
+		if item.DNS.ApiToken != "" {
+			provider := item.DNS.Provider
+			if provider == "" {
+				provider = "cloudflare"
+			}
+			if err := s.dns.UpsertDNSConfig(ctx, model.ProjectDNSConfig{
+				ProjectId: project.Id,
+				Provider:  provider,
+				ApiToken:  item.DNS.ApiToken,
+			}); err != nil {
+				return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to restore project DNS configuration", err)
+			}
+		}
+		for _, zone := range item.DNS.EnabledZones {
+			if err := s.dns.EnableZone(ctx, project.Id, zone.ZoneId, zone.ZoneName); err != nil {
+				return model.Project{}, apperror.Wrap(apperror.KindInternal, "Failed to restore project DNS zone", err)
+			}
+		}
 	}
 	if item.Gateway != nil {
 		created, err := s.gateway.CreateGatewayFromDefinition(ctx, userId, project.Id, *item.Gateway)

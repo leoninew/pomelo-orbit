@@ -2,6 +2,8 @@ package handoversvc
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	applicationdto "github.com/leoninew/pomelo-orbit/internal/application/application/dto"
 	gatewaydto "github.com/leoninew/pomelo-orbit/internal/application/gateway/dto"
@@ -11,6 +13,7 @@ import (
 	servicedto "github.com/leoninew/pomelo-orbit/internal/application/service/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
 func (s Service) ExportDocument(ctx context.Context, userId, projectId string) (model.Project, []byte, error) {
@@ -64,11 +67,45 @@ func (s Service) exportWithProject(ctx context.Context, userId, projectId string
 	if applications.Total > handoverPageSize {
 		return model.Project{}, handoverdto.Package{}, apperror.New(apperror.KindValidation, "Project has too many applications to export")
 	}
+	var dnsDef *handoverdto.DNSDefinition
+	if s.dns != nil {
+		var apiToken string
+		provider := "cloudflare"
+		dnsCfg, err := s.dns.DNSConfigByProject(ctx, project.Id)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return model.Project{}, handoverdto.Package{}, apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
+		}
+		if err == nil {
+			if dnsCfg.Provider != "" {
+				provider = dnsCfg.Provider
+			}
+			apiToken = strings.TrimSpace(dnsCfg.ApiToken)
+		}
+		zones, err := s.dns.ListEnabledZones(ctx, project.Id)
+		if err != nil {
+			return model.Project{}, handoverdto.Package{}, apperror.Wrap(apperror.KindInternal, "Failed to load project DNS zones", err)
+		}
+		if apiToken != "" || len(zones) > 0 {
+			enabledZones := make([]handoverdto.EnabledZoneDefinition, 0, len(zones))
+			for _, zone := range zones {
+				enabledZones = append(enabledZones, handoverdto.EnabledZoneDefinition{
+					ZoneId:   zone.ZoneId,
+					ZoneName: zone.ZoneName,
+				})
+			}
+			dnsDef = &handoverdto.DNSDefinition{
+				Provider:     provider,
+				ApiToken:     apiToken,
+				EnabledZones: enabledZones,
+			}
+		}
+	}
 	result := handoverdto.Package{
 		Format: handoverdto.Format, Version: handoverdto.FormatVersion,
 		Project:     projectdto.ProjectDefinition{Name: project.Name, Code: project.Code, IsActive: project.IsActive},
 		Environment: environment, Applications: make([]applicationdto.ApplicationDefinition, 0, len(applications.Items)),
 		Services: make([]servicedto.ServiceDefinition, 0), Routes: make([]routedto.RouteDefinitionInput, 0), Gateway: gateway,
+		DNS: dnsDef,
 	}
 	for _, item := range applications.Items {
 		if gateway != nil && item.Id == gateway.Application.Application.Id {
@@ -115,7 +152,7 @@ func (s Service) exportWithProject(ctx context.Context, userId, projectId string
 		return model.Project{}, handoverdto.Package{}, apperror.New(apperror.KindValidation, "Project has too many routes to export")
 	}
 	for _, item := range routes {
-		if err := validateRouteForExport(item, exportedServiceIds, gateway); err != nil {
+		if err := validateRouteForExport(item, exportedServiceIds, gateway, dnsDef); err != nil {
 			return model.Project{}, handoverdto.Package{}, err
 		}
 		result.Routes = append(result.Routes, routedto.RouteDefinitionInput{Route: item})

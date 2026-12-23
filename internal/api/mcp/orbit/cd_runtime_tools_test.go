@@ -12,21 +12,7 @@ import (
 )
 
 func TestDeploymentOutputSanitizesOptionsJSON(t *testing.T) {
-	join := true
-	rawBytes, err := json.Marshal(deploymentdto.DeployOptionsJSON{
-		ForceRecreate:      true,
-		PullPolicy:         "always",
-		JoinTraefikNetwork: &join,
-		GatewayConfig: &model.GatewayConfig{
-			InternalDomain: "internal.test",
-			ExternalDomain: "example.com",
-			DNSApiToken:    "cf-super-secret-token",
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := string(rawBytes)
+	raw := `{"force_recreate":true,"pull_policy":"always","join_traefik_network":true,"gateway_config":{"InternalDomain":"internal.test","ExternalDomain":"example.com","DNSApiToken":"cf-super-secret-token"}}`
 	out := deploymentOutput(model.Deployment{Id: "dep-1", OptionsJSON: &raw})
 	encoded, err := json.Marshal(out)
 	if err != nil {
@@ -43,7 +29,7 @@ func TestDeploymentOutputSanitizesOptionsJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(*sanitizedPtr), &parsed); err != nil {
 		t.Fatalf("unmarshal sanitized options_json: %v", err)
 	}
-	if !parsed.ForceRecreate || parsed.PullPolicy != "always" || parsed.GatewayConfig == nil || parsed.GatewayConfig.InternalDomain != "internal.test" || parsed.GatewayConfig.DNSApiToken != "" {
+	if !parsed.ForceRecreate || parsed.PullPolicy != "always" || parsed.GatewayConfig == nil || parsed.GatewayConfig.InternalDomain != "internal.test" {
 		t.Fatalf("unexpected sanitized options: %+v", parsed)
 	}
 
@@ -88,9 +74,9 @@ func TestVerifyDeploymentRedactsSecretsAndPreservesSummary(t *testing.T) {
 							ComposeYAML: "environment:\n  CF_DNS_API_TOKEN: \"cf-struct-yaml-secret\"\n",
 							Files:       map[string]string{"traefik.env": "CF_DNS_API_TOKEN=cf-struct-file-secret"},
 						},
-						"gateway_config": model.GatewayConfig{
-							InternalDomain: "internal.test",
-							DNSApiToken:    "cf-struct-gateway-secret",
+						"gateway_config": map[string]any{
+							"InternalDomain": "internal.test",
+							"DNSApiToken":    "cf-struct-gateway-secret",
 						},
 						"service_env": []model.ServiceEnv{
 							{Key: "CF_DNS_API_TOKEN", Value: "cf-service-env-secret"},

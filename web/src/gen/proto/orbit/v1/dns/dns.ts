@@ -8,11 +8,24 @@
 
 export const protobufPackage = "orbit.v1.dns";
 
+export interface DNSConfigResp {
+  provider: string;
+  configured: boolean;
+  gateway_uses_dns01: boolean;
+  updated_at: string;
+  api_token: string;
+}
+
+export interface DNSConfigUpdateReq {
+  api_token: string;
+}
+
 export interface ZoneResp {
   id: string;
   name: string;
   status: string;
   account_id: string;
+  updated_at: string;
 }
 
 export interface ZoneListResp {
@@ -26,6 +39,7 @@ export interface ManagedDomainResp {
   account_id: string;
   enabled: boolean;
   available: boolean;
+  updated_at: string;
 }
 
 export interface ManagedDomainListResp {

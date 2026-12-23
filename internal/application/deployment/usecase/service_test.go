@@ -164,7 +164,7 @@ func TestRestartApplicationAlignsVersionNotFoundComponentValidationAndGatewaySel
 	t.Run("gateway version selector invoked on restart", func(t *testing.T) {
 		executor, store, _, _ := independentDeploymentTestService(t, true)
 		coordinator := &gatewayDeploymentCoordinatorFake{
-			gateway: testGatewayEnrichmentPlan("", "", "").Gateway,
+			gateway: testGatewayEnrichmentPlan("", "").Gateway,
 		}
 		coordinator.gateway.ApplicationId = store.application.Id
 		selected := store.service
@@ -210,7 +210,7 @@ func (*cancelNotFoundStore) CancelDeployment(context.Context, string, string) (b
 }
 
 func TestRenderComposeGatewayDashboardLabelsAttachToNamedGatewayComponent(t *testing.T) {
-	plan := testGatewayEnrichmentPlan("", "", "")
+	plan := testGatewayEnrichmentPlan("", "")
 	plan.Components[0].Image = "traefik:3.6"
 	plan.Components = []model.EffectiveServiceComponent{
 		{Name: "helper", Image: "busybox:latest"},

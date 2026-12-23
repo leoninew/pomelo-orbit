@@ -34,6 +34,30 @@ type Service struct {
 	logger             *slog.Logger
 	transactionRunner  deploymentport.TransactionRunner
 	gatewayCoordinator deploymentport.GatewayDeploymentCoordinator
+	dnsConfig          deploymentport.DNSConfigReader
+}
+
+// WithDNSConfigReader wires project-scoped DNS credentials for Gateway DNS-01 plans.
+func (s Service) WithDNSConfigReader(reader deploymentport.DNSConfigReader) Service {
+	s.dnsConfig = reader
+	return s
+}
+
+func (s Service) gatewayDNSApiToken(ctx context.Context, projectId string, plan model.EffectiveServicePlan) (string, error) {
+	if !isGatewayCarrier(plan) || (plan.Gateway.AcmeProfile != "dns" && plan.Gateway.AcmeProfile != "http-dns") {
+		return "", nil
+	}
+	if s.dnsConfig == nil {
+		return "", apperror.New(apperror.KindInternal, "deployment DNS config reader is not configured")
+	}
+	cfg, err := s.dnsConfig.DNSConfigByProject(ctx, projectId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return "", nil
+		}
+		return "", apperror.Wrap(apperror.KindInternal, "Failed to load project DNS configuration", err)
+	}
+	return cfg.ApiToken, nil
 }
 
 func (s Service) ListDeployments(ctx context.Context, userId string, input deploymentdto.DeploymentListInput) (repository.Page[model.Deployment], error) {

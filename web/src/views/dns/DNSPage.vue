@@ -63,7 +63,7 @@
         <p class="text-sm text-destructive" role="alert">{{ loadError }}</p>
         <router-link
           v-if="loadErrorCode === 'dns_not_configured' && projectStore.activeProjectId"
-          :to="projectPath(projectStore.activeProjectId, '/gateway')"
+          :to="projectPath(projectStore.activeProjectId, '/dns/domains')"
           class="app-link"
         >
           {{ t('dns.configureToken') }}

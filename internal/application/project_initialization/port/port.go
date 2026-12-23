@@ -24,3 +24,11 @@ type GatewayService interface {
 	ListGateways(ctx context.Context, userId string, projectId string, page int, perPage int, search string) (repository.Page[gatewaydto.GatewayView], error)
 	CreateGateway(ctx context.Context, userId string, projectId string, input gatewaydto.GatewayCreateInput) (gatewaydto.GatewayView, error)
 }
+
+type DNSConfigStore interface {
+	UpsertDNSConfig(ctx context.Context, cfg model.ProjectDNSConfig) error
+}
+
+type TransactionRunner interface {
+	RunInTransaction(ctx context.Context, fn func(context.Context) error) error
+}

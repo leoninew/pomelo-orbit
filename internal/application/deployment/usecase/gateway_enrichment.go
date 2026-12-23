@@ -35,7 +35,7 @@ func hasGatewayEndpoint(plan model.EffectiveServicePlan) bool {
 
 // enrichGatewayPlan applies managed Route publication settings and patches
 // the ACME values declared by the selected Gateway Version.
-func enrichGatewayPlan(plan *model.EffectiveServicePlan) error {
+func enrichGatewayPlan(plan *model.EffectiveServicePlan, dnsApiToken string) error {
 	if !isGatewayCarrier(*plan) {
 		return nil
 	}
@@ -47,14 +47,14 @@ func enrichGatewayPlan(plan *model.EffectiveServicePlan) error {
 		prepared.Components[index].Mounts = slices.Clone(prepared.Components[index].Mounts)
 		prepared.Components[index].Env = slices.Clone(prepared.Components[index].Env)
 	}
-	if err := applyGatewayPlan(&prepared); err != nil {
+	if err := applyGatewayPlan(&prepared, dnsApiToken); err != nil {
 		return err
 	}
 	*plan = prepared
 	return nil
 }
 
-func applyGatewayPlan(plan *model.EffectiveServicePlan) error {
+func applyGatewayPlan(plan *model.EffectiveServicePlan, dnsApiToken string) error {
 	cfg := plan.Gateway
 	role := cfg.AcmeProfile
 	if role == "" {
@@ -102,10 +102,10 @@ func applyGatewayPlan(plan *model.EffectiveServicePlan) error {
 			return fmt.Errorf("gateway ACME profile %q is invalid", cfg.AcmeProfile)
 		}
 		if cfg.AcmeProfile == "dns" || cfg.AcmeProfile == "http-dns" {
-			if strings.TrimSpace(cfg.DNSApiToken) == "" {
-				return fmt.Errorf("gateway DNS API token is required for profile %s", cfg.AcmeProfile)
+			if strings.TrimSpace(dnsApiToken) == "" {
+				return fmt.Errorf("project Cloudflare DNS API token is required for profile %s", cfg.AcmeProfile)
 			}
-			setEffectiveComponentEnv(component, gatewayDNSApiEnvKey, cfg.DNSApiToken)
+			setEffectiveComponentEnv(component, gatewayDNSApiEnvKey, dnsApiToken)
 		}
 	}
 	file = gatewayStaticConfigMount(component)

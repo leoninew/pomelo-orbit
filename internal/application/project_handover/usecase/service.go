@@ -69,6 +69,15 @@ type deploymentDomain interface {
 	ClearProjectDeploymentHistory(context.Context, string, string) error
 }
 
+type dnsDomain interface {
+	DNSConfigByProject(context.Context, string) (model.ProjectDNSConfig, error)
+	UpsertDNSConfig(context.Context, model.ProjectDNSConfig) error
+	DeleteDNSConfig(context.Context, string) error
+	ListEnabledZones(context.Context, string) ([]model.ProjectDNSZone, error)
+	EnableZone(context.Context, string, string, string) error
+	DisableZone(context.Context, string, string) error
+}
+
 // Service is an application-layer coordinator. All persistent reads and
 // writes go through the business domains; it owns only package format and
 // source-to-target identity mapping.
@@ -79,6 +88,7 @@ type Service struct {
 	service           serviceDomain
 	route             routeDomain
 	gateway           gatewayDomain
+	dns               dnsDomain
 	pipeline          pipelineDomain
 	pipelineRun       pipelineRunDomain
 	deployment        deploymentDomain
@@ -103,6 +113,11 @@ func New(project projectDomain, environment environmentDomain, application appli
 
 func (s Service) WithTransactionRunner(runner TransactionRunner) Service {
 	s.transactionRunner = runner
+	return s
+}
+
+func (s Service) WithDNSStore(store dnsDomain) Service {
+	s.dns = store
 	return s
 }
 

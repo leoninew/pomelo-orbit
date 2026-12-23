@@ -164,7 +164,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		traefik.MkcertGenerator{},
 		routeManager,
 		routeSyncTimeouts(cfg.Route),
-	)
+	).WithDNSConfigReader(stores.dns)
 	gatewayCore := gatewaysvc.New(
 		stores.project,
 		stores.environment,
@@ -176,8 +176,10 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		transactionRunner,
 	).
 		WithStaticConfigPath(cfg.TraefikConfigPath()).
-		WithApplicationDefinitions(applicationService)
-	projectInitializationService := projectinitializationsvc.New(projectService, environmentService, gatewayCore, cfg.ProjectInitialization, localDisplay)
+		WithApplicationDefinitions(applicationService).
+		WithDNSConfigReader(stores.dns)
+	projectInitializationService := projectinitializationsvc.New(projectService, environmentService, gatewayCore, cfg.ProjectInitialization, localDisplay).
+		WithDNSConfig(stores.dns, transactionRunner)
 	deploymentService := deploymentsvc.NewCommandService(
 		stores.project,
 		stores.application,
@@ -194,7 +196,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		transactionRunner,
 		dockerrunner.NewRuntimeInspector(runtime),
 		dockerrunner.Commands{},
-	)
+	).WithDNSConfigReader(stores.dns)
 	gatewayService := gatewayCore
 	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger).
 		WithTransactionRunner(transactionRunner)
@@ -225,7 +227,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		pipelineRunService,
 		deploymentService,
 		cfg.Jwt.SecretKey,
-	).WithTransactionRunner(transactionRunner)
+	).WithTransactionRunner(transactionRunner).WithDNSStore(stores.dns)
 
 	terminalService := environmentsvc.NewTerminalService(environmentService)
 	services := applicationServices{
@@ -258,7 +260,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		DeploymentService:  deploymentService,
 		ServiceStatusCheck: deploymentsvc.NewStatusCheckService(stores.project, stores.service, targetResolver, dockerrunner.NewInventory(runtime)),
 		GatewayService:     gatewayService,
-		DNSService:         dnssvc.New(stores.project, stores.gateway, stores.dnsZone, cloudflare.New()),
+		DNSService:         dnssvc.New(stores.project, stores.gateway, stores.dns, stores.dns, cloudflare.New()),
 	}
 	services.DialogueService = dialoguesvc.New(
 		stores.project,

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -40,6 +41,9 @@ func TestDNSHandlersRequireAuthentication(t *testing.T) {
 		name    string
 		handler gin.HandlerFunc
 	}{
+		{"getConfig", (Handler{}).GetConfig},
+		{"updateConfig", (Handler{}).UpdateConfig},
+		{"clearConfig", (Handler{}).ClearConfig},
 		{"zones", (Handler{}).ListZones},
 		{"domains", (Handler{}).ListManagedDomains},
 		{"updateDomain", (Handler{}).UpdateManagedDomain},
@@ -78,7 +82,41 @@ func TestDNSUpdateContractPreservesExplicitFalse(t *testing.T) {
 }
 
 func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
-	router, gateway, provider, token := newTestDNSRouter(t)
+	router, gateway, configs, provider, token := newTestDNSRouter(t)
+
+	t.Run("GET PUT DELETE /api/dns/config manage project DNS token", func(t *testing.T) {
+		getRec := performDNSRequest(router, http.MethodGet, "/api/dns/config?project_id=proj-1", token, "")
+		if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"configured":true`) || !strings.Contains(getRec.Body.String(), `"provider":"cloudflare"`) || !strings.Contains(getRec.Body.String(), `"api_token":"cf-token"`) {
+			t.Fatalf("GET /api/dns/config status=%d body=%s", getRec.Code, getRec.Body.String())
+		}
+
+		badRec := performDNSRequest(router, http.MethodPut, "/api/dns/config?project_id=proj-1", token, "{bad")
+		if badRec.Code != http.StatusBadRequest {
+			t.Fatalf("PUT bad json status=%d, want 400", badRec.Code)
+		}
+		emptyRec := performDNSRequest(router, http.MethodPut, "/api/dns/config?project_id=proj-1", token, `{"api_token":"  "}`)
+		if emptyRec.Code != http.StatusBadRequest {
+			t.Fatalf("PUT blank token status=%d, want 400", emptyRec.Code)
+		}
+
+		gateway.acmeProfile = "dns"
+		putRec := performDNSRequest(router, http.MethodPut, "/api/dns/config?project_id=proj-1", token, `{"api_token":"cf-updated-token"}`)
+		if putRec.Code != http.StatusOK || !strings.Contains(putRec.Body.String(), `"gateway_uses_dns01":true`) || !strings.Contains(putRec.Body.String(), `"api_token":"cf-updated-token"`) {
+			t.Fatalf("PUT /api/dns/config status=%d body=%s", putRec.Code, putRec.Body.String())
+		}
+
+		conflictRec := performDNSRequest(router, http.MethodDelete, "/api/dns/config?project_id=proj-1", token, "")
+		if conflictRec.Code != http.StatusConflict || !strings.Contains(conflictRec.Body.String(), "dns_token_in_use_by_gateway") {
+			t.Fatalf("DELETE in-use status=%d body=%s", conflictRec.Code, conflictRec.Body.String())
+		}
+
+		gateway.acmeProfile = "http"
+		delRec := performDNSRequest(router, http.MethodDelete, "/api/dns/config?project_id=proj-1", token, "")
+		if delRec.Code != http.StatusOK || !strings.Contains(delRec.Body.String(), `"configured":false`) || strings.Contains(delRec.Body.String(), "cf-updated-token") {
+			t.Fatalf("DELETE /api/dns/config status=%d body=%s", delRec.Code, delRec.Body.String())
+		}
+		configs.token = "cf-token"
+	})
 
 	t.Run("GET /api/dns/zone trims project_id and returns zones", func(t *testing.T) {
 		rec := performDNSRequest(router, http.MethodGet, "/api/dns/zone?project_id=%20proj-1%20", token, "")
@@ -93,8 +131,8 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 			t.Fatalf("unexpected zones payload: %s", rec.Body.String())
 		} else {
 			first := items[0].(map[string]any)
-			if first["status"] != "active" || first["account_id"] != "acct-1" {
-				t.Fatalf("expected status and account_id in zone resp: %#v", first)
+			if first["status"] != "active" || first["account_id"] != "acct-1" || first["updated_at"] == "" {
+				t.Fatalf("expected status, account_id and updated_at in zone resp: %#v", first)
 			}
 		}
 	})
@@ -110,11 +148,12 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 				Name      string `json:"name"`
 				Status    string `json:"status"`
 				AccountId string `json:"account_id"`
+				UpdatedAt string `json:"updated_at"`
 				Enabled   bool   `json:"enabled"`
 				Available bool   `json:"available"`
 			} `json:"items"`
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &listPayload); err != nil || len(listPayload.Items) != 1 || !listPayload.Items[0].Enabled || !listPayload.Items[0].Available {
+		if err := json.Unmarshal(rec.Body.Bytes(), &listPayload); err != nil || len(listPayload.Items) != 1 || !listPayload.Items[0].Enabled || !listPayload.Items[0].Available || listPayload.Items[0].UpdatedAt == "" {
 			t.Fatalf("domains payload=%s err=%v", rec.Body.String(), err)
 		}
 
@@ -209,12 +248,12 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 		}
 
 		// dns_not_configured.
-		gateway.token = ""
+		configs.token = ""
 		rec = performDNSRequest(router, http.MethodGet, "/api/dns/zone?project_id=proj-1", token, "")
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "dns_not_configured") {
 			t.Fatalf("dns_not_configured status=%d body=%s", rec.Code, rec.Body.String())
 		}
-		gateway.token = "cf-token"
+		configs.token = "cf-token"
 
 		for _, tc := range []struct {
 			name       string
@@ -267,7 +306,7 @@ func performDNSRequest(router *gin.Engine, method, target, token, body string) *
 	return rec
 }
 
-func newTestDNSRouter(t *testing.T) (*gin.Engine, *handlerGatewayReader, *handlerDNSProvider, string) {
+func newTestDNSRouter(t *testing.T) (*gin.Engine, *handlerGatewayReader, *handlerConfigStore, *handlerDNSProvider, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -277,17 +316,21 @@ func newTestDNSRouter(t *testing.T) (*gin.Engine, *handlerGatewayReader, *handle
 		t.Fatal(err)
 	}
 	auth := security.New(logger, authsvc.New(handlerAuthStore{}, nil, tokenSvc, logger, ""))
-	gateway := &handlerGatewayReader{token: "cf-token"}
+	gateway := &handlerGatewayReader{}
+	configs := &handlerConfigStore{token: "cf-token"}
 	provider := &handlerDNSProvider{
 		record: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Content: "192.0.2.1", TTL: 300, Proxiable: true},
 	}
 	zones := &handlerZoneStore{enabled: map[string]model.ProjectDNSZone{
 		testZoneId: {ProjectId: "proj-1", ZoneId: testZoneId, ZoneName: "example.test"},
 	}}
-	svc := dnssvc.New(handlerProjectReader{}, gateway, zones, provider)
+	svc := dnssvc.New(handlerProjectReader{}, gateway, configs, zones, provider)
 	h := New(svc, auth)
 
 	router := gin.New()
+	router.GET("/api/dns/config", h.GetConfig)
+	router.PUT("/api/dns/config", h.UpdateConfig)
+	router.DELETE("/api/dns/config", h.ClearConfig)
 	router.GET("/api/dns/zone", h.ListZones)
 	router.GET("/api/dns/domain", h.ListManagedDomains)
 	router.PUT("/api/dns/domain/:zone_id", h.UpdateManagedDomain)
@@ -295,7 +338,7 @@ func newTestDNSRouter(t *testing.T) (*gin.Engine, *handlerGatewayReader, *handle
 	router.POST("/api/dns/zone/:zone_id/record", h.CreateRecord)
 	router.PUT("/api/dns/zone/:zone_id/record/:record_id", h.UpdateRecord)
 	router.DELETE("/api/dns/zone/:zone_id/record/:record_id", h.DeleteRecord)
-	return router, gateway, provider, token
+	return router, gateway, configs, provider, token
 }
 
 type handlerAuthStore struct{ repository.UserStore }
@@ -320,11 +363,32 @@ func (handlerProjectReader) IsProjectMember(_ context.Context, projectId, userId
 }
 
 type handlerGatewayReader struct {
-	token string
+	acmeProfile string
 }
 
 func (g *handlerGatewayReader) GatewayConfigByProject(_ context.Context, projectId string) (model.GatewayConfig, error) {
-	return model.GatewayConfig{ApplicationId: projectId, DNSApiToken: g.token}, nil
+	return model.GatewayConfig{ApplicationId: projectId, AcmeProfile: g.acmeProfile}, nil
+}
+
+type handlerConfigStore struct {
+	token string
+}
+
+func (c *handlerConfigStore) DNSConfigByProject(_ context.Context, projectId string) (model.ProjectDNSConfig, error) {
+	if strings.TrimSpace(c.token) == "" {
+		return model.ProjectDNSConfig{}, repository.ErrNotFound
+	}
+	return model.ProjectDNSConfig{ProjectId: projectId, Provider: "cloudflare", ApiToken: c.token}, nil
+}
+
+func (c *handlerConfigStore) UpsertDNSConfig(_ context.Context, cfg model.ProjectDNSConfig) error {
+	c.token = cfg.ApiToken
+	return nil
+}
+
+func (c *handlerConfigStore) DeleteDNSConfig(_ context.Context, _ string) error {
+	c.token = ""
+	return nil
 }
 
 type handlerZoneStore struct {
@@ -369,11 +433,11 @@ func (p *handlerDNSProvider) ListZones(context.Context, string) ([]dnsdto.Zone, 
 	if p.listZonesErr != nil {
 		return nil, p.listZonesErr
 	}
-	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test", Status: "active", AccountId: "acct-1"}}, nil
+	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test", Status: "active", AccountId: "acct-1", UpdatedAt: time.Date(2026, 10, 6, 9, 32, 49, 0, time.UTC)}}, nil
 }
 
 func (p *handlerDNSProvider) Zone(_ context.Context, _, zoneId string) (dnsdto.Zone, error) {
-	return dnsdto.Zone{Id: zoneId, Name: "two.example.test", Status: "active", AccountId: "acct-2"}, nil
+	return dnsdto.Zone{Id: zoneId, Name: "two.example.test", Status: "active", AccountId: "acct-2", UpdatedAt: time.Date(2026, 10, 6, 9, 32, 49, 0, time.UTC)}, nil
 }
 
 func (p *handlerDNSProvider) ListRecords(_ context.Context, _, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {

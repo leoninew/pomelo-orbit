@@ -353,9 +353,6 @@ func sanitizeDeploymentOptionsJSON(raw *string) *string {
 		empty := ""
 		return &empty
 	}
-	if opts.GatewayConfig != nil {
-		opts.GatewayConfig.DNSApiToken = ""
-	}
 	encoded, err := json.Marshal(opts)
 	if err != nil {
 		empty := ""
@@ -393,7 +390,7 @@ func gatewayOutput(value gatewaydto.GatewayView) map[string]any {
 		"tls_mode":                   value.Config.TLSMode,
 		"acme_profile":               value.Config.AcmeProfile,
 		"acme_email":                 value.Config.AcmeEmail,
-		"has_dns_api_token":          strings.TrimSpace(value.Config.DNSApiToken) != "",
+		"has_dns_api_token":          value.HasDNSApiToken,
 		"exposures":                  exposures,
 		"created_at":                 formatTime(value.Application.CreatedAt),
 		"updated_at":                 formatTime(value.Application.UpdatedAt),

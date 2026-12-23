@@ -165,7 +165,11 @@ func (s Service) renderComposePreview(ctx context.Context, projectId string, app
 		return "", err
 	}
 	plan.Gateway = gateway
-	if err := enrichGatewayPlan(&plan); err != nil {
+	dnsApiToken, err := s.gatewayDNSApiToken(ctx, projectId, plan)
+	if err != nil {
+		return "", err
+	}
+	if err := enrichGatewayPlan(&plan, dnsApiToken); err != nil {
 		return "", apperror.New(apperror.KindValidation, err.Error())
 	}
 	content, err := RenderCompose(ctx, RenderInput{

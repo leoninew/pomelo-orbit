@@ -199,31 +199,41 @@ describe('GatewayConfigEditDialogs', () => {
     expect(toastSuccessMock).toHaveBeenCalledWith(i18n.global.t('gateway.toast.saveSuccess'));
   });
 
-  it('shows certificate validation feedback, toggles token visibility, and surfaces submit errors', async () => {
+  it('omits DNS token fields from the modal, blocks DNS-01 when unconfigured, and submits without token', async () => {
+    const missingTokenGateway = sampleGateway({
+      tls_mode: 'none',
+      acme_profile: 'http',
+      acme_email: 'ops@example.com',
+      has_dns_api_token: false,
+    });
+    const { root: missingRoot } = await mountDialog('routeCertificates', missingTokenGateway);
+
+    setSelect(missingRoot, '#gateway-edit-acme-profile', 'dns');
+    await nextTick();
+    expect(missingRoot.querySelector('#gateway-edit-dns-api-token')).toBeNull();
+    expect(missingRoot.querySelector('a[href="/p/proj-1/dns/domains"]')).toBeNull();
+    expect(missingRoot.textContent).not.toContain(i18n.global.t('gateway.fields.dnsApiToken'));
+
+    findButton(missingRoot, i18n.global.t('common.confirm')).click();
+    await flushPromises();
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(missingRoot.querySelector('#gateway-edit-acme-profile-error')?.textContent).toContain(
+      i18n.global.t('gateway.validation.dnsApiTokenRequiredInDomainManagement')
+    );
+
+    app?.unmount();
+    target?.remove();
+
     const gateway = sampleGateway({
       tls_mode: 'letsencrypt',
       acme_profile: 'http',
       acme_email: 'ops@example.com',
+      has_dns_api_token: true,
     });
     updateMock.mockRejectedValue(new Error('save rejected'));
     const { root, section } = await mountDialog('routeCertificates', gateway);
 
     setSelect(root, '#gateway-edit-acme-profile', 'dns');
-    await nextTick();
-
-    const tokenInput = root.querySelector<HTMLInputElement>('#gateway-edit-dns-api-token');
-    expect(tokenInput?.type).toBe('password');
-    expect(tokenInput?.getAttribute('autocomplete')).toBe('new-password');
-    expect(tokenInput?.getAttribute('spellcheck')).toBe('false');
-
-    const toggleButton = root.querySelector<HTMLButtonElement>(
-      `button[aria-label="${i18n.global.t('common.showValue')}"]`
-    );
-    toggleButton?.click();
-    await nextTick();
-    expect(tokenInput?.type).toBe('text');
-
-    setInput(root, '#gateway-edit-dns-api-token', 'cfat_token');
     await nextTick();
     findButton(root, i18n.global.t('common.confirm')).click();
     await flushPromises();
@@ -241,13 +251,12 @@ describe('GatewayConfigEditDialogs', () => {
     expect(updateMock).toHaveBeenCalledWith('proj-1', 'gw-1', {
       acme_profile: 'http-dns',
       acme_email: 'ops@example.com',
-      dns_api_token: 'cfat_token',
     });
     expect(section.value).toBe('routeCertificates');
     expect(root.textContent).toContain('save rejected');
   });
 
-  it('keeps stored DNS API token when left blank and hides required marker', async () => {
+  it('saves DNS-01 profile without dns_api_token when project DNS token is configured', async () => {
     const gateway = sampleGateway({
       acme_profile: 'dns',
       acme_email: 'ops@example.com',
@@ -256,12 +265,8 @@ describe('GatewayConfigEditDialogs', () => {
     updateMock.mockResolvedValue(gateway);
     const { root, section } = await mountDialog('routeCertificates', gateway);
 
-    const label = root.querySelector('label[for="gateway-edit-dns-api-token"]');
-    expect(label?.textContent).not.toContain('*');
-
-    const tokenInput = root.querySelector<HTMLInputElement>('#gateway-edit-dns-api-token');
-    expect(tokenInput?.value).toBe('');
-    expect(tokenInput?.placeholder).toBe(i18n.global.t('common.emptyKeepUnchanged'));
+    expect(root.querySelector('#gateway-edit-dns-api-token')).toBeNull();
+    expect(root.textContent).not.toContain(i18n.global.t('gateway.fields.dnsApiToken'));
 
     findButton(root, i18n.global.t('common.confirm')).click();
     await flushPromises();

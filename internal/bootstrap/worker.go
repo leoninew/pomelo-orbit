@@ -56,7 +56,7 @@ func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nod
 		localSource,
 	).WithRemoteRuntime(sshrunner.NewPipelineRuntime())
 	deploymentService := deploymentsvc.NewExecutionService(
-		deploymentExecutionStore{stores.application, stores.service, stores.deployment, stores.gateway},
+		deploymentExecutionStore{stores.application, stores.service, stores.deployment, stores.gateway, stores.dns},
 		logger,
 		targetResolver,
 		runtime,

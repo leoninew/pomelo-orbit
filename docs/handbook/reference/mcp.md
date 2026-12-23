@@ -38,9 +38,9 @@
 
 | 调用前提 | 可用操作 |
 | --- | --- |
-| 项目成员 | CI 配置、运行、仓库制品与运行输出查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件，且保留已推送仓库制品）。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
+| 项目成员 | CI 配置、运行、仓库制品与运行输出查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件，且保留已推送仓库制品）。另可查询与配置应用、版本、组件及服务，预览 Compose，以及操作项目级 Cloudflare DNS（`orbit_get_dns_config`、`orbit_list_dns_domains`、`orbit_set_dns_domain_enabled`、`orbit_list_dns_zones` 与 `orbit_*_dns_record`，无需环境或网关）。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
 | 项目已配置环境且当前节点已启用接入 | CI 触发、重试、取消、等待与阶段日志，有环境且当前节点启用接入即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
-| 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 使用当前项目在域名管理配置的 Cloudflare API Token，且仅列出和操作已启用的 Zone（未启用返回 `dns_zone_not_enabled`） |
+| 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步与 Traefik 诊断 |
 
 缺少环境本体或网关记录时返回 `project_not_ready`；环境本体已存在但当前节点尚未启用接入时，`orbit_get_current_project` 返回 `environment_ready: false`，仍可调用 `orbit_get_project_environment`、`orbit_create_environment_access`、`orbit_activate_environment_access` 完成当前节点配置与启用，而执行类工具会返回 `environment_access_not_selected`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
 
@@ -70,6 +70,7 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | 服务状态核对 | 先用 `orbit_preview_service_status_check` 读取观测差异，再用返回的 `token` 与选中的 `service_id` 调用 `orbit_confirm_service_status_check` |
 | 部署记录 | `orbit_list_deployments` 支持分页以及应用、状态、搜索与日期过滤，`orbit_cancel_deployment` 接收活动操作的 `deployment_id` |
 | 网关配置 | `orbit_get_gateway` / `orbit_list_gateways` 返回 `has_dns_api_token` 只读状态（反映项目级 Cloudflare DNS API Token 是否已配置）；`orbit_update_gateway` 管理网关域名、入口与 ACME profile/邮箱，不接收或清空 `dns_api_token` |
+| 域名与 DNS | `orbit_get_dns_config` 只读返回当前项目 Cloudflare DNS 凭据状态（`provider`、`configured`、`gateway_uses_dns01`、`updated_at`，永不返回明文 Token）；`orbit_list_dns_domains` 列出 Token 可访问的全部域名及失效已选项；`orbit_set_dns_domain_enabled` 按 `zone_id` 与必填布尔 `enabled` 启用、禁用或移除白名单项；`orbit_list_dns_zones` 与 `orbit_*_dns_record` 仅列出和操作已启用域名（未启用返回 `dns_zone_not_enabled`）。上述 DNS 工具仅要求选定项目，不依赖环境或网关 |
 | 路由、证书与发布 | `orbit_create_route` 与 `orbit_update_route` 统一管理规则、启用状态及 HTTPS/证书配置（`https_mode` 支持 `http`/`letsencrypt_http`/`letsencrypt_dns`/`mkcert`/`manual`，`manual` 需传 `pem_content`，`mkcert` 更新支持 `regenerate_cert`）；HTTP 路由支持可选 `strip_prefix`（仅 `path_prefix` 不为 `/` 时可开启；编辑将 `path_prefix` 改回 `/` 或切换协议为 `tcp` 时须显式传 `strip_prefix=false`）。`orbit_list_routes` / `orbit_get_route` 返回 `strip_prefix`、`sync_status`、`synced_at` 与 `cert_summary`（不返回私钥或 PEM 原文）。`orbit_enable_route` / `orbit_disable_route` 立即落库期望状态，`orbit_delete_route` 删除已禁用路由；同步仅支持单条操作：`orbit_preview_route_sync` 互斥接收 `route_id`（发布或撤下现有路由）或 `orphan_route_name`（预览清理状态检查发现的已删除 Orbit 孤儿发布），返回单条 `item` 与 `external_file_changed`，再将其 `route_id`、`business_hash` 与 `publication_hash` 传给 `orbit_confirm_route_sync`（支持 `force_overwrite`）完成提交 |
 | Traefik 与状态检查 | `orbit_check_route_status` 通过单次 Traefik API 拉取 `@file` 资源并与数据库期望配置批量比对（含 `strip_prefix` 对应的 `stripPrefix` 中间件及前缀校验）；`orbit_list_traefik_routes` 查询运行中的路由器；`orbit_get_traefik_route_config` 读取网关面板域名、HTTPS 状态及 `http01_available`/`dns01_available`/`acme_challenge_hint` |
 

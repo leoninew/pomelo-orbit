@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
@@ -16,14 +17,19 @@ import (
 )
 
 type dnsServiceFake struct {
+	config      dnsdto.ConfigStatus
 	zones       []dnsdto.Zone
+	domains     []dnsdto.ManagedDomain
+	domain      dnsdto.ManagedDomain
 	recordsPage repository.Page[dnsdto.Record]
 	record      dnsdto.Record
 	err         error
 
 	actorId     string
 	projectId   string
+	tokenInput  string
 	zoneId      string
+	enabled     bool
 	recordId    string
 	recordTypes []string
 	search      string
@@ -31,7 +37,33 @@ type dnsServiceFake struct {
 	perPage     int
 	createInput dnsdto.CreateRecordInput
 	updateInput dnsdto.UpdateRecordInput
+	cleared     bool
 	deleted     bool
+}
+
+func (f *dnsServiceFake) GetConfig(_ context.Context, actorId, projectId string) (dnsdto.ConfigStatus, error) {
+	f.actorId, f.projectId = actorId, projectId
+	if f.err != nil {
+		return dnsdto.ConfigStatus{}, f.err
+	}
+	return f.config, nil
+}
+
+func (f *dnsServiceFake) UpdateToken(_ context.Context, actorId, projectId, rawToken string) (dnsdto.ConfigStatus, error) {
+	f.actorId, f.projectId, f.tokenInput = actorId, projectId, rawToken
+	if f.err != nil {
+		return dnsdto.ConfigStatus{}, f.err
+	}
+	return f.config, nil
+}
+
+func (f *dnsServiceFake) ClearToken(_ context.Context, actorId, projectId string) (dnsdto.ConfigStatus, error) {
+	f.actorId, f.projectId = actorId, projectId
+	if f.err != nil {
+		return dnsdto.ConfigStatus{}, f.err
+	}
+	f.cleared = true
+	return f.config, nil
 }
 
 func (f *dnsServiceFake) ListZones(_ context.Context, actorId, projectId string) ([]dnsdto.Zone, error) {
@@ -40,6 +72,22 @@ func (f *dnsServiceFake) ListZones(_ context.Context, actorId, projectId string)
 		return nil, f.err
 	}
 	return f.zones, nil
+}
+
+func (f *dnsServiceFake) ListManagedDomains(_ context.Context, actorId, projectId string) ([]dnsdto.ManagedDomain, error) {
+	f.actorId, f.projectId = actorId, projectId
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.domains, nil
+}
+
+func (f *dnsServiceFake) SetDomainEnabled(_ context.Context, actorId, projectId, zoneId string, enabled bool) (dnsdto.ManagedDomain, error) {
+	f.actorId, f.projectId, f.zoneId, f.enabled = actorId, projectId, zoneId, enabled
+	if f.err != nil {
+		return dnsdto.ManagedDomain{}, f.err
+	}
+	return f.domain, nil
 }
 
 func (f *dnsServiceFake) ListRecords(_ context.Context, actorId, projectId, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
@@ -243,11 +291,119 @@ func TestDNSZonesAndRecordsCommands(t *testing.T) {
 			t.Fatalf("delete json = %q err=%v", out.String(), err)
 		}
 	})
+
+	t.Run("dns config get, set, and clear never expose plaintext token", func(t *testing.T) {
+		updatedAt := time.Date(2026, 10, 6, 9, 32, 49, 0, time.UTC)
+		dns := &dnsServiceFake{config: dnsdto.ConfigStatus{
+			Provider: "cloudflare", Configured: true, GatewayUsesDNS01: true, UpdatedAt: updatedAt, ApiToken: "cf-super-secret",
+		}}
+		closed := false
+		cmd := NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "config", "get", "--project", "demo"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if !closed || out.String() != "cloudflare\ttrue\ttrue\t2026-10-06T09:32:49Z\n" || strings.Contains(out.String(), "cf-super-secret") {
+			t.Fatalf("config get text = %q closed=%v", out.String(), closed)
+		}
+
+		out.Reset()
+		cmd = NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "config", "get", "--project", "demo", "--json"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "cf-super-secret") || strings.Contains(out.String(), "api_token") {
+			t.Fatalf("config get json leaked token: %s", out.String())
+		}
+
+		out.Reset()
+		closed = false
+		cmd = NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		cmd.SetIn(strings.NewReader("  cf-from-stdin \n"))
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "config", "set", "--project", "demo", "--token-stdin"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if !closed || dns.tokenInput != "cf-from-stdin" || !strings.Contains(out.String(), "redeploy the Gateway") || strings.Contains(out.String(), "cf-from-stdin") {
+			t.Fatalf("config set stdin token=%q out=%q closed=%v", dns.tokenInput, out.String(), closed)
+		}
+
+		out.Reset()
+		dns.config = dnsdto.ConfigStatus{Provider: "cloudflare", Configured: false}
+		cmd = NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "config", "clear", "--project", "demo", "--json"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		var clearedPayload struct {
+			Config map[string]any `json:"config"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &clearedPayload); err != nil || !dns.cleared || clearedPayload.Config["configured"] != false {
+			t.Fatalf("config clear json = %q err=%v", out.String(), err)
+		}
+	})
+
+	t.Run("dns domains list, enable, and disable text and json", func(t *testing.T) {
+		updatedAt := time.Date(2026, 10, 6, 9, 32, 49, 0, time.UTC)
+		sampleDomain := dnsdto.ManagedDomain{
+			Id: zoneId, Name: "example.test", Status: "active", AccountId: "acct-1", UpdatedAt: updatedAt, Enabled: true, Available: true,
+		}
+		dns := &dnsServiceFake{domains: []dnsdto.ManagedDomain{sampleDomain}, domain: sampleDomain}
+		closed := false
+		cmd := NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "domains", "list", "--project", "demo"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		wantLine := zoneId + "\texample.test\tactive\ttrue\ttrue\t2026-10-06T09:32:49Z\n"
+		if !closed || out.String() != wantLine {
+			t.Fatalf("domains list text = %q, want %q", out.String(), wantLine)
+		}
+
+		out.Reset()
+		cmd = NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "domains", "enable", "--project", "demo", "--zone", zoneId, "--json"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if !dns.enabled || dns.zoneId != zoneId || !strings.Contains(out.String(), `"enabled":true`) {
+			t.Fatalf("domains enable enabled=%v zone=%q out=%s", dns.enabled, dns.zoneId, out.String())
+		}
+
+		out.Reset()
+		dns.domain.Enabled = false
+		dns.domain.Available = false
+		cmd = NewCommand(Dependencies{Open: openWith(dns, &closed)})
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"dns", "domains", "disable", "--project", "demo", "--zone", zoneId})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if dns.enabled || !strings.Contains(out.String(), "\tfalse\tfalse\t") {
+			t.Fatalf("domains disable enabled=%v out=%q", dns.enabled, out.String())
+		}
+	})
 }
 
 func TestDNSCommandValidationAndFailureMapping(t *testing.T) {
 	t.Run("missing required flags reject before opening services", func(t *testing.T) {
 		for _, args := range [][]string{
+			{"dns", "config", "get"},
+			{"dns", "config", "set", "--project", "demo"},
+			{"dns", "config", "set", "--project", "demo", "--token", "a", "--token-stdin"},
+			{"dns", "config", "clear"},
+			{"dns", "domains", "list"},
+			{"dns", "domains", "enable", "--project", "demo"},
+			{"dns", "domains", "disable", "--project", "demo"},
 			{"dns", "zones"},
 			{"dns", "records", "list", "--project", "demo"},
 			{"dns", "records", "create", "--project", "demo", "--zone", "z1", "--name", "a", "--type", "A"},

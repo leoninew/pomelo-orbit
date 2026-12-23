@@ -180,7 +180,7 @@ func TestScopesWithoutEnvironmentOrGateway(t *testing.T) {
 					t.Fatalf("%s: want project_not_ready, got %+v", name, r)
 				}
 			}
-			if r := call("orbit_list_dns_zones", nil); !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "project_not_ready") {
+			if r := call("orbit_list_routes", nil); !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "project_not_ready") {
 				t.Fatalf("gateway result = %+v", r)
 			}
 			if r := call("orbit_select_project", map[string]any{"project_id": "not-a-member"}); !r.IsError {
@@ -254,6 +254,7 @@ func TestProjectLevelToolSchemasOmitProjectId(t *testing.T) {
 		"orbit_list_applications", "orbit_create_application", "orbit_list_routes", "orbit_create_route",
 		"orbit_list_gateways", "orbit_provision_gateway", "orbit_get_project_environment",
 		"orbit_create_environment_access", "orbit_update_environment_access", "orbit_delete_environment_access", "orbit_activate_environment_access",
+		"orbit_get_dns_config", "orbit_list_dns_domains", "orbit_set_dns_domain_enabled",
 	} {
 		schema := toolInputSchema(t, byName[name])
 		if _, ok := schema.Properties["project_id"]; ok {

@@ -248,7 +248,10 @@ var (
 )
 
 type DNSService interface {
+	GetConfig(context.Context, string, string) (dnsdto.ConfigStatus, error)
 	ListZones(context.Context, string, string) ([]dnsdto.Zone, error)
+	ListManagedDomains(context.Context, string, string) ([]dnsdto.ManagedDomain, error)
+	SetDomainEnabled(context.Context, string, string, string, bool) (dnsdto.ManagedDomain, error)
 	ListRecords(context.Context, string, string, string, []string, string, int, int) (repository.Page[dnsdto.Record], error)
 	CreateRecord(context.Context, string, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
 	DeleteRecord(context.Context, string, string, string, string) error

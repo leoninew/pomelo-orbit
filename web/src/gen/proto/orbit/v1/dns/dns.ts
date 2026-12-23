@@ -11,10 +11,29 @@ export const protobufPackage = "orbit.v1.dns";
 export interface ZoneResp {
   id: string;
   name: string;
+  status: string;
+  account_id: string;
 }
 
 export interface ZoneListResp {
   items: ZoneResp[];
+}
+
+export interface ManagedDomainResp {
+  id: string;
+  name: string;
+  status: string;
+  account_id: string;
+  enabled: boolean;
+  available: boolean;
+}
+
+export interface ManagedDomainListResp {
+  items: ManagedDomainResp[];
+}
+
+export interface ManagedDomainUpdateReq {
+  enabled?: boolean | undefined;
 }
 
 export interface RecordResp {

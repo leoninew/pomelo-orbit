@@ -292,6 +292,14 @@ func TestDNSCommandValidationAndFailureMapping(t *testing.T) {
 				wantMessage: "type must be A or CNAME",
 			},
 			{
+				name:        "disabled zone error returns 2",
+				resolver:    projectResolverFake{ids: map[string]string{"demo": "proj-1"}},
+				dnsErr:      apperror.NewWithCode(apperror.KindValidation, "dns_zone_not_enabled", "This DNS zone is not enabled for the current project; enable it in Domain Management first"),
+				args:        []string{"dns", "records", "list", "--project", "demo", "--zone", "z1", "--json"},
+				wantCode:    2,
+				wantMessage: "This DNS zone is not enabled for the current project; enable it in Domain Management first",
+			},
+			{
 				name:        "forbidden error returns 255",
 				resolver:    projectResolverFake{ids: map[string]string{"demo": "proj-1"}},
 				dnsErr:      apperror.New(apperror.KindForbidden, "Permission denied"),

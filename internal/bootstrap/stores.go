@@ -9,6 +9,7 @@ import (
 	credentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/credential"
 	deploymentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/deployment"
 	dialoguerepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dialogue"
+	dnsrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dns"
 	environmentrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment"
 	environmentcredentialrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/environment_credential"
 	gatewayrepo "github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/gateway"
@@ -39,6 +40,7 @@ type domainStores struct {
 	service               servicerepo.Repository
 	deployment            deploymentrepo.Repository
 	dialogue              dialoguerepo.Repository
+	dnsZone               dnsrepo.Repository
 	environment           environmentrepo.Repository
 	gateway               gatewayrepo.Repository
 	route                 routerepo.Repository
@@ -60,6 +62,7 @@ func newDomainStores(database *sql.DB, secretKey string) domainStores {
 		service:               servicerepo.NewRepository(database),
 		deployment:            deploymentrepo.NewRepository(database),
 		dialogue:              dialoguerepo.NewRepository(database),
+		dnsZone:               dnsrepo.NewRepository(database),
 		environment:           environmentrepo.NewRepository(database),
 		gateway:               gatewayrepo.NewRepository(database, secretKey),
 		route:                 routerepo.NewRepository(database, secretKey),

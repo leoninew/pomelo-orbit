@@ -13,6 +13,8 @@ import (
 )
 
 const testZoneId = "11111111111111111111111111111111"
+const testOtherZoneId = "33333333333333333333333333333333"
+const testStaleZoneId = "44444444444444444444444444444444"
 const testRecordId = "22222222222222222222222222222222"
 
 type projectStub struct{ member bool }
@@ -34,9 +36,70 @@ func (g *gatewayStub) GatewayConfigByProject(_ context.Context, projectId string
 	return model.GatewayConfig{ApplicationId: projectId, DNSApiToken: g.token}, nil
 }
 
+type zoneStoreStub struct {
+	enabled map[string]map[string]model.ProjectDNSZone
+	listErr error
+	hasErr  error
+	saveErr error
+	delErr  error
+}
+
+func newZoneStoreStub(projectId string, zones ...model.ProjectDNSZone) *zoneStoreStub {
+	store := &zoneStoreStub{enabled: make(map[string]map[string]model.ProjectDNSZone)}
+	if projectId != "" && len(zones) > 0 {
+		store.enabled[projectId] = make(map[string]model.ProjectDNSZone, len(zones))
+		for _, z := range zones {
+			z.ProjectId = projectId
+			store.enabled[projectId][z.ZoneId] = z
+		}
+	}
+	return store
+}
+
+func (z *zoneStoreStub) ListEnabledZones(_ context.Context, projectId string) ([]model.ProjectDNSZone, error) {
+	if z.listErr != nil {
+		return nil, z.listErr
+	}
+	items := make([]model.ProjectDNSZone, 0, len(z.enabled[projectId]))
+	for _, item := range z.enabled[projectId] {
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func (z *zoneStoreStub) HasEnabledZone(_ context.Context, projectId, zoneId string) (bool, error) {
+	if z.hasErr != nil {
+		return false, z.hasErr
+	}
+	_, ok := z.enabled[projectId][zoneId]
+	return ok, nil
+}
+
+func (z *zoneStoreStub) EnableZone(_ context.Context, projectId, zoneId, zoneName string) error {
+	if z.saveErr != nil {
+		return z.saveErr
+	}
+	if z.enabled[projectId] == nil {
+		z.enabled[projectId] = make(map[string]model.ProjectDNSZone)
+	}
+	z.enabled[projectId][zoneId] = model.ProjectDNSZone{ProjectId: projectId, ZoneId: zoneId, ZoneName: zoneName}
+	return nil
+}
+
+func (z *zoneStoreStub) DisableZone(_ context.Context, projectId, zoneId string) error {
+	if z.delErr != nil {
+		return z.delErr
+	}
+	delete(z.enabled[projectId], zoneId)
+	return nil
+}
+
 type providerStub struct {
 	dnsport.Provider
 	calls       int
+	zones       []dnsdto.Zone
+	zoneResult  dnsdto.Zone
+	zoneErr     error
 	token       string
 	zoneId      string
 	recordTypes []string
@@ -49,7 +112,23 @@ type providerStub struct {
 func (p *providerStub) ListZones(_ context.Context, token string) ([]dnsdto.Zone, error) {
 	p.calls++
 	p.token = token
-	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test"}}, nil
+	if p.zones != nil {
+		return p.zones, nil
+	}
+	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test", Status: "active", AccountId: "acct-1"}}, nil
+}
+
+func (p *providerStub) Zone(_ context.Context, token, zoneId string) (dnsdto.Zone, error) {
+	p.calls++
+	p.token = token
+	p.zoneId = zoneId
+	if p.zoneErr != nil {
+		return dnsdto.Zone{}, p.zoneErr
+	}
+	if p.zoneResult.Id != "" {
+		return p.zoneResult, nil
+	}
+	return dnsdto.Zone{Id: zoneId, Name: "example.test", Status: "active", AccountId: "acct-1"}, nil
 }
 func (p *providerStub) ListRecords(_ context.Context, token, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	p.calls++
@@ -77,7 +156,7 @@ func (p *providerStub) UpdateRecord(_ context.Context, token, zoneId, recordId, 
 func TestDNSRequiresProjectMembershipBeforeReadingToken(t *testing.T) {
 	gateway := &gatewayStub{token: "secret"}
 	provider := &providerStub{}
-	svc := New(projectStub{}, gateway, provider)
+	svc := New(projectStub{}, gateway, newZoneStoreStub("project"), provider)
 	_, err := svc.ListZones(context.Background(), "outsider", "project")
 	if !apperror.IsKind(err, apperror.KindForbidden) || gateway.calls != 0 || provider.calls != 0 {
 		t.Fatalf("err=%v gateway calls=%d provider calls=%d", err, gateway.calls, provider.calls)
@@ -86,7 +165,7 @@ func TestDNSRequiresProjectMembershipBeforeReadingToken(t *testing.T) {
 
 func TestDNSReportsMissingToken(t *testing.T) {
 	provider := &providerStub{}
-	svc := New(projectStub{member: true}, &gatewayStub{}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{}, newZoneStoreStub("project"), provider)
 	_, err := svc.ListZones(context.Background(), "actor", "project")
 	if got := apperror.Classify(err); got.Code != "dns_not_configured" || provider.calls != 0 {
 		t.Fatalf("error=%#v provider calls=%d", got, provider.calls)
@@ -95,7 +174,7 @@ func TestDNSReportsMissingToken(t *testing.T) {
 
 func TestDNSListsZonesAndARecordsWithEnvironmentToken(t *testing.T) {
 	provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Type: "A", Content: "192.0.2.1"}}
-	svc := New(projectStub{member: true}, &gatewayStub{token: " environment-token "}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{token: " environment-token "}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId, ZoneName: "example.test"}), provider)
 	zones, err := svc.ListZones(context.Background(), "actor", "project")
 	if err != nil || len(zones) != 1 || zones[0].Id != testZoneId {
 		t.Fatalf("zones=%#v err=%v", zones, err)
@@ -129,7 +208,7 @@ func TestDNSRejectsInvalidRecordChangesBeforeProviderCall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			provider := &providerStub{}
-			svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+			svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 			_, err := svc.UpdateRecord(context.Background(), "actor", "project", testZoneId, testRecordId, dnsdto.UpdateRecordInput{Content: tc.content, TTL: tc.ttl})
 			if !apperror.IsKind(err, apperror.KindValidation) || provider.calls != 0 {
 				t.Fatalf("err=%v calls=%d", err, provider.calls)
@@ -142,7 +221,7 @@ func TestDNSOnlyUpdatesSupportedRecords(t *testing.T) {
 	for _, recordType := range []string{"AAAA", "TXT"} {
 		t.Run(recordType, func(t *testing.T) {
 			provider := &providerStub{current: dnsdto.Record{Type: recordType}}
-			svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+			svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 			_, err := svc.UpdateRecord(context.Background(), "actor", "project", testZoneId, testRecordId, dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 300})
 			if !apperror.IsKind(err, apperror.KindValidation) || provider.calls != 1 {
 				t.Fatalf("err=%v calls=%d", err, provider.calls)
@@ -153,7 +232,7 @@ func TestDNSOnlyUpdatesSupportedRecords(t *testing.T) {
 
 func TestDNSUpdatesAddressAndNormalizesProxiedTTL(t *testing.T) {
 	provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Proxiable: true}}
-	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	result, err := svc.UpdateRecord(context.Background(), "actor", "project", testZoneId, testRecordId, dnsdto.UpdateRecordInput{Content: " 192.0.2.2 ", TTL: 300, Proxied: true})
 	if err != nil || result.Content != "192.0.2.2" || result.Name != "api.example.test" || result.TTL != 1 || !result.Proxied || provider.calls != 2 || provider.recordId != testRecordId || provider.input.TTL != 1 {
 		t.Fatalf("record=%#v input=%#v calls=%d err=%v", result, provider.input, provider.calls, err)
@@ -176,11 +255,11 @@ func (p *providerStub) CreateRecord(_ context.Context, token, zoneId string, inp
 func TestCreateARecordAuthorizationAndValidation(t *testing.T) {
 	provider := &providerStub{}
 	input := dnsdto.CreateRecordInput{Name: " api.example.test ", Type: "A", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: " 192.0.2.1 ", TTL: 300, Proxied: true}}
-	denied := New(projectStub{}, &gatewayStub{token: "secret"}, provider)
+	denied := New(projectStub{}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	if _, err := denied.CreateRecord(context.Background(), "outsider", "project", testZoneId, input); !apperror.IsKind(err, apperror.KindForbidden) || provider.calls != 0 {
 		t.Fatalf("err=%v calls=%d", err, provider.calls)
 	}
-	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	invalid := input
 	invalid.Name = "  "
 	if _, err := svc.CreateRecord(context.Background(), "actor", "project", testZoneId, invalid); !apperror.IsKind(err, apperror.KindValidation) || provider.calls != 0 {
@@ -206,11 +285,11 @@ func (p *providerStub) DeleteRecord(_ context.Context, token, zoneId, recordId s
 }
 func TestDeleteARecordChecksMembershipAndType(t *testing.T) {
 	provider := &providerStub{current: dnsdto.Record{Type: "A"}}
-	denied := New(projectStub{}, &gatewayStub{token: "secret"}, provider)
+	denied := New(projectStub{}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	if err := denied.DeleteRecord(context.Background(), "outsider", "project", testZoneId, testRecordId); !apperror.IsKind(err, apperror.KindForbidden) || provider.calls != 0 {
 		t.Fatalf("err=%v calls=%d", err, provider.calls)
 	}
-	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	provider.current.Type = "TXT"
 	if err := svc.DeleteRecord(context.Background(), "actor", "project", testZoneId, testRecordId); !apperror.IsKind(err, apperror.KindValidation) || provider.calls != 1 {
 		t.Fatalf("err=%v calls=%d", err, provider.calls)
@@ -224,7 +303,7 @@ func TestDeleteARecordChecksMembershipAndType(t *testing.T) {
 
 func TestCNAMEManagementDoesNotValidateContent(t *testing.T) {
 	provider := &providerStub{current: dnsdto.Record{Type: "CNAME", Name: "alias.example.test", Proxiable: true}}
-	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+	svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 	input := dnsdto.CreateRecordInput{Name: "alias", Type: "CNAME", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "target.example.test", TTL: 300}}
 	created, err := svc.CreateRecord(context.Background(), "actor", "project", testZoneId, input)
 	if err != nil || created.Type != "CNAME" || created.Content != input.Content {
@@ -286,7 +365,7 @@ func TestDNSServiceValidationTrimAndFailClosed(t *testing.T) {
 		projects := &projectLookupStub{member: true}
 		gateways := &gatewayErrStub{token: "tok"}
 		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Type: "A", Proxiable: true}}
-		svc := New(projects, gateways, provider)
+		svc := New(projects, gateways, newZoneStoreStub("proj-1", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 
 		if _, err := svc.ListZones(ctx, "actor", "   "); !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("blank projectId err = %v, want KindValidation", err)
@@ -313,7 +392,7 @@ func TestDNSServiceValidationTrimAndFailClosed(t *testing.T) {
 
 	t.Run("trims zoneId/recordId/type and rejects invalid IDs, pagination, non-proxiable, and unsupported create type", func(t *testing.T) {
 		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Proxiable: false}}
-		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, provider)
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testZoneId}), provider)
 
 		if _, err := svc.ListRecords(ctx, "actor", "project", "bad-zone", nil, "", 1, 20); !apperror.IsKind(err, apperror.KindValidation) {
 			t.Fatalf("invalid zoneId err = %v", err)
@@ -350,6 +429,122 @@ func TestDNSServiceValidationTrimAndFailClosed(t *testing.T) {
 		}
 		if err := svc.DeleteRecord(ctx, "actor", "project", " "+testZoneId+" ", " "+testRecordId+" "); err != nil || provider.zoneId != testZoneId || provider.recordId != testRecordId {
 			t.Fatalf("trimmed DeleteRecord zone=%q rec=%q err=%v", provider.zoneId, provider.recordId, err)
+		}
+	})
+}
+
+func TestDNSZoneWhitelistAndManagedDomains(t *testing.T) {
+	ctx := t.Context()
+
+	t.Run("ListZones returns empty without calling provider when whitelist is empty", func(t *testing.T) {
+		provider := &providerStub{}
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project"), provider)
+		zones, err := svc.ListZones(ctx, "actor", "project")
+		if err != nil || len(zones) != 0 || zones == nil || provider.calls != 0 {
+			t.Fatalf("zones=%#v err=%v calls=%d", zones, err, provider.calls)
+		}
+	})
+
+	t.Run("ListZones intersects enabled zones with Cloudflare zones and preserves metadata", func(t *testing.T) {
+		provider := &providerStub{zones: []dnsdto.Zone{
+			{Id: testZoneId, Name: "enabled.test", Status: "active", AccountId: "acct-1"},
+			{Id: testOtherZoneId, Name: "other.test", Status: "pending", AccountId: "acct-2"},
+		}}
+		store := newZoneStoreStub("project",
+			model.ProjectDNSZone{ZoneId: testZoneId, ZoneName: "enabled.test"},
+			model.ProjectDNSZone{ZoneId: testStaleZoneId, ZoneName: "stale.test"},
+		)
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, store, provider)
+		zones, err := svc.ListZones(ctx, "actor", "project")
+		if err != nil || len(zones) != 1 || zones[0].Id != testZoneId || zones[0].Status != "active" || zones[0].AccountId != "acct-1" {
+			t.Fatalf("zones=%#v err=%v", zones, err)
+		}
+	})
+
+	t.Run("ListManagedDomains merges Cloudflare zones and stale enabled entries sorted deterministically", func(t *testing.T) {
+		provider := &providerStub{zones: []dnsdto.Zone{
+			{Id: testOtherZoneId, Name: "zeta.test", Status: "pending", AccountId: "acct-2"},
+			{Id: testZoneId, Name: "alpha.test", Status: "active", AccountId: "acct-1"},
+		}}
+		store := newZoneStoreStub("project",
+			model.ProjectDNSZone{ZoneId: testZoneId, ZoneName: "old-alpha.test"},
+			model.ProjectDNSZone{ZoneId: testStaleZoneId, ZoneName: "gone.test"},
+		)
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, store, provider)
+		domains, err := svc.ListManagedDomains(ctx, "actor", "project")
+		if err != nil || len(domains) != 3 {
+			t.Fatalf("domains=%#v err=%v", domains, err)
+		}
+		if domains[0].Id != testZoneId || !domains[0].Enabled || !domains[0].Available || domains[0].Name != "alpha.test" {
+			t.Fatalf("domains[0]=%#v", domains[0])
+		}
+		if domains[1].Id != testOtherZoneId || domains[1].Enabled || !domains[1].Available {
+			t.Fatalf("domains[1]=%#v", domains[1])
+		}
+		if domains[2].Id != testStaleZoneId || !domains[2].Enabled || domains[2].Available || domains[2].Name != "gone.test" {
+			t.Fatalf("domains[2]=%#v", domains[2])
+		}
+	})
+
+	t.Run("SetDomainEnabled validates upstream on enable and disables idempotently without token", func(t *testing.T) {
+		provider := &providerStub{
+			zoneResult: dnsdto.Zone{Id: testZoneId, Name: "authoritative.test", Status: "active", AccountId: "acct-9"},
+		}
+		store := newZoneStoreStub("project", model.ProjectDNSZone{ZoneId: testStaleZoneId, ZoneName: "stale.test"})
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, store, provider)
+
+		enabled, err := svc.SetDomainEnabled(ctx, "actor", "project", " "+testZoneId+" ", true)
+		if err != nil || !enabled.Enabled || !enabled.Available || enabled.Name != "authoritative.test" || enabled.AccountId != "acct-9" {
+			t.Fatalf("enabled=%#v err=%v", enabled, err)
+		}
+		if got := store.enabled["project"][testZoneId]; got.ZoneName != "authoritative.test" {
+			t.Fatalf("stored zone=%#v", got)
+		}
+
+		// Provider failure does not persist.
+		provider.zoneErr = apperror.New(apperror.KindNotFound, "not found")
+		if _, err := svc.SetDomainEnabled(ctx, "actor", "project", testOtherZoneId, true); !apperror.IsKind(err, apperror.KindNotFound) {
+			t.Fatalf("expected not found on enable, got %v", err)
+		}
+		if _, exists := store.enabled["project"][testOtherZoneId]; exists {
+			t.Fatal("failed enable must not persist zone")
+		}
+
+		// Disable works even when gateway token is empty and zone is stale.
+		noTokenSvc := New(projectStub{member: true}, &gatewayStub{}, store, provider)
+		disabled, err := noTokenSvc.SetDomainEnabled(ctx, "actor", "project", testStaleZoneId, false)
+		if err != nil || disabled.Enabled || disabled.Available {
+			t.Fatalf("disabled=%#v err=%v", disabled, err)
+		}
+		if _, exists := store.enabled["project"][testStaleZoneId]; exists {
+			t.Fatal("expected stale zone removed on disable")
+		}
+		// Idempotent second disable.
+		if _, err := noTokenSvc.SetDomainEnabled(ctx, "actor", "project", testStaleZoneId, false); err != nil {
+			t.Fatalf("second disable err=%v", err)
+		}
+	})
+
+	t.Run("record operations reject non-whitelisted zone before provider calls", func(t *testing.T) {
+		provider := &providerStub{current: dnsdto.Record{Id: testRecordId, Type: "A", Content: "192.0.2.1"}}
+		svc := New(projectStub{member: true}, &gatewayStub{token: "secret"}, newZoneStoreStub("project"), provider)
+
+		if _, err := svc.ListRecords(ctx, "actor", "project", testZoneId, nil, "", 1, 20); apperror.Classify(err).Code != "dns_zone_not_enabled" {
+			t.Fatalf("ListRecords err=%v", err)
+		}
+		if _, err := svc.CreateRecord(ctx, "actor", "project", testZoneId, dnsdto.CreateRecordInput{
+			Name: "a", Type: "A", UpdateRecordInput: dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 1},
+		}); apperror.Classify(err).Code != "dns_zone_not_enabled" {
+			t.Fatalf("CreateRecord err=%v", err)
+		}
+		if _, err := svc.UpdateRecord(ctx, "actor", "project", testZoneId, testRecordId, dnsdto.UpdateRecordInput{Content: "192.0.2.1", TTL: 1}); apperror.Classify(err).Code != "dns_zone_not_enabled" {
+			t.Fatalf("UpdateRecord err=%v", err)
+		}
+		if err := svc.DeleteRecord(ctx, "actor", "project", testZoneId, testRecordId); apperror.Classify(err).Code != "dns_zone_not_enabled" {
+			t.Fatalf("DeleteRecord err=%v", err)
+		}
+		if provider.calls != 0 {
+			t.Fatalf("provider must not be called for disabled zone, calls=%d", provider.calls)
 		}
 	})
 }

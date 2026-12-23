@@ -28,7 +28,7 @@ func dnsCommand(deps Dependencies) *cobra.Command {
 func dnsZonesCommand(deps Dependencies) *cobra.Command {
 	var project string
 	var asJSON bool
-	command := &cobra.Command{Use: "zones", Short: "List Cloudflare DNS zones configured for a project", Args: cobra.NoArgs}
+	command := &cobra.Command{Use: "zones", Short: "List Cloudflare DNS zones enabled in Domain Management for a project", Args: cobra.NoArgs}
 	command.Flags().StringVar(&project, "project", "", "Exact project code")
 	command.Flags().BoolVar(&asJSON, "json", false, "Emit JSON")
 	_ = command.MarkFlagRequired("project")
@@ -64,7 +64,7 @@ func dnsRecordsListCommand(deps Dependencies) *cobra.Command {
 	var rawTypes []string
 	var page, perPage int
 	var asJSON bool
-	command := &cobra.Command{Use: "list", Short: "List Cloudflare DNS records in a zone", Args: cobra.NoArgs}
+	command := &cobra.Command{Use: "list", Short: "List Cloudflare DNS records in an enabled zone (requires Domain Management whitelist)", Args: cobra.NoArgs}
 	command.Flags().StringVar(&project, "project", "", "Exact project code")
 	command.Flags().StringVar(&zoneId, "zone", "", "Cloudflare zone ID")
 	command.Flags().StringSliceVar(&rawTypes, "type", nil, "Filter by record type (comma-separated or repeated, e.g. A,CNAME)")
@@ -112,7 +112,7 @@ func dnsRecordsCreateCommand(deps Dependencies) *cobra.Command {
 	var proxied, asJSON bool
 	command := &cobra.Command{
 		Use:   "create",
-		Short: "Create a Cloudflare A or CNAME record (writes external DNS immediately)",
+		Short: "Create a Cloudflare A or CNAME record in an enabled zone (writes external DNS immediately)",
 		Args:  cobra.NoArgs,
 	}
 	command.Flags().StringVar(&project, "project", "", "Exact project code")
@@ -160,7 +160,7 @@ func dnsRecordsUpdateCommand(deps Dependencies) *cobra.Command {
 	var proxied, asJSON bool
 	command := &cobra.Command{
 		Use:   "update",
-		Short: "Update a Cloudflare A or CNAME record (writes external DNS immediately)",
+		Short: "Update a Cloudflare A or CNAME record in an enabled zone (writes external DNS immediately)",
 		Args:  cobra.NoArgs,
 	}
 	command.Flags().StringVar(&project, "project", "", "Exact project code")
@@ -201,7 +201,7 @@ func dnsRecordsDeleteCommand(deps Dependencies) *cobra.Command {
 	var asJSON bool
 	command := &cobra.Command{
 		Use:   "delete",
-		Short: "Delete a Cloudflare A or CNAME record (writes external DNS immediately)",
+		Short: "Delete a Cloudflare A or CNAME record in an enabled zone (writes external DNS immediately)",
 		Args:  cobra.NoArgs,
 	}
 	command.Flags().StringVar(&project, "project", "", "Exact project code")

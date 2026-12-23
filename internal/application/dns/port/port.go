@@ -17,8 +17,16 @@ type GatewayReader interface {
 	GatewayConfigByProject(context.Context, string) (model.GatewayConfig, error)
 }
 
+type ZoneStore interface {
+	ListEnabledZones(context.Context, string) ([]model.ProjectDNSZone, error)
+	HasEnabledZone(context.Context, string, string) (bool, error)
+	EnableZone(context.Context, string, string, string) error
+	DisableZone(context.Context, string, string) error
+}
+
 type Provider interface {
 	ListZones(context.Context, string) ([]dnsdto.Zone, error)
+	Zone(context.Context, string, string) (dnsdto.Zone, error)
 	ListRecords(context.Context, string, string, []string, string, int, int) (repository.Page[dnsdto.Record], error)
 	CreateRecord(context.Context, string, string, dnsdto.CreateRecordInput) (dnsdto.Record, error)
 	DeleteRecord(context.Context, string, string, string) error

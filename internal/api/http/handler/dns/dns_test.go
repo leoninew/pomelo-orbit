@@ -30,6 +30,7 @@ import (
 const (
 	testJWTSecret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	testZoneId    = "11111111111111111111111111111111"
+	testZoneIdTwo = "33333333333333333333333333333333"
 	testRecordId  = "22222222222222222222222222222222"
 )
 
@@ -39,7 +40,13 @@ func TestDNSHandlersRequireAuthentication(t *testing.T) {
 		name    string
 		handler gin.HandlerFunc
 	}{
-		{"zones", (Handler{}).ListZones}, {"records", (Handler{}).ListRecords}, {"update", (Handler{}).UpdateRecord}, {"create", (Handler{}).CreateRecord}, {"delete", (Handler{}).DeleteRecord},
+		{"zones", (Handler{}).ListZones},
+		{"domains", (Handler{}).ListManagedDomains},
+		{"updateDomain", (Handler{}).UpdateManagedDomain},
+		{"records", (Handler{}).ListRecords},
+		{"update", (Handler{}).UpdateRecord},
+		{"create", (Handler{}).CreateRecord},
+		{"delete", (Handler{}).DeleteRecord},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := gin.New()
@@ -84,6 +91,56 @@ func TestDNSHandlersAuthenticatedEndpointsAndErrorMappings(t *testing.T) {
 		}
 		if items, ok := payload["items"].([]any); !ok || len(items) != 1 {
 			t.Fatalf("unexpected zones payload: %s", rec.Body.String())
+		} else {
+			first := items[0].(map[string]any)
+			if first["status"] != "active" || first["account_id"] != "acct-1" {
+				t.Fatalf("expected status and account_id in zone resp: %#v", first)
+			}
+		}
+	})
+
+	t.Run("GET /api/dns/domain and PUT /api/dns/domain/:zone_id manage enabled whitelist", func(t *testing.T) {
+		rec := performDNSRequest(router, http.MethodGet, "/api/dns/domain?project_id=proj-1", token, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("domains status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var listPayload struct {
+			Items []struct {
+				Id        string `json:"id"`
+				Name      string `json:"name"`
+				Status    string `json:"status"`
+				AccountId string `json:"account_id"`
+				Enabled   bool   `json:"enabled"`
+				Available bool   `json:"available"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &listPayload); err != nil || len(listPayload.Items) != 1 || !listPayload.Items[0].Enabled || !listPayload.Items[0].Available {
+			t.Fatalf("domains payload=%s err=%v", rec.Body.String(), err)
+		}
+
+		// Bad JSON and missing enabled -> 400.
+		if bad := performDNSRequest(router, http.MethodPut, "/api/dns/domain/"+testZoneIdTwo+"?project_id=proj-1", token, "{bad"); bad.Code != http.StatusBadRequest {
+			t.Fatalf("bad json status=%d, want 400", bad.Code)
+		}
+		if missing := performDNSRequest(router, http.MethodPut, "/api/dns/domain/"+testZoneIdTwo+"?project_id=proj-1", token, `{}`); missing.Code != http.StatusBadRequest || !strings.Contains(missing.Body.String(), "enabled is required") {
+			t.Fatalf("missing enabled status=%d body=%s", missing.Code, missing.Body.String())
+		}
+
+		// Enable second zone -> 200.
+		en := performDNSRequest(router, http.MethodPut, "/api/dns/domain/"+testZoneIdTwo+"?project_id=proj-1", token, `{"enabled":true}`)
+		if en.Code != http.StatusOK || !strings.Contains(en.Body.String(), `"enabled":true`) {
+			t.Fatalf("enable status=%d body=%s", en.Code, en.Body.String())
+		}
+		// Disable second zone preserving explicit false -> 200.
+		dis := performDNSRequest(router, http.MethodPut, "/api/dns/domain/"+testZoneIdTwo+"?project_id=proj-1", token, `{"enabled":false}`)
+		if dis.Code != http.StatusOK || !strings.Contains(dis.Body.String(), `"enabled":false`) {
+			t.Fatalf("disable status=%d body=%s", dis.Code, dis.Body.String())
+		}
+
+		// Accessing disabled zone returns 400 dns_zone_not_enabled.
+		denied := performDNSRequest(router, http.MethodGet, "/api/dns/zone/"+testZoneIdTwo+"/record?project_id=proj-1", token, "")
+		if denied.Code != http.StatusBadRequest || !strings.Contains(denied.Body.String(), "dns_zone_not_enabled") {
+			t.Fatalf("disabled zone record list status=%d body=%s", denied.Code, denied.Body.String())
 		}
 	})
 
@@ -224,11 +281,16 @@ func newTestDNSRouter(t *testing.T) (*gin.Engine, *handlerGatewayReader, *handle
 	provider := &handlerDNSProvider{
 		record: dnsdto.Record{Id: testRecordId, Name: "api.example.test", Type: "A", Content: "192.0.2.1", TTL: 300, Proxiable: true},
 	}
-	svc := dnssvc.New(handlerProjectReader{}, gateway, provider)
+	zones := &handlerZoneStore{enabled: map[string]model.ProjectDNSZone{
+		testZoneId: {ProjectId: "proj-1", ZoneId: testZoneId, ZoneName: "example.test"},
+	}}
+	svc := dnssvc.New(handlerProjectReader{}, gateway, zones, provider)
 	h := New(svc, auth)
 
 	router := gin.New()
 	router.GET("/api/dns/zone", h.ListZones)
+	router.GET("/api/dns/domain", h.ListManagedDomains)
+	router.PUT("/api/dns/domain/:zone_id", h.UpdateManagedDomain)
 	router.GET("/api/dns/zone/:zone_id/record", h.ListRecords)
 	router.POST("/api/dns/zone/:zone_id/record", h.CreateRecord)
 	router.PUT("/api/dns/zone/:zone_id/record/:record_id", h.UpdateRecord)
@@ -265,6 +327,35 @@ func (g *handlerGatewayReader) GatewayConfigByProject(_ context.Context, project
 	return model.GatewayConfig{ApplicationId: projectId, DNSApiToken: g.token}, nil
 }
 
+type handlerZoneStore struct {
+	enabled map[string]model.ProjectDNSZone
+}
+
+func (z *handlerZoneStore) ListEnabledZones(_ context.Context, projectId string) ([]model.ProjectDNSZone, error) {
+	items := make([]model.ProjectDNSZone, 0, len(z.enabled))
+	for _, item := range z.enabled {
+		if item.ProjectId == projectId {
+			items = append(items, item)
+		}
+	}
+	return items, nil
+}
+
+func (z *handlerZoneStore) HasEnabledZone(_ context.Context, projectId, zoneId string) (bool, error) {
+	item, ok := z.enabled[zoneId]
+	return ok && item.ProjectId == projectId, nil
+}
+
+func (z *handlerZoneStore) EnableZone(_ context.Context, projectId, zoneId, zoneName string) error {
+	z.enabled[zoneId] = model.ProjectDNSZone{ProjectId: projectId, ZoneId: zoneId, ZoneName: zoneName}
+	return nil
+}
+
+func (z *handlerZoneStore) DisableZone(_ context.Context, _, zoneId string) error {
+	delete(z.enabled, zoneId)
+	return nil
+}
+
 type handlerDNSProvider struct {
 	record          dnsdto.Record
 	lastZoneId      string
@@ -278,7 +369,11 @@ func (p *handlerDNSProvider) ListZones(context.Context, string) ([]dnsdto.Zone, 
 	if p.listZonesErr != nil {
 		return nil, p.listZonesErr
 	}
-	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test"}}, nil
+	return []dnsdto.Zone{{Id: testZoneId, Name: "example.test", Status: "active", AccountId: "acct-1"}}, nil
+}
+
+func (p *handlerDNSProvider) Zone(_ context.Context, _, zoneId string) (dnsdto.Zone, error) {
+	return dnsdto.Zone{Id: zoneId, Name: "two.example.test", Status: "active", AccountId: "acct-2"}, nil
 }
 
 func (p *handlerDNSProvider) ListRecords(_ context.Context, _, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {

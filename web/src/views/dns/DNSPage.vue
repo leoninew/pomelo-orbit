@@ -28,15 +28,29 @@
           class="shrink-0"
           @search="searchRecords"
         />
-        <button
-          type="button"
-          class="app-button-primary ml-auto"
-          :disabled="!zoneId || zonesLoading || recordsLoading || busy"
-          @click="openCreator"
-        >
-          <Plus class="size-4" aria-hidden="true" />
-          {{ t('dns.createTitle') }}
-        </button>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            class="app-button-primary"
+            :disabled="!zoneId || zonesLoading || recordsLoading || busy"
+            @click="openCreator"
+          >
+            <Plus class="size-4" aria-hidden="true" />
+            {{ t('dns.createTitle') }}
+          </button>
+          <router-link
+            v-if="projectStore.activeProjectId && !busy"
+            :to="projectPath(projectStore.activeProjectId, '/dns/domains')"
+            class="app-button"
+          >
+            <Globe class="size-4" aria-hidden="true" />
+            {{ t('dns.domainsTitle') }}
+          </router-link>
+          <button v-else type="button" class="app-button" disabled>
+            <Globe class="size-4" aria-hidden="true" />
+            {{ t('dns.domainsTitle') }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -54,6 +68,25 @@
         >
           {{ t('dns.configureToken') }}
         </router-link>
+        <div
+          v-else-if="loadErrorCode === 'dns_zone_not_enabled' && projectStore.activeProjectId"
+          class="flex flex-wrap items-center justify-center gap-4"
+        >
+          <router-link
+            :to="projectPath(projectStore.activeProjectId, '/dns/domains')"
+            class="app-link"
+          >
+            {{ t('dns.goToDomainManagement') }}
+          </router-link>
+          <button
+            type="button"
+            class="app-link"
+            :disabled="zonesLoading || recordsLoading"
+            @click="retryLoad"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </div>
         <button
           v-else
           type="button"
@@ -64,7 +97,18 @@
           {{ t('common.retry') }}
         </button>
       </div>
-      <AppEmptyState v-else-if="zones.length === 0">{{ t('dns.noZones') }}</AppEmptyState>
+      <AppEmptyState v-else-if="zones.length === 0">
+        <div class="space-y-3">
+          <p>{{ t('dns.noEnabledZones') }}</p>
+          <router-link
+            v-if="projectStore.activeProjectId"
+            :to="projectPath(projectStore.activeProjectId, '/dns/domains')"
+            class="app-link inline-block"
+          >
+            {{ t('dns.goToDomainManagement') }}
+          </router-link>
+        </div>
+      </AppEmptyState>
       <AppEmptyState v-else-if="!zoneId">{{ t('dns.selectZone') }}</AppEmptyState>
       <template v-else>
         <AppEmptyState v-if="records.length === 0">
@@ -170,7 +214,7 @@
 </template>
 
 <script setup lang="ts">
-  import { Plus } from '@lucide/vue';
+  import { Globe, Plus } from '@lucide/vue';
   import { computed, onUnmounted, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { dnsApi } from '@/api/dns/dns';
@@ -284,6 +328,9 @@
       }
       if (error.code === 'dns_permission_denied') {
         return t('dns.permissionDenied');
+      }
+      if (error.code === 'dns_zone_not_enabled') {
+        return t('dns.zoneNotEnabled');
       }
     }
     return error instanceof Error && error.message ? error.message : t('dns.loadFailed');
@@ -437,7 +484,11 @@
     if (zonesLoading.value || recordsLoading.value) {
       return;
     }
-    if (errorStage.value === 'records' && zoneId.value) {
+    if (
+      errorStage.value === 'records' &&
+      zoneId.value &&
+      loadErrorCode.value !== 'dns_zone_not_enabled'
+    ) {
       void loadRecords();
       return;
     }

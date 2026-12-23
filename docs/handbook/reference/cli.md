@@ -88,8 +88,8 @@ pomelo-orbit cli dns records delete --project demo --zone <ZONE_ID> --record <RE
 
 | 子命令 / 参数 | 规则 |
 | --- | --- |
-| `dns zones` | 列出当前项目网关 Token 可见的 Cloudflare Zone；文本输出 `id\tname`，`--json` 返回 `{"zones":[...]}` |
-| `dns records list` | 支持 `--type`（逗号分隔如 `A,CNAME` 或重复传参）、`--search`、`--page`（默认 `1`）与 `--per-page`（默认 `50`，范围 `1–100`）；文本输出 `id\tname\ttype\tcontent\tttl\tproxied\tproxiable` |
-| `dns records create` / `update` | 仅支持 `A` 与 `CNAME` 记录；`--ttl 1` 表示自动，启用 `--proxied` 时强制使用自动 TTL；`update` 保留原名称与类型，仅改记录值、TTL 与代理状态 |
-| `dns records delete` | 仅支持删除 `A` 与 `CNAME` 记录；操作**立即写入外部 Cloudflare** |
+| `dns zones` | 列出当前项目在域名管理中已启用且网关 Token 仍可访问的 Cloudflare Zone；文本输出 `id\tname`，`--json` 返回 `{"zones":[...]}` |
+| `dns records list` | 仅限当前项目已启用的 Zone（未启用返回 `dns_zone_not_enabled`）；支持 `--type`（逗号分隔如 `A,CNAME` 或重复传参）、`--search`、`--page`（默认 `1`）与 `--per-page`（默认 `50`，范围 `1–100`）；文本输出 `id\tname\ttype\tcontent\tttl\tproxied\tproxiable` |
+| `dns records create` / `update` | 仅限已启用 Zone 且仅支持 `A` 与 `CNAME` 记录；`--ttl 1` 表示自动，启用 `--proxied` 时强制使用自动 TTL；`update` 保留原名称与类型，仅改记录值、TTL 与代理状态 |
+| `dns records delete` | 仅限已启用 Zone 且仅支持删除 `A` 与 `CNAME` 记录；操作**立即写入外部 Cloudflare** |
 | 错误与退出码 | 参数缺失或校验失败返回退出码 `2`；其余权限、未配置 Token 或上游失败返回 `255`；传 `--json` 时在标准输出返回 `{"state":"platform_error","error":...}` |

@@ -58,6 +58,7 @@ sql:
           user_id: UserId
           version_component_id: VersionComponentId
           version_id: VersionId
+          zone_id: ZoneId
   - engine: "mysql"
     schema: "sql/schema/mysql.sql"
     queries: "sql/query/user"
@@ -273,6 +274,19 @@ sql:
       go:
         package: "dialogue"
         out: "internal/gen/sqlc/dialogue"
+        sql_package: "database/sql"
+        emit_db_tags: true
+        emit_json_tags: false
+        emit_interface: true
+        omit_unused_structs: true
+        rename: *go_identifier_renames
+  - engine: "mysql"
+    schema: "sql/schema/mysql.sql"
+    queries: "sql/query/dns"
+    gen:
+      go:
+        package: "dns"
+        out: "internal/gen/sqlc/dns"
         sql_package: "database/sql"
         emit_db_tags: true
         emit_json_tags: false

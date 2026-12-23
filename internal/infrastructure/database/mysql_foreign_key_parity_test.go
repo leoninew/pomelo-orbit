@@ -52,8 +52,8 @@ var (
 
 func TestMySQLForeignKeyParityWithSQLiteAndSchema(t *testing.T) {
 	sqliteFKs := collectSQLiteForeignKeys(t)
-	if len(sqliteFKs) != 52 {
-		t.Fatalf("expected 52 SQLite foreign keys, got %d", len(sqliteFKs))
+	if len(sqliteFKs) != 53 {
+		t.Fatalf("expected 53 SQLite foreign keys, got %d", len(sqliteFKs))
 	}
 
 	entries, err := fs.ReadDir(migrationfiles.Files, "migration/mysql")

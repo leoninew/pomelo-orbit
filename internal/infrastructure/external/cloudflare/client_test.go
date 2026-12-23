@@ -32,11 +32,47 @@ func TestListZonesReadsAllPages(t *testing.T) {
 		if r.URL.Query().Get("page") == "2" {
 			name = "second.test"
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []zone{{Id: name, Name: name}}, "result_info": map[string]int{"total_pages": 2}})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"result": []map[string]any{{
+				"id":      name,
+				"name":    name,
+				"status":  "active",
+				"account": map[string]string{"id": "acct-1"},
+			}},
+			"result_info": map[string]int{"total_pages": 2},
+		})
 	})
 	zones, err := client.ListZones(context.Background(), "test-token")
-	if err != nil || len(zones) != 2 || zones[1].Name != "second.test" || calls != 2 {
+	if err != nil || len(zones) != 2 || zones[1].Name != "second.test" || zones[1].Status != "active" || zones[1].AccountId != "acct-1" || calls != 2 {
 		t.Fatalf("zones=%#v calls=%d err=%v", zones, calls, err)
+	}
+}
+
+func TestZoneReadsSingleZoneMetadataAndErrors(t *testing.T) {
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/zones/..%2Fzone" || r.Header.Get("Authorization") != "Bearer test-token" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"z1","name":"example.test","status":"pending","account":{"id":"acct-9"}}}`))
+	})
+	got, err := client.Zone(context.Background(), "test-token", "../zone")
+	if err != nil || got.Id != "z1" || got.Name != "example.test" || got.Status != "pending" || got.AccountId != "acct-9" {
+		t.Fatalf("zone=%#v err=%v", got, err)
+	}
+
+	notFound := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	if _, err := notFound.Zone(context.Background(), "test-token", "z1"); !apperror.IsKind(err, apperror.KindNotFound) {
+		t.Fatalf("404 err=%v, want KindNotFound", err)
+	}
+
+	failed := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"success":false}`))
+	})
+	if _, err := failed.Zone(context.Background(), "test-token", "z1"); !apperror.IsKind(err, apperror.KindUnavailable) {
+		t.Fatalf("failed envelope err=%v, want KindUnavailable", err)
 	}
 }
 

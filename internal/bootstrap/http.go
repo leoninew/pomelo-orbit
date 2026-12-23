@@ -258,7 +258,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		DeploymentService:  deploymentService,
 		ServiceStatusCheck: deploymentsvc.NewStatusCheckService(stores.project, stores.service, targetResolver, dockerrunner.NewInventory(runtime)),
 		GatewayService:     gatewayService,
-		DNSService:         dnssvc.New(stores.project, stores.gateway, cloudflare.New()),
+		DNSService:         dnssvc.New(stores.project, stores.gateway, stores.dnsZone, cloudflare.New()),
 	}
 	services.DialogueService = dialoguesvc.New(
 		stores.project,

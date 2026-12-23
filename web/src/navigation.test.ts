@@ -67,6 +67,7 @@ describe('domain navigation declarations', () => {
     ['/p/proj-1/application/example', 'deployment'],
     ['/p/proj-1/gateway', 'deployment'],
     ['/p/proj-1/dns', 'deployment'],
+    ['/p/proj-1/dns/domains', 'deployment'],
     ['/p/proj-1/route/traefik', 'deployment'],
     ['/p/proj-1/assistant', 'assistant'],
     ['/gateway', null],
@@ -179,6 +180,16 @@ describe('domain navigation declarations', () => {
         'proj-2'
       )
     ).toBe('/p/proj-2/gateway');
+    expect(
+      resolveProjectSwitchTarget(
+        makeRoute(
+          '/p/proj-1/dns/domains',
+          { projectId: 'proj-1' },
+          { projectScoped: true, menuKey: 'dns' }
+        ),
+        'proj-2'
+      )
+    ).toBe('/p/proj-2/dns/domains');
     expect(
       resolveProjectSwitchTarget(
         makeRoute('/project/proj-1/initialization', { id: 'proj-1' }, { menuKey: 'projects' }),

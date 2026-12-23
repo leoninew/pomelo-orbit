@@ -186,6 +186,12 @@ const router = createRouter({
           meta: { menuKey: 'dns' },
         },
         {
+          path: 'dns/domains',
+          name: 'DNSDomains',
+          component: () => import('@/views/dns/DNSDomainsPage.vue'),
+          meta: { menuKey: 'dns' },
+        },
+        {
           path: 'gateway',
           name: 'Gateway',
           component: () => import('@/views/gateway/GatewayDetail.vue'),

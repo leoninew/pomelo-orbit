@@ -65,7 +65,7 @@ func (a App) openCLI(ctx context.Context, processes environmentport.ForwardProce
 	return deliverycli.Services{ActorId: actor.User.Id, Access: access, Terminal: terminal, TerminalRunner: runtime,
 		Command:  environmentsvc.NewCommandService(access, sshrunner.NewCommandRunner()),
 		Forward:  environmentsvc.NewForwardService(access, runtime, processes),
-		DNS:      dnssvc.New(stores.project, stores.gateway, cloudflare.New()),
+		DNS:      dnssvc.New(stores.project, stores.gateway, stores.dnsZone, cloudflare.New()),
 		Projects: cliProjectResolver{projects: stores.project}}, closeDatabase, nil
 }
 

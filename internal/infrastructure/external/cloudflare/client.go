@@ -48,8 +48,16 @@ type envelope[T any] struct {
 }
 
 type zone struct {
-	Id   string `json:"id"`
-	Name string `json:"name"`
+	Id      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Account struct {
+		Id string `json:"id"`
+	} `json:"account"`
+}
+
+func (z zone) view() dnsdto.Zone {
+	return dnsdto.Zone{Id: z.Id, Name: z.Name, Status: z.Status, AccountId: z.Account.Id}
 }
 
 type record struct {
@@ -158,13 +166,24 @@ func (c *Client) ListZones(ctx context.Context, token string) ([]dnsdto.Zone, er
 			return nil, unsuccessfulResponse()
 		}
 		for _, item := range response.Result {
-			items = append(items, dnsdto.Zone{Id: item.Id, Name: item.Name})
+			items = append(items, item.view())
 		}
 		if page >= response.ResultInfo.TotalPages || len(response.Result) == 0 {
 			return items, nil
 		}
 	}
 	return nil, apperror.New(apperror.KindUnavailable, "Cloudflare zone list exceeded maximum supported pages")
+}
+
+func (c *Client) Zone(ctx context.Context, token, zoneId string) (dnsdto.Zone, error) {
+	var response envelope[zone]
+	if err := c.request(ctx, token, http.MethodGet, "/zones/"+url.PathEscape(zoneId), nil, &response); err != nil {
+		return dnsdto.Zone{}, err
+	}
+	if !response.Success {
+		return dnsdto.Zone{}, unsuccessfulResponse()
+	}
+	return response.Result.view(), nil
 }
 
 func (c *Client) ListRecords(ctx context.Context, token, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {

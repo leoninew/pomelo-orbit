@@ -1,4 +1,6 @@
 import type {
+  ManagedDomainListResp,
+  ManagedDomainResp,
   RecordCreateReq,
   RecordPaginatedResp,
   RecordResp,
@@ -14,6 +16,23 @@ function requestConfig(params: Record<string, unknown>, signal?: AbortSignal) {
 export const dnsApi = {
   zones(projectId: string, signal?: AbortSignal): Promise<ZoneListResp> {
     return request.get('/api/dns/zone', requestConfig({ project_id: projectId }, signal));
+  },
+
+  domains(projectId: string, signal?: AbortSignal): Promise<ManagedDomainListResp> {
+    return request.get('/api/dns/domain', requestConfig({ project_id: projectId }, signal));
+  },
+
+  setDomainEnabled(
+    projectId: string,
+    zoneId: string,
+    enabled: boolean,
+    signal?: AbortSignal
+  ): Promise<ManagedDomainResp> {
+    return request.put(
+      `/api/dns/domain/${encodeURIComponent(zoneId)}`,
+      { enabled },
+      requestConfig({ project_id: projectId }, signal)
+    );
   },
 
   records(

@@ -23,6 +23,34 @@ describe('DNS API project scope', () => {
     });
   });
 
+  it('lists managed domains and toggles enabled state with encoded zoneId and explicit false', async () => {
+    await dnsApi.domains('project-1');
+    expect(request.get).toHaveBeenCalledWith('/api/dns/domain', {
+      params: { project_id: 'project-1' },
+    });
+
+    const controller = new AbortController();
+    await dnsApi.domains('project-1', controller.signal);
+    expect(request.get).toHaveBeenLastCalledWith('/api/dns/domain', {
+      params: { project_id: 'project-1' },
+      signal: controller.signal,
+    });
+
+    await dnsApi.setDomainEnabled('project-1', 'zone/a b', false);
+    expect(request.put).toHaveBeenCalledWith(
+      '/api/dns/domain/zone%2Fa%20b',
+      { enabled: false },
+      { params: { project_id: 'project-1' } }
+    );
+
+    await dnsApi.setDomainEnabled('project-1', 'zone-1', true, controller.signal);
+    expect(request.put).toHaveBeenLastCalledWith(
+      '/api/dns/domain/zone-1',
+      { enabled: true },
+      { params: { project_id: 'project-1' }, signal: controller.signal }
+    );
+  });
+
   it('sends the current project, encoded Zone, multi-type filter, pagination, and optional signal when listing records', async () => {
     await dnsApi.records('project-1', 'zone-1', ['A', 'CNAME'], 2, 20, 'api');
     expect(request.get).toHaveBeenCalledWith('/api/dns/zone/zone-1/record', {

@@ -423,6 +423,7 @@ export function getNavigationScope(path: string): NavigationScope | null {
       subPath === '/deployments' ||
       subPath === '/gateway' ||
       subPath === '/dns' ||
+      subPath.startsWith('/dns/') ||
       subPath === '/route' ||
       subPath.startsWith('/route/') ||
       subPath === '/routes'

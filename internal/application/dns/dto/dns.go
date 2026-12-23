@@ -1,8 +1,19 @@
 package dnsdto
 
 type Zone struct {
-	Id   string
-	Name string
+	Id        string
+	Name      string
+	Status    string
+	AccountId string
+}
+
+type ManagedDomain struct {
+	Id        string
+	Name      string
+	Status    string
+	AccountId string
+	Enabled   bool
+	Available bool
 }
 
 type Record struct {

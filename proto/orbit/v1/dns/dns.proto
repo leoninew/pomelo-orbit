@@ -5,10 +5,29 @@ package orbit.v1.dns;
 message ZoneResp {
   string id = 1;
   string name = 2;
+  string status = 3;
+  string account_id = 4;
 }
 
 message ZoneListResp {
   repeated ZoneResp items = 1;
+}
+
+message ManagedDomainResp {
+  string id = 1;
+  string name = 2;
+  string status = 3;
+  string account_id = 4;
+  bool enabled = 5;
+  bool available = 6;
+}
+
+message ManagedDomainListResp {
+  repeated ManagedDomainResp items = 1;
+}
+
+message ManagedDomainUpdateReq {
+  optional bool enabled = 1;
 }
 
 message RecordResp {

@@ -25,6 +25,8 @@ type ZoneResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	AccountId     string                 `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -73,6 +75,20 @@ func (x *ZoneResp) GetName() string {
 	return ""
 }
 
+func (x *ZoneResp) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ZoneResp) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
 type ZoneListResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*ZoneResp            `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -117,6 +133,178 @@ func (x *ZoneListResp) GetItems() []*ZoneResp {
 	return nil
 }
 
+type ManagedDomainResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	AccountId     string                 `protobuf:"bytes,4,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Available     bool                   `protobuf:"varint,6,opt,name=available,proto3" json:"available,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManagedDomainResp) Reset() {
+	*x = ManagedDomainResp{}
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManagedDomainResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManagedDomainResp) ProtoMessage() {}
+
+func (x *ManagedDomainResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManagedDomainResp.ProtoReflect.Descriptor instead.
+func (*ManagedDomainResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ManagedDomainResp) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ManagedDomainResp) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ManagedDomainResp) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ManagedDomainResp) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *ManagedDomainResp) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *ManagedDomainResp) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+type ManagedDomainListResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*ManagedDomainResp   `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManagedDomainListResp) Reset() {
+	*x = ManagedDomainListResp{}
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManagedDomainListResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManagedDomainListResp) ProtoMessage() {}
+
+func (x *ManagedDomainListResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManagedDomainListResp.ProtoReflect.Descriptor instead.
+func (*ManagedDomainListResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ManagedDomainListResp) GetItems() []*ManagedDomainResp {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type ManagedDomainUpdateReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       *bool                  `protobuf:"varint,1,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManagedDomainUpdateReq) Reset() {
+	*x = ManagedDomainUpdateReq{}
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManagedDomainUpdateReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManagedDomainUpdateReq) ProtoMessage() {}
+
+func (x *ManagedDomainUpdateReq) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManagedDomainUpdateReq.ProtoReflect.Descriptor instead.
+func (*ManagedDomainUpdateReq) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ManagedDomainUpdateReq) GetEnabled() bool {
+	if x != nil && x.Enabled != nil {
+		return *x.Enabled
+	}
+	return false
+}
+
 type RecordResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -132,7 +320,7 @@ type RecordResp struct {
 
 func (x *RecordResp) Reset() {
 	*x = RecordResp{}
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[2]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -144,7 +332,7 @@ func (x *RecordResp) String() string {
 func (*RecordResp) ProtoMessage() {}
 
 func (x *RecordResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[2]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -157,7 +345,7 @@ func (x *RecordResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordResp.ProtoReflect.Descriptor instead.
 func (*RecordResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{2}
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RecordResp) GetId() string {
@@ -222,7 +410,7 @@ type RecordPaginatedResp struct {
 
 func (x *RecordPaginatedResp) Reset() {
 	*x = RecordPaginatedResp{}
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[3]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -234,7 +422,7 @@ func (x *RecordPaginatedResp) String() string {
 func (*RecordPaginatedResp) ProtoMessage() {}
 
 func (x *RecordPaginatedResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[3]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -247,7 +435,7 @@ func (x *RecordPaginatedResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordPaginatedResp.ProtoReflect.Descriptor instead.
 func (*RecordPaginatedResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{3}
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RecordPaginatedResp) GetItems() []*RecordResp {
@@ -296,7 +484,7 @@ type RecordUpdateReq struct {
 
 func (x *RecordUpdateReq) Reset() {
 	*x = RecordUpdateReq{}
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[4]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -308,7 +496,7 @@ func (x *RecordUpdateReq) String() string {
 func (*RecordUpdateReq) ProtoMessage() {}
 
 func (x *RecordUpdateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[4]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -321,7 +509,7 @@ func (x *RecordUpdateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordUpdateReq.ProtoReflect.Descriptor instead.
 func (*RecordUpdateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{4}
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RecordUpdateReq) GetContent() string {
@@ -358,7 +546,7 @@ type RecordCreateReq struct {
 
 func (x *RecordCreateReq) Reset() {
 	*x = RecordCreateReq{}
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[5]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -370,7 +558,7 @@ func (x *RecordCreateReq) String() string {
 func (*RecordCreateReq) ProtoMessage() {}
 
 func (x *RecordCreateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_dns_dns_proto_msgTypes[5]
+	mi := &file_orbit_v1_dns_dns_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -383,7 +571,7 @@ func (x *RecordCreateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordCreateReq.ProtoReflect.Descriptor instead.
 func (*RecordCreateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{5}
+	return file_orbit_v1_dns_dns_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RecordCreateReq) GetName() string {
@@ -425,12 +613,29 @@ var File_orbit_v1_dns_dns_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_dns_dns_proto_rawDesc = "" +
 	"\n" +
-	"\x16orbit/v1/dns/dns.proto\x12\forbit.v1.dns\".\n" +
+	"\x16orbit/v1/dns/dns.proto\x12\forbit.v1.dns\"e\n" +
 	"\bZoneResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"<\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\"<\n" +
 	"\fZoneListResp\x12,\n" +
-	"\x05items\x18\x01 \x03(\v2\x16.orbit.v1.dns.ZoneRespR\x05items\"\xa8\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x16.orbit.v1.dns.ZoneRespR\x05items\"\xa6\x01\n" +
+	"\x11ManagedDomainResp\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x04 \x01(\tR\taccountId\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\x12\x1c\n" +
+	"\tavailable\x18\x06 \x01(\bR\tavailable\"N\n" +
+	"\x15ManagedDomainListResp\x125\n" +
+	"\x05items\x18\x01 \x03(\v2\x1f.orbit.v1.dns.ManagedDomainRespR\x05items\"C\n" +
+	"\x16ManagedDomainUpdateReq\x12\x1d\n" +
+	"\aenabled\x18\x01 \x01(\bH\x00R\aenabled\x88\x01\x01B\n" +
+	"\n" +
+	"\b_enabled\"\xa8\x01\n" +
 	"\n" +
 	"RecordResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -474,23 +679,27 @@ func file_orbit_v1_dns_dns_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_dns_dns_proto_rawDescData
 }
 
-var file_orbit_v1_dns_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_orbit_v1_dns_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_orbit_v1_dns_dns_proto_goTypes = []any{
-	(*ZoneResp)(nil),            // 0: orbit.v1.dns.ZoneResp
-	(*ZoneListResp)(nil),        // 1: orbit.v1.dns.ZoneListResp
-	(*RecordResp)(nil),          // 2: orbit.v1.dns.RecordResp
-	(*RecordPaginatedResp)(nil), // 3: orbit.v1.dns.RecordPaginatedResp
-	(*RecordUpdateReq)(nil),     // 4: orbit.v1.dns.RecordUpdateReq
-	(*RecordCreateReq)(nil),     // 5: orbit.v1.dns.RecordCreateReq
+	(*ZoneResp)(nil),               // 0: orbit.v1.dns.ZoneResp
+	(*ZoneListResp)(nil),           // 1: orbit.v1.dns.ZoneListResp
+	(*ManagedDomainResp)(nil),      // 2: orbit.v1.dns.ManagedDomainResp
+	(*ManagedDomainListResp)(nil),  // 3: orbit.v1.dns.ManagedDomainListResp
+	(*ManagedDomainUpdateReq)(nil), // 4: orbit.v1.dns.ManagedDomainUpdateReq
+	(*RecordResp)(nil),             // 5: orbit.v1.dns.RecordResp
+	(*RecordPaginatedResp)(nil),    // 6: orbit.v1.dns.RecordPaginatedResp
+	(*RecordUpdateReq)(nil),        // 7: orbit.v1.dns.RecordUpdateReq
+	(*RecordCreateReq)(nil),        // 8: orbit.v1.dns.RecordCreateReq
 }
 var file_orbit_v1_dns_dns_proto_depIdxs = []int32{
 	0, // 0: orbit.v1.dns.ZoneListResp.items:type_name -> orbit.v1.dns.ZoneResp
-	2, // 1: orbit.v1.dns.RecordPaginatedResp.items:type_name -> orbit.v1.dns.RecordResp
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 1: orbit.v1.dns.ManagedDomainListResp.items:type_name -> orbit.v1.dns.ManagedDomainResp
+	5, // 2: orbit.v1.dns.RecordPaginatedResp.items:type_name -> orbit.v1.dns.RecordResp
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_orbit_v1_dns_dns_proto_init() }
@@ -499,14 +708,15 @@ func file_orbit_v1_dns_dns_proto_init() {
 		return
 	}
 	file_orbit_v1_dns_dns_proto_msgTypes[4].OneofWrappers = []any{}
-	file_orbit_v1_dns_dns_proto_msgTypes[5].OneofWrappers = []any{}
+	file_orbit_v1_dns_dns_proto_msgTypes[7].OneofWrappers = []any{}
+	file_orbit_v1_dns_dns_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_dns_dns_proto_rawDesc), len(file_orbit_v1_dns_dns_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

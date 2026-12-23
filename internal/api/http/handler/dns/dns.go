@@ -34,9 +34,53 @@ func (h Handler) ListZones(c *gin.Context) {
 	}
 	resp := &dnsv1.ZoneListResp{Items: make([]*dnsv1.ZoneResp, 0, len(items))}
 	for _, item := range items {
-		resp.Items = append(resp.Items, &dnsv1.ZoneResp{Id: item.Id, Name: item.Name})
+		resp.Items = append(resp.Items, &dnsv1.ZoneResp{
+			Id:        item.Id,
+			Name:      item.Name,
+			Status:    item.Status,
+			AccountId: item.AccountId,
+		})
 	}
 	transport.WriteProtoJSON(c, http.StatusOK, resp)
+}
+
+func (h Handler) ListManagedDomains(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	items, err := h.service.ListManagedDomains(c.Request.Context(), current.Id, transport.ProjectId(c))
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	resp := &dnsv1.ManagedDomainListResp{Items: make([]*dnsv1.ManagedDomainResp, 0, len(items))}
+	for _, item := range items {
+		resp.Items = append(resp.Items, managedDomainResponse(item))
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, resp)
+}
+
+func (h Handler) UpdateManagedDomain(c *gin.Context) {
+	current, ok := h.authenticator.CurrentUser(c)
+	if !ok {
+		return
+	}
+	var req dnsv1.ManagedDomainUpdateReq
+	if err := transport.DecodeJSON(c, &req); err != nil {
+		transport.WriteStatusError(c, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+	if req.Enabled == nil {
+		transport.WriteStatusError(c, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	item, err := h.service.SetDomainEnabled(c.Request.Context(), current.Id, transport.ProjectId(c), zoneId(c), *req.Enabled)
+	if err != nil {
+		transport.WriteError(c, err)
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, managedDomainResponse(item))
 }
 
 func (h Handler) ListRecords(c *gin.Context) {
@@ -150,6 +194,17 @@ func recordTypes(raw string) []string {
 		values = append(values, strings.TrimSpace(part))
 	}
 	return values
+}
+
+func managedDomainResponse(item dnsdto.ManagedDomain) *dnsv1.ManagedDomainResp {
+	return &dnsv1.ManagedDomainResp{
+		Id:        item.Id,
+		Name:      item.Name,
+		Status:    item.Status,
+		AccountId: item.AccountId,
+		Enabled:   item.Enabled,
+		Available: item.Available,
+	}
 }
 
 func recordResponse(item dnsdto.Record) *dnsv1.RecordResp {

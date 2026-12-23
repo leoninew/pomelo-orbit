@@ -40,7 +40,7 @@
 | --- | --- |
 | 项目成员 | CI 配置、运行、仓库制品与运行输出查询、删除终态运行（删除仅校验环境本体与工作区修订，通过当前节点启用接入清理文件，且保留已推送仓库制品）。另可查询与配置应用、版本、组件及服务，预览 Compose。复制服务时校验目标项目环境和修订号。未选择项目时返回 `project_not_selected` |
 | 项目已配置环境且当前节点已启用接入 | CI 触发、重试、取消、等待与阶段日志，有环境且当前节点启用接入即可在无网关项目使用。此级还包括服务状态核对及确认、部署、日志与运行时诊断 |
-| 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌 |
+| 环境已绑定网关且有网关服务记录 | 网关、路由、证书、路由同步、Traefik 与 DNS。DNS 依赖网关配置的令牌，且仅列出和操作当前项目在域名管理中已启用的 Zone（未启用返回 `dns_zone_not_enabled`） |
 
 缺少环境本体或网关记录时返回 `project_not_ready`；环境本体已存在但当前节点尚未启用接入时，`orbit_get_current_project` 返回 `environment_ready: false`，仍可调用 `orbit_get_project_environment`、`orbit_create_environment_access`、`orbit_activate_environment_access` 完成当前节点配置与启用，而执行类工具会返回 `environment_access_not_selected`。Web AI 助手固定在当前项目，跨项目选择会返回 `project_scope_fixed`。
 

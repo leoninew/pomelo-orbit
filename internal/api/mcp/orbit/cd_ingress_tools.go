@@ -349,7 +349,7 @@ func routeSyncPreviewOutput(projectId string, preview routedto.RouteSyncPreview)
 }
 
 func (c *core) registerDNSTools(reg toolRegistry) {
-	addReadTool(reg, "orbit_list_dns_zones", "List Cloudflare Zones accessible to the selected Project environment's Gateway DNS token. Requires Zone Read permission; no running Gateway is needed.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
+	addReadTool(reg, "orbit_list_dns_zones", "List Cloudflare Zones enabled in Domain Management for the selected Project and still accessible to its Gateway DNS token. Requires Zone Read permission; no running Gateway is needed.", func(ctx context.Context, _ struct{}) (map[string]any, error) {
 		projectId, _, err := c.requireReadyGateway(ctx)
 		if err != nil {
 			return nil, err
@@ -364,7 +364,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"zones": items}, nil
 	})
-	addReadTool(reg, "orbit_list_dns_records", "List DNS records in a Cloudflare Zone using the selected Project's Gateway DNS token. Optionally filter by type (comma-separated DNS record types such as A,CNAME,TXT); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
+	addReadTool(reg, "orbit_list_dns_records", "List DNS records in an enabled Cloudflare Zone using the selected Project's Gateway DNS token. Fails with dns_zone_not_enabled if the Zone is not enabled in Domain Management. Optionally filter by type (comma-separated DNS record types such as A,CNAME,TXT); omit type to list all records. Read current values before updating a record.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
 		Type    string `json:"type,omitempty"`
 		Search  string `json:"search,omitempty"`
@@ -397,7 +397,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return map[string]any{"records": items, "total": result.Total, "page": result.Page, "per_page": result.PerPage}, nil
 	})
-	addWriteTool(reg, "orbit_create_dns_record", "Create a Cloudflare A or CNAME record. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_create_dns_record", "Create a Cloudflare A or CNAME record in a Zone enabled in Domain Management. Fails with dns_zone_not_enabled if disabled. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId  string `json:"zone_id"`
 		Name    string `json:"name"`
 		Type    string `json:"type"`
@@ -415,7 +415,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return writeResult("create_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": record.Id}, map[string]any{"record": dnsRecordOutput(record)}), nil
 	})
-	addWriteTool(reg, "orbit_delete_dns_record", "Delete an existing Cloudflare A or CNAME record. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_delete_dns_record", "Delete an existing Cloudflare A or CNAME record in a Zone enabled in Domain Management. Fails with dns_zone_not_enabled if disabled. Confirm the target with the user before deletion. This immediately changes external DNS; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id"`
 		RecordId string `json:"record_id"`
 	}) (map[string]any, error) {
@@ -428,7 +428,7 @@ func (c *core) registerDNSTools(reg toolRegistry) {
 		}
 		return writeResult("delete_dns_record", map[string]string{"zone_id": input.ZoneId, "record_id": input.RecordId}, nil), nil
 	})
-	addWriteTool(reg, "orbit_update_dns_record", "Modify an existing Cloudflare A or CNAME record's content, TTL and proxy status. Keeps name and type unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
+	addWriteTool(reg, "orbit_update_dns_record", "Modify an existing Cloudflare A or CNAME record's content, TTL and proxy status in a Zone enabled in Domain Management. Fails with dns_zone_not_enabled if disabled. Keeps name and type unchanged. ttl=1 means automatic; enabling proxy forces automatic TTL. This writes external DNS immediately; do not retry blindly after a timeout.", func(ctx context.Context, input struct {
 		ZoneId   string `json:"zone_id"`
 		RecordId string `json:"record_id"`
 		Content  string `json:"content"`

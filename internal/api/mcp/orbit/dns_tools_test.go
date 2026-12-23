@@ -3,9 +3,11 @@ package orbit
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -14,6 +16,7 @@ type dnsToolService struct {
 	userId, projectId, zoneId, recordId string
 	recordTypes                         []string
 	input                               dnsdto.UpdateRecordInput
+	err                                 error
 }
 
 func (s *dnsToolService) ListZones(_ context.Context, userId, projectId string) ([]dnsdto.Zone, error) {
@@ -22,6 +25,9 @@ func (s *dnsToolService) ListZones(_ context.Context, userId, projectId string) 
 }
 func (s *dnsToolService) ListRecords(_ context.Context, userId, projectId, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
 	s.userId, s.projectId, s.zoneId, s.recordTypes = userId, projectId, zoneId, slices.Clone(recordTypes)
+	if s.err != nil {
+		return repository.Page[dnsdto.Record]{}, s.err
+	}
 	return repository.Page[dnsdto.Record]{Items: []dnsdto.Record{{Id: "record", Type: "A", Content: "192.0.2.1"}}, Page: page, PerPage: perPage, Total: 1}, nil
 }
 func (s *dnsToolService) CreateRecord(_ context.Context, userId, projectId, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
@@ -74,5 +80,29 @@ func TestDNSToolsUseSelectedProjectWithoutRuntimeOrTransaction(t *testing.T) {
 				t.Fatalf("output=%#v input=%#v", output, service.input)
 			}
 		}
+	}
+}
+
+func TestDNSToolsSurfaceDisabledZoneError(t *testing.T) {
+	service := &dnsToolService{err: apperror.NewWithCode(apperror.KindValidation, "dns_zone_not_enabled", "This DNS zone is not enabled for the current project; enable it in Domain Management first")}
+	deps := withReadyScope(Dependencies{DNS: service})
+	server, err := NewServer(deps, SessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connectInMemory(t, server)
+	result, callErr := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "orbit_list_dns_records",
+		Arguments: map[string]any{"zone_id": "zone"},
+	})
+	if callErr != nil {
+		t.Fatal(callErr)
+	}
+	if !result.IsError || len(result.Content) == 0 {
+		t.Fatalf("expected MCP tool error, got %#v", result)
+	}
+	text, ok := result.Content[0].(*mcp.TextContent)
+	if !ok || !strings.Contains(text.Text, "not enabled") {
+		t.Fatalf("unexpected error content: %#v", result.Content[0])
 	}
 }

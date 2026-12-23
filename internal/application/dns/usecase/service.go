@@ -1,9 +1,11 @@
 package dnssvc
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	dnsdto "github.com/leoninew/pomelo-orbit/internal/application/dns/dto"
@@ -18,18 +20,25 @@ var resourceIdPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 type Service struct {
 	project  dnsport.ProjectReader
 	gateway  dnsport.GatewayReader
+	zones    dnsport.ZoneStore
 	provider dnsport.Provider
 }
 
-func New(project dnsport.ProjectReader, gateway dnsport.GatewayReader, provider dnsport.Provider) Service {
-	return Service{project: project, gateway: gateway, provider: provider}
+func New(project dnsport.ProjectReader, gateway dnsport.GatewayReader, zones dnsport.ZoneStore, provider dnsport.Provider) Service {
+	return Service{project: project, gateway: gateway, zones: zones, provider: provider}
+}
+
+func (s Service) ensureReady() error {
+	if s.project == nil || s.gateway == nil || s.zones == nil || s.provider == nil {
+		return apperror.New(apperror.KindInternal, "DNS service dependencies are not configured")
+	}
+	return nil
 }
 
 func (s Service) tokenForUser(ctx context.Context, userId, projectId string) (string, error) {
-	if s.project == nil || s.gateway == nil || s.provider == nil {
-		return "", apperror.New(apperror.KindInternal, "DNS service dependencies are not configured")
+	if err := s.ensureReady(); err != nil {
+		return "", err
 	}
-	projectId = strings.TrimSpace(projectId)
 	if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
 		return "", err
 	}
@@ -44,15 +53,153 @@ func (s Service) tokenForUser(ctx context.Context, userId, projectId string) (st
 	return token, nil
 }
 
+func (s Service) ensureEnabledZone(ctx context.Context, projectId, zoneId string) error {
+	enabled, err := s.zones.HasEnabledZone(ctx, projectId, zoneId)
+	if err != nil {
+		return apperror.Wrap(apperror.KindInternal, "Failed to check enabled DNS zones", err)
+	}
+	if !enabled {
+		return apperror.NewWithCode(apperror.KindValidation, "dns_zone_not_enabled", "This DNS zone is not enabled for the current project; enable it in Domain Management first")
+	}
+	return nil
+}
+
 func (s Service) ListZones(ctx context.Context, userId, projectId string) ([]dnsdto.Zone, error) {
+	projectId = strings.TrimSpace(projectId)
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return nil, err
 	}
-	return s.provider.ListZones(ctx, token)
+	stored, err := s.zones.ListEnabledZones(ctx, projectId)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load enabled DNS zones", err)
+	}
+	if len(stored) == 0 {
+		return []dnsdto.Zone{}, nil
+	}
+	enabledSet := make(map[string]struct{}, len(stored))
+	for _, item := range stored {
+		enabledSet[item.ZoneId] = struct{}{}
+	}
+	available, err := s.provider.ListZones(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	zones := make([]dnsdto.Zone, 0, len(stored))
+	for _, zone := range available {
+		if _, ok := enabledSet[zone.Id]; ok {
+			zones = append(zones, zone)
+		}
+	}
+	return zones, nil
+}
+
+func (s Service) ListManagedDomains(ctx context.Context, userId, projectId string) ([]dnsdto.ManagedDomain, error) {
+	projectId = strings.TrimSpace(projectId)
+	token, err := s.tokenForUser(ctx, userId, projectId)
+	if err != nil {
+		return nil, err
+	}
+	available, err := s.provider.ListZones(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := s.zones.ListEnabledZones(ctx, projectId)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load enabled DNS zones", err)
+	}
+	enabledSet := make(map[string]struct{}, len(stored))
+	for _, item := range stored {
+		enabledSet[item.ZoneId] = struct{}{}
+	}
+	seenAvailable := make(map[string]struct{}, len(available))
+	domains := make([]dnsdto.ManagedDomain, 0, len(available)+len(stored))
+	for _, zone := range available {
+		seenAvailable[zone.Id] = struct{}{}
+		_, enabled := enabledSet[zone.Id]
+		domains = append(domains, dnsdto.ManagedDomain{
+			Id:        zone.Id,
+			Name:      zone.Name,
+			Status:    zone.Status,
+			AccountId: zone.AccountId,
+			Enabled:   enabled,
+			Available: true,
+		})
+	}
+	for _, item := range stored {
+		if _, ok := seenAvailable[item.ZoneId]; ok {
+			continue
+		}
+		domains = append(domains, dnsdto.ManagedDomain{
+			Id:        item.ZoneId,
+			Name:      item.ZoneName,
+			Enabled:   true,
+			Available: false,
+		})
+	}
+	slices.SortFunc(domains, func(a, b dnsdto.ManagedDomain) int {
+		if a.Available != b.Available {
+			if a.Available {
+				return -1
+			}
+			return 1
+		}
+		if c := cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Id, b.Id)
+	})
+	return domains, nil
+}
+
+func (s Service) SetDomainEnabled(ctx context.Context, userId, projectId, zoneId string, enabled bool) (dnsdto.ManagedDomain, error) {
+	if err := s.ensureReady(); err != nil {
+		return dnsdto.ManagedDomain{}, err
+	}
+	projectId = strings.TrimSpace(projectId)
+	zoneId = strings.TrimSpace(zoneId)
+	if !enabled {
+		if err := projectaccess.EnsureMember(ctx, s.project, projectId, userId); err != nil {
+			return dnsdto.ManagedDomain{}, err
+		}
+		if !resourceIdPattern.MatchString(zoneId) {
+			return dnsdto.ManagedDomain{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
+		}
+		if err := s.zones.DisableZone(ctx, projectId, zoneId); err != nil {
+			return dnsdto.ManagedDomain{}, apperror.Wrap(apperror.KindInternal, "Failed to disable DNS zone", err)
+		}
+		return dnsdto.ManagedDomain{
+			Id:        zoneId,
+			Enabled:   false,
+			Available: false,
+		}, nil
+	}
+	token, err := s.tokenForUser(ctx, userId, projectId)
+	if err != nil {
+		return dnsdto.ManagedDomain{}, err
+	}
+	if !resourceIdPattern.MatchString(zoneId) {
+		return dnsdto.ManagedDomain{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
+	}
+	zone, err := s.provider.Zone(ctx, token, zoneId)
+	if err != nil {
+		return dnsdto.ManagedDomain{}, err
+	}
+	if err := s.zones.EnableZone(ctx, projectId, zone.Id, zone.Name); err != nil {
+		return dnsdto.ManagedDomain{}, apperror.Wrap(apperror.KindInternal, "Failed to enable DNS zone", err)
+	}
+	return dnsdto.ManagedDomain{
+		Id:        zone.Id,
+		Name:      zone.Name,
+		Status:    zone.Status,
+		AccountId: zone.AccountId,
+		Enabled:   true,
+		Available: true,
+	}, nil
 }
 
 func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId string, recordTypes []string, search string, page, perPage int) (repository.Page[dnsdto.Record], error) {
+	projectId = strings.TrimSpace(projectId)
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return repository.Page[dnsdto.Record]{}, err
@@ -60,6 +207,9 @@ func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId stri
 	zoneId = strings.TrimSpace(zoneId)
 	if !resourceIdPattern.MatchString(zoneId) {
 		return repository.Page[dnsdto.Record]{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
+	}
+	if err := s.ensureEnabledZone(ctx, projectId, zoneId); err != nil {
+		return repository.Page[dnsdto.Record]{}, err
 	}
 	normalizedTypes, err := normalizeRecordTypes(recordTypes)
 	if err != nil {
@@ -72,6 +222,7 @@ func (s Service) ListRecords(ctx context.Context, userId, projectId, zoneId stri
 }
 
 func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, recordId string, input dnsdto.UpdateRecordInput) (dnsdto.Record, error) {
+	projectId = strings.TrimSpace(projectId)
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return dnsdto.Record{}, err
@@ -80,6 +231,9 @@ func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, re
 	recordId = strings.TrimSpace(recordId)
 	if !resourceIdPattern.MatchString(zoneId) || !resourceIdPattern.MatchString(recordId) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone or record Id")
+	}
+	if err := s.ensureEnabledZone(ctx, projectId, zoneId); err != nil {
+		return dnsdto.Record{}, err
 	}
 	input, err = validateRecordInput(input)
 	if err != nil {
@@ -102,6 +256,7 @@ func (s Service) UpdateRecord(ctx context.Context, userId, projectId, zoneId, re
 }
 
 func (s Service) CreateRecord(ctx context.Context, userId, projectId, zoneId string, input dnsdto.CreateRecordInput) (dnsdto.Record, error) {
+	projectId = strings.TrimSpace(projectId)
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return dnsdto.Record{}, err
@@ -110,6 +265,9 @@ func (s Service) CreateRecord(ctx context.Context, userId, projectId, zoneId str
 	input.Type = strings.TrimSpace(input.Type)
 	if !resourceIdPattern.MatchString(zoneId) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone Id")
+	}
+	if err := s.ensureEnabledZone(ctx, projectId, zoneId); err != nil {
+		return dnsdto.Record{}, err
 	}
 	if !supportedType(input.Type) {
 		return dnsdto.Record{}, apperror.New(apperror.KindValidation, "type must be A or CNAME")
@@ -171,6 +329,7 @@ func supportedType(recordType string) bool {
 }
 
 func (s Service) DeleteRecord(ctx context.Context, userId, projectId, zoneId, recordId string) error {
+	projectId = strings.TrimSpace(projectId)
 	token, err := s.tokenForUser(ctx, userId, projectId)
 	if err != nil {
 		return err
@@ -179,6 +338,9 @@ func (s Service) DeleteRecord(ctx context.Context, userId, projectId, zoneId, re
 	recordId = strings.TrimSpace(recordId)
 	if !resourceIdPattern.MatchString(zoneId) || !resourceIdPattern.MatchString(recordId) {
 		return apperror.New(apperror.KindValidation, "Invalid Cloudflare Zone or record Id")
+	}
+	if err := s.ensureEnabledZone(ctx, projectId, zoneId); err != nil {
+		return err
 	}
 	record, err := s.provider.Record(ctx, token, zoneId, recordId)
 	if err != nil {

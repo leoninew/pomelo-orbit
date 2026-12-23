@@ -8,6 +8,8 @@ import (
 func (r Router) registerDNS(engine *gin.Engine) {
 	handler := dnshandler.New(r.deps.DNSService, r.deps.Authenticator)
 	engine.GET("/api/dns/zone", handler.ListZones)
+	engine.GET("/api/dns/domain", handler.ListManagedDomains)
+	engine.PUT("/api/dns/domain/:zone_id", handler.UpdateManagedDomain)
 	engine.GET("/api/dns/zone/:zone_id/record", handler.ListRecords)
 	engine.POST("/api/dns/zone/:zone_id/record", handler.CreateRecord)
 	engine.DELETE("/api/dns/zone/:zone_id/record/:record_id", handler.DeleteRecord)

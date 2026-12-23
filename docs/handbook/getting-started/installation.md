@@ -1,6 +1,6 @@
 # 自托管运行
 
-使用发布镜像或程序包运行 Pomelo Orbit，无需克隆源码或安装 Git、Go、Node.js、Python。本文以 Linux Docker 主机为例，使用 SQLite 保存平台数据，通过回环端口完成首次登录；程序包安装见[使用程序包](#使用程序包)。
+使用发布镜像运行 Pomelo Orbit，无需克隆源码或安装 Git、Go、Node.js、Python。本文以 Linux Docker 主机为例，使用 SQLite 保存平台数据，通过回环端口完成首次登录。
 
 ```mermaid
 flowchart TD
@@ -16,8 +16,8 @@ flowchart TD
 
 | 方式 | 获取的产物 |
 | --- | --- |
-| Docker 安装 | `ghcr.io/leoninew/pomelo-orbit` 发布镜像，或 Release 中对应架构的镜像归档 |
-| 程序包安装 | Release 中与操作系统匹配的完整 ZIP 包 |
+| 在线拉取镜像 | `ghcr.io/leoninew/pomelo-orbit` 多架构发布镜像（`linux/amd64`、`linux/arm64`） |
+| 离线导入镜像 | Release 中对应架构的镜像归档（`pomelo-orbit-vX.Y.Z-linux-*.tar.gz`） |
 
 从 [GitHub Releases](https://github.com/leoninew/pomelo-orbit/releases)选择已发布版本。源码压缩包用于开发，不是运行包；需要修改源码或自行构建镜像时，见[本地开发](./development.md)。
 
@@ -151,26 +151,12 @@ docker compose logs --tail=100 orbit
 
 登录失败时先核对所用版本、迁移是否完成和数据库路径。不要删除数据库重新试密码，也不要修改已执行的迁移或直接覆盖用户密码哈希。
 
-## 使用程序包
-
-从 Release 获取 Windows / Linux / macOS 的 x64 ZIP。程序包已包含编译后的前后端；镜像的 ARM 支持不代表原生程序包也支持 ARM。
-
-1. 在新的专用目录解压完整包，保留 `configs/`、`static/`、启动脚本及 `VERSION`，不能只取可执行文件。记录包版本和可信来源。
-2. 编辑包根目录的 `.env.release`，为新实例填写按[密钥管理](../operations/secrets.md#实例主密钥)生成的 `POMELO_ORBIT_JWT__SECRET_KEY`；已有实例使用原密钥，保留模板的其他配置。
-3. 首次试用将 `POMELO_ORBIT_SERVER__HOST` 改为 `127.0.0.1`，保留端口 `9023`，确认 Turnstile 关闭。包模板原本监听所有接口，不应原样用于公开首登。
-4. Linux / macOS 在包根目录执行 `bash ./pomelo-orbit.sh start`；Windows 运行包内的 `pomelo-orbit.cmd`。启动器会切换到包根目录并选择 `release` profile，读取 `.env.release`。如果另有 `overwrite.env`，先核对其最高优先级覆盖。
-5. 程序以前台方式运行，不自动安装系统服务；后续按你的进程管理方案管理生命周期。按前面的检查和首登步骤验收；需要本机部署时，另行准备程序执行用户可用的 Docker / Compose。
-
-在 WSL 中运行时使用与发行版匹配的 Linux 包及 Linux 路径，不把 Windows 包当作 Linux 程序，也不混用两侧的数据库、配置和 Docker 访问条件。
-
-直接运行二进制不会替你选择 `release` profile 或切换工作目录。不要将启动器的 `status` 当作业务健康检查，也不要在仍有任务运行时使用 `restart`：停止流程可能在等待后强制结束进程。
-
 ## 安装失败时
 
 | 症状 | 检查方向 |
 | --- | --- |
-| 缺少配置或页面空白 | 是否保留完整包，工作目录是否正确，是否错误挂载覆盖了 `/app/configs` 或 `/app/static` |
-| 密钥为空或格式错误 | `.env` 是否被 Compose 注入、程序包是否读到 `.env.release`，是否被应用覆盖替换；不能用任意字符串代替 Fernet 密钥 |
+| 缺少配置或页面空白 | 是否错误挂载覆盖了容器内 `/app/configs` 或 `/app/static` |
+| 密钥为空或格式错误 | `.env` 是否被 Compose 注入，是否被应用覆盖替换；不能用任意字符串代替 Fernet 密钥 |
 | 工作区挂载或自身容器查询失败 | Docker socket、当前 Docker daemon、自定义 hostname、`/app/data` 挂载及路径配置 |
 | SQLite 或覆盖文件无法写入 | 实际运行身份、目录 / 文件类型和权限，磁盘空间；不要通过删除数据库或放宽全部权限试探 |
 | 端口已占用 | 先检查占用者，选择空闲宿主机端口并相应调整访问地址，不停止未知服务 |

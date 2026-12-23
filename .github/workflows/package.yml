@@ -1,4 +1,4 @@
-name: Release packages and images
+name: Release images
 
 env:
   PROJECT_NAME: pomelo-orbit
@@ -22,112 +22,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build packages
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-          fetch-depth: 0
-
-      - name: Verify checked out tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"
-          test "$(git rev-list -n 1 "$RELEASE_TAG")" = "$(git rev-parse HEAD)"
-
-      - name: Verify release tag matches VERSION
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "${RELEASE_TAG#v}" = "$(tr -d '\r\n' < VERSION)"
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-
-      - name: Install Corepack
-        run: npm install --global corepack@0.34.6
-
-      - name: Locate pnpm store
-        id: pnpm-store
-        working-directory: web
-        run: echo "path=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm10-${{ hashFiles('web/pnpm-lock.yaml') }}
-
-      - name: Install locked web dependencies
-        working-directory: web
-        run: corepack pnpm install --frozen-lockfile
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-
-      - name: Verify Go module dependencies
-        run: |
-          go mod tidy
-          git diff --exit-code -- go.mod go.sum
-
-      - name: Install sqlc
-        run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-
-      - name: Verify generated sqlc code
-        run: |
-          "$(go env GOPATH)/bin/sqlc" generate
-          git diff --exit-code -- internal/gen/sqlc
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build packages
-        run: python scripts/release.py
-
-      - name: Verify release packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${RELEASE_TAG#v}"
-          for platform in windows linux macos; do
-            root="${PROJECT_NAME}-v${version}-${platform}-x64"
-            archive="dist/${root}.zip"
-            test -f "$archive"
-            unzip -t "$archive" >/dev/null
-            test "$(unzip -p "$archive" "$root/VERSION")" = "$version"
-            zipinfo -1 "$archive" | grep -Fx "$root/configs/config.yaml"
-            zipinfo -1 "$archive" | grep -Fx "$root/configs/traefik.yml"
-            zipinfo -1 "$archive" | grep -Fx "$root/static/index.html"
-            zipinfo -1 "$archive" | grep -Fx "$root/.env.example"
-            zipinfo -1 "$archive" | grep -Fx "$root/pomelo-orbit.sh"
-          done
-          zipinfo -1 "dist/${PROJECT_NAME}-v${version}-windows-x64.zip" | grep -Fx \
-            "${PROJECT_NAME}-v${version}-windows-x64/pomelo-orbit.exe"
-          for platform in linux macos; do
-            zipinfo -1 "dist/${PROJECT_NAME}-v${version}-${platform}-x64.zip" | grep -Fx \
-              "${PROJECT_NAME}-v${version}-${platform}-x64/pomelo-orbit"
-          done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.PROJECT_NAME }}-packages-${{ env.RELEASE_TAG }}
-          path: dist/*.zip
-          if-no-files-found: error
-          retention-days: 14
-
   image:
     name: Build and publish Docker image
     runs-on: ubuntu-latest
@@ -213,8 +107,8 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Create Release and upload packages and image
-    needs: [build, image]
+    name: Create Release and upload image archives
+    needs: [image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -225,22 +119,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ env.PROJECT_NAME }}-packages-${{ env.RELEASE_TAG }}
-          path: dist
-
-      - uses: actions/download-artifact@v4
-        with:
           name: ${{ env.PROJECT_NAME }}-image-${{ env.RELEASE_TAG }}
           path: dist
 
-      - name: Create Release and upload packages
+      - name: Create Release and upload image archives
         shell: bash
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/*.zip dist/*.tar.gz \
+            gh release upload "$RELEASE_TAG" dist/*.tar.gz \
               --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$RELEASE_TAG" dist/*.zip dist/*.tar.gz \
+            gh release create "$RELEASE_TAG" dist/*.tar.gz \
               --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
           fi

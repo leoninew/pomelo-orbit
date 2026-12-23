@@ -77,11 +77,3 @@ jobs:
 
       - name: Run tests
         run: task test
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build release packages
-        run: python scripts/release.py

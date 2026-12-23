@@ -93,7 +93,7 @@ task check
 task test
 ```
 
-`task check` 检查前端和 Go 的类型、格式与 lint；`task test` 运行前端及 Go 核心单测。更多验证入口见[项目开发约定](https://github.com/leoninew/pomelo-orbit/blob/develop/AGENTS.md)。发布包构建见[打包脚本说明](https://github.com/leoninew/pomelo-orbit/blob/develop/scripts/README.md)。
+`task check` 检查前端和 Go 的类型、格式与 lint；`task test` 运行前端及 Go 核心单测。更多验证入口见[项目开发约定](https://github.com/leoninew/pomelo-orbit/blob/develop/AGENTS.md)。
 
 ## 常见问题
 

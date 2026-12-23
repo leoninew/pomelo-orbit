@@ -35,7 +35,7 @@ task web
 
 迁移已有工作区时先移走 `web/node_modules` 和 `docs/node_modules` 再安装，避免混用旧 Yarn 的依赖目录。前端共享版本为 Vue 3.5.44、Reka UI 2.11.0、Tailwind CSS 4.3.3、Prettier 3.9.10 和 `@lucide/vue` 1.70.0，其余依赖由各自锁文件固定。
 
-[开发约定](AGENTS.md) · [业务模型与文档](docs/README.md) · [打包与迁移脚本](scripts/README.md)
+[开发约定](AGENTS.md) · [业务模型与文档](docs/README.md)
 
 ## 文档站
 

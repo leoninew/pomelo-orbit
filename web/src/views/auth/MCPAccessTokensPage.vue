@@ -9,15 +9,26 @@
         :loading="loading"
         @search="handleSearch"
       />
-      <button
-        type="button"
-        class="app-button-primary"
-        :disabled="operating"
-        @click="openCreateDialog"
-      >
-        <Plus class="size-4" aria-hidden="true" />
-        {{ t('mcpAccessTokens.create') }}
-      </button>
+      <div class="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          class="app-button"
+          :disabled="operating"
+          @click="showHttpGuideDialog = true"
+        >
+          <Plug class="size-4" aria-hidden="true" />
+          {{ t('mcpAccessTokens.httpGuide.openButton') }}
+        </button>
+        <button
+          type="button"
+          class="app-button-primary"
+          :disabled="operating"
+          @click="openCreateDialog"
+        >
+          <Plus class="size-4" aria-hidden="true" />
+          {{ t('mcpAccessTokens.create') }}
+        </button>
+      </div>
     </AppToolbar>
 
     <div class="app-list-surface">
@@ -137,11 +148,12 @@
         />
       </template>
     </AppDialog>
+    <MCPHTTPGuideDialog :open="showHttpGuideDialog" @update:open="showHttpGuideDialog = $event" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { Plus, Trash2 } from '@lucide/vue';
+  import { Plug, Plus, Trash2 } from '@lucide/vue';
   import AppToolbar from '@/components/ui/AppToolbar.vue';
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
@@ -158,6 +170,7 @@
   import type { MCPAccessTokenResp } from '@/gen/proto/orbit/v1/auth/auth';
   import { isAbortError } from '@/utils/api-error';
   import MCPAccessTokenValue from './components/MCPAccessTokenValue.vue';
+  import MCPHTTPGuideDialog from './components/MCPHTTPGuideDialog.vue';
 
   const { t } = useI18n();
   const toast = useToast();
@@ -169,6 +182,7 @@
   const appliedSearch = ref('');
   const showCreateDialog = ref(false);
   const showRevokeDialog = ref(false);
+  const showHttpGuideDialog = ref(false);
   const pendingRevokeId = ref('');
   const form = reactive({ name: '', expires_in_days: 0 });
   const formError = ref('');

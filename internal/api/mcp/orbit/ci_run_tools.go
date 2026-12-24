@@ -130,6 +130,8 @@ func (c *core) registerRunExecutionTools(reg toolRegistry) {
 			duration := time.Duration(*input.TimeoutSeconds) * time.Second
 			timeout = &duration
 		}
+		stopProgress := startWaitProgress(ctx, c.progressInterval)
+		defer stopProgress()
 		result, err := c.deps.PipelineRun.WaitPipelineRun(ctx, actor, project, input.RunId, timeout)
 		if err != nil {
 			return nil, err

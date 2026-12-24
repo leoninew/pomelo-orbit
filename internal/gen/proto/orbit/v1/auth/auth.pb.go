@@ -705,6 +705,58 @@ func (x *TurnstileConfigResp) GetSiteKey() string {
 	return ""
 }
 
+type MCPHTTPConfigResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	EndpointPath  string                 `protobuf:"bytes,2,opt,name=endpoint_path,json=endpointPath,proto3" json:"endpoint_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MCPHTTPConfigResp) Reset() {
+	*x = MCPHTTPConfigResp{}
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MCPHTTPConfigResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MCPHTTPConfigResp) ProtoMessage() {}
+
+func (x *MCPHTTPConfigResp) ProtoReflect() protoreflect.Message {
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MCPHTTPConfigResp.ProtoReflect.Descriptor instead.
+func (*MCPHTTPConfigResp) Descriptor() ([]byte, []int) {
+	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MCPHTTPConfigResp) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *MCPHTTPConfigResp) GetEndpointPath() string {
+	if x != nil {
+		return x.EndpointPath
+	}
+	return ""
+}
+
 type MCPAccessTokenResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -718,7 +770,7 @@ type MCPAccessTokenResp struct {
 
 func (x *MCPAccessTokenResp) Reset() {
 	*x = MCPAccessTokenResp{}
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[11]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +782,7 @@ func (x *MCPAccessTokenResp) String() string {
 func (*MCPAccessTokenResp) ProtoMessage() {}
 
 func (x *MCPAccessTokenResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[11]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +795,7 @@ func (x *MCPAccessTokenResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MCPAccessTokenResp.ProtoReflect.Descriptor instead.
 func (*MCPAccessTokenResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{11}
+	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *MCPAccessTokenResp) GetId() string {
@@ -791,7 +843,7 @@ type MCPAccessTokenCreateReq struct {
 
 func (x *MCPAccessTokenCreateReq) Reset() {
 	*x = MCPAccessTokenCreateReq{}
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[12]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -803,7 +855,7 @@ func (x *MCPAccessTokenCreateReq) String() string {
 func (*MCPAccessTokenCreateReq) ProtoMessage() {}
 
 func (x *MCPAccessTokenCreateReq) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[12]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -816,7 +868,7 @@ func (x *MCPAccessTokenCreateReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MCPAccessTokenCreateReq.ProtoReflect.Descriptor instead.
 func (*MCPAccessTokenCreateReq) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{12}
+	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MCPAccessTokenCreateReq) GetName() string {
@@ -842,7 +894,7 @@ type MCPAccessTokenListResp struct {
 
 func (x *MCPAccessTokenListResp) Reset() {
 	*x = MCPAccessTokenListResp{}
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[13]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -854,7 +906,7 @@ func (x *MCPAccessTokenListResp) String() string {
 func (*MCPAccessTokenListResp) ProtoMessage() {}
 
 func (x *MCPAccessTokenListResp) ProtoReflect() protoreflect.Message {
-	mi := &file_orbit_v1_auth_auth_proto_msgTypes[13]
+	mi := &file_orbit_v1_auth_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -867,7 +919,7 @@ func (x *MCPAccessTokenListResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MCPAccessTokenListResp.ProtoReflect.Descriptor instead.
 func (*MCPAccessTokenListResp) Descriptor() ([]byte, []int) {
-	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{13}
+	return file_orbit_v1_auth_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MCPAccessTokenListResp) GetItems() []*MCPAccessTokenResp {
@@ -938,7 +990,10 @@ const file_orbit_v1_auth_auth_proto_rawDesc = "" +
 	"\bredirect\x18\x03 \x01(\tR\bredirect\"J\n" +
 	"\x13TurnstileConfigResp\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x19\n" +
-	"\bsite_key\x18\x02 \x01(\tR\asiteKey\"\xaf\x01\n" +
+	"\bsite_key\x18\x02 \x01(\tR\asiteKey\"R\n" +
+	"\x11MCPHTTPConfigResp\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12#\n" +
+	"\rendpoint_path\x18\x02 \x01(\tR\fendpointPath\"\xaf\x01\n" +
 	"\x12MCPAccessTokenResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +
@@ -968,7 +1023,7 @@ func file_orbit_v1_auth_auth_proto_rawDescGZIP() []byte {
 	return file_orbit_v1_auth_auth_proto_rawDescData
 }
 
-var file_orbit_v1_auth_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_orbit_v1_auth_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_orbit_v1_auth_auth_proto_goTypes = []any{
 	(*LoginHistoryResp)(nil),          // 0: orbit.v1.auth.LoginHistoryResp
 	(*LoginHistoryPaginatedResp)(nil), // 1: orbit.v1.auth.LoginHistoryPaginatedResp
@@ -981,13 +1036,14 @@ var file_orbit_v1_auth_auth_proto_goTypes = []any{
 	(*GoogleCallbackReq)(nil),         // 8: orbit.v1.auth.GoogleCallbackReq
 	(*GoogleCallbackResp)(nil),        // 9: orbit.v1.auth.GoogleCallbackResp
 	(*TurnstileConfigResp)(nil),       // 10: orbit.v1.auth.TurnstileConfigResp
-	(*MCPAccessTokenResp)(nil),        // 11: orbit.v1.auth.MCPAccessTokenResp
-	(*MCPAccessTokenCreateReq)(nil),   // 12: orbit.v1.auth.MCPAccessTokenCreateReq
-	(*MCPAccessTokenListResp)(nil),    // 13: orbit.v1.auth.MCPAccessTokenListResp
+	(*MCPHTTPConfigResp)(nil),         // 11: orbit.v1.auth.MCPHTTPConfigResp
+	(*MCPAccessTokenResp)(nil),        // 12: orbit.v1.auth.MCPAccessTokenResp
+	(*MCPAccessTokenCreateReq)(nil),   // 13: orbit.v1.auth.MCPAccessTokenCreateReq
+	(*MCPAccessTokenListResp)(nil),    // 14: orbit.v1.auth.MCPAccessTokenListResp
 }
 var file_orbit_v1_auth_auth_proto_depIdxs = []int32{
 	0,  // 0: orbit.v1.auth.LoginHistoryPaginatedResp.items:type_name -> orbit.v1.auth.LoginHistoryResp
-	11, // 1: orbit.v1.auth.MCPAccessTokenListResp.items:type_name -> orbit.v1.auth.MCPAccessTokenResp
+	12, // 1: orbit.v1.auth.MCPAccessTokenListResp.items:type_name -> orbit.v1.auth.MCPAccessTokenResp
 	2,  // [2:2] is the sub-list for method output_type
 	2,  // [2:2] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
@@ -1002,14 +1058,14 @@ func file_orbit_v1_auth_auth_proto_init() {
 	}
 	file_orbit_v1_auth_auth_proto_msgTypes[0].OneofWrappers = []any{}
 	file_orbit_v1_auth_auth_proto_msgTypes[3].OneofWrappers = []any{}
-	file_orbit_v1_auth_auth_proto_msgTypes[11].OneofWrappers = []any{}
+	file_orbit_v1_auth_auth_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_orbit_v1_auth_auth_proto_rawDesc), len(file_orbit_v1_auth_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

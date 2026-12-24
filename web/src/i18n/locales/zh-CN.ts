@@ -1964,6 +1964,29 @@ export default {
     revokeFailed: '撤销访问令牌失败',
     revokeSuccess: '访问令牌已撤销',
     nameRequired: '请输入名称',
+    httpGuide: {
+      openButton: 'HTTP MCP 接入',
+      dialogTitle: 'HTTP MCP 接入指引',
+      dialogDescription:
+        '使用个人访问令牌（PAT）通过 Streamable HTTP 连接此 Orbit 实例的 MCP 服务。',
+      statusLabel: 'HTTP MCP 状态',
+      statusEnabled: '已启用',
+      statusDisabled: '未启用',
+      endpointLabel: '端点地址',
+      copyEndpoint: '复制地址',
+      configLabel: '客户端配置片段（JSON）',
+      copyConfig: '复制配置',
+      disabledTitle: '当前实例未启用 HTTP MCP',
+      disabledDescription:
+        '请在系统配置中将 mcp.http.enabled 设为 true，或设置以下环境变量后重启 Orbit 服务。',
+      loadFailed: '获取 HTTP MCP 接入状态失败',
+      notePat:
+        '请将配置中的 {placeholder} 替换为在本页创建的个人访问令牌，本指引不会自动填入明文令牌。',
+      noteHttps:
+        '生产环境请通过 HTTPS 反向代理暴露 /api/mcp，并建议为每个客户端单独签发令牌以便按需撤销。',
+      noteSession:
+        '有状态会话（Mcp-Session-Id）按会话隔离；Orbit 服务重启后客户端需重新初始化并再次选择项目。',
+    },
   },
   stageView: {
     ariaLabel: '阶段视图',

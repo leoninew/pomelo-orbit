@@ -53,7 +53,7 @@ func googleHTTPRouter(enabled bool, redirectUri string) *gin.Engine {
 		provider = facts
 	}
 	google := authsvc.NewGoogle(auth, provider, facts)
-	handler := New(logger, config.TurnstileConfig{}, config.GoogleConfig{RedirectUri: redirectUri}, auth, google, security.Authenticator{}, nil)
+	handler := New(logger, config.TurnstileConfig{}, config.GoogleConfig{RedirectUri: redirectUri}, true, auth, google, security.Authenticator{}, nil)
 	router := gin.New()
 	router.Use(middleware.RequestId())
 	router.GET("/api/auth/google", handler.GoogleOAuth)

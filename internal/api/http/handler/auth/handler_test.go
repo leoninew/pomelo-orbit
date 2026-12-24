@@ -38,7 +38,7 @@ func (v *stubTurnstileVerifier) Verify(context.Context, string, string) error {
 }
 
 func TestAuthHandlersAllEndpointsContract(t *testing.T) {
-	router, store, turnstileStub, adminToken, noPermToken := newTestAuthRouter(t, config.TurnstileConfig{Enabled: true, SiteKey: "site-key"}, &stubTurnstileVerifier{})
+	router, store, turnstileStub, adminToken, noPermToken := newTestAuthRouter(t, config.TurnstileConfig{Enabled: true, SiteKey: "site-key"}, true, &stubTurnstileVerifier{})
 
 	t.Run("GET /api/auth/csrf-token sets no-store and returns token", func(t *testing.T) {
 		rec := performAuthRequest(router, http.MethodGet, "/api/auth/csrf-token", "", "")
@@ -59,6 +59,38 @@ func TestAuthHandlersAllEndpointsContract(t *testing.T) {
 		var payload map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil || payload["enabled"] != true || payload["site_key"] != "site-key" {
 			t.Fatalf("turnstile config payload = %s", rec.Body.String())
+		}
+	})
+
+	t.Run("GET /api/auth/mcp-http-config requires auth and returns only enabled and endpoint_path", func(t *testing.T) {
+		rec := performAuthRequest(router, http.MethodGet, "/api/auth/mcp-http-config", "", "")
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated mcp-http-config status=%d, want 401, body=%s", rec.Code, rec.Body.String())
+		}
+
+		rec = performAuthRequest(router, http.MethodGet, "/api/auth/mcp-http-config", adminToken, "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("enabled mcp-http-config status=%d cache=%q body=%s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+		}
+		var enabledPayload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &enabledPayload); err != nil {
+			t.Fatalf("decode enabled payload: %v", err)
+		}
+		if len(enabledPayload) != 2 || enabledPayload["enabled"] != true || enabledPayload["endpoint_path"] != "/api/mcp" {
+			t.Fatalf("enabled mcp-http-config payload = %#v", enabledPayload)
+		}
+
+		disabledRouter, _, _, disabledToken, _ := newTestAuthRouter(t, config.TurnstileConfig{}, false, nil)
+		rec = performAuthRequest(disabledRouter, http.MethodGet, "/api/auth/mcp-http-config", disabledToken, "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("disabled mcp-http-config status=%d cache=%q body=%s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+		}
+		var disabledPayload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &disabledPayload); err != nil {
+			t.Fatalf("decode disabled payload: %v", err)
+		}
+		if len(disabledPayload) != 2 || disabledPayload["enabled"] != false || disabledPayload["endpoint_path"] != "" {
+			t.Fatalf("disabled mcp-http-config payload = %#v", disabledPayload)
 		}
 	})
 
@@ -95,7 +127,7 @@ func TestAuthHandlersAllEndpointsContract(t *testing.T) {
 	})
 
 	t.Run("POST /api/auth/login fails closed with 503 when Turnstile enabled but verifier nil", func(t *testing.T) {
-		nilVerifierRouter, _, _, _, _ := newTestAuthRouter(t, config.TurnstileConfig{Enabled: true, SiteKey: "site-key"}, nil)
+		nilVerifierRouter, _, _, _, _ := newTestAuthRouter(t, config.TurnstileConfig{Enabled: true, SiteKey: "site-key"}, true, nil)
 		csrfRec := performAuthRequest(nilVerifierRouter, http.MethodGet, "/api/auth/csrf-token", "", "")
 		var csrfPayload map[string]string
 		_ = json.Unmarshal(csrfRec.Body.Bytes(), &csrfPayload)
@@ -196,7 +228,7 @@ func performAuthRequest(router *gin.Engine, method, target, token, body string) 
 	return rec
 }
 
-func newTestAuthRouter(t *testing.T, tsCfg config.TurnstileConfig, verifier *stubTurnstileVerifier) (*gin.Engine, *authHandlerTestStore, *stubTurnstileVerifier, string, string) {
+func newTestAuthRouter(t *testing.T, tsCfg config.TurnstileConfig, mcpHTTPEnabled bool, verifier *stubTurnstileVerifier) (*gin.Engine, *authHandlerTestStore, *stubTurnstileVerifier, string, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	hash, err := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
@@ -229,11 +261,12 @@ func newTestAuthRouter(t *testing.T, tsCfg config.TurnstileConfig, verifier *stu
 	if verifier != nil {
 		tv = verifier
 	}
-	h := New(logger, tsCfg, config.GoogleConfig{}, svc, authsvc.GoogleService{}, auth, tv)
+	h := New(logger, tsCfg, config.GoogleConfig{}, mcpHTTPEnabled, svc, authsvc.GoogleService{}, auth, tv)
 
 	router := gin.New()
 	router.GET("/api/auth/csrf-token", h.GetCSRFToken)
 	router.GET("/api/auth/turnstile-config", h.GetTurnstileConfig)
+	router.GET("/api/auth/mcp-http-config", h.GetMCPHTTPConfig)
 	router.POST("/api/auth/login", h.Login)
 	router.POST("/api/auth/logout", h.Logout)
 	router.GET("/api/auth/me", h.GetMe)

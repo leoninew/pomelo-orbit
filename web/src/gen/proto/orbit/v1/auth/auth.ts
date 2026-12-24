@@ -77,6 +77,11 @@ export interface TurnstileConfigResp {
   site_key: string;
 }
 
+export interface MCPHTTPConfigResp {
+  enabled: boolean;
+  endpoint_path: string;
+}
+
 export interface MCPAccessTokenResp {
   id: string;
   name: string;

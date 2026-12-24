@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 
@@ -20,6 +21,10 @@ const orbitInstructions = `For stateful services, declare Service-owned Componen
 // NewServer creates the shared Orbit MCP Core. In-process callers supply a
 // fixed actor; stdio validates its configured credential before every tool call.
 func NewServer(deps Dependencies, options SessionOptions) (*mcp.Server, error) {
+	return newServer(deps, options, defaultKeepaliveInterval)
+}
+
+func newServer(deps Dependencies, options SessionOptions, progressInterval time.Duration) (*mcp.Server, error) {
 	if err := options.validate(); err != nil {
 		return nil, err
 	}
@@ -27,12 +32,21 @@ func NewServer(deps Dependencies, options SessionOptions) (*mcp.Server, error) {
 	if deps.ActorUserId == "" && deps.ActorAuthenticator == nil {
 		return nil, errors.New("mcp actor_user_id or actor authenticator is required")
 	}
+	deps.Transport = normalizeTransport(deps.Transport)
+	if progressInterval <= 0 {
+		progressInterval = defaultKeepaliveInterval
+	}
 	logger := deps.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "pomelo-orbit-mcp", Version: implementationVersion}, &mcp.ServerOptions{Instructions: orbitInstructions})
-	core := &core{deps: deps, logger: logger, scope: projectScope{id: strings.TrimSpace(deps.SelectedProjectId), fixed: deps.ScopeFixed}}
+	core := &core{
+		deps:             deps,
+		logger:           logger,
+		scope:            projectScope{id: strings.TrimSpace(deps.SelectedProjectId), fixed: deps.ScopeFixed},
+		progressInterval: progressInterval,
+	}
 	if deps.ActorAuthenticator != nil {
 		server.AddReceivingMiddleware(core.authorizeToolCalls)
 	}
@@ -40,11 +54,20 @@ func NewServer(deps Dependencies, options SessionOptions) (*mcp.Server, error) {
 	return server, nil
 }
 
+func normalizeTransport(transport string) string {
+	transport = strings.TrimSpace(transport)
+	if transport == "" {
+		return TransportUnknown
+	}
+	return transport
+}
+
 type core struct {
-	deps            Dependencies
-	logger          *slog.Logger
-	scope           projectScope
-	authorizationMu sync.Mutex
+	deps             Dependencies
+	logger           *slog.Logger
+	scope            projectScope
+	progressInterval time.Duration
+	authorizationMu  sync.Mutex
 }
 
 func (c *core) authorizeToolCalls(next mcp.MethodHandler) mcp.MethodHandler {
@@ -56,7 +79,13 @@ func (c *core) authorizeToolCalls(next mcp.MethodHandler) mcp.MethodHandler {
 				if code == "unauthorized" {
 					level = slog.LevelWarn
 				}
-				attrs := []any{"code", code, "error", err}
+				attrs := []any{
+					"transport", c.deps.Transport,
+					"user_id", c.actorUserId(),
+					"project_id", c.selectedProjectId(),
+					"code", code,
+					"error", err,
+				}
 				if toolName := calledToolName(request); toolName != "" {
 					attrs = append([]any{"tool", toolName}, attrs...)
 				}

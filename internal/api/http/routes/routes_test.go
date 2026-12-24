@@ -147,3 +147,20 @@ func TestMCPRouteEnabledWithNilHandlerDoesNotRegister(t *testing.T) {
 		t.Fatalf("POST /api/mcp with nil handler status = %d, want 404", rec.Code)
 	}
 }
+
+func TestAuthMCPHTTPConfigRouteIsRegisteredAndRequiresAuth(t *testing.T) {
+	router := New(
+		config.Config{
+			Server: config.ServerConfig{ApiPathPrefixes: []string{"/api"}},
+			MCP:    config.MCPConfig{HTTP: config.MCPHTTPConfig{Enabled: true}},
+		},
+		slog.New(slog.DiscardHandler),
+		Dependencies{},
+		testMCPFallback,
+	)
+	rec := httptest.NewRecorder()
+	router.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/auth/mcp-http-config", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/auth/mcp-http-config status = %d, want 401, body=%s", rec.Code, rec.Body.String())
+	}
+}

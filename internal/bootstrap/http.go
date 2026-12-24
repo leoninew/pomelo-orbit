@@ -94,6 +94,7 @@ type applicationServices struct {
 
 func newOrbitMCPServer(actorUserId string, projectId string, services applicationServices, logger *slog.Logger, options dialogueport.SessionOptions) (*mcp.Server, error) {
 	deps := newOrbitMCPDependencies(services, logger)
+	deps.Transport = orbitmcp.TransportInMemory
 	deps.ActorUserId = actorUserId
 	deps.SelectedProjectId = projectId
 	deps.ScopeFixed = true
@@ -285,8 +286,10 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 	var mcpHandler http.Handler
 	if cfg.MCP.HTTP.Enabled {
 		var err error
+		httpMCPDeps := newOrbitMCPDependencies(services, logger)
+		httpMCPDeps.Transport = orbitmcp.TransportHTTP
 		mcpHandler, err = orbitmcp.NewHTTPHandler(
-			newOrbitMCPDependencies(services, logger),
+			httpMCPDeps,
 			func(ctx context.Context, rawToken string) (string, error) {
 				authenticated, err := services.AuthService.AuthenticateMCPAccessToken(ctx, rawToken)
 				if err != nil {

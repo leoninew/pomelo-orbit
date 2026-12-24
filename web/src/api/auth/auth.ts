@@ -8,6 +8,7 @@ import type {
   MCPAccessTokenCreateReq,
   MCPAccessTokenListResp,
   MCPAccessTokenResp,
+  MCPHTTPConfigResp,
   PasswordChangeReq,
   TokenResp,
   TurnstileConfigResp,
@@ -53,6 +54,10 @@ export const authApi = {
 
   listMcpAccessTokens(signal?: AbortSignal): Promise<MCPAccessTokenListResp> {
     return request.get('/api/auth/mcp-access-token', { signal });
+  },
+
+  getMcpHttpConfig(signal?: AbortSignal): Promise<MCPHTTPConfigResp> {
+    return request.get('/api/auth/mcp-http-config', { signal });
   },
 
   createMcpAccessToken(

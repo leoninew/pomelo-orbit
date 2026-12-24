@@ -35,11 +35,20 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/repository"
 )
 
+// Transport identifiers recorded in structured MCP audit logs.
+const (
+	TransportHTTP     = "http"
+	TransportStdio    = "stdio"
+	TransportInMemory = "inmemory"
+	TransportUnknown  = "unknown"
+)
+
 // Dependencies is the MCP adapter's complete application boundary. The
 // concrete services are composed in bootstrap; tool handlers never see stores
 // or infrastructure implementations.
 type Dependencies struct {
 	Logger             *slog.Logger
+	Transport          string
 	ActorUserId        string
 	ActorAuthenticator ActorAuthenticator
 	SelectedProjectId  string

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -25,14 +27,22 @@ type PATAuthenticator func(ctx context.Context, rawToken string) (string, error)
 
 // HTTPHandlerOptions configures the Streamable HTTP MCP transport adapter.
 type HTTPHandlerOptions struct {
-	SessionTimeout   time.Duration
-	AllowedPublicURL string
-	AllowedOrigins   []string
-	Logger           *slog.Logger
-	SessionOptions   SessionOptions
+	SessionTimeout    time.Duration
+	KeepaliveInterval time.Duration
+	AllowedPublicURL  string
+	AllowedOrigins    []string
+	Logger            *slog.Logger
+	SessionOptions    SessionOptions
 }
 
-type authenticatedUserIDKey struct{}
+type httpAuthContextKey struct{}
+
+type httpAuthContext struct {
+	userID       string
+	armKeepalive func()
+}
+
+const tokenInfoArmKeepaliveKey = "orbit_arm_sse_keepalive"
 
 // NewHTTPHandler constructs a stateful Streamable HTTP MCP handler protected by
 // Host/Origin checks, per-request PAT authentication, and SDK session ownership
@@ -43,6 +53,13 @@ func NewHTTPHandler(deps Dependencies, authenticator PATAuthenticator, options H
 	}
 	if options.SessionTimeout <= 0 {
 		return nil, errors.New("mcp http session_timeout must be positive")
+	}
+	if options.KeepaliveInterval < 0 {
+		return nil, errors.New("mcp http keepalive_interval must not be negative")
+	}
+	keepaliveInterval := options.KeepaliveInterval
+	if keepaliveInterval == 0 {
+		keepaliveInterval = defaultKeepaliveInterval
 	}
 	if err := options.SessionOptions.validate(); err != nil {
 		return nil, err
@@ -63,19 +80,29 @@ func NewHTTPHandler(deps Dependencies, authenticator PATAuthenticator, options H
 	getServer := func(req *http.Request) *mcp.Server {
 		tokenInfo := sdkauth.TokenInfoFromContext(req.Context())
 		if tokenInfo == nil || strings.TrimSpace(tokenInfo.UserID) == "" {
-			logger.ErrorContext(req.Context(), "MCP HTTP session missing authenticated user context")
+			logger.ErrorContext(req.Context(), "MCP HTTP session missing authenticated user context",
+				"transport", TransportHTTP,
+				"code", "unauthorized",
+			)
 			return nil
 		}
+		userID := strings.TrimSpace(tokenInfo.UserID)
 		sessionDeps := deps
 		sessionDeps.Logger = logger
-		sessionDeps.ActorUserId = strings.TrimSpace(tokenInfo.UserID)
+		sessionDeps.Transport = TransportHTTP
+		sessionDeps.ActorUserId = userID
 		sessionDeps.ActorAuthenticator = nil
 		sessionDeps.SelectedProjectId = ""
 		sessionDeps.ScopeFixed = false
 
-		server, err := NewServer(sessionDeps, options.SessionOptions)
+		server, err := newServer(sessionDeps, options.SessionOptions, keepaliveInterval)
 		if err != nil {
-			logger.ErrorContext(req.Context(), "MCP HTTP failed to build session server", "error", err)
+			logger.ErrorContext(req.Context(), "MCP HTTP failed to build session server",
+				"transport", TransportHTTP,
+				"user_id", userID,
+				"code", "internal_error",
+				"error", err,
+			)
 			return nil
 		}
 		return server
@@ -90,23 +117,33 @@ func NewHTTPHandler(deps Dependencies, authenticator PATAuthenticator, options H
 		Logger:                       logger,
 	})
 
-	// Bridge the already-authenticated user ID into SDK TokenInfo so
-	// StreamableHTTPHandler.lookupSession enforces session ownership without
-	// invoking the PAT authenticator a second time.
+	// Bridge the already-authenticated user ID and this request's SSE keepalive
+	// arm callback into SDK TokenInfo so StreamableHTTPHandler.lookupSession
+	// enforces session ownership without re-authenticating and tool handlers can
+	// arm keepalive strictly after servePOST finalizes SSE headers.
 	sdkAuthMiddleware := sdkauth.RequireBearerToken(
 		func(ctx context.Context, _ string, _ *http.Request) (*sdkauth.TokenInfo, error) {
-			userID, ok := ctx.Value(authenticatedUserIDKey{}).(string)
-			if !ok || userID == "" {
+			authCtx, ok := ctx.Value(httpAuthContextKey{}).(httpAuthContext)
+			if !ok || authCtx.userID == "" {
 				return nil, sdkauth.ErrInvalidToken
 			}
-			return &sdkauth.TokenInfo{UserID: userID}, nil
+			extra := map[string]any{}
+			if authCtx.armKeepalive != nil {
+				extra[tokenInfoArmKeepaliveKey] = authCtx.armKeepalive
+			}
+			return &sdkauth.TokenInfo{UserID: authCtx.userID, Extra: extra}, nil
 		},
 		&sdkauth.RequireBearerTokenOptions{AllowMissingExpiration: true},
 	)
+	protectedStreamable := sdkAuthMiddleware(streamableHandler)
 
 	authenticatedHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		rawToken, ok := extractBearerToken(req.Header.Get("Authorization"))
 		if !ok {
+			logger.WarnContext(req.Context(), "MCP HTTP authentication rejected",
+				"transport", TransportHTTP,
+				"code", "unauthorized",
+			)
 			writeHTTPUnauthorized(w)
 			return
 		}
@@ -114,25 +151,44 @@ func NewHTTPHandler(deps Dependencies, authenticator PATAuthenticator, options H
 		if err != nil {
 			switch {
 			case apperror.IsKind(err, apperror.KindUnauthorized):
-				logger.WarnContext(req.Context(), "MCP HTTP authentication rejected", "code", "unauthorized")
+				logger.WarnContext(req.Context(), "MCP HTTP authentication rejected",
+					"transport", TransportHTTP,
+					"code", "unauthorized",
+				)
 				writeHTTPUnauthorized(w)
 			case apperror.IsKind(err, apperror.KindUnavailable):
-				logger.ErrorContext(req.Context(), "MCP HTTP authentication unavailable", "code", "service_unavailable", "error", err)
+				logger.ErrorContext(req.Context(), "MCP HTTP authentication unavailable",
+					"transport", TransportHTTP,
+					"code", "service_unavailable",
+					"error", err,
+				)
 				http.Error(w, "Service unavailable", http.StatusServiceUnavailable)
 			default:
-				logger.ErrorContext(req.Context(), "MCP HTTP authentication failed", "code", "internal_error", "error", err)
+				logger.ErrorContext(req.Context(), "MCP HTTP authentication failed",
+					"transport", TransportHTTP,
+					"code", "internal_error",
+					"error", err,
+				)
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 			}
 			return
 		}
 		userID = strings.TrimSpace(userID)
 		if userID == "" {
-			logger.ErrorContext(req.Context(), "MCP HTTP authenticator returned an empty user ID", "code", "internal_error")
+			logger.ErrorContext(req.Context(), "MCP HTTP authenticator returned an empty user ID",
+				"transport", TransportHTTP,
+				"code", "internal_error",
+			)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		req = req.WithContext(context.WithValue(req.Context(), authenticatedUserIDKey{}, userID))
-		sdkAuthMiddleware(streamableHandler).ServeHTTP(w, req)
+		kw := newSSEKeepaliveResponseWriter(w, req.Context(), keepaliveInterval)
+		defer kw.close()
+		req = req.WithContext(context.WithValue(req.Context(), httpAuthContextKey{}, httpAuthContext{
+			userID:       userID,
+			armKeepalive: kw.armKeepalive,
+		}))
+		protectedStreamable.ServeHTTP(kw, req)
 	})
 
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -360,4 +416,162 @@ func isValidHostToken(host string) bool {
 		}
 	}
 	return true
+}
+
+var sseKeepaliveFrame = []byte(": keepalive\n\n")
+
+type sseKeepaliveResponseWriter struct {
+	rw       http.ResponseWriter
+	ctx      context.Context
+	interval time.Duration
+
+	mu          sync.Mutex
+	wroteHeader bool
+	disabled    bool
+	closed      bool
+	started     bool
+	stopCh      chan struct{}
+	wg          sync.WaitGroup
+}
+
+func newSSEKeepaliveResponseWriter(rw http.ResponseWriter, ctx context.Context, interval time.Duration) *sseKeepaliveResponseWriter {
+	return &sseKeepaliveResponseWriter{
+		rw:       rw,
+		ctx:      ctx,
+		interval: interval,
+	}
+}
+
+func (w *sseKeepaliveResponseWriter) Header() http.Header {
+	return w.rw.Header()
+}
+
+func (w *sseKeepaliveResponseWriter) Unwrap() http.ResponseWriter {
+	return w.rw
+}
+
+func (w *sseKeepaliveResponseWriter) WriteHeader(statusCode int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.wroteHeader {
+		return
+	}
+	w.wroteHeader = true
+	w.rw.WriteHeader(statusCode)
+	if statusCode == http.StatusOK && isSSEContentType(w.rw.Header().Get("Content-Type")) {
+		w.startKeepaliveLocked()
+	} else {
+		w.disableLocked()
+	}
+}
+
+func (w *sseKeepaliveResponseWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		if isSSEContentType(w.rw.Header().Get("Content-Type")) {
+			w.startKeepaliveLocked()
+		} else {
+			w.disableLocked()
+		}
+	}
+	return w.rw.Write(p)
+}
+
+func (w *sseKeepaliveResponseWriter) Flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_ = http.NewResponseController(w.rw).Flush()
+}
+
+// armKeepalive starts periodic SSE keepalive frames for an in-flight POST tool
+// call. Callers invoke it only after go-sdk has finished setting response
+// headers and dispatched the request over the session channel, guaranteeing
+// happens-before visibility of Content-Type without concurrent Header mutation.
+func (w *sseKeepaliveResponseWriter) armKeepalive() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.disabled || w.started || w.ctx.Err() != nil {
+		return
+	}
+	if !isSSEContentType(w.rw.Header().Get("Content-Type")) {
+		w.disableLocked()
+		return
+	}
+	w.startKeepaliveLocked()
+}
+
+func (w *sseKeepaliveResponseWriter) startKeepaliveLocked() {
+	if w.started || w.disabled || w.closed || w.interval <= 0 || w.ctx.Err() != nil {
+		return
+	}
+	w.started = true
+	stopCh := make(chan struct{})
+	w.stopCh = stopCh
+	w.wg.Add(1)
+	go w.runKeepalive(stopCh)
+}
+
+func (w *sseKeepaliveResponseWriter) disableLocked() {
+	w.disabled = true
+	if w.stopCh != nil {
+		close(w.stopCh)
+		w.stopCh = nil
+	}
+}
+
+func (w *sseKeepaliveResponseWriter) close() {
+	w.mu.Lock()
+	w.closed = true
+	if w.stopCh != nil {
+		close(w.stopCh)
+		w.stopCh = nil
+	}
+	w.mu.Unlock()
+	w.wg.Wait()
+}
+
+func (w *sseKeepaliveResponseWriter) runKeepalive(stopCh <-chan struct{}) {
+	defer w.wg.Done()
+	ticker := time.NewTicker(w.interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stopCh:
+			return
+		case <-w.ctx.Done():
+			return
+		case <-ticker.C:
+			if !w.writeKeepalive() {
+				return
+			}
+		}
+	}
+}
+
+func (w *sseKeepaliveResponseWriter) writeKeepalive() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.disabled || w.ctx.Err() != nil {
+		return false
+	}
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		w.rw.WriteHeader(http.StatusOK)
+	}
+	if _, err := w.rw.Write(sseKeepaliveFrame); err != nil {
+		w.disableLocked()
+		return false
+	}
+	_ = http.NewResponseController(w.rw).Flush()
+	return true
+}
+
+func isSSEContentType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/event-stream")
+	}
+	return strings.EqualFold(mediaType, "text/event-stream")
 }

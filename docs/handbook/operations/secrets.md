@@ -5,7 +5,7 @@
 | 值 | 用途 |
 | --- | --- |
 | `jwt__secret_key` | Web JWT 签名，以及仓库凭据、环境 SSH 私钥、PAT 可恢复原值、Google 临时会话的加密 |
-| `mcp__access_token` | 本地 MCP / CLI 使用的个人 PAT |
+| `mcp__access_token` | 本地 stdio MCP 与环境 CLI 使用的个人 PAT（HTTP MCP 通过请求头传递，不读取此项） |
 | `llm__api_key` | 模型供应商认证 |
 | 仓库 / SSH / Cloudflare 凭据 | 访问对应外部资源 |
 

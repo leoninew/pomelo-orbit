@@ -34,6 +34,11 @@ describe('authApi', () => {
     expect(request.get).toHaveBeenCalledWith('/api/auth/mcp-access-token', {
       signal: controller.signal,
     });
+
+    await authApi.getMcpHttpConfig(controller.signal);
+    expect(request.get).toHaveBeenCalledWith('/api/auth/mcp-http-config', {
+      signal: controller.signal,
+    });
   });
 
   it('sends login, logout, changePassword, and createMcpAccessToken payloads with signal', async () => {

@@ -2007,6 +2007,29 @@ export default {
     revokeFailed: 'Failed to revoke MCP access token',
     revokeSuccess: 'MCP access token revoked',
     nameRequired: 'Enter a name',
+    httpGuide: {
+      openButton: 'HTTP MCP setup',
+      dialogTitle: 'HTTP MCP setup guide',
+      dialogDescription:
+        'Connect to this Orbit instance over Streamable HTTP using a personal access token (PAT).',
+      statusLabel: 'HTTP MCP status',
+      statusEnabled: 'Enabled',
+      statusDisabled: 'Disabled',
+      endpointLabel: 'Endpoint URL',
+      copyEndpoint: 'Copy URL',
+      configLabel: 'Client configuration snippet (JSON)',
+      copyConfig: 'Copy config',
+      disabledTitle: 'HTTP MCP is disabled on this instance',
+      disabledDescription:
+        'Set mcp.http.enabled to true in configuration, or set the environment variable below and restart Orbit.',
+      loadFailed: 'Failed to load HTTP MCP configuration',
+      notePat:
+        'Replace {placeholder} with a personal access token copied from this page. Plaintext tokens are never embedded here.',
+      noteHttps:
+        'Expose /api/mcp behind HTTPS in production and issue a separate token per client so each can be revoked independently.',
+      noteSession:
+        'Stateful sessions (Mcp-Session-Id) are isolated per session. Clients must re-initialize and select a project again after an Orbit restart.',
+    },
   },
   stageView: {
     ariaLabel: 'Stage view',

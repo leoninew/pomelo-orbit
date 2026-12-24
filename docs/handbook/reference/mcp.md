@@ -19,21 +19,22 @@ Orbit MCP 让代理操作项目、CI 流水线与制品、应用、服务、部�
 | 端点 URL | `https://<你的 Orbit 域名>/api/mcp`（本机默认调试端口为 `http://127.0.0.1:9021/api/mcp`） |
 | 认证请求头 | `Authorization: Bearer <个人 PAT>`（不接受 Web JWT；PAT 亦不可用于普通 `/api/*` 接口） |
 
-客户端配置示例（按实际客户端格式调整，建议通过客户端支持的密钥引用或环境变量注入，切勿将真实 PAT 提交到仓库）：
+客户端配置示例（也可登录 Web 后在「系统管理 → 访问令牌」页点击「HTTP MCP 接入」查看实例启用状态并一键复制规范端点地址与 `<YOUR_PAT>` 占位符配置片段；切勿将真实 PAT 提交到仓库）：
 
 ```json
 {
   "mcpServers": {
     "pomelo-orbit": {
-      "type": "http",
       "url": "https://orbit.example.com/api/mcp",
       "headers": {
-        "Authorization": "Bearer <个人 PAT>"
+        "Authorization": "Bearer <YOUR_PAT>"
       }
     }
   }
 }
 ```
+
+（若所用客户端要求显式声明传输类型，可按客户端规范补充 `"type": "http"` 或对应 Streamable HTTP 字段。）
 
 接入与运维约束：
 
@@ -41,8 +42,8 @@ Orbit MCP 让代理操作项目、CI 流水线与制品、应用、服务、部�
 - **单次请求实时鉴权与会话隔离**：服务端在每次 HTTP 请求（`GET`、`POST`、`DELETE`）时实时校验 PAT 与账号启用状态；会话中途撤销或过期会在下一次请求立即返回 `401`（带 `WWW-Authenticate: Bearer`）。每个会话独立持有项目选择状态，且与创建会话的用户绑定，其他用户持有效 PAT 复用他人 `Mcp-Session-Id` 会返回 `403`。
 - **反向代理 Host 与 Origin 防护**：当请求经本机回环地址（`127.0.0.1` / `[::1]`）到达 Orbit 时，服务端仅放行回环 `Host` 或与 `server.public_url` 匹配的 `Host`，其余返回 `403`（防 DNS Rebinding）。同机 Traefik / Nginx 等反向代理将公网域名转发到本机 Orbit，或客户端携带同源 HTTPS `Origin` 头经反代访问时，必须配置 `server.public_url`（例如 `https://orbit.example.com`）。跨源浏览器客户端需将来源加入 `server.cors_allowed_origins`（仅 `/api/mcp` 会放行 `Mcp-Session-Id`、`MCP-Protocol-Version`、`Last-Event-ID` 并暴露 `Mcp-Session-Id`）。不发送 `Origin` 头的 CLI / Agent 客户端不受跨源限制。
 - **空闲过期与服务重启**：会话状态保存在服务端内存中，空闲超过 `mcp.http.session_timeout`（默认 `30m`，必须为正时长）会被自动回收，继续复用旧 `Mcp-Session-Id` 返回 `404`。Orbit 服务重启后旧会话也会失效，客户端需重新 `initialize` 并再次调用 `orbit_select_project`。多副本部署需在负载均衡层为 `/api/mcp` 保持会话粘性。
-- **日志脱敏**：即使开启 `logging.http.enabled`，服务端也会跳过 `/api/mcp` 的请求体与响应体日志采集，避免工具参数和响应内容进入 HTTP 访问日志。
-- **长等待工具与反向代理超时**：`orbit_wait_pipeline_run` 与 `orbit_wait_deployment` 默认等待 300 秒（上限 1800 秒），当前版本尚未在等待期间发送 SSE 周期性心跳。经过 60–100 秒空闲超时的反向代理调用时，建议将 `timeout_seconds` 调小至低于代理读超时（例如 `30`–`50`），超时后保留原 `run_id` / `deployment_id` 配合查询工具轮询。
+- **日志脱敏与统一审计日志**：即使开启 `logging.http.enabled`，服务端也会跳过 `/api/mcp` 的请求体与响应体日志采集；同时，HTTP MCP（`http`）、本地 stdio MCP（`stdio`）与 Web AI 助手（`inmemory`）统一在 MCP 层输出脱敏结构化调用审计日志，包含 `transport`、`user_id`、`project_id`、`tool`、`duration_ms`、`outcome`（失败附 `code`），绝不记录入参正文、返回正文或 PAT 原值。
+- **长等待工具与反向代理 SSE 保活**：`orbit_wait_pipeline_run` 与 `orbit_wait_deployment` 默认等待 300 秒（上限 1800 秒）。经 HTTP MCP 的 `text/event-stream` 流调用时，服务端每 `25s` 自动发送 `: keepalive` SSE 注释帧并刷新输出以维持反向代理空闲连接（调用结束或客户端断连后立即停止）；若客户端在请求中提供 `_meta.progressToken`，等待期间还会每 `25s` 发送 `notifications/progress` 进度通知。若上游反向代理设置了较短的**总请求超时**（而非空闲读超时），仍可适当调小 `timeout_seconds` 并保留原 `run_id` / `deployment_id` 轮询。
 
 常见状态码（`401` / `403` / `404` / `405` / `503`）排查步骤见[故障定位](../operations/troubleshooting.md)。
 
@@ -141,7 +142,7 @@ HTTP MCP、本地 stdio MCP 与 Web AI 助手使用同一套工具契约。会�
 | `orbit_deploy` | 保存 `resource_ids.deployment_id`，在 `deployment.command_text` 查看部署命令 |
 | `orbit_deployment_status` | 查询该次操作状态 |
 | `orbit_deployment_logs` | 按 ID 和 `offset` 读取增量日志，保留新 offset |
-| `orbit_wait_deployment` | 可选 `timeout_seconds` 默认 300（范围 1–1800），经反向代理走 HTTP MCP 时建议调小并轮询；同时检查 `timed_out` 和实际终态 |
+| `orbit_wait_deployment` | 可选 `timeout_seconds` 默认 300（范围 1–1800）；等待期间 HTTP MCP 每 25s 发送 SSE 保活注释，客户端提供 `progressToken` 时同步推送进度通知；同时检查 `timed_out` 和实际终态 |
 
 MCP 调用本身不执行数据库迁移，本地 stdio 模式也不启动 HTTP 服务或 Worker。异步构建与部署仍由实例 Worker 进程执行，停止客户端、HTTP 会话失效或等待超时后仍需查询原记录。
 

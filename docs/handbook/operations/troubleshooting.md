@@ -23,7 +23,7 @@
 | `403 Forbidden`（`session user mismatch`） | 当前 PAT 所属用户与该 `Mcp-Session-Id` 的创建者不一致 | 使用该会话所属用户的 PAT，或移除旧 `Mcp-Session-Id` 建立新会话 |
 | `405 Method Not Allowed`（含 `Allow: DELETE, GET, POST`） | 使用了不支持的 HTTP 方法 | 确认客户端采用 MCP Streamable HTTP（仅支持 `GET`/`POST`/`DELETE`，以及允许源的 `OPTIONS` 预检） |
 | `503 Service Unavailable` | 服务端校验 PAT 时数据库不可用，并非令牌无效 | 检查 Orbit 服务端日志与数据库连通性，无需盲目轮换 PAT |
-| 经反代调用等待工具出现 `504` 或断流 | `orbit_wait_pipeline_run` / `orbit_wait_deployment` 默认等待 300 秒，当前未发送 SSE 心跳，超出反代空闲超时 | 将 `timeout_seconds` 调小至低于反代超时（如 `30`–`50`）并保留原 ID 轮询，或调大反代针对 `/api/mcp` 的读超时 |
+| 经反代调用等待工具出现 `504` 或断流 | 服务端已每 25s 发送 `: keepalive` SSE 注释帧（带 `progressToken` 时同步发送进度通知），但反代可能开启了响应缓冲（如 Nginx `proxy_buffering on`）或设置了较短的**总请求超时**（而非空闲读超时） | 在反向代理针对 `/api/mcp` 关闭响应缓冲并调大超时，或将 `timeout_seconds` 调小后保留原 ID 轮询 |
 
 ### 本地 stdio MCP（`pomelo-orbit mcp`）排障
 

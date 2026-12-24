@@ -23,6 +23,14 @@ func turnstileConfigResponse(enabled bool, siteKey string) *authv1.TurnstileConf
 	return &authv1.TurnstileConfigResp{Enabled: enabled, SiteKey: siteKey}
 }
 
+func mcpHTTPConfigResponse(enabled bool) *authv1.MCPHTTPConfigResp {
+	endpointPath := ""
+	if enabled {
+		endpointPath = "/api/mcp"
+	}
+	return &authv1.MCPHTTPConfigResp{Enabled: enabled, EndpointPath: endpointPath}
+}
+
 func tokenResponse(token string) *authv1.TokenResp {
 	return &authv1.TokenResp{AccessToken: token, TokenType: "bearer"}
 }

@@ -26,14 +26,15 @@ type Handler struct {
 	logger            *slog.Logger
 	turnstile         config.TurnstileConfig
 	googleConfig      config.GoogleConfig
+	mcpHTTPEnabled    bool
 	google            authsvc.GoogleService
 	service           authsvc.Service
 	authenticator     security.Authenticator
 	turnstileVerifier TurnstileVerifier
 }
 
-func New(logger *slog.Logger, turnstile config.TurnstileConfig, googleConfig config.GoogleConfig, service authsvc.Service, google authsvc.GoogleService, authenticator security.Authenticator, verifier TurnstileVerifier) Handler {
-	return Handler{logger: logger, turnstile: turnstile, googleConfig: googleConfig, google: google, service: service, authenticator: authenticator, turnstileVerifier: verifier}
+func New(logger *slog.Logger, turnstile config.TurnstileConfig, googleConfig config.GoogleConfig, mcpHTTPEnabled bool, service authsvc.Service, google authsvc.GoogleService, authenticator security.Authenticator, verifier TurnstileVerifier) Handler {
+	return Handler{logger: logger, turnstile: turnstile, googleConfig: googleConfig, mcpHTTPEnabled: mcpHTTPEnabled, google: google, service: service, authenticator: authenticator, turnstileVerifier: verifier}
 }
 
 func (h Handler) GetCSRFToken(c *gin.Context) {
@@ -48,6 +49,14 @@ func (h Handler) GetCSRFToken(c *gin.Context) {
 
 func (h Handler) GetTurnstileConfig(c *gin.Context) {
 	transport.WriteProtoJSON(c, http.StatusOK, turnstileConfigResponse(h.turnstile.Enabled, h.turnstile.SiteKey))
+}
+
+func (h Handler) GetMCPHTTPConfig(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	if _, ok := h.authenticator.CurrentUser(c); !ok {
+		return
+	}
+	transport.WriteProtoJSON(c, http.StatusOK, mcpHTTPConfigResponse(h.mcpHTTPEnabled))
 }
 
 func (h Handler) Login(c *gin.Context) {

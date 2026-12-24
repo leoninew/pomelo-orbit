@@ -71,6 +71,11 @@ message TurnstileConfigResp {
   string site_key = 2;
 }
 
+message MCPHTTPConfigResp {
+  bool enabled = 1;
+  string endpoint_path = 2;
+}
+
 message MCPAccessTokenResp {
   string id = 1;
   string name = 2;

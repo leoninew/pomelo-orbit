@@ -84,6 +84,7 @@ func (a App) RunMCP(ctx context.Context) error {
 
 	accessToken := a.cfg.MCP.AccessToken
 	mcpDeps := newOrbitMCPDependencies(services, a.logger)
+	mcpDeps.Transport = orbitmcp.TransportStdio
 	mcpDeps.ActorAuthenticator = func(ctx context.Context) (string, error) {
 		authenticated, err := services.AuthService.AuthenticateMCPAccessToken(ctx, accessToken)
 		if err != nil {

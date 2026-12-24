@@ -149,6 +149,8 @@ func (c *core) registerDeploymentTools(reg toolRegistry) {
 			value := time.Duration(*input.TimeoutSeconds) * time.Second
 			timeout = &value
 		}
+		stopProgress := startWaitProgress(ctx, c.progressInterval)
+		defer stopProgress()
 		result, err := c.deps.Deployment.WaitDeployment(ctx, c.actorUserId(), projectId, input.DeploymentId, timeout)
 		if err != nil {
 			return nil, err

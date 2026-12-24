@@ -29,6 +29,12 @@ func (c *core) isScopeFixed() bool {
 	return c.scope.fixed
 }
 
+func (c *core) selectedProjectId() string {
+	c.scope.mu.Lock()
+	defer c.scope.mu.Unlock()
+	return c.scope.id
+}
+
 func (c *core) currentProject(ctx context.Context) (model.Project, error) {
 	c.scope.mu.Lock()
 	id := c.scope.id

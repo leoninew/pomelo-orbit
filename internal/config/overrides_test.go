@@ -3,7 +3,9 @@ package config
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestOverwritePrecedenceResetAndEnvironmentIsolation(t *testing.T) {
@@ -101,4 +103,47 @@ func TestStringListEncodingPreservesCommaAndEmptyList(t *testing.T) {
 		return
 	}
 	t.Fatal("no string list field discovered")
+}
+
+func TestOverwriteMCPOptionsAndInvalidSessionTimeout(t *testing.T) {
+	setupDefaultConfig(t)
+	content := strings.Join([]string{
+		"POMELO_ORBIT_MCP__STDIO__ENABLED=false",
+		"POMELO_ORBIT_MCP__HTTP__ENABLED=false",
+		"POMELO_ORBIT_MCP__HTTP__SESSION_TIMEOUT=15m",
+		"",
+	}, "\n")
+	if err := os.WriteFile(OverrideFile, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.MCP.Stdio.Enabled || cfg.MCP.HTTP.Enabled || cfg.MCP.HTTP.SessionTimeout != 15*time.Minute {
+		t.Fatalf("unexpected MCP override config: %+v", cfg.MCP)
+	}
+	for _, key := range []string{"mcp__stdio__enabled", "mcp__http__enabled", "mcp__http__session_timeout"} {
+		if got := cfg.Runtime.Source(key); got != "override" {
+			t.Fatalf("source(%s) = %q, want override", key, got)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		value   string
+		wantErr string
+	}{
+		{"invalid duration", "bad", "mcp.http.session_timeout requires duration"},
+		{"zero duration", "0s", "mcp.http.session_timeout must be positive"},
+		{"negative duration", "-1m", "mcp.http.session_timeout must be positive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := cfg.Runtime.Resolve(map[string]string{
+				"POMELO_ORBIT_MCP__HTTP__SESSION_TIMEOUT": tc.value,
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Resolve error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
 }

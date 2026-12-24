@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/leoninew/pomelo-orbit/internal/api/http/transport"
@@ -791,4 +793,100 @@ func TestLogRequestLogsMidStreamSSEErrorAndSkipsSSEBuffering(t *testing.T) {
 	assertLogValue(t, entries[1], "msg", "request failed")
 	assertLogValue(t, entries[1], "level", "WARN")
 	assertLogMissing(t, entries[2], "response_body")
+}
+
+func TestLogRequestSkipsMCPBodiesAndAllowsSSEFlush(t *testing.T) {
+	const reqBody = `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"orbit_update_service_env","arguments":{"env":{"DB_PASSWORD":"mcp-secret-password"}}}}`
+	const respBody = `{"jsonrpc":"2.0","result":{"pem":"-----BEGIN PRIVATE KEY-----mcp-secret-pem"}}`
+
+	content, recorder := runLoggedRequestContentWithConfig(
+		t,
+		LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024},
+		http.MethodPost,
+		"/api/mcp",
+		"application/json",
+		reqBody,
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			data, err := io.ReadAll(r.Body)
+			if err != nil || string(data) != reqBody {
+				t.Fatalf("MCP request body did not reach handler: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(respBody))
+		}),
+	)
+	if recorder.Body.String() != respBody {
+		t.Fatalf("MCP response body did not reach client: %q", recorder.Body.String())
+	}
+	if strings.Contains(content, "mcp-secret-password") || strings.Contains(content, "mcp-secret-pem") {
+		t.Fatalf("MCP access log leaked payload secrets: %s", content)
+	}
+	started, completed := assertStartedAndCompleted(t, decodeLogEntries(t, content))
+	assertLogMissing(t, started, "request_body")
+	assertLogMissing(t, completed, "response_body")
+
+	var sseLog bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&sseLog, nil))
+	firstChunkSeen := make(chan struct{})
+	flushErrCh := make(chan error, 1)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(RequestId(), LogRequest(logger, LogRequestConfig{Enabled: true, RequestBodyLimit: 1024, ResponseBodyLimit: 1024}))
+	router.GET("/api/mcp", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"step\":1}\n\n")
+		rc := http.NewResponseController(c.Writer)
+		if err := rc.Flush(); err != nil {
+			flushErrCh <- err
+			return
+		}
+		select {
+		case <-firstChunkSeen:
+		case <-c.Request.Context().Done():
+			flushErrCh <- c.Request.Context().Err()
+			return
+		}
+		_, _ = c.Writer.WriteString("data: {\"step\":2}\n\n")
+		flushErrCh <- rc.Flush()
+	})
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/mcp", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	reader := bufio.NewReader(resp.Body)
+	line1, err := reader.ReadString('\n')
+	if err != nil || !strings.Contains(line1, `"step":1`) {
+		t.Fatalf("first flushed SSE line = %q, err = %v", line1, err)
+	}
+	close(firstChunkSeen)
+
+	rest, err := io.ReadAll(reader)
+	if err != nil || !strings.Contains(string(rest), `"step":2`) {
+		t.Fatalf("remaining SSE body = %q, err = %v", string(rest), err)
+	}
+	select {
+	case flushErr := <-flushErrCh:
+		if flushErr != nil {
+			t.Fatalf("ResponseController.Flush() error = %v", flushErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for SSE flush result")
+	}
+
+	sseEntries := decodeLogEntries(t, sseLog.String())
+	sseStarted, sseCompleted := assertStartedAndCompleted(t, sseEntries)
+	assertLogMissing(t, sseStarted, "request_body")
+	assertLogMissing(t, sseCompleted, "response_body")
 }

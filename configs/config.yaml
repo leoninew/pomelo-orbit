@@ -90,9 +90,15 @@ llm:
   timeout: 60s
   max_tool_call_rounds: 64
 
-# Local stdio MCP PAT. Supply through startup ENV or overwrite.env.
+# MCP transports. Both stdio and HTTP (/api/mcp) are enabled by default.
+# access_token is the local stdio MCP PAT; supply through startup ENV or overwrite.env.
 mcp:
   access_token: ""
+  stdio:
+    enabled: true
+  http:
+    enabled: true
+    session_timeout: 30m
 
 pipeline_run:
   execution_timeout: 1h

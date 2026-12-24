@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -62,6 +63,9 @@ func (a App) RunWorker(ctx context.Context) error {
 // RunMCP starts the local stdio transport. It reuses the same application
 // service composition as HTTP but never proxies MCP calls through /api.
 func (a App) RunMCP(ctx context.Context) error {
+	if !a.cfg.MCP.Stdio.Enabled {
+		return errors.New("stdio MCP is disabled by mcp.stdio.enabled")
+	}
 	if err := a.validateContainerWorkspaceMounts(ctx); err != nil {
 		return err
 	}
@@ -125,7 +129,10 @@ func (a App) Serve(ctx context.Context) error {
 	defer func() { _ = database.Close() }()
 
 	taskRepo := taskrepo.NewRepository(database)
-	server := NewHTTPServer(a.cfg, a.logger, database, taskRepo, nodeId)
+	server, err := NewHTTPServer(a.cfg, a.logger, database, taskRepo, nodeId)
+	if err != nil {
+		return err
+	}
 	httpServer := &http.Server{
 		Addr:              server.Addr(),
 		Handler:           server.Handler(),

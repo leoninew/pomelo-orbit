@@ -261,9 +261,20 @@ type LLMConfig struct {
 	MaxToolCallRounds int           `mapstructure:"max_tool_call_rounds" yaml:"max_tool_call_rounds"`
 }
 
-// MCPConfig contains the credential supplied to the local stdio MCP process.
+// MCPConfig configures MCP transports and the local stdio PAT credential.
 type MCPConfig struct {
-	AccessToken string `mapstructure:"access_token" yaml:"access_token"`
+	AccessToken string         `mapstructure:"access_token" yaml:"access_token"`
+	Stdio       MCPStdioConfig `mapstructure:"stdio" yaml:"stdio"`
+	HTTP        MCPHTTPConfig  `mapstructure:"http" yaml:"http"`
+}
+
+type MCPStdioConfig struct {
+	Enabled bool `mapstructure:"enabled" yaml:"enabled"`
+}
+
+type MCPHTTPConfig struct {
+	Enabled        bool          `mapstructure:"enabled" yaml:"enabled"`
+	SessionTimeout time.Duration `mapstructure:"session_timeout" yaml:"session_timeout"`
 }
 
 func Load() (Config, error) {
@@ -368,6 +379,9 @@ func (c Config) Validate() error {
 	}
 	if err := validateLLMConfig(c.LLM); err != nil {
 		return err
+	}
+	if c.MCP.HTTP.SessionTimeout <= 0 {
+		return errors.New("mcp.http.session_timeout must be positive")
 	}
 	if err := validateProjectInitializationConfig(c.ProjectInitialization); err != nil {
 		return err

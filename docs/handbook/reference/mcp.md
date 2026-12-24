@@ -1,8 +1,52 @@
 # MCP
 
-本地 stdio MCP 让代理操作项目、CI 流水线与制品、应用、服务、部署和网络资源。客户端启动 `pomelo-orbit mcp`，进程直接使用实例配置、数据和执行资源。
+Orbit MCP 让代理操作项目、CI 流水线与制品、应用、服务、部署和网络资源。平台同时提供两种外部接入方式，默认均为开启，并可通过配置独立关闭：
+
+- **HTTP MCP（`/api/mcp`，Streamable HTTP）**：随 `pomelo-orbit serve` 提供，`mcp.http.enabled` 默认为 `true`。外部或远程客户端仅需实例地址和个人访问令牌（PAT），无需在本机保存程序、数据库连接或实例主密钥。
+- **本地 stdio MCP（`pomelo-orbit mcp`）**：客户端在本机启动子进程，`mcp.stdio.enabled` 默认为 `true`，直接使用本机实例配置、数据库和执行资源。
 
 ## 配置客户端
+
+配置优先级与开关字段见[系统配置](../operations/configuration.md)，身份与令牌生命周期见[访问令牌](../guides/access-tokens.md)。
+
+### HTTP MCP（`/api/mcp`）
+
+适合远程或独立客户端接入。服务端以有状态 Streamable HTTP 会话工作（通过 `Mcp-Session-Id` 标识会话），仅注册 `GET`、`POST`、`DELETE /api/mcp`（命中 `server.cors_allowed_origins` 的 `OPTIONS` CORS 预检由中间件提前放行，其他不支持的方法返回 `405` 与 `Allow` 头；`mcp.http.enabled` 设为 `false` 时完全不注册，请求返回标准 API JSON `404`）。
+
+| 字段 | 值与说明 |
+| --- | --- |
+| 传输协议 | MCP Streamable HTTP |
+| 端点 URL | `https://<你的 Orbit 域名>/api/mcp`（本机默认调试端口为 `http://127.0.0.1:9021/api/mcp`） |
+| 认证请求头 | `Authorization: Bearer <个人 PAT>`（不接受 Web JWT；PAT 亦不可用于普通 `/api/*` 接口） |
+
+客户端配置示例（按实际客户端格式调整，建议通过客户端支持的密钥引用或环境变量注入，切勿将真实 PAT 提交到仓库）：
+
+```json
+{
+  "mcpServers": {
+    "pomelo-orbit": {
+      "type": "http",
+      "url": "https://orbit.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer <个人 PAT>"
+      }
+    }
+  }
+}
+```
+
+接入与运维约束：
+
+- **HTTPS 前提**：PAT 继承所属用户全部权限且默认永不过期。跨网络或生产环境暴露 `/api/mcp` 前必须通过 HTTPS 反向代理对外提供服务，不要在不可信网络中以明文 HTTP 传输 PAT；建议按客户端单独签发 PAT 并设置有效期以便撤销。
+- **单次请求实时鉴权与会话隔离**：服务端在每次 HTTP 请求（`GET`、`POST`、`DELETE`）时实时校验 PAT 与账号启用状态；会话中途撤销或过期会在下一次请求立即返回 `401`（带 `WWW-Authenticate: Bearer`）。每个会话独立持有项目选择状态，且与创建会话的用户绑定，其他用户持有效 PAT 复用他人 `Mcp-Session-Id` 会返回 `403`。
+- **反向代理 Host 与 Origin 防护**：当请求经本机回环地址（`127.0.0.1` / `[::1]`）到达 Orbit 时，服务端仅放行回环 `Host` 或与 `server.public_url` 匹配的 `Host`，其余返回 `403`（防 DNS Rebinding）。同机 Traefik / Nginx 等反向代理将公网域名转发到本机 Orbit，或客户端携带同源 HTTPS `Origin` 头经反代访问时，必须配置 `server.public_url`（例如 `https://orbit.example.com`）。跨源浏览器客户端需将来源加入 `server.cors_allowed_origins`（仅 `/api/mcp` 会放行 `Mcp-Session-Id`、`MCP-Protocol-Version`、`Last-Event-ID` 并暴露 `Mcp-Session-Id`）。不发送 `Origin` 头的 CLI / Agent 客户端不受跨源限制。
+- **空闲过期与服务重启**：会话状态保存在服务端内存中，空闲超过 `mcp.http.session_timeout`（默认 `30m`，必须为正时长）会被自动回收，继续复用旧 `Mcp-Session-Id` 返回 `404`。Orbit 服务重启后旧会话也会失效，客户端需重新 `initialize` 并再次调用 `orbit_select_project`。多副本部署需在负载均衡层为 `/api/mcp` 保持会话粘性。
+- **日志脱敏**：即使开启 `logging.http.enabled`，服务端也会跳过 `/api/mcp` 的请求体与响应体日志采集，避免工具参数和响应内容进入 HTTP 访问日志。
+- **长等待工具与反向代理超时**：`orbit_wait_pipeline_run` 与 `orbit_wait_deployment` 默认等待 300 秒（上限 1800 秒），当前版本尚未在等待期间发送 SSE 周期性心跳。经过 60–100 秒空闲超时的反向代理调用时，建议将 `timeout_seconds` 调小至低于代理读超时（例如 `30`–`50`），超时后保留原 `run_id` / `deployment_id` 配合查询工具轮询。
+
+常见状态码（`401` / `403` / `404` / `405` / `503`）排查步骤见[故障定位](../operations/troubleshooting.md)。
+
+### 本地 stdio MCP（`pomelo-orbit mcp`）
 
 维护者准备与实例匹配的程序、数据库访问、配置和原有主密钥，然后按客户端格式填写：
 
@@ -15,11 +59,11 @@
 | 节点标识（可选） | `POMELO_ORBIT_ORBIT__NODE_ID`，省略时回退规范化宿主机名，用于决定当前节点启用接入 |
 | 认证 | 通过可信环境注入 `POMELO_ORBIT_MCP__ACCESS_TOKEN`，值为个人 PAT |
 
-配置优先级见[系统配置](../operations/configuration.md)，身份范围见[访问令牌](../guides/access-tokens.md)。更新配置后建立新 MCP 进程。
+更新配置后建立新 MCP 进程。若将 `mcp.stdio.enabled`（`POMELO_ORBIT_MCP__STDIO__ENABLED`）设为 `false`，`pomelo-orbit mcp` 会在打开数据库前向标准错误输出提示并快速退出，不影响 `serve`、`worker`、`cli` 或 Web AI 助手。
 
-工具调用前校验 PAT 时，令牌无效、过期或账号已禁用返回 `unauthorized`；本地进程访问实例数据库失败返回 `service_unavailable`（不暴露底层连接串，先排查数据库连通性与配置根目录，无需盲目轮换令牌）；其余异常返回 `internal_error`，详见[故障定位](../operations/troubleshooting.md)。
+本地 stdio 在每次工具调用前校验 PAT：令牌无效、过期或账号已禁用返回 `unauthorized`；访问实例数据库失败返回 `service_unavailable`（不暴露底层连接串，先排查数据库连通性与配置根目录，无需盲目轮换令牌）；其余异常返回 `internal_error`，详见[故障定位](../operations/troubleshooting.md)。
 
-此入口使用 stdio，不提供 HTTP MCP URL。标准输出只传协议，诊断写标准错误或日志文件。省略 `mcp` 子命令会启动默认服务入口。
+stdio 模式的标准输出只传协议，诊断写标准错误或日志文件。省略 `mcp` 子命令会启动默认服务入口。
 
 ## 先确认项目
 
@@ -34,7 +78,7 @@
 
 选择要求项目存在且当前用户是成员。选择与回读均返回 `project`、`environment_ready` 和 `gateway_ready`，并附上已有的环境、当前节点 ID（`current_node_id`）、当前节点启用接入（`active_access_id`）、网关和网关服务摘要。`environment_ready` 为 `true` 要求项目存在环境且**当前 Orbit 节点已启用一条接入方式**；就绪标志反映配置记录，运行状态可通过运行时工具查询。
 
-选择属于当前连接，新进程重新选择。切换项目后回读确认，再执行写入；浏览器的当前项目与该连接独立。
+选择属于当前 MCP 会话，各会话互不干扰；新建连接、HTTP 会话超时回收或 Orbit 服务重启后需重新选择。切换项目后回读确认，再执行写入；浏览器的当前项目与该会话独立。
 
 | 调用前提 | 可用操作 |
 | --- | --- |
@@ -46,7 +90,7 @@
 
 ## 工具集与调用契约
 
-stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择注册的工具集，省略表示全部，显式空列表表示零工具。`ReadOnly` 会去掉数据库写、部署派发、环境探测、证书生成及外部 DNS 写等工具。只读会话仍可选择项目与预览。客户端通过 `tools/list` 获取该连接实际可调用的名称和参数。Web 上的工具范围和“只读排查”会传入助手的 MCP 会话，操作步骤见 [AI 助手](../guides/assistant.md)。
+HTTP MCP、本地 stdio MCP 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择注册的工具集，省略表示全部，显式空列表表示零工具。`ReadOnly` 会去掉数据库写、部署派发、环境探测、证书生成及外部 DNS 写等工具。只读会话仍可选择项目与预览。客户端通过 `tools/list` 获取该连接实际可调用的名称和参数。Web 上的工具范围和“只读排查”会传入助手的 MCP 会话，操作步骤见 [AI 助手](../guides/assistant.md)。
 
 | 工具集 | 能力与常用工具 |
 | --- | --- |
@@ -97,8 +141,8 @@ stdio 与 Web AI 助手使用同一套工具契约。会话以 `Toolsets` 选择
 | `orbit_deploy` | 保存 `resource_ids.deployment_id`，在 `deployment.command_text` 查看部署命令 |
 | `orbit_deployment_status` | 查询该次操作状态 |
 | `orbit_deployment_logs` | 按 ID 和 `offset` 读取增量日志，保留新 offset |
-| `orbit_wait_deployment` | 同时检查 `timed_out` 和实际终态 |
+| `orbit_wait_deployment` | 可选 `timeout_seconds` 默认 300（范围 1–1800），经反向代理走 HTTP MCP 时建议调小并轮询；同时检查 `timed_out` 和实际终态 |
 
-MCP 不执行数据库迁移，也不启动 HTTP 服务或 Worker。异步操作由实例已有执行进程处理，停止客户端或等待超时后仍需查询原记录。
+MCP 调用本身不执行数据库迁移，本地 stdio 模式也不启动 HTTP 服务或 Worker。异步构建与部署仍由实例 Worker 进程执行，停止客户端、HTTP 会话失效或等待超时后仍需查询原记录。
 
 工具可进行真实写入，日志与 Compose 结果也可能包含秘密。发送给代理前明确授权范围和可共享内容。

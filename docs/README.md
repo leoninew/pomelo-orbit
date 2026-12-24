@@ -30,7 +30,7 @@ Cloudflare DNS API Token 归属于当前项目级 DNS 配置（Fernet 加密保�
 
 前端布局、文字、表格及共享控件遵循[前端界面规范](frontend-design.md)。
 
-访问令牌使用 `POMELO_ORBIT_JWT__SECRET_KEY` 进行 Fernet 加密存储，列表默认遮罩，可显隐及复制；认证仍使用令牌哈希。迁移前仅保存哈希的记录，其可查看令牌值为空，需要重新创建才能查看或复制。更换该密钥会影响已有令牌密文及其他加密凭据的解密。
+访问令牌（PAT）用于 HTTP MCP（`/api/mcp`，Streamable HTTP，`mcp.http.enabled` 默认开启）、本地 stdio MCP（`pomelo-orbit mcp`，`mcp.stdio.enabled` 默认开启）及本地 CLI，与普通 `/api/*` 使用的 Web JWT 严格隔离。令牌使用 `POMELO_ORBIT_JWT__SECRET_KEY` 进行 Fernet 加密存储，列表默认遮罩，可显隐及复制；认证仍使用令牌哈希。迁移前仅保存哈希的记录，其可查看令牌值为空，需要重新创建才能查看或复制。更换该密钥会影响已有令牌密文及其他加密凭据的解密。
 
 本次现代云原生 DevOps 前端设计语言升级（方案 A）的[意图](archive/specflow/intent/20261215-cloud-native-devops-design-language.md)、[计划](archive/specflow/plan/20261215-cloud-native-devops-design-language.md)和[验证结果](archive/specflow/verification/20261215-cloud-native-devops-design-language.md)已归档至 `archive/specflow/`。
 

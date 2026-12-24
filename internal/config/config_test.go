@@ -108,6 +108,9 @@ func TestLoadDefaultConfigFile(t *testing.T) {
 	if cfg.LLM.MaxToolCallRounds != 32 {
 		t.Fatalf("unexpected deployment dialogue tool-call rounds: %d", cfg.LLM.MaxToolCallRounds)
 	}
+	if !cfg.MCP.Stdio.Enabled || !cfg.MCP.HTTP.Enabled || cfg.MCP.HTTP.SessionTimeout != 30*time.Minute {
+		t.Fatalf("unexpected MCP defaults: %+v", cfg.MCP)
+	}
 	if cfg.Runtime.OverridePath() != filepath.Join(currentDir(t), "overwrite.env") {
 		t.Fatalf("unexpected override file path: %s", cfg.Runtime.OverridePath())
 	}
@@ -123,6 +126,88 @@ func TestLoadConfigReadsMCPAccessTokenFromEnvironment(t *testing.T) {
 	}
 	if cfg.MCP.AccessToken != "test-access-token" {
 		t.Fatalf("MCP access token = %q", cfg.MCP.AccessToken)
+	}
+}
+
+func TestLoadConfigMCPDefaultsAndEnvironmentOverrides(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join("..", "..", "configs", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range os.Environ() {
+		key, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, EnvPrefix) {
+			t.Setenv(key, value)
+			if err := os.Unsetenv(key); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll(filepath.Dir(DefaultConfigFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(DefaultConfigFile, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("POMELO_ORBIT_JWT__SECRET_KEY", testJwtSecret)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load real default config returned error: %v", err)
+	}
+	if !cfg.MCP.Stdio.Enabled || !cfg.MCP.HTTP.Enabled || cfg.MCP.HTTP.SessionTimeout != 30*time.Minute {
+		t.Fatalf("unexpected real default MCP config: %+v", cfg.MCP)
+	}
+	for _, key := range cfg.Settings.SecretKeys {
+		switch key {
+		case "mcp__stdio__enabled", "mcp__http__enabled", "mcp__http__session_timeout":
+			t.Fatalf("non-secret MCP field %q must not be in settings.secret_keys", key)
+		}
+	}
+	discovered := make(map[string]Field)
+	for _, field := range Fields() {
+		discovered[field.Key] = field
+	}
+	for key, wantType := range map[string]string{
+		"mcp__stdio__enabled":        "boolean",
+		"mcp__http__enabled":         "boolean",
+		"mcp__http__session_timeout": "duration",
+	} {
+		field, ok := discovered[key]
+		if !ok || field.Type != wantType {
+			t.Fatalf("field %s = %+v (ok=%v), want type %s", key, field, ok, wantType)
+		}
+	}
+
+	t.Setenv("POMELO_ORBIT_MCP__STDIO__ENABLED", "false")
+	t.Setenv("POMELO_ORBIT_MCP__HTTP__ENABLED", "false")
+	t.Setenv("POMELO_ORBIT_MCP__HTTP__SESSION_TIMEOUT", "15m")
+	overridden, err := Load()
+	if err != nil {
+		t.Fatalf("Load overridden MCP config returned error: %v", err)
+	}
+	if overridden.MCP.Stdio.Enabled || overridden.MCP.HTTP.Enabled || overridden.MCP.HTTP.SessionTimeout != 15*time.Minute {
+		t.Fatalf("unexpected overridden MCP config: %+v", overridden.MCP)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		value   string
+		wantErr string
+	}{
+		{"invalid duration", "not-a-duration", "mcp.http.session_timeout requires duration"},
+		{"zero duration", "0s", "mcp.http.session_timeout must be positive"},
+		{"negative duration", "-5m", "mcp.http.session_timeout must be positive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("POMELO_ORBIT_MCP__HTTP__SESSION_TIMEOUT", tc.value)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Load error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
@@ -1023,6 +1108,13 @@ settings:
     - turnstile__secret_key
 llm:
   max_tool_call_rounds: 32
+mcp:
+  access_token: ""
+  stdio:
+    enabled: true
+  http:
+    enabled: true
+    session_timeout: 30m
 pipeline_run:
   execution_timeout: 1h
 deployment:

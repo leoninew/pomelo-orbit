@@ -63,6 +63,7 @@ type Dependencies struct {
 	GatewayService               gatewaysvc.Service
 	DNSService                   dnssvc.Service
 	TurnstileVerifier            authhandler.TurnstileVerifier
+	MCPHandler                   http.Handler
 }
 
 type Router struct {
@@ -111,6 +112,7 @@ func (r Router) Handler() http.Handler {
 	r.registerGateway(engine)
 	r.registerDNS(engine)
 	r.registerRoute(engine)
+	r.registerMCP(engine)
 	r.fallback(engine)
 	return engine
 }

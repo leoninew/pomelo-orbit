@@ -30,6 +30,19 @@
 - **默认值与回退**：省略时自动回退为当前主机规范化的 `os.Hostname()`。
 - **容器部署注意事项**：容器默认主机名通常随容器重建变化。如果在容器内运行且未显式配置 `orbit.node_id` / `POMELO_ORBIT_ORBIT__NODE_ID`，Orbit 会在启动日志输出 `WARN` 提示；容器重建后节点标识漂移会导致此前启用的接入绑定与节点认领失效。生产与多主机共享数据库场景务必显式配置稳定且唯一的 `POMELO_ORBIT_ORBIT__NODE_ID`（例如 `prod-host-a`），且所有连接到同一数据库的 Orbit 节点不得复用相同 `node_id`。
 
+## MCP 传输配置
+
+Orbit 的 HTTP MCP 与本地 stdio MCP 均默认开启，可独立控制，详细接入与安全要求见 [MCP](../reference/mcp.md)：
+
+| YAML | 系统设置键 | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `mcp.http.enabled` | `mcp__http__enabled` | `POMELO_ORBIT_MCP__HTTP__ENABLED` | `true` | 是否在 `pomelo-orbit serve` 挂载 Streamable HTTP 端点 `/api/mcp`；设为 `false` 时不注册路由，请求返回标准 API JSON `404` |
+| `mcp.http.session_timeout` | `mcp__http__session_timeout` | `POMELO_ORBIT_MCP__HTTP__SESSION_TIMEOUT` | `30m` | HTTP MCP 有状态会话空闲回收时长；无论是否启用均须为正时长（如 `15m`、`1h`），`<= 0` 或格式非法会在启动与保存校验时拒绝 |
+| `mcp.stdio.enabled` | `mcp__stdio__enabled` | `POMELO_ORBIT_MCP__STDIO__ENABLED` | `true` | 是否允许运行本地 `pomelo-orbit mcp`；设为 `false` 时在打开数据库前快速失败退出，不影响 `serve`、`worker`、`cli` 或 Web AI 助手 |
+| `mcp.access_token` | `mcp__access_token` | `POMELO_ORBIT_MCP__ACCESS_TOKEN` | `""` | 本地 stdio MCP 与环境 CLI 使用的个人 PAT（敏感项）；HTTP MCP 由客户端请求头传递，不读取此项 |
+
+修改上述开关或超时后需重启对应进程生效。通过同机反向代理将公网域名转发至本机 Orbit（或客户端携带 HTTPS `Origin` 头经反代访问 `/api/mcp`）时，需同步配置 `server.public_url`（系统设置键 `server__public_url`、环境变量 `POMELO_ORBIT_SERVER__PUBLIC_URL`，默认空）以通过 Host/Origin 防护；跨源浏览器客户端访问 `/api/mcp` 时按需配置 `server.cors_allowed_origins`（系统设置键 `server__cors_allowed_origins`、环境变量 `POMELO_ORBIT_SERVER__CORS_ALLOWED_ORIGINS`，默认空，环境变量用逗号分隔、系统设置每行一项），同样在重启服务后生效。
+
 ## 在页面中修改
 
 打开“系统管理 → 系统设置”。查看需要 `setting:read`，修改需要 `setting:write`。

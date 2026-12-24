@@ -186,4 +186,61 @@ func assertCorsHeaders(t *testing.T, recorder *httptest.ResponseRecorder, origin
 	if recorder.Header().Get("Access-Control-Allow-Credentials") != "" {
 		t.Fatalf("expected no credentials header, got %s", recorder.Header().Get("Access-Control-Allow-Credentials"))
 	}
+	if recorder.Header().Get("Access-Control-Expose-Headers") != "" {
+		t.Fatalf("expected no expose headers for non-MCP route, got %s", recorder.Header().Get("Access-Control-Expose-Headers"))
+	}
+}
+
+func TestCorsMCPHeadersOnAllowedOrigin(t *testing.T) {
+	const origin = "https://orbit.preflite.cn"
+	for _, tc := range []struct {
+		method     string
+		wantStatus int
+	}{
+		{http.MethodOptions, http.StatusNoContent},
+		{http.MethodPost, http.StatusOK},
+		{http.MethodGet, http.StatusOK},
+		{http.MethodDelete, http.StatusOK},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			recorder := serveCorsRequest(t, []string{origin}, tc.method, "/api/mcp", origin)
+			if recorder.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", recorder.Code, tc.wantStatus)
+			}
+			if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != origin {
+				t.Fatalf("allow origin = %q, want %q", got, origin)
+			}
+			if got := recorder.Header().Get("Access-Control-Allow-Headers"); got != mcpCorsAllowHeaders {
+				t.Fatalf("allow headers = %q, want %q", got, mcpCorsAllowHeaders)
+			}
+			if got := recorder.Header().Get("Access-Control-Expose-Headers"); got != mcpCorsExposeHeaders {
+				t.Fatalf("expose headers = %q, want %q", got, mcpCorsExposeHeaders)
+			}
+			if got := recorder.Header().Get("Access-Control-Allow-Methods"); got != corsAllowMethods {
+				t.Fatalf("allow methods = %q, want %q", got, corsAllowMethods)
+			}
+			if got := recorder.Header().Get("Access-Control-Max-Age"); got != corsMaxAge {
+				t.Fatalf("max age = %q, want %q", got, corsMaxAge)
+			}
+			if got := recorder.Header().Get("Vary"); got != "Origin" {
+				t.Fatalf("vary = %q, want Origin", got)
+			}
+			if got := recorder.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+				t.Fatalf("expected no credentials header, got %q", got)
+			}
+		})
+	}
+}
+
+func TestCorsMCPDeniedPreflightReturnsForbidden(t *testing.T) {
+	recorder := serveCorsRequest(t, []string{"https://orbit.preflite.cn"}, http.MethodOptions, "/api/mcp", "https://evil.example.test")
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", recorder.Code)
+	}
+	if recorder.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("expected no allow origin header, got %q", recorder.Header().Get("Access-Control-Allow-Origin"))
+	}
+	if recorder.Header().Get("Access-Control-Expose-Headers") != "" {
+		t.Fatalf("expected no expose headers, got %q", recorder.Header().Get("Access-Control-Expose-Headers"))
+	}
 }

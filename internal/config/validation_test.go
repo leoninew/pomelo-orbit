@@ -15,6 +15,36 @@ func TestValidateLLMRejectsNonPositiveToolCallRounds(t *testing.T) {
 	}
 }
 
+func TestValidateMCPHTTPConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		timeout time.Duration
+		wantErr string
+	}{
+		{"enabled positive timeout", true, 15 * time.Minute, ""},
+		{"disabled positive timeout", false, 30 * time.Minute, ""},
+		{"enabled zero timeout", true, 0, "mcp.http.session_timeout must be positive"},
+		{"disabled zero timeout", false, 0, "mcp.http.session_timeout must be positive"},
+		{"negative timeout", true, -time.Second, "mcp.http.session_timeout must be positive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validTestConfig()
+			cfg.MCP.HTTP = MCPHTTPConfig{Enabled: tc.enabled, SessionTimeout: tc.timeout}
+			err := cfg.Validate()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
 func TestValidateRouteRejectsNonPositiveStageTimeouts(t *testing.T) {
 	for _, test := range []struct {
 		field string
@@ -325,5 +355,9 @@ func validTestConfig() Config {
 			VerifyUrl: "https://challenges.cloudflare.com/turnstile/v0/siteverify",
 		},
 		LLM: LLMConfig{MaxToolCallRounds: 32},
+		MCP: MCPConfig{
+			Stdio: MCPStdioConfig{Enabled: true},
+			HTTP:  MCPHTTPConfig{Enabled: true, SessionTimeout: 30 * time.Minute},
+		},
 	}
 }

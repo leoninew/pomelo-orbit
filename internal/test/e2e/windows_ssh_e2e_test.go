@@ -119,7 +119,11 @@ func TestWindowsSSHEnvironmentHTTPIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sign admin token: %v", err)
 	}
-	handler := bootstrap.NewHTTPServer(cfg, logger, database, taskrepo.NewRepository(database), "windows-ssh-e2e-node").Handler()
+	httpServer, err := bootstrap.NewHTTPServer(cfg, logger, database, taskrepo.NewRepository(database), "windows-ssh-e2e-node")
+	if err != nil {
+		t.Fatalf("build HTTP server: %v", err)
+	}
+	handler := httpServer.Handler()
 
 	code := "windows-ssh-e2e-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	project := createE2EWindowsSSHProject(t, handler, token, code)

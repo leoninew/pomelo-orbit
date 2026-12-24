@@ -9,13 +9,29 @@
 | 页面打不开 | 实例进程、监听地址、反向代理和网络 |
 | 登录失败 | 邮箱、账号启用状态和实例地址，见[用户](../guides/users.md) |
 | 看不到项目或操作被拒绝 | [项目成员](../guides/projects.md)和[系统权限](../guides/roles.md)分别检查 |
-| MCP / CLI 认证失败 | PAT、配置根目录、profile、数据库与主密钥；MCP 工具报错前缀区分 `unauthorized` 与 `service_unavailable` |
+| MCP / CLI 认证或连接失败 | HTTP MCP 检查 `/api/mcp` 状态码（`404`/`401`/`403`/`405`/`503`）与 `server.public_url`；本地 stdio / CLI 检查 `mcp.stdio.enabled`、PAT、配置根目录、profile 与数据库 |
 
-MCP 工具返回鉴权失败时，按错误前缀定位原因：
+### HTTP MCP（`/api/mcp`）排障
 
-- `unauthorized: ...`：PAT 缺失、无效、已撤销、已过期或账号已禁用；核对 `POMELO_ORBIT_MCP__ACCESS_TOKEN`、配置根目录、`POMELO_ORBIT_APP__ENV` 及[访问令牌](../guides/access-tokens.md)。
-- `service_unavailable: ...`：本地 MCP 进程查询实例数据库失败（如数据库未启动、连接超时、DSN/凭据不可达或 SQLite 锁库），并非 PAT 无效；优先排查数据库连通性与实例配置根目录，无需盲目轮换令牌。
-- `internal_error: ...`：鉴权流程内部异常（如返回空用户或会话身份不一致），查看标准错误或实例日志定位具体原因。
+| 状态码或现象 | 常见原因 | 处理方式 |
+| --- | --- | --- |
+| `404 Not Found`（首次请求返回 JSON `404`） | `mcp.http.enabled` 设为 `false`，或请求路径不是 `/api/mcp` | 确认 `mcp.http.enabled`（`POMELO_ORBIT_MCP__HTTP__ENABLED`）为 `true` 并重启服务；检查客户端 URL 结尾为 `/api/mcp` |
+| `404 Not Found`（响应 `session not found`） | 会话空闲超过 `mcp.http.session_timeout`（默认 `30m`）被回收、会话已 `DELETE`、Orbit 服务已重启，或多副本部署未开启会话粘性 | 让客户端重新 `initialize` 建立新会话并再次调用 `orbit_select_project`；多副本需配置粘性会话 |
+| `401 Unauthorized`（含 `WWW-Authenticate: Bearer`） | 缺失或格式错误的 `Authorization: Bearer <PAT>`、PAT 无效/过期/中途被撤销、账号已禁用，或误传 Web 登录 JWT | 检查令牌与账号状态（见[访问令牌](../guides/access-tokens.md)），确保使用个人 PAT 而非浏览器 JWT |
+| `403 Forbidden`（`invalid Host header`） | Orbit 经本机回环地址收到非回环 `Host`（常见于同机反向代理转发公网域名至 `127.0.0.1`） | 将 `server.public_url`（`POMELO_ORBIT_SERVER__PUBLIC_URL`）设为外部完整 URL（如 `https://orbit.example.com`）并重启服务 |
+| `403 Forbidden`（`invalid Origin header`） | 客户端携带未授权跨源 `Origin`，或经 HTTPS 反代携带同源 `Origin` 但未配置 `server.public_url` | 跨源客户端将来源加入 `server.cors_allowed_origins`；同源反代场景配置 `server.public_url` |
+| `403 Forbidden`（`session user mismatch`） | 当前 PAT 所属用户与该 `Mcp-Session-Id` 的创建者不一致 | 使用该会话所属用户的 PAT，或移除旧 `Mcp-Session-Id` 建立新会话 |
+| `405 Method Not Allowed`（含 `Allow: DELETE, GET, POST`） | 使用了不支持的 HTTP 方法 | 确认客户端采用 MCP Streamable HTTP（仅支持 `GET`/`POST`/`DELETE`，以及允许源的 `OPTIONS` 预检） |
+| `503 Service Unavailable` | 服务端校验 PAT 时数据库不可用，并非令牌无效 | 检查 Orbit 服务端日志与数据库连通性，无需盲目轮换 PAT |
+| 经反代调用等待工具出现 `504` 或断流 | `orbit_wait_pipeline_run` / `orbit_wait_deployment` 默认等待 300 秒，当前未发送 SSE 心跳，超出反代空闲超时 | 将 `timeout_seconds` 调小至低于反代超时（如 `30`–`50`）并保留原 ID 轮询，或调大反代针对 `/api/mcp` 的读超时 |
+
+### 本地 stdio MCP（`pomelo-orbit mcp`）排障
+
+- 启动即退出并向标准错误输出 `stdio MCP is disabled by mcp.stdio.enabled`：实例配置显式关闭了本地 stdio 入口。如需恢复，将 `mcp.stdio.enabled`（`POMELO_ORBIT_MCP__STDIO__ENABLED`）设为 `true`（或改用 HTTP MCP `/api/mcp`）。
+- 工具调用返回鉴权失败时，按错误前缀定位原因：
+  - `unauthorized: ...`：PAT 缺失、无效、已撤销、已过期或账号已禁用；核对 `POMELO_ORBIT_MCP__ACCESS_TOKEN`、配置根目录、`POMELO_ORBIT_APP__ENV` 及[访问令牌](../guides/access-tokens.md)。
+  - `service_unavailable: ...`：本地 MCP 进程查询实例数据库失败（如数据库未启动、连接超时、DSN/凭据不可达或 SQLite 锁库），并非 PAT 无效；优先排查数据库连通性与实例配置根目录，无需盲目轮换令牌。
+  - `internal_error: ...`：鉴权流程内部异常（如返回空用户或会话身份不一致），查看标准错误或实例日志定位具体原因。
 
 ## 构建与部署
 

@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
+	"net/http"
 
 	transporthttp "github.com/leoninew/pomelo-orbit/internal/api/http"
 	"github.com/leoninew/pomelo-orbit/internal/api/http/routes"
@@ -54,9 +56,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func NewHTTPServer(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) transporthttp.Server {
-	deps := newHTTPServerDependencies(cfg, logger, database, taskRepo, nodeId)
-	return transporthttp.New(cfg, logger, deps)
+func NewHTTPServer(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) (transporthttp.Server, error) {
+	deps, err := newHTTPServerDependencies(cfg, logger, database, taskRepo, nodeId)
+	if err != nil {
+		return transporthttp.Server{}, err
+	}
+	return transporthttp.New(cfg, logger, deps), nil
 }
 
 type applicationServices struct {
@@ -275,8 +280,31 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	return services
 }
 
-func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) routes.Dependencies {
+func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database *sql.DB, taskRepo taskrepo.Repository, nodeId string) (routes.Dependencies, error) {
 	services := newApplicationServices(cfg, logger, database, taskRepo, nodeId)
+	var mcpHandler http.Handler
+	if cfg.MCP.HTTP.Enabled {
+		var err error
+		mcpHandler, err = orbitmcp.NewHTTPHandler(
+			newOrbitMCPDependencies(services, logger),
+			func(ctx context.Context, rawToken string) (string, error) {
+				authenticated, err := services.AuthService.AuthenticateMCPAccessToken(ctx, rawToken)
+				if err != nil {
+					return "", err
+				}
+				return authenticated.User.Id, nil
+			},
+			orbitmcp.HTTPHandlerOptions{
+				SessionTimeout:   cfg.MCP.HTTP.SessionTimeout,
+				AllowedPublicURL: cfg.Server.PublicUrl,
+				AllowedOrigins:   cfg.Server.CorsAllowedOrigins,
+				Logger:           logger,
+			},
+		)
+		if err != nil {
+			return routes.Dependencies{}, err
+		}
+	}
 	return routes.Dependencies{
 		Authenticator:                security.New(logger, services.AuthService),
 		AuthService:                  services.AuthService,
@@ -305,5 +333,6 @@ func newHTTPServerDependencies(cfg config.Config, logger *slog.Logger, database 
 		GatewayService:               services.GatewayService,
 		DNSService:                   services.DNSService,
 		TurnstileVerifier:            turnstile.NewVerifier(cfg.Turnstile),
-	}
+		MCPHandler:                   mcpHandler,
+	}, nil
 }

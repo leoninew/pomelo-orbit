@@ -155,6 +155,7 @@ func shouldSkipBodyLogging(path string) bool {
 		"/api/auth/google/callback",
 		"/api/auth/password",
 		"/api/auth/mcp-access-token",
+		"/api/mcp",
 		"/api/environment/terminal/ticket",
 		"/api/environment/terminal":
 		return true

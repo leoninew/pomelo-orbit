@@ -27,7 +27,10 @@ func TestHTTPAssemblyDoesNotWrapRequestsInOuterTransaction(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close() })
 	cfg := config.Config{Runtime: &config.Runtime{}}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	deps := newHTTPServerDependencies(cfg, logger, database, taskrepo.NewRepository(database), "node-a")
+	deps, err := newHTTPServerDependencies(cfg, logger, database, taskrepo.NewRepository(database), "node-a")
+	if err != nil {
+		t.Fatal(err)
+	}
 	router := routes.New(cfg, logger, deps, func(*gin.Engine) {}).Handler()
 
 	// No BEGIN/COMMIT should be triggered at the HTTP layer.

@@ -93,3 +93,18 @@ func TestValidateContainerWorkspaceMountsSkipsNativeOrbit(t *testing.T) {
 		t.Fatalf("native Orbit invoked Docker workspace resolver %d times", resolverCalls)
 	}
 }
+
+func TestRunMCPDisabledFailsBeforeOpeningDatabase(t *testing.T) {
+	cfg := config.Config{
+		Database: config.DatabaseConfig{Url: "invalid://must-not-be-opened"},
+		MCP: config.MCPConfig{
+			Stdio: config.MCPStdioConfig{Enabled: false},
+			HTTP:  config.MCPHTTPConfig{Enabled: true},
+		},
+	}
+	app := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	err := app.RunMCP(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "mcp.stdio.enabled") {
+		t.Fatalf("RunMCP error = %v, want mcp.stdio.enabled disabled error", err)
+	}
+}

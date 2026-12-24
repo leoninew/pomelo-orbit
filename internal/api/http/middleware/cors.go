@@ -12,9 +12,12 @@ import (
 )
 
 const (
-	corsAllowHeaders = "Authorization, Content-Type"
-	corsAllowMethods = "GET, POST, PUT, DELETE, OPTIONS"
-	corsMaxAge       = "600"
+	corsAllowHeaders     = "Authorization, Content-Type"
+	mcpCorsAllowHeaders  = corsAllowHeaders + ", Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID"
+	mcpCorsExposeHeaders = "Mcp-Session-Id"
+	corsAllowMethods     = "GET, POST, PUT, DELETE, OPTIONS"
+	corsMaxAge           = "600"
+	mcpEndpointPath      = "/api/mcp"
 )
 
 func Cors(allowedOrigins []string, apiPathPrefixes []string) gin.HandlerFunc {
@@ -32,7 +35,7 @@ func Cors(allowedOrigins []string, apiPathPrefixes []string) gin.HandlerFunc {
 		}
 
 		if origins[origin] {
-			setCorsHeaders(c.Writer.Header(), origin)
+			setCorsHeaders(c.Writer.Header(), origin, c.Request.URL.Path)
 			if c.Request.Method == http.MethodOptions {
 				c.AbortWithStatus(http.StatusNoContent)
 				return
@@ -77,9 +80,14 @@ func normalizeCorsOrigin(value string) string {
 	return strings.TrimRight(strings.TrimSpace(value), "/")
 }
 
-func setCorsHeaders(header http.Header, origin string) {
+func setCorsHeaders(header http.Header, origin string, path string) {
+	allowHeaders := corsAllowHeaders
+	if path == mcpEndpointPath {
+		allowHeaders = mcpCorsAllowHeaders
+		header.Set("Access-Control-Expose-Headers", mcpCorsExposeHeaders)
+	}
 	header.Set("Access-Control-Allow-Origin", origin)
-	header.Set("Access-Control-Allow-Headers", corsAllowHeaders)
+	header.Set("Access-Control-Allow-Headers", allowHeaders)
 	header.Set("Access-Control-Allow-Methods", corsAllowMethods)
 	header.Set("Access-Control-Max-Age", corsMaxAge)
 	header.Add("Vary", "Origin")

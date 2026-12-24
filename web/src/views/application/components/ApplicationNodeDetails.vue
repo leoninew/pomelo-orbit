@@ -9,6 +9,16 @@
       actions-class="gap-4"
     >
       <template #actions>
+        <router-link
+          :to="
+            component
+              ? projectPath(projectId, `/version/${version.id}/component/${component.id}`)
+              : projectPath(projectId, `/version/${version.id}`)
+          "
+          class="app-link"
+        >
+          {{ t('application.detail.explorer.openDetails') }}
+        </router-link>
         <button
           v-if="editable"
           type="button"
@@ -20,12 +30,6 @@
           {{ t('common.edit') }}
         </button>
         <template v-if="component">
-          <router-link
-            :to="projectPath(projectId, `/version/${version.id}/component/${component.id}`)"
-            class="app-link"
-          >
-            {{ t('application.detail.explorer.openDetails') }}
-          </router-link>
           <button
             v-if="editable"
             type="button"
@@ -45,9 +49,6 @@
           >
             {{ t('application.detail.actions.preview') }}
           </button>
-          <router-link :to="projectPath(projectId, `/version/${version.id}`)" class="app-link">
-            {{ t('application.detail.explorer.openDetails') }}
-          </router-link>
           <AppActionMenu :options="moreActions" @select="emit('action', $event)">
             <template #trigger>
               <button

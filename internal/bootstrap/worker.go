@@ -35,6 +35,7 @@ func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nod
 	_, runtime := newDeploymentRuntime(dockerPathResolver)
 	routeManager := traefik.NewRouteManager(targetResolver, runtime, routeSyncTimeouts(cfg.Route))
 	applicationService := applicationsvc.New(stores.project, stores.application).
+		WithArtifactReaders(stores.artifactRegistry, stores.artifactRegistry).
 		WithTransactionRunner(transactionRunner)
 	pipelineRunService := pipelinerunsvc.NewExecutionService(
 		stores.credential,
@@ -69,7 +70,7 @@ func NewTaskRouter(database *sql.DB, cfg config.Config, logger *slog.Logger, nod
 		dockerrunner.NewInventory(runtime),
 		dockerrunner.NewRuntimeInspector(runtime),
 		dockerrunner.NewLifecycle(runtime),
-	)
+	).WithRegistryAuth(stores.credential, cfg.Jwt.SecretKey)
 
 	router := worker.NewRouter()
 	router.Register(status.TaskTypePipelineRunExecute, pipelinerunworker.NewHandler(pipelineRunService))

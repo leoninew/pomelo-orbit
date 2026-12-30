@@ -22,26 +22,28 @@ const (
 )
 
 type VersionComponentReq struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Name          string                    `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Image         string                    `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
-	Command       string                    `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
-	Env           []*ComponentEnv           `protobuf:"bytes,5,rep,name=env,proto3" json:"env,omitempty"`
-	Endpoints     []*ComponentEndpoint      `protobuf:"bytes,6,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
-	Mounts        []*ComponentMount         `protobuf:"bytes,7,rep,name=mounts,proto3" json:"mounts,omitempty"`
-	Dependencies  []*ComponentDependency    `protobuf:"bytes,9,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
-	Healthcheck   *ComponentHealthcheck     `protobuf:"bytes,10,opt,name=healthcheck,proto3" json:"healthcheck,omitempty"`
-	Resources     *ComponentResources       `protobuf:"bytes,11,opt,name=resources,proto3" json:"resources,omitempty"`
-	PullPolicy    string                    `protobuf:"bytes,12,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
-	RestartPolicy *string                   `protobuf:"bytes,13,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
-	Tmpfs         []*ComponentTmpfs         `protobuf:"bytes,14,rep,name=tmpfs,proto3" json:"tmpfs,omitempty"`
-	Ulimits       []*ComponentUlimit        `protobuf:"bytes,15,rep,name=ulimits,proto3" json:"ulimits,omitempty"`
-	Devices       []*ComponentDeviceRequest `protobuf:"bytes,16,rep,name=devices,proto3" json:"devices,omitempty"`
-	Entrypoint    string                    `protobuf:"bytes,17,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
-	User          *string                   `protobuf:"bytes,18,opt,name=user,proto3,oneof" json:"user,omitempty"`
-	GroupAdd      []string                  `protobuf:"bytes,19,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState    `protogen:"open.v1"`
+	Name               string                    `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Image              string                    `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	Command            string                    `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
+	Env                []*ComponentEnv           `protobuf:"bytes,5,rep,name=env,proto3" json:"env,omitempty"`
+	Endpoints          []*ComponentEndpoint      `protobuf:"bytes,6,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
+	Mounts             []*ComponentMount         `protobuf:"bytes,7,rep,name=mounts,proto3" json:"mounts,omitempty"`
+	Dependencies       []*ComponentDependency    `protobuf:"bytes,9,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
+	Healthcheck        *ComponentHealthcheck     `protobuf:"bytes,10,opt,name=healthcheck,proto3" json:"healthcheck,omitempty"`
+	Resources          *ComponentResources       `protobuf:"bytes,11,opt,name=resources,proto3" json:"resources,omitempty"`
+	PullPolicy         string                    `protobuf:"bytes,12,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
+	RestartPolicy      *string                   `protobuf:"bytes,13,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
+	Tmpfs              []*ComponentTmpfs         `protobuf:"bytes,14,rep,name=tmpfs,proto3" json:"tmpfs,omitempty"`
+	Ulimits            []*ComponentUlimit        `protobuf:"bytes,15,rep,name=ulimits,proto3" json:"ulimits,omitempty"`
+	Devices            []*ComponentDeviceRequest `protobuf:"bytes,16,rep,name=devices,proto3" json:"devices,omitempty"`
+	Entrypoint         string                    `protobuf:"bytes,17,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	User               *string                   `protobuf:"bytes,18,opt,name=user,proto3,oneof" json:"user,omitempty"`
+	GroupAdd           []string                  `protobuf:"bytes,19,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
+	ArtifactRegistryId *string                   `protobuf:"bytes,20,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactId         *string                   `protobuf:"bytes,21,opt,name=artifact_id,json=artifactId,proto3,oneof" json:"artifact_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *VersionComponentReq) Reset() {
@@ -193,18 +195,34 @@ func (x *VersionComponentReq) GetGroupAdd() []string {
 	return nil
 }
 
+func (x *VersionComponentReq) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *VersionComponentReq) GetArtifactId() string {
+	if x != nil && x.ArtifactId != nil {
+		return *x.ArtifactId
+	}
+	return ""
+}
+
 type VersionComponentCreateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
-	PullPolicy    string                 `protobuf:"bytes,3,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
-	RestartPolicy *string                `protobuf:"bytes,4,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
-	Command       string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
-	Entrypoint    string                 `protobuf:"bytes,6,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
-	User          *string                `protobuf:"bytes,7,opt,name=user,proto3,oneof" json:"user,omitempty"`
-	GroupAdd      []string               `protobuf:"bytes,8,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Name               string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Image              string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	PullPolicy         string                 `protobuf:"bytes,3,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
+	RestartPolicy      *string                `protobuf:"bytes,4,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
+	Command            string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
+	Entrypoint         string                 `protobuf:"bytes,6,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	User               *string                `protobuf:"bytes,7,opt,name=user,proto3,oneof" json:"user,omitempty"`
+	GroupAdd           []string               `protobuf:"bytes,8,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
+	ArtifactRegistryId *string                `protobuf:"bytes,9,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactId         *string                `protobuf:"bytes,10,opt,name=artifact_id,json=artifactId,proto3,oneof" json:"artifact_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *VersionComponentCreateReq) Reset() {
@@ -293,16 +311,32 @@ func (x *VersionComponentCreateReq) GetGroupAdd() []string {
 	return nil
 }
 
+func (x *VersionComponentCreateReq) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *VersionComponentCreateReq) GetArtifactId() string {
+	if x != nil && x.ArtifactId != nil {
+		return *x.ArtifactId
+	}
+	return ""
+}
+
 type VersionComponentBasicUpdateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Image         string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
-	PullPolicy    string                 `protobuf:"bytes,3,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
-	RestartPolicy *string                `protobuf:"bytes,4,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
-	Command       string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
-	Entrypoint    string                 `protobuf:"bytes,6,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Name               string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Image              string                 `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
+	PullPolicy         string                 `protobuf:"bytes,3,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
+	RestartPolicy      *string                `protobuf:"bytes,4,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
+	Command            string                 `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
+	Entrypoint         string                 `protobuf:"bytes,6,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	ArtifactRegistryId *string                `protobuf:"bytes,7,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactId         *string                `protobuf:"bytes,8,opt,name=artifact_id,json=artifactId,proto3,oneof" json:"artifact_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *VersionComponentBasicUpdateReq) Reset() {
@@ -373,6 +407,20 @@ func (x *VersionComponentBasicUpdateReq) GetCommand() string {
 func (x *VersionComponentBasicUpdateReq) GetEntrypoint() string {
 	if x != nil {
 		return x.Entrypoint
+	}
+	return ""
+}
+
+func (x *VersionComponentBasicUpdateReq) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *VersionComponentBasicUpdateReq) GetArtifactId() string {
+	if x != nil && x.ArtifactId != nil {
+		return *x.ArtifactId
 	}
 	return ""
 }
@@ -754,35 +802,39 @@ func (x *VersionComponentAdvancedUpdateReq) GetResources() *ComponentResources {
 }
 
 type VersionComponentResp struct {
-	state                    protoimpl.MessageState    `protogen:"open.v1"`
-	Id                       string                    `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	VersionId                string                    `protobuf:"bytes,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
-	Name                     string                    `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Image                    string                    `protobuf:"bytes,4,opt,name=image,proto3" json:"image,omitempty"`
-	Command                  string                    `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
-	Env                      []*ComponentEnv           `protobuf:"bytes,7,rep,name=env,proto3" json:"env,omitempty"`
-	Endpoints                []*ComponentEndpoint      `protobuf:"bytes,8,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
-	Mounts                   []*ComponentMount         `protobuf:"bytes,9,rep,name=mounts,proto3" json:"mounts,omitempty"`
-	Dependencies             []*ComponentDependency    `protobuf:"bytes,11,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
-	Healthcheck              *ComponentHealthcheck     `protobuf:"bytes,12,opt,name=healthcheck,proto3" json:"healthcheck,omitempty"`
-	Resources                *ComponentResources       `protobuf:"bytes,13,opt,name=resources,proto3" json:"resources,omitempty"`
-	PullPolicy               string                    `protobuf:"bytes,14,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
-	CreatedAt                string                    `protobuf:"bytes,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt                string                    `protobuf:"bytes,16,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	RestartPolicy            *string                   `protobuf:"bytes,17,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
-	Tmpfs                    []*ComponentTmpfs         `protobuf:"bytes,18,rep,name=tmpfs,proto3" json:"tmpfs,omitempty"`
-	Ulimits                  []*ComponentUlimit        `protobuf:"bytes,19,rep,name=ulimits,proto3" json:"ulimits,omitempty"`
-	Devices                  []*ComponentDeviceRequest `protobuf:"bytes,20,rep,name=devices,proto3" json:"devices,omitempty"`
-	ArtifactId               *string                   `protobuf:"bytes,21,opt,name=artifact_id,json=artifactId,proto3,oneof" json:"artifact_id,omitempty"`
-	ArtifactImageRef         *string                   `protobuf:"bytes,22,opt,name=artifact_image_ref,json=artifactImageRef,proto3,oneof" json:"artifact_image_ref,omitempty"`
-	ArtifactLocalImageSha256 *string                   `protobuf:"bytes,23,opt,name=artifact_local_image_sha256,json=artifactLocalImageSha256,proto3,oneof" json:"artifact_local_image_sha256,omitempty"`
-	ArtifactSourceCommitSha  *string                   `protobuf:"bytes,24,opt,name=artifact_source_commit_sha,json=artifactSourceCommitSha,proto3,oneof" json:"artifact_source_commit_sha,omitempty"`
-	ArtifactName             *string                   `protobuf:"bytes,25,opt,name=artifact_name,json=artifactName,proto3,oneof" json:"artifact_name,omitempty"`
-	Entrypoint               string                    `protobuf:"bytes,26,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
-	User                     *string                   `protobuf:"bytes,27,opt,name=user,proto3,oneof" json:"user,omitempty"`
-	GroupAdd                 []string                  `protobuf:"bytes,28,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                     protoimpl.MessageState    `protogen:"open.v1"`
+	Id                        string                    `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId                 string                    `protobuf:"bytes,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Name                      string                    `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Image                     string                    `protobuf:"bytes,4,opt,name=image,proto3" json:"image,omitempty"`
+	Command                   string                    `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
+	Env                       []*ComponentEnv           `protobuf:"bytes,7,rep,name=env,proto3" json:"env,omitempty"`
+	Endpoints                 []*ComponentEndpoint      `protobuf:"bytes,8,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
+	Mounts                    []*ComponentMount         `protobuf:"bytes,9,rep,name=mounts,proto3" json:"mounts,omitempty"`
+	Dependencies              []*ComponentDependency    `protobuf:"bytes,11,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
+	Healthcheck               *ComponentHealthcheck     `protobuf:"bytes,12,opt,name=healthcheck,proto3" json:"healthcheck,omitempty"`
+	Resources                 *ComponentResources       `protobuf:"bytes,13,opt,name=resources,proto3" json:"resources,omitempty"`
+	PullPolicy                string                    `protobuf:"bytes,14,opt,name=pull_policy,json=pullPolicy,proto3" json:"pull_policy,omitempty"`
+	CreatedAt                 string                    `protobuf:"bytes,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt                 string                    `protobuf:"bytes,16,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	RestartPolicy             *string                   `protobuf:"bytes,17,opt,name=restart_policy,json=restartPolicy,proto3,oneof" json:"restart_policy,omitempty"`
+	Tmpfs                     []*ComponentTmpfs         `protobuf:"bytes,18,rep,name=tmpfs,proto3" json:"tmpfs,omitempty"`
+	Ulimits                   []*ComponentUlimit        `protobuf:"bytes,19,rep,name=ulimits,proto3" json:"ulimits,omitempty"`
+	Devices                   []*ComponentDeviceRequest `protobuf:"bytes,20,rep,name=devices,proto3" json:"devices,omitempty"`
+	ArtifactId                *string                   `protobuf:"bytes,21,opt,name=artifact_id,json=artifactId,proto3,oneof" json:"artifact_id,omitempty"`
+	ArtifactImageRef          *string                   `protobuf:"bytes,22,opt,name=artifact_image_ref,json=artifactImageRef,proto3,oneof" json:"artifact_image_ref,omitempty"`
+	ArtifactLocalImageSha256  *string                   `protobuf:"bytes,23,opt,name=artifact_local_image_sha256,json=artifactLocalImageSha256,proto3,oneof" json:"artifact_local_image_sha256,omitempty"`
+	ArtifactSourceCommitSha   *string                   `protobuf:"bytes,24,opt,name=artifact_source_commit_sha,json=artifactSourceCommitSha,proto3,oneof" json:"artifact_source_commit_sha,omitempty"`
+	ArtifactName              *string                   `protobuf:"bytes,25,opt,name=artifact_name,json=artifactName,proto3,oneof" json:"artifact_name,omitempty"`
+	Entrypoint                string                    `protobuf:"bytes,26,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	User                      *string                   `protobuf:"bytes,27,opt,name=user,proto3,oneof" json:"user,omitempty"`
+	GroupAdd                  []string                  `protobuf:"bytes,28,rep,name=group_add,json=groupAdd,proto3" json:"group_add,omitempty"`
+	ArtifactRegistryId        *string                   `protobuf:"bytes,29,opt,name=artifact_registry_id,json=artifactRegistryId,proto3,oneof" json:"artifact_registry_id,omitempty"`
+	ArtifactRegistryName      string                    `protobuf:"bytes,30,opt,name=artifact_registry_name,json=artifactRegistryName,proto3" json:"artifact_registry_name,omitempty"`
+	ArtifactRegistryHost      string                    `protobuf:"bytes,31,opt,name=artifact_registry_host,json=artifactRegistryHost,proto3" json:"artifact_registry_host,omitempty"`
+	ArtifactRegistryNamespace string                    `protobuf:"bytes,32,opt,name=artifact_registry_namespace,json=artifactRegistryNamespace,proto3" json:"artifact_registry_namespace,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *VersionComponentResp) Reset() {
@@ -995,6 +1047,34 @@ func (x *VersionComponentResp) GetGroupAdd() []string {
 		return x.GroupAdd
 	}
 	return nil
+}
+
+func (x *VersionComponentResp) GetArtifactRegistryId() string {
+	if x != nil && x.ArtifactRegistryId != nil {
+		return *x.ArtifactRegistryId
+	}
+	return ""
+}
+
+func (x *VersionComponentResp) GetArtifactRegistryName() string {
+	if x != nil {
+		return x.ArtifactRegistryName
+	}
+	return ""
+}
+
+func (x *VersionComponentResp) GetArtifactRegistryHost() string {
+	if x != nil {
+		return x.ArtifactRegistryHost
+	}
+	return ""
+}
+
+func (x *VersionComponentResp) GetArtifactRegistryNamespace() string {
+	if x != nil {
+		return x.ArtifactRegistryNamespace
+	}
+	return ""
 }
 
 type ComponentEnv struct {
@@ -2097,7 +2177,7 @@ var File_orbit_v1_application_version_proto protoreflect.FileDescriptor
 
 const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"\n" +
-	"\"orbit/v1/application/version.proto\x12\x14orbit.v1.application\"\xfd\x06\n" +
+	"\"orbit/v1/application/version.proto\x12\x14orbit.v1.application\"\x83\b\n" +
 	"\x13VersionComponentReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -2119,9 +2199,14 @@ const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"entrypoint\x18\x11 \x01(\tR\n" +
 	"entrypoint\x12\x17\n" +
 	"\x04user\x18\x12 \x01(\tH\x01R\x04user\x88\x01\x01\x12\x1b\n" +
-	"\tgroup_add\x18\x13 \x03(\tR\bgroupAddB\x11\n" +
+	"\tgroup_add\x18\x13 \x03(\tR\bgroupAdd\x125\n" +
+	"\x14artifact_registry_id\x18\x14 \x01(\tH\x02R\x12artifactRegistryId\x88\x01\x01\x12$\n" +
+	"\vartifact_id\x18\x15 \x01(\tH\x03R\n" +
+	"artifactId\x88\x01\x01B\x11\n" +
 	"\x0f_restart_policyB\a\n" +
-	"\x05_user\"\x9e\x02\n" +
+	"\x05_userB\x17\n" +
+	"\x15_artifact_registry_idB\x0e\n" +
+	"\f_artifact_id\"\xa4\x03\n" +
 	"\x19VersionComponentCreateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x1f\n" +
@@ -2133,9 +2218,15 @@ const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"entrypoint\x18\x06 \x01(\tR\n" +
 	"entrypoint\x12\x17\n" +
 	"\x04user\x18\a \x01(\tH\x01R\x04user\x88\x01\x01\x12\x1b\n" +
-	"\tgroup_add\x18\b \x03(\tR\bgroupAddB\x11\n" +
+	"\tgroup_add\x18\b \x03(\tR\bgroupAdd\x125\n" +
+	"\x14artifact_registry_id\x18\t \x01(\tH\x02R\x12artifactRegistryId\x88\x01\x01\x12$\n" +
+	"\vartifact_id\x18\n" +
+	" \x01(\tH\x03R\n" +
+	"artifactId\x88\x01\x01B\x11\n" +
 	"\x0f_restart_policyB\a\n" +
-	"\x05_user\"\xe4\x01\n" +
+	"\x05_userB\x17\n" +
+	"\x15_artifact_registry_idB\x0e\n" +
+	"\f_artifact_id\"\xea\x02\n" +
 	"\x1eVersionComponentBasicUpdateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x1f\n" +
@@ -2145,8 +2236,13 @@ const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"\acommand\x18\x05 \x01(\tR\acommand\x12\x1e\n" +
 	"\n" +
 	"entrypoint\x18\x06 \x01(\tR\n" +
-	"entrypointB\x11\n" +
-	"\x0f_restart_policy\"b\n" +
+	"entrypoint\x125\n" +
+	"\x14artifact_registry_id\x18\a \x01(\tH\x01R\x12artifactRegistryId\x88\x01\x01\x12$\n" +
+	"\vartifact_id\x18\b \x01(\tH\x02R\n" +
+	"artifactId\x88\x01\x01B\x11\n" +
+	"\x0f_restart_policyB\x17\n" +
+	"\x15_artifact_registry_idB\x0e\n" +
+	"\f_artifact_id\"b\n" +
 	"!VersionComponentIdentityUpdateReq\x12\x17\n" +
 	"\x04user\x18\x01 \x01(\tH\x00R\x04user\x88\x01\x01\x12\x1b\n" +
 	"\tgroup_add\x18\x02 \x03(\tR\bgroupAddB\a\n" +
@@ -2166,8 +2262,7 @@ const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"!VersionComponentAdvancedUpdateReq\x12:\n" +
 	"\x05tmpfs\x18\x01 \x03(\v2$.orbit.v1.application.ComponentTmpfsR\x05tmpfs\x12?\n" +
 	"\aulimits\x18\x02 \x03(\v2%.orbit.v1.application.ComponentUlimitR\aulimits\x12F\n" +
-	"\tresources\x18\x03 \x01(\v2(.orbit.v1.application.ComponentResourcesR\tresources\"\xec\n" +
-	"\n" +
+	"\tresources\x18\x03 \x01(\v2(.orbit.v1.application.ComponentResourcesR\tresources\"\xe8\f\n" +
 	"\x14VersionComponentResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2201,14 +2296,19 @@ const file_orbit_v1_application_version_proto_rawDesc = "" +
 	"entrypoint\x18\x1a \x01(\tR\n" +
 	"entrypoint\x12\x17\n" +
 	"\x04user\x18\x1b \x01(\tH\x06R\x04user\x88\x01\x01\x12\x1b\n" +
-	"\tgroup_add\x18\x1c \x03(\tR\bgroupAddB\x11\n" +
+	"\tgroup_add\x18\x1c \x03(\tR\bgroupAdd\x125\n" +
+	"\x14artifact_registry_id\x18\x1d \x01(\tH\aR\x12artifactRegistryId\x88\x01\x01\x124\n" +
+	"\x16artifact_registry_name\x18\x1e \x01(\tR\x14artifactRegistryName\x124\n" +
+	"\x16artifact_registry_host\x18\x1f \x01(\tR\x14artifactRegistryHost\x12>\n" +
+	"\x1bartifact_registry_namespace\x18  \x01(\tR\x19artifactRegistryNamespaceB\x11\n" +
 	"\x0f_restart_policyB\x0e\n" +
 	"\f_artifact_idB\x15\n" +
 	"\x13_artifact_image_refB\x1e\n" +
 	"\x1c_artifact_local_image_sha256B\x1d\n" +
 	"\x1b_artifact_source_commit_shaB\x10\n" +
 	"\x0e_artifact_nameB\a\n" +
-	"\x05_user\"6\n" +
+	"\x05_userB\x17\n" +
+	"\x15_artifact_registry_id\"6\n" +
 	"\fComponentEnv\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\xc3\x02\n" +

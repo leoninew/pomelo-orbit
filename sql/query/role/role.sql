@@ -3,6 +3,11 @@ SELECT id, code, name, description, created_at, updated_at
 FROM role
 WHERE id = ?;
 
+-- name: RolesByIds :many
+SELECT id, code, name, description, created_at, updated_at
+FROM role
+WHERE id IN (sqlc.slice('ids'));
+
 -- name: RoleByCode :one
 SELECT id, code, name, description, created_at, updated_at
 FROM role

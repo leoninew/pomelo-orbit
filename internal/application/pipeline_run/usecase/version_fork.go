@@ -59,12 +59,13 @@ func forkBuildVersion(ctx context.Context, bindings versionBindingStore, artifac
 			return fmt.Errorf("component-bound artifact %s from stage %s was not collected", mapping.Artifact.Name, mapping.Stage.Name)
 		}
 		updates = append(updates, applicationport.BuildVersionComponentUpdate{
-			ComponentName:    mapping.ComponentName,
-			Image:            artifact.ImageRef,
-			ArtifactId:       artifact.Id,
-			ArtifactName:     artifact.Name,
-			LocalImageSha256: artifact.LocalImageSha256,
-			SourceCommitSha:  *artifact.SourceCommitSha,
+			ComponentName:      mapping.ComponentName,
+			Image:              artifact.ImageRef,
+			ArtifactRegistryId: artifact.ArtifactRegistryId,
+			ArtifactId:         artifact.Id,
+			ArtifactName:       artifact.Name,
+			LocalImageSha256:   artifact.LocalImageSha256,
+			SourceCommitSha:    *artifact.SourceCommitSha,
 		})
 	}
 	if len(updates) == 0 {

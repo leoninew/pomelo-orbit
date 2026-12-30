@@ -84,11 +84,6 @@ WHERE project_id = sqlc.arg(project_id);
 DELETE FROM pipeline
 WHERE project_id = sqlc.arg(project_id);
 
--- name: ClearProjectPipelineRunOutputSourceReferences :exec
-UPDATE pipeline_run_output
-SET source_output_id = NULL
-WHERE project_id = sqlc.arg(project_id);
-
 -- name: DeleteProjectPipelineRunOutputs :exec
 DELETE FROM pipeline_run_output
 WHERE project_id = sqlc.arg(project_id);
@@ -108,14 +103,6 @@ WHERE project_id = sqlc.arg(project_id);
 
 -- name: DeleteProjectRoutes :exec
 DELETE FROM route
-WHERE project_id = sqlc.arg(project_id);
-
--- name: DeleteProjectRepositories :exec
-DELETE FROM repository
-WHERE project_id = sqlc.arg(project_id);
-
--- name: DeleteProjectRepositoryCredentials :exec
-DELETE FROM repository_credential
 WHERE project_id = sqlc.arg(project_id);
 
 -- name: DeleteProjectEnvironmentNodeAccesses :exec

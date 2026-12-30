@@ -38,17 +38,6 @@ func (q *Queries) ClearProjectDeploymentRollbackReferences(ctx context.Context, 
 	return err
 }
 
-const clearProjectPipelineRunOutputSourceReferences = `-- name: ClearProjectPipelineRunOutputSourceReferences :exec
-UPDATE pipeline_run_output
-SET source_output_id = NULL
-WHERE project_id = ?
-`
-
-func (q *Queries) ClearProjectPipelineRunOutputSourceReferences(ctx context.Context, projectID sql.NullString) error {
-	_, err := q.db.ExecContext(ctx, clearProjectPipelineRunOutputSourceReferences, projectID)
-	return err
-}
-
 const countProjectApplications = `-- name: CountProjectApplications :one
 SELECT COUNT(*)
 FROM application
@@ -267,26 +256,6 @@ WHERE project_id = ?
 
 func (q *Queries) DeleteProjectRegistryArtifacts(ctx context.Context, projectID string) error {
 	_, err := q.db.ExecContext(ctx, deleteProjectRegistryArtifacts, projectID)
-	return err
-}
-
-const deleteProjectRepositories = `-- name: DeleteProjectRepositories :exec
-DELETE FROM repository
-WHERE project_id = ?
-`
-
-func (q *Queries) DeleteProjectRepositories(ctx context.Context, projectID sql.NullString) error {
-	_, err := q.db.ExecContext(ctx, deleteProjectRepositories, projectID)
-	return err
-}
-
-const deleteProjectRepositoryCredentials = `-- name: DeleteProjectRepositoryCredentials :exec
-DELETE FROM repository_credential
-WHERE project_id = ?
-`
-
-func (q *Queries) DeleteProjectRepositoryCredentials(ctx context.Context, projectID sql.NullString) error {
-	_, err := q.db.ExecContext(ctx, deleteProjectRepositoryCredentials, projectID)
 	return err
 }
 

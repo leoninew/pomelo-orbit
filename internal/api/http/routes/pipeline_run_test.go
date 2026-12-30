@@ -18,8 +18,8 @@ func TestPipelineRunAndArtifactRoutesContract(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"GET /api/ci/artifact",
-		"GET /api/ci/artifact/:artifact_id",
+		"GET /api/artifact",
+		"GET /api/artifact/:artifact_id",
 		"GET /api/pipeline-run/:run_id/output",
 	} {
 		if !registered[want] {
@@ -27,11 +27,14 @@ func TestPipelineRunAndArtifactRoutesContract(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
+		"GET /api/ci/artifact",
+		"GET /api/ci/artifact/:artifact_id",
+		"GET /api/ci/artifact-registry",
 		"GET /api/pipeline-run/artifact",
 		"GET /api/pipeline-run/artifact/:artifact_id",
 		"GET /api/pipeline-run/:run_id/artifact",
-		"DELETE /api/ci/artifact",
-		"DELETE /api/ci/artifact/:artifact_id",
+		"DELETE /api/artifact",
+		"DELETE /api/artifact/:artifact_id",
 	} {
 		if registered[forbidden] {
 			t.Fatalf("forbidden route %q must not be registered", forbidden)

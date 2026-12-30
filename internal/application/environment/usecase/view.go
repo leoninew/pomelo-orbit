@@ -27,21 +27,36 @@ func (s Service) viewWithTargetWarnings(ctx context.Context, item model.Environm
 		}
 	}
 
+	localNodeIds := make([]string, 0, 1)
+	sshTargets := make([]repository.EnvironmentSSHTargetKey, 0, len(accesses))
+	for _, access := range accesses {
+		if access.IsLocal() && access.LocalNodeId != nil && *access.LocalNodeId != "" {
+			localNodeIds = append(localNodeIds, *access.LocalNodeId)
+		} else if access.IsSSH() {
+			sshTargets = append(sshTargets, repository.EnvironmentSSHTargetKey{
+				Host: access.SSH.Host,
+				Port: access.SSH.Port,
+			})
+		}
+	}
+	var sharedTargets repository.SharedEnvironmentTargets
+	if len(localNodeIds) > 0 || len(sshTargets) > 0 {
+		sharedTargets, err = s.environments.SharedEnvironmentAccessTargets(ctx, item.ProjectId, localNodeIds, sshTargets)
+		if err != nil {
+			return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
+		}
+	}
+
 	accessViews := make([]environmentdto.AccessView, 0, len(accesses))
 	for _, access := range accesses {
 		shared := false
 		if access.IsLocal() && access.LocalNodeId != nil && *access.LocalNodeId != "" {
-			_, err := s.environments.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, *access.LocalNodeId, "", 0)
-			if err != nil && !errors.Is(err, repository.ErrNotFound) {
-				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
-			}
-			shared = err == nil
+			_, shared = sharedTargets.LocalNodeIds[*access.LocalNodeId]
 		} else if access.IsSSH() {
-			_, err := s.environments.EnvironmentAccessByTarget(ctx, item.ProjectId, access.TargetType, "", access.SSH.Host, access.SSH.Port)
-			if err != nil && !errors.Is(err, repository.ErrNotFound) {
-				return environmentdto.View{}, apperror.Wrap(apperror.KindInternal, "Failed to check environment access target", err)
-			}
-			shared = err == nil
+			_, shared = sharedTargets.SSHTargets[repository.EnvironmentSSHTargetKey{
+				Host: access.SSH.Host,
+				Port: access.SSH.Port,
+			}]
 		}
 		accessViews = append(accessViews, s.toAccessView(item.Platform, access, activeAccessId, shared))
 	}

@@ -36,22 +36,33 @@ func (c *core) registerVersionComponentTools(reg toolRegistry) {
 		return writeResult("create_version_component", map[string]string{"version_id": input.VersionId, "component_id": component.Id}, map[string]any{"component": componentOutput(component)}), nil
 	})
 
-	addWriteTool(reg, "orbit_update_version_component_basic", "Replace a Component's basic configuration.", func(ctx context.Context, input struct {
-		VersionId     string `json:"version_id"`
-		ComponentId   string `json:"component_id"`
-		Name          string `json:"name"`
-		Image         string `json:"image"`
-		Command       string `json:"command,omitempty"`
-		Entrypoint    string `json:"entrypoint,omitempty"`
-		PullPolicy    string `json:"pull_policy"`
-		RestartPolicy string `json:"restart_policy"`
+	addWriteTool(reg, "orbit_update_version_component_basic", "Replace a Component's basic configuration. Pass artifact_registry_id (empty string to clear) or artifact_id to bind a managed registry or accessible artifact.", func(ctx context.Context, input struct {
+		VersionId          string  `json:"version_id"`
+		ComponentId        string  `json:"component_id"`
+		Name               string  `json:"name"`
+		Image              string  `json:"image"`
+		ArtifactRegistryId *string `json:"artifact_registry_id,omitempty"`
+		ArtifactId         *string `json:"artifact_id,omitempty"`
+		Command            string  `json:"command,omitempty"`
+		Entrypoint         string  `json:"entrypoint,omitempty"`
+		PullPolicy         string  `json:"pull_policy"`
+		RestartPolicy      string  `json:"restart_policy"`
 	}) (map[string]any, error) {
 		projectId, err := c.currentProjectId(ctx)
 		if err != nil {
 			return nil, err
 		}
 		restartPolicy := input.RestartPolicy
-		component, err := c.deps.Application.UpdateVersionComponentBasic(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentBasicUpdateInput{Name: input.Name, Image: input.Image, Entrypoint: input.Entrypoint, Command: input.Command, PullPolicy: input.PullPolicy, RestartPolicy: &restartPolicy})
+		component, err := c.deps.Application.UpdateVersionComponentBasic(ctx, c.actorUserId(), projectId, input.VersionId, input.ComponentId, applicationdto.VersionComponentBasicUpdateInput{
+			Name:               input.Name,
+			Image:              input.Image,
+			ArtifactRegistryId: input.ArtifactRegistryId,
+			ArtifactId:         input.ArtifactId,
+			Entrypoint:         input.Entrypoint,
+			Command:            input.Command,
+			PullPolicy:         input.PullPolicy,
+			RestartPolicy:      &restartPolicy,
+		})
 		if err != nil {
 			return nil, err
 		}

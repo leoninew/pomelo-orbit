@@ -1,5 +1,5 @@
 <template>
-  <form class="shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5" @submit.prevent="emit('send')">
+  <form class="shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5" novalidate @submit.prevent="emit('send')">
     <div class="dialogue-composer mx-auto w-full max-w-[78rem] rounded-lg p-3">
       <AppTextarea
         :model-value="modelValue"

@@ -247,6 +247,33 @@ func TestCustomWorkspaceRejectsSymlinkEscapes(t *testing.T) {
 	}
 }
 
+func TestWriteFileSingleStatHandlesDirectoryAndIgnoreIfExists(t *testing.T) {
+	runtime := NewRuntime(nil)
+	root := t.TempDir()
+	existingFile := filepath.Join(root, "keep.conf")
+	if err := os.WriteFile(existingFile, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.writeFile(context.Background(), root, deploymentport.WorkspaceFile{
+		Path: existingFile, Content: []byte("updated"), Mode: 0o600, IgnoreIfExists: true,
+	}); err != nil {
+		t.Fatalf("writeFile(IgnoreIfExists=true) error = %v", err)
+	}
+	body, err := os.ReadFile(existingFile)
+	if err != nil || string(body) != "original" {
+		t.Fatalf("existing file = %q, err = %v, want original", body, err)
+	}
+	existingDir := filepath.Join(root, "dir.conf")
+	if err := os.Mkdir(existingDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.writeFile(context.Background(), root, deploymentport.WorkspaceFile{
+		Path: existingDir, Content: []byte("updated"), Mode: 0o600, IgnoreIfExists: true,
+	}); err == nil || !strings.Contains(err.Error(), "is a directory") {
+		t.Fatalf("writeFile(directory, IgnoreIfExists=true) error = %v, want directory error", err)
+	}
+}
+
 func localTarget(root string) environmentport.Target {
 	return environmentport.Target{
 		FileScope:   filepath.Join(root, "deployment", "traefik-default"),

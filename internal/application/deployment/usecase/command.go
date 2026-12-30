@@ -170,6 +170,10 @@ func (s Service) deployService(ctx context.Context, userId string, projectId str
 	if err != nil {
 		return deploymentdto.DeployServiceResult{}, err
 	}
+	registryAuthTargets, err := s.resolveRegistryAuthTargets(ctx, prepared.plan)
+	if err != nil {
+		return deploymentdto.DeployServiceResult{}, err
+	}
 	service = prepared.service
 	if s.commands == nil {
 		return deploymentdto.DeployServiceResult{}, apperror.New(apperror.KindInternal, "deployment lifecycle commands are not configured")
@@ -182,10 +186,11 @@ func (s Service) deployService(ctx context.Context, userId string, projectId str
 	deployment.VersionId = &prepared.version.Id
 	forceRecreate := input.ForceRecreate || isGatewayCarrier(prepared.plan)
 	opts := deploymentdto.DeployOptionsJSON{
-		ForceRecreate:      forceRecreate,
-		PullPolicy:         pullPolicy,
-		JoinTraefikNetwork: deploymentJoinTraefikNetwork(prepared.plan),
-		GatewayConfig:      cloneGatewayConfig(prepared.gateway),
+		ForceRecreate:       forceRecreate,
+		PullPolicy:          pullPolicy,
+		JoinTraefikNetwork:  deploymentJoinTraefikNetwork(prepared.plan),
+		GatewayConfig:       cloneGatewayConfig(prepared.gateway),
+		RegistryAuthTargets: registryAuthTargets,
 	}
 	applyDeploymentTargetSnapshot(&deployment, target, prepared.gateway)
 	if err := setDeploymentOptions(&deployment, opts); err != nil {
@@ -267,6 +272,10 @@ func (s Service) restartApplication(ctx context.Context, userId string, projectI
 	if err != nil {
 		return "", err
 	}
+	registryAuthTargets, err := s.resolveRegistryAuthTargets(ctx, prepared.plan)
+	if err != nil {
+		return "", err
+	}
 	service = prepared.service
 	if s.commands == nil {
 		return "", apperror.New(apperror.KindInternal, "deployment lifecycle commands are not configured")
@@ -279,10 +288,11 @@ func (s Service) restartApplication(ctx context.Context, userId string, projectI
 	deployment.ServiceId = &service.Id
 	deployment.VersionId = &prepared.version.Id
 	restartOptions := deploymentdto.DeployOptionsJSON{
-		ForceRecreate:      isGatewayCarrier(prepared.plan),
-		PullPolicy:         deploymentPullPolicy(prepared.plan),
-		JoinTraefikNetwork: deploymentJoinTraefikNetwork(prepared.plan),
-		GatewayConfig:      cloneGatewayConfig(prepared.gateway),
+		ForceRecreate:       isGatewayCarrier(prepared.plan),
+		PullPolicy:          deploymentPullPolicy(prepared.plan),
+		JoinTraefikNetwork:  deploymentJoinTraefikNetwork(prepared.plan),
+		GatewayConfig:       cloneGatewayConfig(prepared.gateway),
+		RegistryAuthTargets: registryAuthTargets,
 	}
 	applyDeploymentTargetSnapshot(&deployment, target, prepared.gateway)
 	if err := setDeploymentOptions(&deployment, restartOptions); err != nil {

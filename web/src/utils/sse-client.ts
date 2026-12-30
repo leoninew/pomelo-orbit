@@ -1,8 +1,8 @@
 import runtimeConfig from '@/config';
-import { useAuthStore } from '@/stores/auth';
 import { EventStreamError, EventStreamParser } from '@/utils/event-stream';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
 import { ApiError, toApiError } from '@/utils/api-error';
+import { getRequestToken } from '@/utils/request';
 
 export type EventStreamTimeout =
   | {
@@ -81,7 +81,7 @@ export async function readEventStream(options: ReadEventStreamOptions): Promise<
     ...options.headers,
     Accept: 'text/event-stream',
   };
-  const token = useAuthStore().syncToken();
+  const token = getRequestToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }

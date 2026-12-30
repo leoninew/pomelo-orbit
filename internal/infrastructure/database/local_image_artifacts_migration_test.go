@@ -8,13 +8,9 @@ import (
 )
 
 func TestLocalImageArtifactsMigrationRoundTrip(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 67)
 	const driver = config.DatabaseDriverSQLite
-
-	if err := MigrateTo(database, driver, 67); err != nil {
-		t.Fatalf("migrate to 67: %v", err)
-	}
 
 	const commitSha = "0123456789abcdef0123456789abcdef01234567"
 	seedStatements := []string{

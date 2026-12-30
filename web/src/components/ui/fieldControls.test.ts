@@ -305,4 +305,39 @@ describe('shared field interactions', () => {
     await nextTick();
     expect(input.value).toBe('Gitea Token');
   });
+
+  it('hides clear button at combobox resetValue and resets non-default selection back to it', async () => {
+    const value = ref('__unconfigured__');
+    const onSearch = vi.fn();
+    const options: ComboboxOption[] = [
+      { value: '__unconfigured__', label: '未配置' },
+      { value: 'reg-1', label: 'Primary Registry' },
+    ];
+    const root = await mount(() =>
+      h(ComboboxSelect, {
+        modelValue: value.value,
+        resetValue: '__unconfigured__',
+        options,
+        portal: false,
+        onSearch,
+        'onUpdate:modelValue': (next: string | number) => {
+          value.value = String(next);
+        },
+      })
+    );
+
+    const input = element<HTMLInputElement>(root, 'input');
+    expect(input.value).toBe('未配置');
+    expect(root.querySelector('.app-clear-button')).toBeNull();
+
+    value.value = 'reg-1';
+    await nextTick();
+    expect(input.value).toBe('Primary Registry');
+    clearButton(root, 'common.clearSelection').click();
+    await nextTick();
+    expect(value.value).toBe('__unconfigured__');
+    expect(input.value).toBe('未配置');
+    expect(onSearch).toHaveBeenCalledWith('');
+    expect(root.querySelector('.app-clear-button')).toBeNull();
+  });
 });

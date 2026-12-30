@@ -69,6 +69,23 @@ func (r Repository) Repository(ctx context.Context, id string) (model.Repository
 	return repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.GitCredentialName, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt), nil
 }
 
+func (r Repository) RepositoriesByIds(ctx context.Context, ids []string) (map[string]model.Repository, error) {
+	uniqueIds := dbmodel.UniqueIds(ids)
+	result := make(map[string]model.Repository, len(uniqueIds))
+	if len(uniqueIds) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).RepositoriesByIds(ctx, uniqueIds)
+	if err != nil {
+		return nil, fmt.Errorf("load repositories by ids: %w", sqlcommon.TranslateError(err))
+	}
+	for _, row := range rows {
+		item := repositoryFrom(row.Id, row.Name, row.Code, row.RepositoryType, row.RepositoryUrl, row.GitCredentialId, row.GitCredentialName, row.VariableOverrides, row.DefaultBranch, row.CreatedAt, row.UpdatedAt)
+		result[item.Id] = item
+	}
+	return result, nil
+}
+
 func (r Repository) RepositoryByCode(ctx context.Context, code string) (model.Repository, error) {
 	row, err := r.q(ctx).RepositoryByCode(ctx, code)
 	if err != nil {

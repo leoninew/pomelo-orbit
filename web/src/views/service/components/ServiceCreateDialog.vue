@@ -4,7 +4,7 @@
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.fields.application') }}
             <span class="text-destructive">*</span>
           </label>
@@ -21,7 +21,7 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label for="create-service-code" class="app-field-label mb-1.5 block">
+          <label for="create-service-code" class="app-field-label block">
             {{ t('service.fields.code') }}
             <span class="text-destructive">*</span>
           </label>
@@ -40,7 +40,7 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.fields.version') }}
             <span class="text-destructive">*</span>
           </label>

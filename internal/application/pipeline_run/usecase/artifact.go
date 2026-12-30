@@ -13,13 +13,40 @@ import (
 )
 
 func (s Service) ListArtifacts(ctx context.Context, userId string, input pipelinerundto.ArtifactListInput) (repository.Page[model.RegistryArtifact], error) {
-	projectId := input.ProjectId
-	if projectId == "" {
-		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "project_id is required")
+	scope := strings.TrimSpace(input.Scope)
+	if scope == "" {
+		scope = "project"
+	}
+	if scope != "project" && scope != "shared" {
+		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "scope must be project or shared")
 	}
 	storageType := strings.TrimSpace(input.StorageType)
 	if storageType != "" && storageType != model.ArtifactStorageTypeRegistry && storageType != model.ArtifactStorageTypeLocal {
 		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "storage_type must be registry or local")
+	}
+	if scope == "shared" {
+		if storageType == model.ArtifactStorageTypeLocal {
+			return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "local artifacts cannot be queried across projects")
+		}
+		if err := s.ensureRunRepositoryFilter(ctx, input.RepositoryId); err != nil {
+			return repository.Page[model.RegistryArtifact]{}, err
+		}
+		items, err := s.registryArtifacts.ListSharedRegistryArtifacts(ctx, repository.SharedRegistryArtifactFilter{
+			UserId:             userId,
+			ArtifactRegistryId: input.ArtifactRegistryId,
+			RepositoryId:       input.RepositoryId,
+			PipelineId:         input.PipelineId,
+			ImageName:          input.ImageName,
+			Search:             input.Search,
+		}, input.Page, input.PerPage)
+		if err != nil {
+			return repository.Page[model.RegistryArtifact]{}, apperror.Wrap(apperror.KindInternal, "Failed to list shared artifacts", err)
+		}
+		return items, nil
+	}
+	projectId := input.ProjectId
+	if projectId == "" {
+		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if storageType == model.ArtifactStorageTypeLocal && strings.TrimSpace(input.ArtifactRegistryId) != "" {
 		return repository.Page[model.RegistryArtifact]{}, apperror.New(apperror.KindValidation, "artifact_registry_id cannot be used with local storage_type")
@@ -61,6 +88,17 @@ func (s Service) ArtifactForUser(ctx context.Context, userId string, projectId s
 			return model.RegistryArtifact{}, apperror.New(apperror.KindNotFound, "Artifact "+artifactId+" not found")
 		}
 		return model.RegistryArtifact{}, apperror.Wrap(apperror.KindInternal, "Failed to load artifact", err)
+	}
+	return item, nil
+}
+
+func (s Service) SharedArtifactForUser(ctx context.Context, userId string, artifactId string) (model.RegistryArtifact, error) {
+	item, err := s.registryArtifacts.SharedRegistryArtifact(ctx, userId, artifactId)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return model.RegistryArtifact{}, apperror.New(apperror.KindNotFound, "Artifact "+artifactId+" not found")
+		}
+		return model.RegistryArtifact{}, apperror.Wrap(apperror.KindInternal, "Failed to load shared artifact", err)
 	}
 	return item, nil
 }

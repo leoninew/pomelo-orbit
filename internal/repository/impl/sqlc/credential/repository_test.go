@@ -159,8 +159,8 @@ func TestCredentialRepositoryCRUDAndErrors(t *testing.T) {
 		t.Fatalf("DeleteCredential missing err = %v, want ErrNotFound", err)
 	}
 
-	// Delete referenced by artifact_registry -> ErrReferenced with context.
-	if _, err := database.ExecContext(ctx, `INSERT INTO artifact_registry (id, name, host, namespace, credential_id) VALUES ('ar-1', 'Harbor', 'harbor.example.test', 'team', ?)`, regCred.Id); err != nil {
+	// Delete referenced by artifact_registry (push or pull) -> ErrReferenced with context.
+	if _, err := database.ExecContext(ctx, `INSERT INTO artifact_registry (id, name, host, namespace, push_credential_id, pull_credential_id) VALUES ('ar-1', 'Harbor', 'harbor.example.test', 'team', ?, ?)`, regCred.Id, regCred.Id); err != nil {
 		t.Fatal(err)
 	}
 	err = repo.DeleteCredential(ctx, regCred.Id)

@@ -31,6 +31,9 @@ func TestCreateVersionFromDefinitionCreatesMappedDraftVersion(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO user (id, username, password_hash, email) VALUES ('user-1', 'user-1', 'hash', 'user-1@example.test')`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`); err != nil {
 		t.Fatal(err)
 	}

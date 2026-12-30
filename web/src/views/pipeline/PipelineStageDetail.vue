@@ -104,9 +104,9 @@
     </template>
 
     <AppDialog v-model:open="basicOpen" :title="t('pipeline.stage.editTitle')" :busy="operating">
-      <form class="space-y-4" @submit.prevent="saveBasic">
+      <form class="space-y-4" novalidate @submit.prevent="saveBasic">
         <div class="space-y-1.5">
-          <label for="pipeline-stage-basic-name" class="app-field-label">
+          <label for="pipeline-stage-basic-name" class="app-field-label block">
             {{ t('common.name') }}
             <span class="text-destructive">*</span>
           </label>
@@ -121,7 +121,7 @@
           <p v-if="basicErrors.name" class="app-field-error" role="alert">{{ basicErrors.name }}</p>
         </div>
         <div class="space-y-1.5">
-          <label for="pipeline-stage-basic-image" class="app-field-label">
+          <label for="pipeline-stage-basic-image" class="app-field-label block">
             {{ t('pipeline.fields.executionImage') }}
             <span class="text-destructive">*</span>
           </label>
@@ -138,7 +138,7 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label for="pipeline-stage-basic-description" class="app-field-label">
+          <label for="pipeline-stage-basic-description" class="app-field-label block">
             {{ t('pipeline.fields.description') }}
           </label>
           <AppTextarea

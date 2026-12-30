@@ -1,23 +1,25 @@
 package orbit
 
 type versionComponentFields struct {
-	Name          string                         `json:"name"`
-	Image         string                         `json:"image"`
-	Command       string                         `json:"command,omitempty"`
-	Env           []componentEnvFields           `json:"env,omitempty"`
-	Endpoints     []componentEndpointFields      `json:"endpoints,omitempty"`
-	Mounts        []componentMountFields         `json:"mounts,omitempty"`
-	Dependencies  []componentDependencyFields    `json:"dependencies,omitempty"`
-	Healthcheck   *componentHealthcheckFields    `json:"healthcheck,omitempty"`
-	Resources     *componentResourcesFields      `json:"resources,omitempty"`
-	PullPolicy    string                         `json:"pull_policy"`
-	RestartPolicy *string                        `json:"restart_policy"`
-	Tmpfs         []componentTmpfsFields         `json:"tmpfs,omitempty"`
-	Ulimits       []componentUlimitFields        `json:"ulimits,omitempty"`
-	Devices       []componentDeviceRequestFields `json:"devices,omitempty"`
-	Entrypoint    string                         `json:"entrypoint,omitempty"`
-	User          *string                        `json:"user,omitempty"`
-	GroupAdd      []string                       `json:"group_add,omitempty"`
+	Name               string                         `json:"name"`
+	Image              string                         `json:"image"`
+	ArtifactRegistryId *string                        `json:"artifact_registry_id,omitempty"`
+	ArtifactId         *string                        `json:"artifact_id,omitempty"`
+	Command            string                         `json:"command,omitempty"`
+	Env                []componentEnvFields           `json:"env,omitempty"`
+	Endpoints          []componentEndpointFields      `json:"endpoints,omitempty"`
+	Mounts             []componentMountFields         `json:"mounts,omitempty"`
+	Dependencies       []componentDependencyFields    `json:"dependencies,omitempty"`
+	Healthcheck        *componentHealthcheckFields    `json:"healthcheck,omitempty"`
+	Resources          *componentResourcesFields      `json:"resources,omitempty"`
+	PullPolicy         string                         `json:"pull_policy"`
+	RestartPolicy      *string                        `json:"restart_policy"`
+	Tmpfs              []componentTmpfsFields         `json:"tmpfs,omitempty"`
+	Ulimits            []componentUlimitFields        `json:"ulimits,omitempty"`
+	Devices            []componentDeviceRequestFields `json:"devices,omitempty"`
+	Entrypoint         string                         `json:"entrypoint,omitempty"`
+	User               *string                        `json:"user,omitempty"`
+	GroupAdd           []string                       `json:"group_add,omitempty"`
 }
 
 type componentEnvFields struct {

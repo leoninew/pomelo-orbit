@@ -160,8 +160,8 @@ func (s *directTriggerPipelineStore) LockApplicationPipeline(context.Context, st
 	return nil
 }
 
-func (s *directTriggerPipelineStore) ApplicationPipelineStages(context.Context, string, string) ([]model.PipelineStage, error) {
-	return []model.PipelineStage{{Id: "stage-1", Name: "build", Script: "echo build"}}, nil
+func (s *directTriggerPipelineStore) PipelineStageNodes(context.Context, string, string) ([]model.PipelineStageNode, error) {
+	return []model.PipelineStageNode{{Id: "stage-1", Name: "build", Script: "echo build"}}, nil
 }
 
 func (s *directTriggerPipelineStore) LatestPipelineSnapshot(context.Context, string, string) (model.PipelineSnapshot, error) {

@@ -31,6 +31,9 @@ func versionWriteError(action string, label string, err error) error {
 	if errors.Is(err, repository.ErrDuplicate) {
 		return apperror.New(apperror.KindValidation, "Version label '"+strings.TrimSpace(label)+"' already exists")
 	}
+	if errors.Is(err, repository.ErrMissingReference) {
+		return apperror.New(apperror.KindValidation, "Artifact registry does not exist")
+	}
 	return apperror.Wrap(apperror.KindInternal, action, err)
 }
 
@@ -87,7 +90,7 @@ func (s Service) CreateVersion(ctx context.Context, userId string, projectId str
 	if strings.TrimSpace(label) == "" || len(label) > 128 {
 		return applicationdto.VersionView{}, apperror.New(apperror.KindValidation, "Invalid version label")
 	}
-	components, err := versionComponentsFromInputs(input.Components)
+	components, err := s.versionComponentsFromInputs(ctx, userId, projectId, input.Components)
 	if err != nil {
 		return applicationdto.VersionView{}, err
 	}

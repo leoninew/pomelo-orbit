@@ -157,6 +157,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 	targetResolver := environmentsvc.NewTargetResolver(stores.environment, stores.environmentCredential, cfg.Jwt.SecretKey, nodeId)
 	routeManager := traefik.NewRouteManager(targetResolver, runtime, routeSyncTimeouts(cfg.Route))
 	applicationService := applicationsvc.New(stores.project, stores.application, stores.service).
+		WithArtifactReaders(stores.artifactRegistry, stores.artifactRegistry).
 		WithTransactionRunner(transactionRunner)
 	serviceService := servicesvc.New(stores.project, stores.application, stores.service, stores.deployment).
 		WithTransactionRunner(transactionRunner)
@@ -202,7 +203,9 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		transactionRunner,
 		dockerrunner.NewRuntimeInspector(runtime),
 		dockerrunner.Commands{},
-	).WithDNSConfigReader(stores.dns)
+	).
+		WithDNSConfigReader(stores.dns).
+		WithRegistryAuth(stores.artifactRegistry, stores.credential, cfg.Jwt.SecretKey)
 	gatewayService := gatewayCore
 	pipelineService := pipelinesvc.New(stores.project, stores.pipeline, stores.pipelineRun, stores.application, stores.repository, stores.artifactRegistry, logger).
 		WithTransactionRunner(transactionRunner)
@@ -246,7 +249,7 @@ func newApplicationServices(cfg config.Config, logger *slog.Logger, database *sq
 		ProjectInitializationService: projectInitializationService,
 		SettingsService:              settingssvc.New(cfg.Runtime, envfile.NewStore(cfg.Runtime.OverridePath())),
 		CredentialService:            credentialService,
-		ArtifactRegistryService:      artifactregistrysvc.New(stores.project, stores.artifactRegistry),
+		ArtifactRegistryService:      artifactregistrysvc.New(stores.project, stores.artifactRegistry).WithArtifacts(stores.artifactRegistry),
 		EnvironmentService:           environmentService,
 		EnvironmentTerminalService:   terminalService,
 		EnvironmentTerminalRunner:    runtime,

@@ -82,12 +82,9 @@
     :title="t('pipeline.archive.configureTitle')"
     @update:open="handleOpenChange"
   >
-    <form v-if="editingImageOutput" class="space-y-4" @submit.prevent="saveImagePush">
-      <p class="break-words text-muted-foreground">
-        {{ editingImageOutput.stage.name }} / {{ editingImageOutput.artifact.name }}
-      </p>
+    <form v-if="editingImageOutput" class="space-y-4" novalidate @submit.prevent="saveImagePush">
       <div class="space-y-1.5">
-        <label for="archive-registry" class="app-field-label">
+        <label for="archive-registry" class="app-field-label block">
           {{ t('pipeline.fields.registry') }}
           <span class="text-destructive">*</span>
         </label>
@@ -106,6 +103,9 @@
           :aria-describedby="archiveErrors.registry_id ? 'archive-registry-error' : undefined"
           @update:model-value="archiveErrors.registry_id = ''"
         />
+        <p v-if="hasReadOnlyRegistries" class="app-field-hint">
+          {{ t('pipeline.archive.readOnlyRegistriesHint') }}
+        </p>
         <p
           v-if="archiveErrors.registry_id"
           id="archive-registry-error"
@@ -116,7 +116,7 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="archive-image" class="app-field-label">
+        <label for="archive-image" class="app-field-label block">
           {{ t('pipeline.fields.targetImageName') }}
           <span class="text-destructive">*</span>
         </label>
@@ -139,13 +139,18 @@
           {{ archiveErrors.image_name }}
         </p>
       </div>
-      <dl class="space-y-1.5">
-        <dt class="app-field-label">{{ t('pipeline.fields.pushAddressPreview') }}</dt>
-        <dd v-if="archivePreview" class="break-all font-sans">
-          {{ archivePreview }}
-        </dd>
-        <dd v-else class="text-muted-foreground">-</dd>
-      </dl>
+      <div class="space-y-1.5">
+        <label for="archive-preview" class="app-field-label block">
+          {{ t('pipeline.fields.pushAddressPreview') }}
+        </label>
+        <AppInput
+          id="archive-preview"
+          :model-value="archivePreview"
+          placeholder="-"
+          readonly
+          :clearable="false"
+        />
+      </div>
       <p v-if="registryLoadError" class="app-field-error" role="alert">{{ registryLoadError }}</p>
       <p v-if="archiveSubmitError" class="app-field-error" role="alert">
         {{ archiveSubmitError }}
@@ -223,10 +228,17 @@
   let active = true;
 
   const isBusy = computed(() => props.busy || saving.value);
+  const hasReadOnlyRegistries = computed(() =>
+    archiveRegistries.value.some((registry) => !registry.push_credential_id)
+  );
   const registryOptions = computed(() =>
     archiveRegistries.value.map((registry) => {
       const prefix = registry.namespace ? `${registry.host}/${registry.namespace}` : registry.host;
-      return { value: registry.id, label: `${registry.name} (${prefix})` };
+      const canPush = Boolean(registry.push_credential_id);
+      const label = canPush
+        ? `${registry.name} (${prefix})`
+        : `${registry.name} (${prefix}) — ${t('pipeline.archive.noPushCredential')}`;
+      return { value: registry.id, label, disabled: !canPush };
     })
   );
   const archivePreview = computed(() => {
@@ -333,9 +345,14 @@
     }
     archiveSubmitError.value = '';
     const imageName = archiveForm.image_name.trim();
-    archiveErrors.registry_id = archiveForm.registry_id
-      ? ''
-      : t('pipeline.validation.registryRequired');
+    const selectedRegistry = archiveRegistries.value.find(
+      ({ id }) => id === archiveForm.registry_id
+    );
+    archiveErrors.registry_id = !archiveForm.registry_id
+      ? t('pipeline.validation.registryRequired')
+      : selectedRegistry && !selectedRegistry.push_credential_id
+        ? t('pipeline.archive.pushCredentialRequired')
+        : '';
     const imageNameErrorKey = archiveImageNameError(imageName);
     archiveErrors.image_name = imageNameErrorKey ? t(imageNameErrorKey) : '';
     if (archiveErrors.registry_id || archiveErrors.image_name) {

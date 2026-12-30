@@ -15,6 +15,7 @@ type Querier interface {
 	CreateRepository(ctx context.Context, arg CreateRepositoryParams) error
 	DeleteRepository(ctx context.Context, id string) (int64, error)
 	ListRepositories(ctx context.Context, arg ListRepositoriesParams) ([]ListRepositoriesRow, error)
+	RepositoriesByIds(ctx context.Context, ids []string) ([]RepositoriesByIdsRow, error)
 	RepositoryByCode(ctx context.Context, code string) (RepositoryByCodeRow, error)
 	RepositoryById(ctx context.Context, id string) (RepositoryByIdRow, error)
 	UpdateRepository(ctx context.Context, arg UpdateRepositoryParams) (int64, error)

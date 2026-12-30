@@ -22,15 +22,17 @@ const (
 )
 
 type ArtifactRegistryResp struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Host           string                 `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
-	Namespace      string                 `protobuf:"bytes,4,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	CredentialId   string                 `protobuf:"bytes,5,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
-	CredentialName string                 `protobuf:"bytes,6,opt,name=credential_name,json=credentialName,proto3" json:"credential_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Id                 string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name               string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Host               string                 `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	Namespace          string                 `protobuf:"bytes,4,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	PushCredentialId   *string                `protobuf:"bytes,5,opt,name=push_credential_id,json=pushCredentialId,proto3,oneof" json:"push_credential_id,omitempty"`
+	PushCredentialName string                 `protobuf:"bytes,6,opt,name=push_credential_name,json=pushCredentialName,proto3" json:"push_credential_name,omitempty"`
+	PullCredentialId   *string                `protobuf:"bytes,7,opt,name=pull_credential_id,json=pullCredentialId,proto3,oneof" json:"pull_credential_id,omitempty"`
+	PullCredentialName string                 `protobuf:"bytes,8,opt,name=pull_credential_name,json=pullCredentialName,proto3" json:"pull_credential_name,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ArtifactRegistryResp) Reset() {
@@ -91,28 +93,43 @@ func (x *ArtifactRegistryResp) GetNamespace() string {
 	return ""
 }
 
-func (x *ArtifactRegistryResp) GetCredentialId() string {
-	if x != nil {
-		return x.CredentialId
+func (x *ArtifactRegistryResp) GetPushCredentialId() string {
+	if x != nil && x.PushCredentialId != nil {
+		return *x.PushCredentialId
 	}
 	return ""
 }
 
-func (x *ArtifactRegistryResp) GetCredentialName() string {
+func (x *ArtifactRegistryResp) GetPushCredentialName() string {
 	if x != nil {
-		return x.CredentialName
+		return x.PushCredentialName
+	}
+	return ""
+}
+
+func (x *ArtifactRegistryResp) GetPullCredentialId() string {
+	if x != nil && x.PullCredentialId != nil {
+		return *x.PullCredentialId
+	}
+	return ""
+}
+
+func (x *ArtifactRegistryResp) GetPullCredentialName() string {
+	if x != nil {
+		return x.PullCredentialName
 	}
 	return ""
 }
 
 type ArtifactRegistryCreateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Host          string                 `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	CredentialId  string                 `protobuf:"bytes,4,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Name             string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Host             string                 `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
+	Namespace        string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	PushCredentialId *string                `protobuf:"bytes,4,opt,name=push_credential_id,json=pushCredentialId,proto3,oneof" json:"push_credential_id,omitempty"`
+	PullCredentialId *string                `protobuf:"bytes,5,opt,name=pull_credential_id,json=pullCredentialId,proto3,oneof" json:"pull_credential_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ArtifactRegistryCreateReq) Reset() {
@@ -166,21 +183,29 @@ func (x *ArtifactRegistryCreateReq) GetNamespace() string {
 	return ""
 }
 
-func (x *ArtifactRegistryCreateReq) GetCredentialId() string {
-	if x != nil {
-		return x.CredentialId
+func (x *ArtifactRegistryCreateReq) GetPushCredentialId() string {
+	if x != nil && x.PushCredentialId != nil {
+		return *x.PushCredentialId
+	}
+	return ""
+}
+
+func (x *ArtifactRegistryCreateReq) GetPullCredentialId() string {
+	if x != nil && x.PullCredentialId != nil {
+		return *x.PullCredentialId
 	}
 	return ""
 }
 
 type ArtifactRegistryUpdateReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
-	Host          *string                `protobuf:"bytes,2,opt,name=host,proto3,oneof" json:"host,omitempty"`
-	Namespace     *string                `protobuf:"bytes,3,opt,name=namespace,proto3,oneof" json:"namespace,omitempty"`
-	CredentialId  *string                `protobuf:"bytes,4,opt,name=credential_id,json=credentialId,proto3,oneof" json:"credential_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Name             *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Host             *string                `protobuf:"bytes,2,opt,name=host,proto3,oneof" json:"host,omitempty"`
+	Namespace        *string                `protobuf:"bytes,3,opt,name=namespace,proto3,oneof" json:"namespace,omitempty"`
+	PushCredentialId *string                `protobuf:"bytes,4,opt,name=push_credential_id,json=pushCredentialId,proto3,oneof" json:"push_credential_id,omitempty"`
+	PullCredentialId *string                `protobuf:"bytes,5,opt,name=pull_credential_id,json=pullCredentialId,proto3,oneof" json:"pull_credential_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ArtifactRegistryUpdateReq) Reset() {
@@ -234,9 +259,16 @@ func (x *ArtifactRegistryUpdateReq) GetNamespace() string {
 	return ""
 }
 
-func (x *ArtifactRegistryUpdateReq) GetCredentialId() string {
-	if x != nil && x.CredentialId != nil {
-		return *x.CredentialId
+func (x *ArtifactRegistryUpdateReq) GetPushCredentialId() string {
+	if x != nil && x.PushCredentialId != nil {
+		return *x.PushCredentialId
+	}
+	return ""
+}
+
+func (x *ArtifactRegistryUpdateReq) GetPullCredentialId() string {
+	if x != nil && x.PullCredentialId != nil {
+		return *x.PullCredentialId
 	}
 	return ""
 }
@@ -321,29 +353,38 @@ var File_orbit_v1_artifact_registry_artifact_registry_proto protoreflect.FileDes
 
 const file_orbit_v1_artifact_registry_artifact_registry_proto_rawDesc = "" +
 	"\n" +
-	"2orbit/v1/artifact_registry/artifact_registry.proto\x12\x1aorbit.v1.artifact_registry\"\xba\x01\n" +
+	"2orbit/v1/artifact_registry/artifact_registry.proto\x12\x1aorbit.v1.artifact_registry\"\xe4\x02\n" +
 	"\x14ArtifactRegistryResp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04host\x18\x03 \x01(\tR\x04host\x12\x1c\n" +
-	"\tnamespace\x18\x04 \x01(\tR\tnamespace\x12#\n" +
-	"\rcredential_id\x18\x05 \x01(\tR\fcredentialId\x12'\n" +
-	"\x0fcredential_name\x18\x06 \x01(\tR\x0ecredentialName\"\x86\x01\n" +
+	"\tnamespace\x18\x04 \x01(\tR\tnamespace\x121\n" +
+	"\x12push_credential_id\x18\x05 \x01(\tH\x00R\x10pushCredentialId\x88\x01\x01\x120\n" +
+	"\x14push_credential_name\x18\x06 \x01(\tR\x12pushCredentialName\x121\n" +
+	"\x12pull_credential_id\x18\a \x01(\tH\x01R\x10pullCredentialId\x88\x01\x01\x120\n" +
+	"\x14pull_credential_name\x18\b \x01(\tR\x12pullCredentialNameB\x15\n" +
+	"\x13_push_credential_idB\x15\n" +
+	"\x13_pull_credential_id\"\xf5\x01\n" +
 	"\x19ArtifactRegistryCreateReq\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12#\n" +
-	"\rcredential_id\x18\x04 \x01(\tR\fcredentialId\"\xcc\x01\n" +
+	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x121\n" +
+	"\x12push_credential_id\x18\x04 \x01(\tH\x00R\x10pushCredentialId\x88\x01\x01\x121\n" +
+	"\x12pull_credential_id\x18\x05 \x01(\tH\x01R\x10pullCredentialId\x88\x01\x01B\x15\n" +
+	"\x13_push_credential_idB\x15\n" +
+	"\x13_pull_credential_id\"\xa4\x02\n" +
 	"\x19ArtifactRegistryUpdateReq\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x17\n" +
 	"\x04host\x18\x02 \x01(\tH\x01R\x04host\x88\x01\x01\x12!\n" +
-	"\tnamespace\x18\x03 \x01(\tH\x02R\tnamespace\x88\x01\x01\x12(\n" +
-	"\rcredential_id\x18\x04 \x01(\tH\x03R\fcredentialId\x88\x01\x01B\a\n" +
+	"\tnamespace\x18\x03 \x01(\tH\x02R\tnamespace\x88\x01\x01\x121\n" +
+	"\x12push_credential_id\x18\x04 \x01(\tH\x03R\x10pushCredentialId\x88\x01\x01\x121\n" +
+	"\x12pull_credential_id\x18\x05 \x01(\tH\x04R\x10pullCredentialId\x88\x01\x01B\a\n" +
 	"\x05_nameB\a\n" +
 	"\x05_hostB\f\n" +
 	"\n" +
-	"_namespaceB\x10\n" +
-	"\x0e_credential_id\"\xc2\x01\n" +
+	"_namespaceB\x15\n" +
+	"\x13_push_credential_idB\x15\n" +
+	"\x13_pull_credential_id\"\xc2\x01\n" +
 	"\x1dArtifactRegistryPaginatedResp\x12F\n" +
 	"\x05items\x18\x01 \x03(\v20.orbit.v1.artifact_registry.ArtifactRegistryRespR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
@@ -385,6 +426,8 @@ func file_orbit_v1_artifact_registry_artifact_registry_proto_init() {
 	if File_orbit_v1_artifact_registry_artifact_registry_proto != nil {
 		return
 	}
+	file_orbit_v1_artifact_registry_artifact_registry_proto_msgTypes[0].OneofWrappers = []any{}
+	file_orbit_v1_artifact_registry_artifact_registry_proto_msgTypes[1].OneofWrappers = []any{}
 	file_orbit_v1_artifact_registry_artifact_registry_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

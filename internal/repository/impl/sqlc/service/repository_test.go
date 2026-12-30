@@ -24,6 +24,9 @@ func TestDeleteServicePreservesDeploymentHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO application (id, name, code, kind) VALUES ('app-1', 'App', 'app', 'standard')`); err != nil {
 		t.Fatal(err)
 	}
@@ -322,5 +325,20 @@ func TestServiceBatchQueriesAndProjectKindStatusFilter(t *testing.T) {
 	comps, err := store.ServiceComponentsByServices(ctx, "p1", []string{"s1a", "s-p2"})
 	if err != nil || len(comps) != 1 || len(comps["s1a"][0].Endpoints) != 1 || len(comps["s1a"][0].Env) != 1 {
 		t.Fatalf("ServiceComponentsByServices = %+v err=%v", comps, err)
+	}
+}
+
+func TestSetServiceCurrentDeploymentReturnsErrNotFoundWhenMissing(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	err = NewRepository(database).SetServiceCurrentDeployment(context.Background(), "project-1", "missing-svc", "missing-dep")
+	if !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("SetServiceCurrentDeployment() error = %v, want repository.ErrNotFound", err)
 	}
 }

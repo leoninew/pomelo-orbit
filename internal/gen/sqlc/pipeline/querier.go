@@ -9,22 +9,19 @@ import (
 )
 
 type Querier interface {
-	ApplicationPipelineStages(ctx context.Context, arg ApplicationPipelineStagesParams) ([]PipelineStage, error)
 	CountCDConfigurationReferences(ctx context.Context, arg CountCDConfigurationReferencesParams) (int32, error)
 	CountPipelineStageTemplates(ctx context.Context, arg CountPipelineStageTemplatesParams) (int64, error)
 	CountPipelines(ctx context.Context, arg CountPipelinesParams) (int64, error)
 	CreatePipeline(ctx context.Context, arg CreatePipelineParams) error
-	DeleteApplicationPipelineStages(ctx context.Context, arg DeleteApplicationPipelineStagesParams) error
 	DeletePipeline(ctx context.Context, arg DeletePipelineParams) error
+	DeletePipelineStageNodes(ctx context.Context, arg DeletePipelineStageNodesParams) error
 	DeletePipelineStageTemplate(ctx context.Context, id string) error
-	DeleteTemplatePipelineStageReferences(ctx context.Context, pipelineID string) error
-	InsertApplicationPipelineStage(ctx context.Context, arg InsertApplicationPipelineStageParams) error
 	InsertPipelineSnapshot(ctx context.Context, arg InsertPipelineSnapshotParams) error
+	InsertPipelineStageNode(ctx context.Context, arg InsertPipelineStageNodeParams) error
 	InsertPipelineStageTemplate(ctx context.Context, arg InsertPipelineStageTemplateParams) error
 	InsertStageRegistry(ctx context.Context, arg InsertStageRegistryParams) error
-	InsertTemplatePipelineStageReference(ctx context.Context, arg InsertTemplatePipelineStageReferenceParams) error
 	LatestPipelineSnapshot(ctx context.Context, arg LatestPipelineSnapshotParams) (PipelineSnapshot, error)
-	ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStage, error)
+	ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStageTemplate, error)
 	ListPipelines(ctx context.Context, arg ListPipelinesParams) ([]Pipeline, error)
 	// Serialize run creation and deletion; callers require one matched row.
 	LockApplicationPipeline(ctx context.Context, arg LockApplicationPipelineParams) (int64, error)
@@ -32,9 +29,12 @@ type Querier interface {
 	PipelineByName(ctx context.Context, arg PipelineByNameParams) (Pipeline, error)
 	PipelineSnapshotAtVersion(ctx context.Context, arg PipelineSnapshotAtVersionParams) (PipelineSnapshot, error)
 	PipelineSnapshotById(ctx context.Context, arg PipelineSnapshotByIdParams) (PipelineSnapshot, error)
-	PipelineStageTemplateById(ctx context.Context, id string) (PipelineStage, error)
-	PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStage, error)
-	TemplatePipelineStageReferences(ctx context.Context, pipelineID string) ([]PipelineStageReference, error)
+	PipelineSnapshotsByPipelineAndVersions(ctx context.Context, arg PipelineSnapshotsByPipelineAndVersionsParams) ([]PipelineSnapshot, error)
+	PipelineStageNodes(ctx context.Context, arg PipelineStageNodesParams) ([]PipelineStageNode, error)
+	PipelineStageNodesByPipelineIds(ctx context.Context, arg PipelineStageNodesByPipelineIdsParams) ([]PipelineStageNode, error)
+	PipelineStageTemplateById(ctx context.Context, id string) (PipelineStageTemplate, error)
+	PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStageTemplate, error)
+	PipelineStageTemplatesByIds(ctx context.Context, ids []string) ([]PipelineStageTemplate, error)
 	UpdateApplicationPipelineIfVersion(ctx context.Context, arg UpdateApplicationPipelineIfVersionParams) (int64, error)
 	UpdatePipeline(ctx context.Context, arg UpdatePipelineParams) error
 	UpdatePipelineStageTemplate(ctx context.Context, arg UpdatePipelineStageTemplateParams) error

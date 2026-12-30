@@ -8,10 +8,8 @@ import (
 )
 
 func TestServiceDirectoryMigrationBackfillsKnownPathsAndGatewayTypes(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 49); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 49)
 	for _, statement := range []string{
 		`INSERT INTO project (id,name,code) VALUES ('directory-project','Project','directory-project')`,
 		`INSERT INTO application (id,project_id,name,code,kind) VALUES ('actual-gateway','directory-project','Gateway','gateway','standard'), ('ordinary-traefik','directory-project','Traefik','traefik','standard')`,

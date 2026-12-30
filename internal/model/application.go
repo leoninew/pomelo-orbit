@@ -48,29 +48,33 @@ func VersionComponentSummary(components []VersionComponent) string {
 
 // VersionComponent is a version-scoped specification unit (own table).
 type VersionComponent struct {
-	Id            string  `db:"id"`
-	VersionId     string  `db:"version_id"`
-	Name          string  `db:"name"`
-	Image         string  `db:"image"`
-	ArtifactId    *string `db:"artifact_id"`
-	Entrypoint    []string
-	Command       []string
-	User          *string
-	GroupAdd      []string
-	Env           []VersionComponentEnv
-	Endpoints     []VersionComponentEndpoint
-	Mounts        []VersionComponentMount
-	Dependencies  []VersionComponentDependency
-	Healthcheck   *VersionComponentHealthcheck
-	Resources     *VersionComponentResources
-	PullPolicy    string  `db:"pull_policy"`
-	RestartPolicy *string `db:"restart_policy"`
-	Tmpfs         []VersionComponentTmpfs
-	Ulimits       []VersionComponentUlimit
-	Devices       []VersionComponentDeviceRequest
-	Artifact      *VersionComponentArtifact
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
+	Id                        string  `db:"id"`
+	VersionId                 string  `db:"version_id"`
+	Name                      string  `db:"name"`
+	Image                     string  `db:"image"`
+	ArtifactRegistryId        *string `db:"artifact_registry_id"`
+	ArtifactRegistryName      string
+	ArtifactRegistryHost      string
+	ArtifactRegistryNamespace string
+	ArtifactId                *string `db:"artifact_id"`
+	Entrypoint                []string
+	Command                   []string
+	User                      *string
+	GroupAdd                  []string
+	Env                       []VersionComponentEnv
+	Endpoints                 []VersionComponentEndpoint
+	Mounts                    []VersionComponentMount
+	Dependencies              []VersionComponentDependency
+	Healthcheck               *VersionComponentHealthcheck
+	Resources                 *VersionComponentResources
+	PullPolicy                string  `db:"pull_policy"`
+	RestartPolicy             *string `db:"restart_policy"`
+	Tmpfs                     []VersionComponentTmpfs
+	Ulimits                   []VersionComponentUlimit
+	Devices                   []VersionComponentDeviceRequest
+	Artifact                  *VersionComponentArtifact
+	CreatedAt                 time.Time `db:"created_at"`
+	UpdatedAt                 time.Time `db:"updated_at"`
 }
 
 // VersionComponentArtifact records the image snapshot that was used to create a component.

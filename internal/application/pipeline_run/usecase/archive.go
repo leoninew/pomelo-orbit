@@ -37,11 +37,7 @@ func bindArchiveTargets(stages []model.StageDefinition, targets []model.RunArchi
 }
 
 func archiveRegistryHost(host string) string {
-	host = strings.ToLower(host)
-	if host == "index.docker.io" {
-		return "docker.io"
-	}
-	return host
+	return model.NormalizedRegistryHost(host)
 }
 
 func archiveImageAddress(host, namespace, imageName string) string {
@@ -60,16 +56,16 @@ func ArchiveImageRef(target model.RunArchiveTarget) string {
 	return archiveImageAddress(target.Host, target.Namespace, target.ImageName) + ":" + target.Tag
 }
 
-func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, tag string, stages []model.PipelineStage) ([]model.RunArchiveTarget, error) {
+func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, tag string, stages []model.PipelineStageNode) ([]model.RunArchiveTarget, error) {
 	var targets []model.RunArchiveTarget
 	cache := map[string]model.ArtifactRegistry{}
 	destinations := map[string]bool{}
 	for _, stage := range stages {
-		if stage.Artifacts == nil {
+		if strings.TrimSpace(stage.Artifacts) == "" {
 			continue
 		}
 		var outputs []model.ArtifactConfig
-		if err := json.Unmarshal([]byte(*stage.Artifacts), &outputs); err != nil {
+		if err := json.Unmarshal([]byte(stage.Artifacts), &outputs); err != nil {
 			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load stage outputs", err)
 		}
 		for _, output := range outputs {
@@ -89,6 +85,9 @@ func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactReg
 				}
 				cache[id] = registry
 			}
+			if registry.PushCredentialId == nil || strings.TrimSpace(*registry.PushCredentialId) == "" {
+				return nil, apperror.New(apperror.KindValidation, "Archive registry has no push credential configured")
+			}
 			address := archiveImageAddress(registry.Host, registry.Namespace, *output.ImageName)
 			if len(address) > 255 {
 				return nil, apperror.New(apperror.KindValidation, "Archive image address exceeds 255 characters")
@@ -97,7 +96,7 @@ func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactReg
 				return nil, apperror.New(apperror.KindValidation, "Duplicate archive image address: "+address)
 			}
 			destinations[address] = true
-			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, RegistryName: registry.Name, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: registry.CredentialId, Tag: tag})
+			targets = append(targets, model.RunArchiveTarget{StageId: stage.Id, ArtifactName: output.Name, RegistryId: id, RegistryName: registry.Name, Host: registry.Host, Namespace: registry.Namespace, ImageName: *output.ImageName, CredentialId: *registry.PushCredentialId, Tag: tag})
 		}
 	}
 	return targets, nil

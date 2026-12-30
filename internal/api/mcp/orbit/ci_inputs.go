@@ -57,18 +57,20 @@ type artifactRegistryIdInput struct {
 }
 
 type artifactRegistryCreateInput struct {
-	Name         string `json:"name"`
-	Host         string `json:"host"`
-	Namespace    string `json:"namespace,omitempty"`
-	CredentialId string `json:"credential_id"`
+	Name             string  `json:"name"`
+	Host             string  `json:"host"`
+	Namespace        string  `json:"namespace,omitempty"`
+	PushCredentialId *string `json:"push_credential_id,omitempty"`
+	PullCredentialId *string `json:"pull_credential_id,omitempty"`
 }
 
 type artifactRegistryUpdateInput struct {
-	RegistryId   string  `json:"registry_id"`
-	Name         *string `json:"name,omitempty"`
-	Host         *string `json:"host,omitempty"`
-	Namespace    *string `json:"namespace,omitempty"`
-	CredentialId *string `json:"credential_id,omitempty"`
+	RegistryId       string  `json:"registry_id"`
+	Name             *string `json:"name,omitempty"`
+	Host             *string `json:"host,omitempty"`
+	Namespace        *string `json:"namespace,omitempty"`
+	PushCredentialId *string `json:"push_credential_id,omitempty"`
+	PullCredentialId *string `json:"pull_credential_id,omitempty"`
 }
 
 type stageIdInput struct {

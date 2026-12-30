@@ -87,6 +87,14 @@ func (r Runtime) Run(ctx context.Context, target environmentport.Target, locatio
 	return runtime.Run(ctx, target, location, log, name, args...)
 }
 
+func (r Runtime) RunWithDockerAuth(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation, credentials []deploymentport.RegistryCredential, log io.Writer, name string, args ...string) error {
+	runtime, err := r.forTarget(target)
+	if err != nil {
+		return err
+	}
+	return runtime.RunWithDockerAuth(ctx, target, location, credentials, log, name, args...)
+}
+
 func (r Runtime) StreamAtEnvironmentRoot(ctx context.Context, target environmentport.Target, output io.Writer, name string, args ...string) error {
 	runtime, err := r.forTarget(target)
 	if err != nil {

@@ -1,31 +1,30 @@
 import type { CredentialImportReq } from '@/gen/proto/orbit/v1/credential/credential';
 import i18n from '@/i18n';
+import {
+  GIT_CREDENTIAL_SUBTYPES,
+  GIT_SUBTYPE_KEYS,
+  credentialSubtypeLabel,
+  isGitCredentialSubtype,
+  type GitCredentialSubtype,
+  type TranslateFn,
+} from '@/utils/credentialLabel';
+
+export {
+  GIT_CREDENTIAL_SUBTYPES,
+  credentialSubtypeLabel,
+  isGitCredentialSubtype,
+  type GitCredentialSubtype,
+  type TranslateFn,
+};
 
 export const CREDENTIAL_TYPES = ['git', 'registry'] as const;
 export type CredentialType = (typeof CREDENTIAL_TYPES)[number];
-
-export const GIT_CREDENTIAL_SUBTYPES = [
-  'github_token',
-  'gitee_token',
-  'gitea_token',
-  'git_ssh',
-] as const;
-export type GitCredentialSubtype = (typeof GIT_CREDENTIAL_SUBTYPES)[number];
-
-export type TranslateFn = (key: string) => string;
 
 const defaultTranslate: TranslateFn = (key) => i18n.global.t(key);
 
 const CREDENTIAL_TYPE_KEYS: Record<CredentialType, string> = {
   git: 'credential.types.git',
   registry: 'credential.types.registry',
-};
-
-const GIT_SUBTYPE_KEYS: Record<GitCredentialSubtype, string> = {
-  github_token: 'credential.subtypes.github_token',
-  gitee_token: 'credential.subtypes.gitee_token',
-  gitea_token: 'credential.subtypes.gitea_token',
-  git_ssh: 'credential.subtypes.git_ssh',
 };
 
 export interface CredentialFormState {
@@ -46,10 +45,6 @@ export function isCredentialType(type: string): type is CredentialType {
   return Object.prototype.hasOwnProperty.call(CREDENTIAL_TYPE_KEYS, type);
 }
 
-export function isGitCredentialSubtype(subtype: string): subtype is GitCredentialSubtype {
-  return Object.prototype.hasOwnProperty.call(GIT_SUBTYPE_KEYS, subtype);
-}
-
 export function getCredentialTypeOptions(t: TranslateFn = defaultTranslate) {
   return CREDENTIAL_TYPES.map((value) => ({
     value,
@@ -66,20 +61,6 @@ export function getGitCredentialSubtypeOptions(t: TranslateFn = defaultTranslate
 
 export function credentialTypeLabel(type: string, t: TranslateFn = defaultTranslate): string {
   return isCredentialType(type) ? t(CREDENTIAL_TYPE_KEYS[type]) : type;
-}
-
-export function credentialSubtypeLabel(
-  type: string,
-  subtype: string,
-  t: TranslateFn = defaultTranslate
-): string {
-  if (type === 'registry') {
-    return '-';
-  }
-  if (type === 'git') {
-    return isGitCredentialSubtype(subtype) ? t(GIT_SUBTYPE_KEYS[subtype]) : subtype || '-';
-  }
-  return subtype || '-';
 }
 
 export function defaultCredentialSubtype(type: CredentialType | ''): string {

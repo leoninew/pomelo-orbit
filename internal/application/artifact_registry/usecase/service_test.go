@@ -13,55 +13,85 @@ import (
 
 func TestRegistryLifecycleUsesSharedResources(t *testing.T) {
 	ctx := context.Background()
-	store := &registryStoreStub{credentialExists: true, credentialName: "Push Credential"}
+	pushCred := "push-credential"
+	pullCred := "pull-credential"
+	store := &registryStoreStub{
+		credentialExists: true,
+		credentialNames: map[string]string{
+			"push-credential": "Push Credential",
+			"pull-credential": "Pull Credential",
+			"new-credential":  "New Credential",
+		},
+	}
 	service := New(projectMembershipStub{}, store)
 	created, err := service.Create(ctx, "first-member", "first-project", artifactregistrydto.CreateInput{
-		Name: " Private images ", Host: "Registry.Example.Test:5000", Namespace: "team/images", CredentialId: "push-credential",
+		Name: " Private images ", Host: "Registry.Example.Test:5000", Namespace: "team/images", PushCredentialId: &pushCred, PullCredentialId: &pullCred,
 	})
-	if err != nil || created.Id == "" || created.Name != "Private images" || created.Host != "Registry.Example.Test:5000" || created.Namespace != "team/images" {
+	if err != nil || created.Id == "" || created.Name != "Private images" || created.Host != "registry.example.test:5000" || created.Namespace != "team/images" {
 		t.Fatalf("create registry: %+v, %v", created, err)
+	}
+	if created.PushCredentialId == nil || *created.PushCredentialId != pushCred || created.PullCredentialId == nil || *created.PullCredentialId != pullCred {
+		t.Fatalf("create registry credentials: %+v", created)
 	}
 	if other, err := service.Get(ctx, "second-member", "second-project", created.Id); err != nil || other != created {
 		t.Fatalf("get shared registry: %+v, %v", other, err)
 	}
 
-	// Update without changing CredentialId skips redundant credential check and post-write reload.
+	// Update without changing credentials skips redundant credential check and post-write reload.
 	empty := ""
 	beforeCredChecks := store.credCheckCalls
 	beforeLoadCalls := store.loadCalls
 	updated, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{Namespace: &empty})
-	if err != nil || updated.Namespace != "" || updated.CredentialId != created.CredentialId || updated.Host != created.Host || updated.CredentialName != "Push Credential" {
+	if err != nil || updated.Namespace != "" || updated.PushCredentialName != "Push Credential" || updated.PullCredentialName != "Pull Credential" {
 		t.Fatalf("clear namespace without changing other fields: %+v, %v", updated, err)
 	}
 	if store.credCheckCalls != beforeCredChecks {
-		t.Fatalf("Update with nil CredentialId should skip credential check, calls=%d", store.credCheckCalls-beforeCredChecks)
+		t.Fatalf("Update with nil credentials should skip credential check, calls=%d", store.credCheckCalls-beforeCredChecks)
 	}
 	if store.loadCalls-beforeLoadCalls != 1 {
 		t.Fatalf("Update without credential change should only load once (initial Get), got %d loads", store.loadCalls-beforeLoadCalls)
 	}
 
-	// Update with same CredentialId (even with surrounding spaces) also skips check and post-write reload.
+	// Update with same PushCredentialId (even with surrounding spaces) also skips check and post-write reload.
 	sameCred := "  push-credential  "
 	beforeCredChecks = store.credCheckCalls
 	beforeLoadCalls = store.loadCalls
-	if _, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{CredentialId: &sameCred}); err != nil {
+	if _, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{PushCredentialId: &sameCred}); err != nil {
 		t.Fatalf("update with unchanged credential: %v", err)
 	}
 	if store.credCheckCalls != beforeCredChecks || store.loadCalls-beforeLoadCalls != 1 {
-		t.Fatalf("unchanged CredentialId triggered redundant calls: credChecks=%d loads=%d", store.credCheckCalls-beforeCredChecks, store.loadCalls-beforeLoadCalls)
+		t.Fatalf("unchanged PushCredentialId triggered redundant calls: credChecks=%d loads=%d", store.credCheckCalls-beforeCredChecks, store.loadCalls-beforeLoadCalls)
 	}
 
-	// Update with a new CredentialId checks credential existence and reloads CredentialName.
+	// Update with a new PushCredentialId checks credential existence and reloads PushCredentialName.
 	newCred := "new-credential"
-	store.credentialName = "New Credential"
 	beforeCredChecks = store.credCheckCalls
 	beforeLoadCalls = store.loadCalls
-	rebound, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{CredentialId: &newCred})
-	if err != nil || rebound.CredentialId != newCred || rebound.CredentialName != "New Credential" {
-		t.Fatalf("update with new credential: %+v, err=%v", rebound, err)
+	rebound, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{PushCredentialId: &newCred})
+	if err != nil || rebound.PushCredentialId == nil || *rebound.PushCredentialId != newCred || rebound.PushCredentialName != "New Credential" {
+		t.Fatalf("update with new push credential: %+v, err=%v", rebound, err)
 	}
 	if store.credCheckCalls-beforeCredChecks != 1 || store.loadCalls-beforeLoadCalls != 2 {
-		t.Fatalf("changed CredentialId expected 1 cred check and 2 loads, got %d and %d", store.credCheckCalls-beforeCredChecks, store.loadCalls-beforeLoadCalls)
+		t.Fatalf("changed PushCredentialId expected 1 cred check and 2 loads, got %d and %d", store.credCheckCalls-beforeCredChecks, store.loadCalls-beforeLoadCalls)
+	}
+
+	// Clearing PullCredentialId with empty string clears pointer and name without cred check or reload.
+	beforeCredChecks = store.credCheckCalls
+	beforeLoadCalls = store.loadCalls
+	cleared, err := service.Update(ctx, "second-member", "second-project", created.Id, artifactregistrydto.UpdateInput{PullCredentialId: &empty})
+	if err != nil || cleared.PullCredentialId != nil || cleared.PullCredentialName != "" {
+		t.Fatalf("clear pull credential: %+v, err=%v", cleared, err)
+	}
+	if store.credCheckCalls != beforeCredChecks || store.loadCalls-beforeLoadCalls != 1 {
+		t.Fatalf("clear pull credential triggered unexpected calls: credChecks=%d loads=%d", store.credCheckCalls-beforeCredChecks, store.loadCalls-beforeLoadCalls)
+	}
+
+	// Public registry (no push or pull credential) can be created cleanly.
+	publicReg, err := service.Create(ctx, "first-member", "first-project", artifactregistrydto.CreateInput{
+		Name: "Docker Hub", Host: "docker.io", Namespace: "",
+	})
+	if err != nil || publicReg.PushCredentialId != nil || publicReg.PullCredentialId != nil {
+		t.Fatalf("create public registry: %+v, %v", publicReg, err)
 	}
 
 	if err := service.Delete(ctx, "second-member", "second-project", created.Id); err != nil || store.deletedId != created.Id {
@@ -134,8 +164,8 @@ func TestRegistryHostPortAndNamespaceValidation(t *testing.T) {
 	if err := applyFields(&item, artifactregistrydto.UpdateInput{Host: &mixedHost}); err != nil {
 		t.Fatalf("applyFields(LOCALHOST:5000) err = %v", err)
 	}
-	if item.Host != "LOCALHOST:5000" {
-		t.Fatalf("Host casing changed: got %q, want %q", item.Host, "LOCALHOST:5000")
+	if item.Host != "localhost:5000" {
+		t.Fatalf("Host not lowercased: got %q, want %q", item.Host, "localhost:5000")
 	}
 
 	for _, badNamespace := range []string{"/leading", "trailing/", "UpperCase", "bad//double"} {
@@ -182,7 +212,7 @@ type registryStoreStub struct {
 	page             repository.Page[model.ArtifactRegistry]
 	item             model.ArtifactRegistry
 	credentialExists bool
-	credentialName   string
+	credentialNames  map[string]string
 	deletedId        string
 	credCheckCalls   int
 	loadCalls        int
@@ -195,7 +225,12 @@ func (s *registryStoreStub) ListArtifactRegistries(context.Context, int, int, st
 func (s *registryStoreStub) ArtifactRegistry(context.Context, string) (model.ArtifactRegistry, error) {
 	s.loadCalls++
 	item := s.item
-	item.CredentialName = s.credentialName
+	if item.PushCredentialId != nil {
+		item.PushCredentialName = s.credentialNames[*item.PushCredentialId]
+	}
+	if item.PullCredentialId != nil {
+		item.PullCredentialName = s.credentialNames[*item.PullCredentialId]
+	}
 	return item, nil
 }
 

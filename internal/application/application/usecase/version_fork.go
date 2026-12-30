@@ -79,6 +79,7 @@ func forkVersionForBuild(ctx context.Context, store buildVersionForkStore, input
 				continue
 			}
 			components[index].Image = update.Image
+			components[index].ArtifactRegistryId = cloneOptionalString(update.ArtifactRegistryId)
 			artifactId := strings.TrimSpace(update.ArtifactId)
 			if artifactId == "" {
 				return apperror.New(apperror.KindValidation, fmt.Sprintf("artifact_id is required for component %s", components[index].Name))

@@ -17,6 +17,6 @@ func (r Router) registerPipelineRun(engine *gin.Engine) {
 	engine.GET("/api/pipeline-run/:run_id/stage/:stage_run_id/log/stream", handler.StreamStageLog)
 	engine.POST("/api/pipeline-run/:run_id/cancel", handler.CancelPipelineRun)
 	engine.POST("/api/pipeline-run/:run_id/retry", handler.RetryPipelineRun)
-	engine.GET("/api/ci/artifact", handler.ListArtifacts)
-	engine.GET("/api/ci/artifact/:artifact_id", handler.GetArtifact)
+	engine.GET("/api/artifact", handler.ListArtifacts)
+	engine.GET("/api/artifact/:artifact_id", handler.GetArtifact)
 }

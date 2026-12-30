@@ -5,7 +5,7 @@
     width-class="w-[min(420px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <form class="space-y-3" novalidate @submit.prevent="submit">
+    <form class="space-y-4" novalidate @submit.prevent="submit">
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="space-y-1.5">
         <label for="version-fork-label" class="app-field-label block">

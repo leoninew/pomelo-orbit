@@ -89,11 +89,13 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	stageId := "shared-run-stage"
+	stageName := "Clone"
+	stageDesc := "Clone shared source"
 	stageVersion := 1
-	artifacts := "[]"
-	if err := pipelines.CreatePipelineStageTemplate(ctx, model.PipelineStage{
-		Id: "shared-run-stage", Kind: model.PipelineStageKindTemplate, Name: "Clone", Image: "alpine/git", Description: "Clone shared source",
-		Script: "git clone {{ repository_url }}", Artifacts: &artifacts, Version: &stageVersion,
+	if err := pipelines.CreatePipelineStageTemplate(ctx, model.PipelineStageTemplate{
+		Id: stageId, Name: stageName, Image: "alpine/git", Description: stageDesc,
+		Script: "git clone {{ repository_url }}", Artifacts: "[]", Version: stageVersion,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +106,10 @@ func TestSharedRepositoryRunsInEachProjectWithSharedCredential(t *testing.T) {
 	if err := pipelines.CreatePipeline(ctx, template); err != nil {
 		t.Fatal(err)
 	}
-	if err := pipelines.UpdateTemplatePipelineWithReferences(ctx, projectA, template, []model.PipelineStageReference{{
-		Id: "shared-run-reference", PipelineId: template.Id, SourceTemplateStageId: "shared-run-stage",
-		SourceTemplateStageName: "Clone", SourceTemplateStageVersion: 1, Name: "Clone",
-		SourceTemplateStageDescription: "Clone shared source",
+	if err := pipelines.UpdatePipelineWithStageNodes(ctx, projectA, template, []model.PipelineStageNode{{
+		Id: "shared-run-reference", PipelineId: template.Id, SourceTemplateStageId: &stageId,
+		SourceTemplateStageName: &stageName, SourceTemplateStageVersion: &stageVersion, Name: stageName,
+		SourceTemplateStageDescription: &stageDesc,
 		Image:                          "alpine/git", Script: "git clone {{ repository_url }}", Artifacts: "[]", DependsOn: "[]",
 	}}); err != nil {
 		t.Fatal(err)

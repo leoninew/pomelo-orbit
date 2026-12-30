@@ -32,54 +32,63 @@
       </div>
 
       <div class="space-y-1.5">
-        <label :for="credentialId" class="app-field-label block">
-          {{ t('artifactRegistry.fields.credential') }}
-          <span class="text-destructive">*</span>
+        <label :for="pushCredentialId" class="app-field-label block">
+          {{ t('artifactRegistry.fields.pushCredential') }}
         </label>
         <SelectControl
-          :id="credentialId"
-          :model-value="draft.credential_id"
-          :options="credentialOptions"
-          :placeholder="credentialPlaceholder"
+          :id="pushCredentialId"
+          :model-value="draft.push_credential_id"
+          :options="pushCredentialOptions"
+          :placeholder="pushCredentialPlaceholder"
           :disabled="saving || credentialsLoading || !!credentialsError"
-          :invalid="!!formErrors.credential_id"
-          aria-required="true"
-          :aria-invalid="formErrors.credential_id ? 'true' : undefined"
-          :aria-describedby="credentialDescribedBy"
-          @update:model-value="selectCredential"
+          :aria-describedby="credentialsDescribedBy"
+          @update:model-value="selectPushCredential"
         />
-        <p
-          v-if="formErrors.credential_id"
-          :id="credentialErrorId"
-          class="app-field-error"
-          role="alert"
-        >
-          {{ formErrors.credential_id }}
-        </p>
-        <div v-if="credentialsError" class="flex flex-wrap items-center gap-2">
-          <p :id="credentialsLoadErrorId" class="app-field-error" role="alert">
-            {{ credentialsError }}
-          </p>
-          <button
-            type="button"
-            class="app-link text-sm"
-            :disabled="saving || credentialsLoading"
-            @click="loadCredentials"
-          >
-            {{ t('common.retry') }}
-          </button>
-        </div>
-        <p v-else-if="!credentialsLoading && credentialOptions.length === 0" class="app-field-hint">
-          {{ t('artifactRegistry.noCredentialsHint') }}
-          <router-link
-            v-if="projectId"
-            :to="projectPath(projectId, '/repository-credential')"
-            class="app-link"
-          >
-            {{ t('artifactRegistry.manageCredentials') }}
-          </router-link>
-        </p>
+        <p class="app-field-hint">{{ t('artifactRegistry.pushCredentialHint') }}</p>
       </div>
+
+      <div class="space-y-1.5">
+        <label :for="pullCredentialId" class="app-field-label block">
+          {{ t('artifactRegistry.fields.pullCredential') }}
+        </label>
+        <SelectControl
+          :id="pullCredentialId"
+          :model-value="draft.pull_credential_id"
+          :options="pullCredentialOptions"
+          :placeholder="pullCredentialPlaceholder"
+          :disabled="saving || credentialsLoading || !!credentialsError"
+          :aria-describedby="credentialsDescribedBy"
+          @update:model-value="selectPullCredential"
+        />
+        <p class="app-field-hint">{{ t('artifactRegistry.pullCredentialHint') }}</p>
+      </div>
+
+      <div v-if="credentialsError" class="flex flex-wrap items-center gap-2">
+        <p :id="credentialsLoadErrorId" class="app-field-error" role="alert">
+          {{ credentialsError }}
+        </p>
+        <button
+          type="button"
+          class="app-link text-sm"
+          :disabled="saving || credentialsLoading"
+          @click="loadCredentials"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <p
+        v-else-if="!credentialsLoading && baseCredentialOptions.length === 0"
+        class="app-field-hint"
+      >
+        {{ t('artifactRegistry.noCredentialsHint') }}
+        <router-link
+          v-if="projectId"
+          :to="projectPath(projectId, '/repository-credential')"
+          class="app-link"
+        >
+          {{ t('artifactRegistry.manageCredentials') }}
+        </router-link>
+      </p>
 
       <p v-if="saveError" class="app-field-error" role="alert">{{ saveError }}</p>
       <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true"></button>
@@ -108,14 +117,14 @@
   import SelectControl, { type SelectOption } from '@/components/ui/SelectControl.vue';
   import { useToast } from '@/composables/useToast';
   import { projectPath } from '@/router/projectScope';
-  import type {
-    ArtifactRegistryCreateReq,
-    ArtifactRegistryResp,
-  } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
+  import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
   import { isAbortError } from '@/utils/api-error';
   import {
+    toArtifactRegistryCreateReq,
+    toArtifactRegistryUpdateReq,
     validateArtifactRegistryForm,
     type ArtifactRegistryFormErrors,
+    type ArtifactRegistryFormValue,
   } from './artifactRegistryForm';
 
   const props = defineProps<{
@@ -133,8 +142,8 @@
   const toast = useToast();
   const baseId = useId();
   const formId = `${baseId}-form`;
-  const credentialId = `${baseId}-credential`;
-  const credentialErrorId = `${baseId}-credential-error`;
+  const pushCredentialId = `${baseId}-push-credential`;
+  const pullCredentialId = `${baseId}-pull-credential`;
   const credentialsLoadErrorId = `${baseId}-credentials-load-error`;
 
   let active = true;
@@ -173,31 +182,64 @@
       ] as const
   );
 
-  const draft = ref<ArtifactRegistryCreateReq>();
+  const draft = ref<ArtifactRegistryFormValue>();
   const editingId = ref('');
   const formErrors = ref<ArtifactRegistryFormErrors>({});
-  const credentialOptions = ref<SelectOption[]>([]);
+  const baseCredentialOptions = ref<SelectOption[]>([]);
   const credentialsLoading = ref(false);
   const credentialsError = ref('');
   const saving = ref(false);
   const saveError = ref('');
 
-  const credentialPlaceholder = computed(() =>
-    credentialsLoading.value
-      ? t('artifactRegistry.loadingCredentials')
-      : t('artifactRegistry.selectCredentialPlaceholder')
+  function withExistingFallback(
+    options: SelectOption[],
+    existingId: string | undefined,
+    existingName: string | undefined
+  ): SelectOption[] {
+    const trimmed = existingId?.trim() ?? '';
+    if (!trimmed || options.some((option) => option.value === trimmed)) {
+      return options;
+    }
+    return [
+      {
+        value: trimmed,
+        label: existingName || t('artifactRegistry.deletedCredentialFallback'),
+      },
+      ...options,
+    ];
+  }
+
+  const pushCredentialOptions = computed(() =>
+    withExistingFallback(
+      baseCredentialOptions.value,
+      props.registry?.push_credential_id,
+      props.registry?.push_credential_name
+    )
   );
 
-  const credentialDescribedBy = computed(() => {
-    const ids: string[] = [];
-    if (formErrors.value.credential_id) {
-      ids.push(credentialErrorId);
-    }
-    if (credentialsError.value) {
-      ids.push(credentialsLoadErrorId);
-    }
-    return ids.length > 0 ? ids.join(' ') : undefined;
-  });
+  const pullCredentialOptions = computed(() =>
+    withExistingFallback(
+      baseCredentialOptions.value,
+      props.registry?.pull_credential_id,
+      props.registry?.pull_credential_name
+    )
+  );
+
+  const pushCredentialPlaceholder = computed(() =>
+    credentialsLoading.value
+      ? t('artifactRegistry.loadingCredentials')
+      : t('artifactRegistry.selectPushCredentialPlaceholder')
+  );
+
+  const pullCredentialPlaceholder = computed(() =>
+    credentialsLoading.value
+      ? t('artifactRegistry.loadingCredentials')
+      : t('artifactRegistry.selectPullCredentialPlaceholder')
+  );
+
+  const credentialsDescribedBy = computed(() =>
+    credentialsError.value ? credentialsLoadErrorId : undefined
+  );
 
   function resetEditorState() {
     credentialsSeq += 1;
@@ -208,7 +250,7 @@
     editingId.value = '';
     formErrors.value = {};
     saveError.value = '';
-    credentialOptions.value = [];
+    baseCredentialOptions.value = [];
     credentialsError.value = '';
     credentialsLoading.value = false;
     saving.value = false;
@@ -221,7 +263,7 @@
       return;
     }
     const seq = ++credentialsSeq;
-    credentialOptions.value = [];
+    baseCredentialOptions.value = [];
     credentialsError.value = '';
     credentialsLoading.value = true;
     try {
@@ -259,17 +301,7 @@
       ) {
         return;
       }
-      const existingCredentialId = currentDraft.credential_id.trim();
-      if (
-        existingCredentialId &&
-        !options.some((option) => option.value === existingCredentialId)
-      ) {
-        options.unshift({
-          value: existingCredentialId,
-          label: props.registry?.credential_name || t('artifactRegistry.deletedCredentialFallback'),
-        });
-      }
-      credentialOptions.value = options;
+      baseCredentialOptions.value = options;
     } catch (error) {
       if (
         active &&
@@ -300,9 +332,16 @@
           name: props.registry.name,
           host: props.registry.host,
           namespace: props.registry.namespace,
-          credential_id: props.registry.credential_id,
+          push_credential_id: props.registry.push_credential_id ?? '',
+          pull_credential_id: props.registry.pull_credential_id ?? '',
         }
-      : { name: '', host: '', namespace: '', credential_id: '' };
+      : {
+          name: '',
+          host: '',
+          namespace: '',
+          push_credential_id: '',
+          pull_credential_id: '',
+        };
     formErrors.value = {};
     saveError.value = '';
     void loadCredentials();
@@ -315,12 +354,18 @@
     emit('update:open', nextOpen);
   }
 
-  function selectCredential(value: string | number) {
+  function selectPushCredential(value: string | number) {
     if (!draft.value) {
       return;
     }
-    draft.value.credential_id = String(value);
-    delete formErrors.value.credential_id;
+    draft.value.push_credential_id = String(value);
+  }
+
+  function selectPullCredential(value: string | number) {
+    if (!draft.value) {
+      return;
+    }
+    draft.value.pull_credential_id = String(value);
   }
 
   async function saveRegistry() {
@@ -349,8 +394,17 @@
     saving.value = true;
     try {
       const saved = id
-        ? await artifactRegistryApi.update(currentProject, id, result.value, controller.signal)
-        : await artifactRegistryApi.create(currentProject, result.value, controller.signal);
+        ? await artifactRegistryApi.update(
+            currentProject,
+            id,
+            toArtifactRegistryUpdateReq(result.value),
+            controller.signal
+          )
+        : await artifactRegistryApi.create(
+            currentProject,
+            toArtifactRegistryCreateReq(result.value),
+            controller.signal
+          );
       if (
         !active ||
         !props.open ||

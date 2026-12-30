@@ -201,12 +201,15 @@ func (s Service) SetRoles(ctx context.Context, actor userdto.Actor, userId strin
 	if err != nil {
 		return userdto.Detail{}, err
 	}
-	for _, roleId := range normalizedRoleIds {
-		if _, err := s.roles.RoleById(ctx, roleId); err != nil {
-			if errors.Is(err, repository.ErrNotFound) {
+	if len(normalizedRoleIds) > 0 {
+		rolesById, err := s.roles.RolesByIds(ctx, normalizedRoleIds)
+		if err != nil {
+			return userdto.Detail{}, err
+		}
+		for _, roleId := range normalizedRoleIds {
+			if _, ok := rolesById[roleId]; !ok {
 				return userdto.Detail{}, apperror.New(apperror.KindNotFound, "Role "+roleId+" not found")
 			}
-			return userdto.Detail{}, err
 		}
 	}
 	newPermissionsByRole, err := s.roles.RolePermissionCodesByRoleIds(ctx, normalizedRoleIds)

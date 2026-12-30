@@ -9,6 +9,7 @@ import (
 // RoleStore persists roles and their permission assignments.
 type RoleStore interface {
 	RoleById(ctx context.Context, id string) (model.Role, error)
+	RolesByIds(ctx context.Context, ids []string) (map[string]model.Role, error)
 	RoleByCode(ctx context.Context, code string) (model.Role, error)
 	RoleByName(ctx context.Context, name string) (model.Role, error)
 	ListRoles(ctx context.Context, page int, perPage int, search string) (Page[model.Role], error)

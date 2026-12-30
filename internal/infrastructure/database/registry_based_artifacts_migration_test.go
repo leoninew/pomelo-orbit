@@ -8,13 +8,9 @@ import (
 )
 
 func TestRegistryBasedArtifactsMigrationRoundTrip(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 65)
 	const driver = config.DatabaseDriverSQLite
-
-	if err := MigrateTo(database, driver, 65); err != nil {
-		t.Fatal(err)
-	}
 
 	seedStatements := []string{
 		`PRAGMA foreign_keys = ON`,

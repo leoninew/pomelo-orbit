@@ -2,20 +2,10 @@
   <div class="space-y-6">
     <div class="app-toolbar-scroll" :aria-label="t('artifact.toolbar')">
       <div class="app-toolbar-row">
-        <SelectControl
-          :model-value="query.storage_type"
-          :options="storageTypeOptions"
-          :aria-label="t('artifact.filterStorageType')"
-          :placeholder="t('artifact.filterStorageType')"
-          :disabled="!projectStore.activeProjectId"
-          width-class="w-40 shrink-0"
-          @update:model-value="handleStorageTypeChange"
-        />
-
         <ArtifactRegistrySelect
           :model-value="query.artifact_registry_id"
           :project-id="projectStore.activeProjectId"
-          :disabled="!projectStore.activeProjectId || query.storage_type === 'local'"
+          :disabled="!projectStore.activeProjectId"
           :placeholder="t('artifact.filterRegistry')"
           width-class="app-toolbar-select"
           @update:model-value="handleRegistryChange"
@@ -76,7 +66,16 @@
                 <router-link
                   :to="
                     projectStore.activeProjectId
-                      ? projectPath(projectStore.activeProjectId, `/artifact/${artifact.id}`)
+                      ? {
+                          path: projectPath(
+                            projectStore.activeProjectId,
+                            `/artifact/${artifact.id}`
+                          ),
+                          query:
+                            artifact.project_id !== projectStore.activeProjectId
+                              ? { scope: 'shared' }
+                              : undefined,
+                        }
                       : '/projects'
                   "
                   class="app-link"
@@ -96,15 +95,26 @@
               </td>
               <td class="overflow-hidden">
                 <ArtifactPipelineRunLink
+                  v-if="artifact.project_id === projectStore.activeProjectId"
                   :project-id="projectStore.activeProjectId ?? ''"
                   :pipeline-run-id="artifact.pipeline_run_id"
                   :pipeline-run-exists="artifact.pipeline_run_exists"
                   truncate
                 />
+                <AppTruncatedText
+                  v-else-if="artifact.pipeline_run_id"
+                  :text="artifact.pipeline_run_id"
+                  class="text-muted-foreground"
+                />
+                <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
-                  v-if="artifact.generated_version_id && artifact.generated_version_label"
+                  v-if="
+                    artifact.project_id === projectStore.activeProjectId &&
+                    artifact.generated_version_id &&
+                    artifact.generated_version_label
+                  "
                   :text="artifact.generated_version_label"
                   as-child
                 >
@@ -122,6 +132,11 @@
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
+                <AppTruncatedText
+                  v-else-if="artifact.generated_version_label"
+                  :text="artifact.generated_version_label"
+                  class="text-muted-foreground"
+                />
                 <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="text-foreground">
@@ -159,27 +174,17 @@
   import AppTruncatedText from '@/components/ui/AppTruncatedText.vue';
   import ListPagination from '@/components/ui/ListPagination.vue';
   import SearchControl from '@/components/ui/SearchControl.vue';
-  import SelectControl, { type SelectOptionValue } from '@/components/ui/SelectControl.vue';
   import type { ArtifactResp } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
   import { useProjectStore } from '@/stores/project';
   import { projectPath } from '@/router/projectScope';
   import {
-    ARTIFACT_STORAGE_TYPE_OPTIONS,
     applyRegistryFilter,
-    applyStorageTypeFilter,
     createDefaultArtifactFilter,
     toArtifactListFilterParams,
-    type ArtifactStorageFilter,
   } from './artifactFilter';
 
   const { t } = useI18n();
   const projectStore = useProjectStore();
-  const storageTypeOptions = computed(() =>
-    ARTIFACT_STORAGE_TYPE_OPTIONS.map((option) => ({
-      value: option.value,
-      label: t(option.labelKey),
-    }))
-  );
   const artifacts = ref<ArtifactResp[]>([]);
   const listLoading = ref(false);
   const listError = ref('');
@@ -187,15 +192,6 @@
   const totalPages = computed(() => Math.ceil(pagination.total / pagination.pageSize));
   const query = reactive(createDefaultArtifactFilter());
   let requestId = 0;
-
-  function handleStorageTypeChange(value: SelectOptionValue) {
-    const nextValue = String(value) as ArtifactStorageFilter;
-    if (query.storage_type === nextValue) {
-      return;
-    }
-    Object.assign(query, applyStorageTypeFilter(query, nextValue));
-    handleSearch();
-  }
 
   function handleRegistryChange(value: string) {
     if (query.artifact_registry_id === value) {

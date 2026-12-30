@@ -71,6 +71,26 @@
           <dt>{{ t('application.detail.fields.component') }}</dt>
           <dd class="break-all">{{ component.name }}</dd>
         </div>
+        <div>
+          <dt>{{ t('application.componentDetail.fields.artifactRegistry') }}</dt>
+          <dd class="break-words">
+            <router-link
+              v-if="component.artifact_registry_id"
+              :to="
+                projectPath(
+                  projectId,
+                  `/artifact-registry/${encodeURIComponent(component.artifact_registry_id)}`
+                )
+              "
+              class="app-link"
+            >
+              {{ component.artifact_registry_name || component.artifact_registry_id }}
+            </router-link>
+            <span v-else class="text-muted-foreground">
+              {{ t('application.componentDetail.fields.publicImage') }}
+            </span>
+          </dd>
+        </div>
         <div class="col-span-full">
           <dt>{{ t('application.detail.fields.image') }}</dt>
           <dd class="break-all">{{ component.image }}</dd>
@@ -97,9 +117,32 @@
           </dd>
           <dd v-else>{{ t('common.notSet') }}</dd>
         </div>
+        <div v-if="component.artifact_image_ref" class="col-span-full">
+          <dt>{{ t('application.componentDetail.fields.artifactImageRef') }}</dt>
+          <dd class="break-all">
+            <router-link
+              v-if="component.artifact_id"
+              :to="{
+                path: projectPath(
+                  projectId,
+                  `/artifact/${encodeURIComponent(component.artifact_id)}`
+                ),
+                query: component.artifact_registry_id ? { scope: 'shared' } : undefined,
+              }"
+              class="app-link"
+            >
+              {{ component.artifact_image_ref }}
+            </router-link>
+            <span v-else>{{ component.artifact_image_ref }}</span>
+          </dd>
+        </div>
+        <div v-if="component.artifact_source_commit_sha" class="col-span-full">
+          <dt>{{ t('application.componentDetail.fields.artifactCommitSha') }}</dt>
+          <dd class="app-code-content break-all">{{ component.artifact_source_commit_sha }}</dd>
+        </div>
         <div v-if="component.artifact_local_image_sha256" class="col-span-full">
           <dt>{{ t('application.componentDetail.fields.imageSha256') }}</dt>
-          <dd class="break-all">{{ component.artifact_local_image_sha256 }}</dd>
+          <dd class="app-code-content break-all">{{ component.artifact_local_image_sha256 }}</dd>
         </div>
         <div>
           <dt>{{ t('common.createdAt') }}</dt>

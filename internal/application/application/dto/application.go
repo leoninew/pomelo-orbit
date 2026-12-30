@@ -59,32 +59,36 @@ type VersionUpdateInput struct {
 }
 
 type VersionComponentInput struct {
-	Name          string
-	Image         string
-	Entrypoint    string
-	Command       string
-	Env           []model.VersionComponentEnv
-	Endpoints     []model.VersionComponentEndpoint
-	Mounts        []model.VersionComponentMount
-	Dependencies  []model.VersionComponentDependency
-	Healthcheck   *VersionComponentHealthcheckInput
-	Resources     *model.VersionComponentResources
-	PullPolicy    string
-	RestartPolicy *string
-	User          *string
-	GroupAdd      []string
-	Tmpfs         []model.VersionComponentTmpfs
-	Ulimits       []model.VersionComponentUlimit
-	Devices       []model.VersionComponentDeviceRequest
+	Name               string
+	Image              string
+	ArtifactRegistryId *string
+	ArtifactId         *string
+	Entrypoint         string
+	Command            string
+	Env                []model.VersionComponentEnv
+	Endpoints          []model.VersionComponentEndpoint
+	Mounts             []model.VersionComponentMount
+	Dependencies       []model.VersionComponentDependency
+	Healthcheck        *VersionComponentHealthcheckInput
+	Resources          *model.VersionComponentResources
+	PullPolicy         string
+	RestartPolicy      *string
+	User               *string
+	GroupAdd           []string
+	Tmpfs              []model.VersionComponentTmpfs
+	Ulimits            []model.VersionComponentUlimit
+	Devices            []model.VersionComponentDeviceRequest
 }
 
 type VersionComponentBasicUpdateInput struct {
-	Name          string
-	Image         string
-	Entrypoint    string
-	Command       string
-	PullPolicy    string
-	RestartPolicy *string
+	Name               string
+	Image              string
+	ArtifactRegistryId *string
+	ArtifactId         *string
+	Entrypoint         string
+	Command            string
+	PullPolicy         string
+	RestartPolicy      *string
 }
 
 type VersionComponentIdentityUpdateInput struct {

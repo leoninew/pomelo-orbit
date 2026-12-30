@@ -29,33 +29,23 @@ func (s *AccessService) List(ctx context.Context, actorId string) ([]environment
 		return nil, apperror.Wrap(apperror.KindInternal, "Failed to list projects", err)
 	}
 	nodeId := s.environments.currentNodeId()
-	if nodeId == "" {
+	if nodeId == "" || len(projects) == 0 {
 		return []environmentdto.ProjectSummary{}, nil
 	}
-	result := make([]environmentdto.ProjectSummary, 0, len(projects))
+	projectIds := make([]string, 0, len(projects))
+	projectsById := make(map[string]model.Project, len(projects))
 	for _, p := range projects {
-		env, err := s.environments.environments.EnvironmentByProject(ctx, p.Id)
-		if errors.Is(err, repository.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load project environment", err)
-		}
-		binding, err := s.environments.environments.EnvironmentNodeAccess(ctx, env.Id, nodeId)
-		if errors.Is(err, repository.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load active environment access", err)
-		}
-		access, err := s.environments.environments.EnvironmentAccess(ctx, binding.AccessId)
-		if errors.Is(err, repository.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load environment access", err)
-		}
-		if !access.IsSSH() {
+		projectIds = append(projectIds, p.Id)
+		projectsById[p.Id] = p
+	}
+	activeAccesses, err := s.environments.environments.ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx, nodeId, projectIds)
+	if err != nil {
+		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load active environment accesses", err)
+	}
+	result := make([]environmentdto.ProjectSummary, 0, len(activeAccesses))
+	for _, item := range activeAccesses {
+		p, ok := projectsById[item.ProjectId]
+		if !ok {
 			continue
 		}
 		result = append(result, environmentdto.ProjectSummary{
@@ -64,14 +54,14 @@ func (s *AccessService) List(ctx context.Context, actorId string) ([]environment
 			Code:          p.Code,
 			IsActive:      p.IsActive,
 			NodeId:        nodeId,
-			EnvironmentId: env.Id,
-			AccessId:      access.Id,
-			AccessName:    access.Name,
-			TargetType:    access.TargetType,
-			Platform:      env.Platform,
-			Host:          access.SSH.Host,
-			Username:      access.SSH.Username,
-			Port:          access.SSH.Port,
+			EnvironmentId: item.EnvironmentId,
+			AccessId:      item.AccessId,
+			AccessName:    item.AccessName,
+			TargetType:    item.TargetType,
+			Platform:      item.Platform,
+			Host:          item.Host,
+			Username:      item.Username,
+			Port:          item.Port,
 		})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Code < result[j].Code })

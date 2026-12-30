@@ -15,10 +15,12 @@ Pomelo Orbit 管理 CI 流水线、Docker Compose 应用部署与 Traefik 网关
 | Project / Environment | Project 隔离成员和业务资源；初始化后拥有一个 1:1 物理执行环境本体，保存目标平台、工作区与网关绑定。 |
 | Environment Access / Node Activation | 每个环境支持配置多条本机或 SSH 接入方式（单环境至多 1 条 `local`），不同 Orbit 节点按 `node_id` 独立启用接入；切换启用接入不清空其他接入的 SSH 凭据。 |
 | Environment Credential | 具体 SSH 接入的受管凭据，通过唯一的 `access_id` 归属 `environment_access`；先保存接入，再显式初始化凭据。 |
-| Repository / Credential | 所有 Project 共用的仓库与仓库凭据，与环境 SSH 凭据分开管理。 |
-| Pipeline / Stage | 全局模板与阶段用于复用；Project 内的应用流水线绑定仓库，通过快照固定执行定义。 |
-| Run / Artifact | 流水线执行及其产物；已映射组件的镜像可汇入一个新的应用版本。 |
-| Application / Version / Component | Project 内的应用及其版本化 Compose 拓扑声明。 |
+| Repository / Credential | 所有 Project 共用的代码仓库与仓库凭据（含 `git` 与 `registry` 类型），与环境 SSH 凭据分开管理。 |
+| Artifact Registry | 平台级全局共享容器制品仓库（`/api/artifact-registry`），独立维护可选的 `push_credential_id`（CI 推送用）与 `pull_credential_id`（CD 拉取用），横跨 CI 推送归档与 CD 部署/重启/网关拉取鉴权，并受引用外键保护。 |
+| Artifact | 不可变的镜像制品记录（`/api/artifact`），区分 `storage_type='registry'`（按成员权限支持跨项目浏览与选入版本组件）与 `storage_type='local'`（仅限产出项目）；`project_id` 保留为产出项目审计字段。 |
+| Pipeline / Stage | 全局模板与阶段用于复用；Project 内的应用流水线绑定代码仓库，镜像推送目标绑定含推送凭据的 Artifact Registry，通过快照固定执行定义。 |
+| Run | 流水线执行记录；运行产物沉淀为 Artifact，已映射组件的镜像可自动派生新的应用版本并写入仓库绑定与血缘快照。 |
+| Application / Version / Component | Project 内的应用及其版本化 Compose 拓扑声明；Component 支持公开镜像或显式绑定 Artifact Registry（可选绑定 Artifact 血缘）。 |
 | Service / Deployment | Service 绑定版本、运行覆盖和部署目录；Deployment 冻结一次异步操作的输入。 |
 | Gateway / Route | 环境绑定一个 Traefik Gateway；自定义 Route 管理 HTTP/TCP 入口及目标。 |
 

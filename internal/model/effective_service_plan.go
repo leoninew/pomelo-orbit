@@ -32,6 +32,7 @@ type EffectiveServiceComponent struct {
 	SourceComponentId  string
 	Name               string
 	Image              string
+	ArtifactRegistryId *string
 	Entrypoint         []string
 	Command            []string
 	User               *string
@@ -283,24 +284,25 @@ func resolveServiceEnvironment(value string, serviceEnv map[string]string) (stri
 
 func effectiveComponentFromVersion(declaration VersionComponent) EffectiveServiceComponent {
 	return EffectiveServiceComponent{
-		SourceComponentId: declaration.Id,
-		Name:              declaration.Name,
-		Image:             declaration.Image,
-		Entrypoint:        cloneStringSlice(declaration.Entrypoint),
-		Command:           cloneStringSlice(declaration.Command),
-		User:              EffectiveComponentUser(declaration.User),
-		GroupAdd:          append([]string(nil), declaration.GroupAdd...),
-		Env:               append([]VersionComponentEnv(nil), declaration.Env...),
-		Mounts:            append([]VersionComponentMount(nil), declaration.Mounts...),
-		Dependencies:      append([]VersionComponentDependency(nil), declaration.Dependencies...),
-		Healthcheck:       declaration.Healthcheck,
-		Resources:         declaration.Resources,
-		PullPolicy:        declaration.PullPolicy,
-		RestartPolicy:     declaration.RestartPolicy,
-		Tmpfs:             append([]VersionComponentTmpfs(nil), declaration.Tmpfs...),
-		Ulimits:           append([]VersionComponentUlimit(nil), declaration.Ulimits...),
-		Devices:           append([]VersionComponentDeviceRequest(nil), declaration.Devices...),
-		Endpoints:         append([]VersionComponentEndpoint(nil), declaration.Endpoints...),
+		SourceComponentId:  declaration.Id,
+		Name:               declaration.Name,
+		Image:              declaration.Image,
+		ArtifactRegistryId: cloneString(declaration.ArtifactRegistryId),
+		Entrypoint:         cloneStringSlice(declaration.Entrypoint),
+		Command:            cloneStringSlice(declaration.Command),
+		User:               EffectiveComponentUser(declaration.User),
+		GroupAdd:           append([]string(nil), declaration.GroupAdd...),
+		Env:                append([]VersionComponentEnv(nil), declaration.Env...),
+		Mounts:             append([]VersionComponentMount(nil), declaration.Mounts...),
+		Dependencies:       append([]VersionComponentDependency(nil), declaration.Dependencies...),
+		Healthcheck:        declaration.Healthcheck,
+		Resources:          declaration.Resources,
+		PullPolicy:         declaration.PullPolicy,
+		RestartPolicy:      declaration.RestartPolicy,
+		Tmpfs:              append([]VersionComponentTmpfs(nil), declaration.Tmpfs...),
+		Ulimits:            append([]VersionComponentUlimit(nil), declaration.Ulimits...),
+		Devices:            append([]VersionComponentDeviceRequest(nil), declaration.Devices...),
+		Endpoints:          append([]VersionComponentEndpoint(nil), declaration.Endpoints...),
 	}
 }
 
@@ -347,23 +349,24 @@ func cloneStringSlice(value []string) []string {
 // history or shared gateway state.
 func EffectiveServicePlanHash(plan EffectiveServicePlan) (string, error) {
 	type fingerprintComponent struct {
-		Name          string
-		Image         string
-		Entrypoint    []string
-		Command       []string
-		Env           []VersionComponentEnv
-		Mounts        []VersionComponentMount
-		Dependencies  []VersionComponentDependency
-		Healthcheck   *VersionComponentHealthcheck
-		Resources     *VersionComponentResources
-		PullPolicy    string
-		RestartPolicy *string
-		User          *string
-		GroupAdd      []string
-		Tmpfs         []VersionComponentTmpfs
-		Ulimits       []VersionComponentUlimit
-		Devices       []VersionComponentDeviceRequest
-		Endpoints     []VersionComponentEndpoint
+		Name               string
+		Image              string
+		ArtifactRegistryId *string
+		Entrypoint         []string
+		Command            []string
+		Env                []VersionComponentEnv
+		Mounts             []VersionComponentMount
+		Dependencies       []VersionComponentDependency
+		Healthcheck        *VersionComponentHealthcheck
+		Resources          *VersionComponentResources
+		PullPolicy         string
+		RestartPolicy      *string
+		User               *string
+		GroupAdd           []string
+		Tmpfs              []VersionComponentTmpfs
+		Ulimits            []VersionComponentUlimit
+		Devices            []VersionComponentDeviceRequest
+		Endpoints          []VersionComponentEndpoint
 	}
 	type fingerprint struct {
 		AppCode                 string
@@ -379,7 +382,7 @@ func EffectiveServicePlanHash(plan EffectiveServicePlan) (string, error) {
 	components := make([]fingerprintComponent, 0, len(plan.Components))
 	for _, component := range plan.Components {
 		components = append(components, fingerprintComponent{
-			Name: component.Name, Image: component.Image, Entrypoint: component.Entrypoint, Command: component.Command,
+			Name: component.Name, Image: component.Image, ArtifactRegistryId: cloneString(component.ArtifactRegistryId), Entrypoint: component.Entrypoint, Command: component.Command,
 			User: EffectiveComponentUser(component.User), GroupAdd: append([]string(nil), component.GroupAdd...),
 			Env: component.Env, Mounts: component.Mounts, Dependencies: component.Dependencies,
 			Healthcheck: component.Healthcheck, Resources: component.Resources, PullPolicy: component.PullPolicy,

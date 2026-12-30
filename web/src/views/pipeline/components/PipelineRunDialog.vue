@@ -1,7 +1,7 @@
 <template>
   <AppDialog :open="open" :title="t('pipeline.runDialog.title')" @update:open="handleOpenChange">
     <AppLoadingState v-if="loading" size="compact" />
-    <form v-else class="space-y-4" @submit.prevent="submit">
+    <form v-else class="space-y-4" novalidate @submit.prevent="submit">
       <div class="space-y-1.5">
         <label for="pipeline-run-repository-ref" class="app-field-label block">
           {{ t('pipeline.fields.repositoryRef') }}

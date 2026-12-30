@@ -400,6 +400,9 @@ func (r *routeRuntimeFake) StageWorkspace(context.Context, environmentport.Targe
 func (r *routeRuntimeFake) Run(context.Context, environmentport.Target, deploymentport.ServiceLocation, io.Writer, string, ...string) error {
 	return nil
 }
+func (r *routeRuntimeFake) RunWithDockerAuth(context.Context, environmentport.Target, deploymentport.ServiceLocation, []deploymentport.RegistryCredential, io.Writer, string, ...string) error {
+	return nil
+}
 func (r *routeRuntimeFake) StreamAtEnvironmentRoot(context.Context, environmentport.Target, io.Writer, string, ...string) error {
 	return nil
 }

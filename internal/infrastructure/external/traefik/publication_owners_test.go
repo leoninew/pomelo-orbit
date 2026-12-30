@@ -153,3 +153,48 @@ func TestPublicationOwnerLookupSkipsPublicationStoreWhenDynamicYamlMissing(t *te
 		t.Fatalf("expected zero state/file reads when no dynamic yaml matches, got reads=%+v", runtime.reads)
 	}
 }
+
+func TestMatchesConfigurationRejectsInvalidRouterTLSJSON(t *testing.T) {
+	expected := dynamicConfiguration{
+		HTTP: dynamicProtocol{
+			Routers: map[string]dynamicRouter{
+				"api-route": {
+					Rule:        "Host(`api.example.test`)",
+					Service:     "api-service",
+					EntryPoints: []string{"websecure"},
+					TLS:         map[string]any{"certResolver": "letsencrypt"},
+				},
+			},
+		},
+	}
+	routers := []routeport.TraefikRouter{
+		{
+			Protocol:    "http",
+			Provider:    "file",
+			Name:        "api-route@file",
+			Status:      "enabled",
+			Rule:        "Host(`api.example.test`)",
+			Service:     "api-service@file",
+			Entrypoints: []string{"websecure"},
+			TLSConfig:   "{invalid-json",
+		},
+	}
+	if matchesConfigurationWithMiddlewares(expected, nil, routers, nil, nil) {
+		t.Fatal("expected invalid TLSConfig JSON to fail configuration match")
+	}
+	routers[0].TLSConfig = ""
+	expected.HTTP.Routers["api-route"] = dynamicRouter{
+		Rule:        "Host(`api.example.test`)",
+		Service:     "api-service",
+		EntryPoints: []string{"websecure"},
+	}
+	unrelatedBad := routeport.TraefikRouter{
+		Protocol:  "http",
+		Provider:  "file",
+		Name:      "other-route@file",
+		TLSConfig: "{invalid-json",
+	}
+	if !matchesConfigurationWithMiddlewares(expected, nil, append([]routeport.TraefikRouter{unrelatedBad}, routers...), nil, nil) {
+		t.Fatal("expected unrelated router with invalid TLSConfig JSON not to block matching router")
+	}
+}

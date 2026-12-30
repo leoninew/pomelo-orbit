@@ -4,13 +4,15 @@ import type {
 } from '@/gen/proto/orbit/v1/pipeline_run/artifact';
 import request from '@/utils/request';
 
-const endpoint = '/api/ci/artifact';
+const endpoint = '/api/artifact';
 
 export type ArtifactStorageType = 'registry' | 'local';
+export type ArtifactScope = 'project' | 'shared';
 
 export interface ArtifactListParams {
   page?: number;
   per_page?: number;
+  scope?: ArtifactScope;
   storage_type?: ArtifactStorageType;
   artifact_registry_id?: string;
   repository_id?: string;
@@ -31,9 +33,14 @@ export const artifactApi = {
     });
   },
 
-  get(projectId: string, id: string, signal?: AbortSignal): Promise<ArtifactResp> {
+  get(
+    projectId: string,
+    id: string,
+    signal?: AbortSignal,
+    scope?: ArtifactScope
+  ): Promise<ArtifactResp> {
     return request.get(`${endpoint}/${encodeURIComponent(id)}`, {
-      params: { project_id: projectId },
+      params: { project_id: projectId, ...(scope ? { scope } : {}) },
       ...(signal ? { signal } : {}),
     });
   },

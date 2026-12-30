@@ -128,6 +128,7 @@ type Runtime interface {
 	ComposeMountSourceDir(ctx context.Context, target environmentport.Target, location ServiceLocation) (string, error)
 	StageWorkspace(ctx context.Context, target environmentport.Target, workspace Workspace) error
 	Run(ctx context.Context, target environmentport.Target, location ServiceLocation, log io.Writer, name string, args ...string) error
+	RunWithDockerAuth(ctx context.Context, target environmentport.Target, location ServiceLocation, credentials []RegistryCredential, log io.Writer, name string, args ...string) error
 	Query(ctx context.Context, target environmentport.Target, location ServiceLocation, name string, args ...string) (string, error)
 	QueryAtEnvironmentRoot(ctx context.Context, target environmentport.Target, name string, args ...string) (string, error)
 	QueryAtEnvironmentRootInput(ctx context.Context, target environmentport.Target, stdin []byte, name string, args ...string) (string, error)
@@ -141,6 +142,16 @@ type GatewayReadinessChecker interface {
 // DNSConfigReader reads project-scoped DNS credentials for Gateway DNS-01 deployments.
 type DNSConfigReader interface {
 	DNSConfigByProject(ctx context.Context, projectId string) (model.ProjectDNSConfig, error)
+}
+
+// ArtifactRegistryReader loads explicit artifact registries bound to version components.
+type ArtifactRegistryReader interface {
+	ArtifactRegistriesByIds(ctx context.Context, ids []string) (map[string]model.ArtifactRegistry, error)
+}
+
+// RegistryCredentialReader loads registry-scoped credentials for pull auth validation and execution.
+type RegistryCredentialReader interface {
+	RegistryCredential(ctx context.Context, id string) (model.Credential, error)
 }
 
 // GatewayDeploymentCoordinator resolves and selects Gateway state required by

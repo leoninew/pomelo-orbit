@@ -11,6 +11,7 @@ import (
 
 type LifecycleRunner interface {
 	Run(context.Context, environmentport.Target, deploymentport.ServiceLocation, io.Writer, string, ...string) error
+	RunWithDockerAuth(context.Context, environmentport.Target, deploymentport.ServiceLocation, []deploymentport.RegistryCredential, io.Writer, string, ...string) error
 }
 
 type Lifecycle struct{ runner LifecycleRunner }
@@ -44,7 +45,11 @@ func (Commands) StopDescription(project string, removeVolumes bool) string {
 }
 
 func (l Lifecycle) Deploy(ctx context.Context, scope deploymentport.RuntimeScope, settings deploymentport.DeploySettings, output io.Writer) error {
-	return l.runner.Run(ctx, scope.Target, scope.Location, output, "docker", deployArgs(scope.Project, settings)...)
+	args := deployArgs(scope.Project, settings)
+	if len(settings.RegistryCredentials) > 0 {
+		return l.runner.RunWithDockerAuth(ctx, scope.Target, scope.Location, settings.RegistryCredentials, output, "docker", args...)
+	}
+	return l.runner.Run(ctx, scope.Target, scope.Location, output, "docker", args...)
 }
 
 func (l Lifecycle) Stop(ctx context.Context, scope deploymentport.RuntimeScope, removeVolumes bool, output io.Writer) error {

@@ -5,9 +5,21 @@ import (
 	"io"
 )
 
+// RegistryCredential carries transient plaintext pull credentials for one
+// explicit artifact registry host during a single deployment execution.
+// It must never be persisted, logged, or embedded in command descriptions.
+type RegistryCredential struct {
+	RegistryId   string
+	RegistryName string
+	Host         string
+	Username     string
+	Password     string
+}
+
 type DeploySettings struct {
-	PullPolicy    string
-	ForceRecreate bool
+	PullPolicy          string
+	ForceRecreate       bool
+	RegistryCredentials []RegistryCredential
 }
 
 // LifecycleCommands describes the same operations that ServiceLifecycle executes.

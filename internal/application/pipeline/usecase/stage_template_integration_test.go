@@ -93,15 +93,13 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 	ctx := context.Background()
 
 	templateVersion := 2
-	template := model.PipelineStage{
+	template := model.PipelineStageTemplate{
 		Id:          "template-stage-build",
-		ProjectId:   "",
-		Kind:        model.PipelineStageKindTemplate,
 		Name:        "Build image",
 		Image:       "docker:27",
 		Script:      "docker build .",
-		Artifacts:   stringPointer("[]"),
-		Version:     &templateVersion,
+		Artifacts:   "[]",
+		Version:     templateVersion,
 		Description: "latest build stage",
 	}
 	if err := store.CreatePipelineStageTemplate(ctx, template); err != nil {
@@ -120,13 +118,13 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 	if err := store.CreatePipeline(ctx, templatePipeline); err != nil {
 		t.Fatalf("create template pipeline: %v", err)
 	}
-	if err := store.UpdateTemplatePipelineWithReferences(ctx, pipelineTemplateUpdateProjectId, templatePipeline, []model.PipelineStageReference{{
+	if err := store.UpdatePipelineWithStageNodes(ctx, pipelineTemplateUpdateProjectId, templatePipeline, []model.PipelineStageNode{{
 		Id:                             "template-pipeline-stage-build",
 		PipelineId:                     templatePipeline.Id,
-		SourceTemplateStageId:          template.Id,
-		SourceTemplateStageName:        "Build image",
-		SourceTemplateStageVersion:     1,
-		SourceTemplateStageDescription: "previous build stage",
+		SourceTemplateStageId:          &template.Id,
+		SourceTemplateStageName:        stringPtr("Build image"),
+		SourceTemplateStageVersion:     intPtr(1),
+		SourceTemplateStageDescription: stringPtr("previous build stage"),
 		Name:                           "Build",
 		Image:                          "docker:26",
 		Script:                         "docker build .",
@@ -135,7 +133,7 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 		DependsOn:                      "[]",
 		SortOrder:                      0,
 	}}); err != nil {
-		t.Fatalf("create template pipeline reference: %v", err)
+		t.Fatalf("create template pipeline stage node: %v", err)
 	}
 
 	sourcePipelineId, sourceTemplateName, repositoryId, repositoryName := "source-template", "Source template", "repository-1", "Repository"
@@ -157,11 +155,9 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 		VariableDeclarations:  "[]",
 		Version:               1,
 	}
-	if err := store.CreateApplicationPipelineWithStages(ctx, applicationPipeline, []model.PipelineStage{{
+	if err := store.CreatePipelineWithStageNodes(ctx, applicationPipeline, []model.PipelineStageNode{{
 		Id:                             "application-pipeline-stage-build",
-		ProjectId:                      pipelineTemplateUpdateProjectId,
-		Kind:                           model.PipelineStageKindApplication,
-		PipelineId:                     &applicationPipeline.Id,
+		PipelineId:                     applicationPipeline.Id,
 		SourceTemplateStageId:          &template.Id,
 		SourceTemplateStageName:        stringPointer("Build image"),
 		SourceTemplateStageVersion:     &sourceStageVersion,
@@ -170,8 +166,8 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 		Image:                          "docker:26",
 		Script:                         "docker build .",
 		Description:                    "",
-		Artifacts:                      stringPointer("[]"),
-		DependsOn:                      stringPointer("[]"),
+		Artifacts:                      "[]",
+		DependsOn:                      "[]",
 		SortOrder:                      0,
 	}}); err != nil {
 		t.Fatalf("create application pipeline: %v", err)
@@ -181,31 +177,16 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 		name       string
 		pipelineId string
 		stageId    string
-		stored     func() (int, error)
 	}{
 		{
-			name:       "template pipeline reference",
+			name:       "template pipeline node",
 			pipelineId: templatePipeline.Id,
 			stageId:    "template-pipeline-stage-build",
-			stored: func() (int, error) {
-				references, err := store.TemplatePipelineStageReferences(ctx, pipelineTemplateUpdateProjectId, templatePipeline.Id)
-				if err != nil || len(references) != 1 {
-					return 0, err
-				}
-				return references[0].SourceTemplateStageVersion, nil
-			},
 		},
 		{
-			name:       "application pipeline stage",
+			name:       "application pipeline node",
 			pipelineId: applicationPipeline.Id,
 			stageId:    "application-pipeline-stage-build",
-			stored: func() (int, error) {
-				stages, err := store.ApplicationPipelineStages(ctx, pipelineTemplateUpdateProjectId, applicationPipeline.Id)
-				if err != nil || len(stages) != 1 || stages[0].SourceTemplateStageVersion == nil {
-					return 0, err
-				}
-				return *stages[0].SourceTemplateStageVersion, nil
-			},
 		},
 	}
 	for _, testCase := range cases {
@@ -220,12 +201,12 @@ func TestApplyPipelineStageTemplateUpdateWritesLatestVersionToOwningPipeline(t *
 			if len(detail.StageNodes) != 1 || detail.StageNodes[0].LatestTemplateStageVersion != nil {
 				t.Fatalf("updated pipeline still reports a pending template update: %#v", detail.StageNodes)
 			}
-			storedVersion, err := testCase.stored()
-			if err != nil {
-				t.Fatalf("load stored stage: %v", err)
+			nodes, err := store.PipelineStageNodes(ctx, pipelineTemplateUpdateProjectId, testCase.pipelineId)
+			if err != nil || len(nodes) != 1 || nodes[0].SourceTemplateStageVersion == nil {
+				t.Fatalf("load stored stage node: nodes=%+v err=%v", nodes, err)
 			}
-			if storedVersion != templateVersion {
-				t.Fatalf("stored source version = %d, want %d", storedVersion, templateVersion)
+			if *nodes[0].SourceTemplateStageVersion != templateVersion {
+				t.Fatalf("stored source version = %d, want %d", *nodes[0].SourceTemplateStageVersion, templateVersion)
 			}
 		})
 	}

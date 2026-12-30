@@ -21,7 +21,7 @@ func (s Service) ListPipelineStageTemplates(ctx context.Context, userId, project
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
 		return repository.Page[pipelinedto.PipelineStageTemplateDetail]{}, err
 	}
-	pageOfStages, err := s.pipeline.ListPipelineStageTemplates(ctx, projectId, page, perPage, search)
+	pageOfStages, err := s.pipeline.ListPipelineStageTemplates(ctx, page, perPage, search)
 	if err != nil {
 		return repository.Page[pipelinedto.PipelineStageTemplateDetail]{}, apperror.Wrap(apperror.KindInternal, "Failed to list pipeline stages", err)
 	}
@@ -56,7 +56,7 @@ func (s Service) CreatePipelineStageTemplate(ctx context.Context, userId string,
 	if err != nil {
 		return pipelinedto.PipelineStageTemplateDetail{}, err
 	}
-	if err := s.ensurePipelineStageTemplateNameAvailable(ctx, projectId, stage.Name, ""); err != nil {
+	if err := s.ensurePipelineStageTemplateNameAvailable(ctx, stage.Name, ""); err != nil {
 		return pipelinedto.PipelineStageTemplateDetail{}, err
 	}
 	if err := validatePipelineStageTemplate(stage); err != nil {
@@ -85,7 +85,7 @@ func (s Service) UpdatePipelineStageTemplate(ctx context.Context, userId string,
 		if name == "" {
 			return pipelinedto.PipelineStageTemplateDetail{}, apperror.New(apperror.KindValidation, "name is required")
 		}
-		if err := s.ensurePipelineStageTemplateNameAvailable(ctx, projectId, name, stage.Id); err != nil {
+		if err := s.ensurePipelineStageTemplateNameAvailable(ctx, name, stage.Id); err != nil {
 			return pipelinedto.PipelineStageTemplateDetail{}, err
 		}
 		if stage.Name != name {
@@ -115,20 +115,19 @@ func (s Service) UpdatePipelineStageTemplate(ctx context.Context, userId string,
 		if err != nil {
 			return pipelinedto.PipelineStageTemplateDetail{}, err
 		}
-		if !stringPointerEqual(stage.Artifacts, artifacts) {
+		if stage.Artifacts != artifacts {
 			stage.Artifacts, changed = artifacts, true
 		}
 	}
 	if changed {
-		if stage.Version == nil {
+		if stage.Version <= 0 {
 			return pipelinedto.PipelineStageTemplateDetail{}, apperror.New(apperror.KindValidation, "pipeline stage template version is required")
 		}
-		version := *stage.Version + 1
-		stage.Version = &version
+		stage.Version++
 		if err := validatePipelineStageTemplate(stage); err != nil {
 			return pipelinedto.PipelineStageTemplateDetail{}, err
 		}
-		if err := s.pipeline.UpdatePipelineStageTemplate(ctx, projectId, stage); err != nil {
+		if err := s.pipeline.UpdatePipelineStageTemplate(ctx, stage); err != nil {
 			if errors.Is(err, repository.ErrDuplicate) {
 				return pipelinedto.PipelineStageTemplateDetail{}, apperror.New(apperror.KindConflict, "Pipeline stage '"+stage.Name+"' already exists")
 			}
@@ -143,7 +142,7 @@ func (s Service) DeletePipelineStageTemplate(ctx context.Context, userId string,
 	if err != nil {
 		return err
 	}
-	if err := s.pipeline.DeletePipelineStageTemplate(ctx, projectId, stage.Id); err != nil {
+	if err := s.pipeline.DeletePipelineStageTemplate(ctx, stage.Id); err != nil {
 		if errors.Is(err, repository.ErrReferenced) {
 			return apperror.New(apperror.KindValidation, "Pipeline stage template is referenced and cannot be deleted")
 		}
@@ -152,32 +151,32 @@ func (s Service) DeletePipelineStageTemplate(ctx context.Context, userId string,
 	return nil
 }
 
-func (s Service) pipelineStageTemplateForUser(ctx context.Context, userId string, projectId string, stageId string) (model.PipelineStage, error) {
+func (s Service) pipelineStageTemplateForUser(ctx context.Context, userId string, projectId string, stageId string) (model.PipelineStageTemplate, error) {
 	if projectId == "" {
-		return model.PipelineStage{}, apperror.New(apperror.KindValidation, "project_id is required")
+		return model.PipelineStageTemplate{}, apperror.New(apperror.KindValidation, "project_id is required")
 	}
 	if err := s.ensureProjectMembership(ctx, projectId, userId); err != nil {
-		return model.PipelineStage{}, err
+		return model.PipelineStageTemplate{}, err
 	}
-	return s.loadPipelineStageTemplate(ctx, projectId, stageId)
+	return s.loadPipelineStageTemplate(ctx, stageId)
 }
 
-func (s Service) loadPipelineStageTemplate(ctx context.Context, projectId string, stageId string) (model.PipelineStage, error) {
-	stage, err := s.pipeline.PipelineStageTemplate(ctx, projectId, stageId)
+func (s Service) loadPipelineStageTemplate(ctx context.Context, stageId string) (model.PipelineStageTemplate, error) {
+	stage, err := s.pipeline.PipelineStageTemplate(ctx, stageId)
 	if errors.Is(err, repository.ErrNotFound) {
-		return model.PipelineStage{}, apperror.New(apperror.KindNotFound, "Pipeline stage "+stageId+" not found")
+		return model.PipelineStageTemplate{}, apperror.New(apperror.KindNotFound, "Pipeline stage "+stageId+" not found")
 	}
 	if err != nil {
-		return model.PipelineStage{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage", err)
+		return model.PipelineStageTemplate{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage", err)
 	}
 	if err := validatePipelineStageTemplate(stage); err != nil {
-		return model.PipelineStage{}, err
+		return model.PipelineStageTemplate{}, err
 	}
 	return stage, nil
 }
 
-func (s Service) ensurePipelineStageTemplateNameAvailable(ctx context.Context, projectId, name, currentId string) error {
-	existing, err := s.pipeline.PipelineStageTemplateByName(ctx, projectId, name)
+func (s Service) ensurePipelineStageTemplateNameAvailable(ctx context.Context, name, currentId string) error {
+	existing, err := s.pipeline.PipelineStageTemplateByName(ctx, name)
 	if err == nil && existing.Id != currentId {
 		return apperror.New(apperror.KindConflict, "Pipeline stage '"+name+"' already exists")
 	}
@@ -187,25 +186,32 @@ func (s Service) ensurePipelineStageTemplateNameAvailable(ctx context.Context, p
 	return nil
 }
 
-func pipelineStageTemplateFromInput(name, image, script, description string, inputArtifacts []pipelinedto.ArtifactConfig) (model.PipelineStage, error) {
+func pipelineStageTemplateFromInput(name, image, script, description string, inputArtifacts []pipelinedto.ArtifactConfig) (model.PipelineStageTemplate, error) {
 	name, image, script = strings.TrimSpace(name), strings.TrimSpace(image), strings.TrimSpace(script)
 	if name == "" || image == "" {
-		return model.PipelineStage{}, apperror.New(apperror.KindValidation, "name and image are required")
+		return model.PipelineStageTemplate{}, apperror.New(apperror.KindValidation, "name and image are required")
 	}
-	version := 1
 	artifacts, err := marshalTemplateStageArtifacts(inputArtifacts)
 	if err != nil {
-		return model.PipelineStage{}, err
+		return model.PipelineStageTemplate{}, err
 	}
-	stage := model.PipelineStage{Id: idutil.NewId(), Kind: model.PipelineStageKindTemplate, Name: name, Image: image, Script: script, Description: description, Artifacts: artifacts, Version: &version}
+	stage := model.PipelineStageTemplate{
+		Id:          idutil.NewId(),
+		Name:        name,
+		Image:       image,
+		Script:      script,
+		Description: description,
+		Version:     1,
+		Artifacts:   artifacts,
+	}
 	if err := validatePipelineStageTemplate(stage); err != nil {
-		return model.PipelineStage{}, err
+		return model.PipelineStageTemplate{}, err
 	}
 	return stage, nil
 }
 
-func pipelineStageTemplateDetail(stage model.PipelineStage) (pipelinedto.PipelineStageTemplateDetail, error) {
-	artifacts, err := templateStageArtifacts(stage)
+func pipelineStageTemplateDetail(stage model.PipelineStageTemplate) (pipelinedto.PipelineStageTemplateDetail, error) {
+	artifacts, err := templateStageArtifacts(stage.Artifacts)
 	if err != nil {
 		return pipelinedto.PipelineStageTemplateDetail{}, err
 	}
@@ -216,20 +222,20 @@ func pipelineStageTemplateDetail(stage model.PipelineStage) (pipelinedto.Pipelin
 	return pipelinedto.PipelineStageTemplateDetail{Stage: stage, Artifacts: items}, nil
 }
 
-func marshalTemplateStageArtifacts(input []pipelinedto.ArtifactConfig) (*string, error) {
+func marshalTemplateStageArtifacts(input []pipelinedto.ArtifactConfig) (string, error) {
 	for _, artifact := range input {
 		if artifact.ComponentName != nil {
-			return nil, apperror.New(apperror.KindValidation, "pipeline stage template artifacts cannot contain component_name")
+			return "", apperror.New(apperror.KindValidation, "pipeline stage template artifacts cannot contain component_name")
 		}
 	}
 	return marshalPipelineStageArtifacts(input)
 }
 
-func templateStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, error) {
-	if stage.Artifacts == nil {
+func templateStageArtifacts(artifactsJSON string) ([]model.ArtifactConfig, error) {
+	if strings.TrimSpace(artifactsJSON) == "" {
 		return []model.ArtifactConfig{}, nil
 	}
-	artifacts, err := pipelineStageArtifacts(model.PipelineStage{Artifacts: stage.Artifacts})
+	artifacts, err := stageNodeArtifacts(artifactsJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -241,24 +247,24 @@ func templateStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, 
 	return artifacts, nil
 }
 
-func templateStageArtifactsJSON(stage model.PipelineStage) (string, error) {
-	if _, err := templateStageArtifacts(stage); err != nil {
+func templateStageArtifactsJSON(template model.PipelineStageTemplate) (string, error) {
+	if _, err := templateStageArtifacts(template.Artifacts); err != nil {
 		return "", err
 	}
-	if stage.Artifacts == nil {
+	if strings.TrimSpace(template.Artifacts) == "" {
 		return "[]", nil
 	}
-	return *stage.Artifacts, nil
+	return template.Artifacts, nil
 }
 
-func mergeTemplateStageArtifacts(template model.PipelineStage, existing *string) (*string, error) {
-	artifacts, err := templateStageArtifacts(template)
+func mergeTemplateStageArtifacts(templateArtifactsJSON string, existingJSON string) (string, error) {
+	artifacts, err := templateStageArtifacts(templateArtifactsJSON)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	existingArtifacts, err := pipelineStageArtifacts(model.PipelineStage{Artifacts: existing})
+	existingArtifacts, err := stageNodeArtifacts(existingJSON)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	mappings := make(map[string]model.ArtifactConfig, len(existingArtifacts))
 	for _, artifact := range existingArtifacts {
@@ -278,23 +284,8 @@ func mergeTemplateStageArtifacts(template model.PipelineStage, existing *string)
 	}
 	for _, previous := range existingArtifacts {
 		if mappings[previous.Name].RegistryId != nil {
-			return nil, apperror.New(apperror.KindConflict, "Template removes or changes archived image output: "+previous.Name+". Clear the archive binding before applying the update.")
+			return "", apperror.New(apperror.KindConflict, "Template removes or changes archived image output: "+previous.Name+". Clear the archive binding before applying the update.")
 		}
 	}
-	data, err := marshalPipelineStageArtifacts(items)
-	if err != nil {
-		return nil, err
-	}
-	if data == nil {
-		empty := "[]"
-		return &empty, nil
-	}
-	return data, nil
-}
-
-func requiredStageVersion(stage model.PipelineStage) int {
-	if stage.Version == nil {
-		return 0
-	}
-	return *stage.Version
+	return marshalPipelineStageArtifacts(items)
 }

@@ -150,8 +150,8 @@
   import type { PipelineSnapshotResp } from '@/gen/proto/orbit/v1/pipeline/snapshot';
   import type { RunArchiveTargetResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_run';
   import type { PipelineStageRunResp } from '@/gen/proto/orbit/v1/pipeline_run/pipeline_stage_run';
+  import { archiveImageRef } from '@/utils/archiveImageRef';
   import { statusTone } from '@/utils/status';
-  import { archiveImageRef } from '@/views/pipeline/archiveBindings';
   import {
     buildSnapshotStageMap,
     buildStageRunMap,

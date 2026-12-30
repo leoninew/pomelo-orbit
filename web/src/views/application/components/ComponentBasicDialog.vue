@@ -2,14 +2,14 @@
   <AppDialog
     :open="open"
     :title="
-      isEdit
+      vm.isEdit
         ? t('application.versionDetail.dialog.editComponent')
         : t('application.versionDetail.dialog.addComponent')
     "
     width-class="w-[min(640px,calc(100vw-32px))]"
-    @update:open="handleOpenChange"
+    @update:open="vm.handleOpenChange"
   >
-    <form novalidate @submit.prevent="submit">
+    <form novalidate @submit.prevent="vm.submit">
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
@@ -19,47 +19,102 @@
           </label>
           <AppInput
             id="component-basic-name"
-            v-model="form.name"
-            :class="errors.name ? 'app-input-error' : ''"
+            v-model="vm.form.name"
+            :class="vm.errors.name ? 'app-input-error' : ''"
             type="text"
-            :placeholder="isEdit ? undefined : t('application.detail.placeholders.componentName')"
-            :aria-invalid="errors.name ? 'true' : undefined"
-            :aria-describedby="errors.name ? 'component-basic-name-error' : undefined"
-            @input="errors.name = ''"
+            :placeholder="
+              vm.isEdit ? undefined : t('application.detail.placeholders.componentName')
+            "
+            :aria-invalid="vm.errors.name ? 'true' : undefined"
+            :aria-describedby="vm.errors.name ? 'component-basic-name-error' : undefined"
+            @input="vm.errors.name = ''"
           />
           <p
-            v-if="errors.name"
+            v-if="vm.errors.name"
             id="component-basic-name-error"
             class="app-field-error"
             role="alert"
           >
-            {{ t(errors.name) }}
+            {{ t(vm.errors.name) }}
           </p>
         </div>
+
         <div class="sm:col-span-2">
+          <label for="component-basic-registry" class="app-field-label mb-1.5 block">
+            {{ t('application.componentDetail.fields.artifactRegistry') }}
+          </label>
+          <ArtifactRegistrySelect
+            id="component-basic-registry"
+            :model-value="vm.form.artifact_registry_id"
+            :project-id="projectId"
+            :selected-label="vm.selectedRegistryLabel"
+            :disabled="vm.isBusy"
+            default-unconfigured
+            @update:model-value="vm.handleRegistryChange"
+          />
+        </div>
+
+        <div v-if="vm.form.artifact_registry_id" class="sm:col-span-2">
+          <label for="component-basic-artifact" class="app-field-label mb-1.5 block">
+            {{ t('application.componentDetail.fields.registryArtifact') }}
+            <span class="text-destructive">*</span>
+          </label>
+          <ComboboxSelect
+            id="component-basic-artifact"
+            :model-value="vm.form.artifact_id"
+            :options="vm.artifactOptions"
+            :placeholder="t('application.componentDetail.placeholders.selectRegistryArtifact')"
+            :empty-text="
+              vm.artifactLoadError || t('application.componentDetail.hints.registryArtifactsEmpty')
+            "
+            :loading="vm.artifactsLoading"
+            :has-more="vm.artifactsHasMore"
+            :filter-options="false"
+            :invalid="Boolean(vm.artifactError)"
+            :aria-invalid="vm.artifactError ? 'true' : undefined"
+            :aria-describedby="vm.artifactError ? 'component-basic-artifact-error' : undefined"
+            :disabled="vm.isBusy"
+            @update:model-value="vm.handleArtifactSelect"
+            @search="vm.handleArtifactSearch"
+            @load-more="vm.loadMoreArtifacts"
+          />
+          <p
+            v-if="vm.artifactError"
+            id="component-basic-artifact-error"
+            class="app-field-error"
+            role="alert"
+          >
+            {{ t(vm.artifactError) }}
+          </p>
+        </div>
+
+        <div v-else class="sm:col-span-2">
           <label for="component-basic-image" class="app-field-label mb-1.5 block">
             {{ t('application.detail.fields.image') }}
             <span class="text-destructive">*</span>
           </label>
           <AppInput
             id="component-basic-image"
-            v-model="form.image"
-            :class="errors.image ? 'app-input-error' : ''"
+            v-model="vm.form.image"
+            :class="vm.errors.image ? 'app-input-error' : ''"
             type="text"
-            :placeholder="isEdit ? undefined : t('application.detail.placeholders.componentImage')"
-            :aria-invalid="errors.image ? 'true' : undefined"
-            :aria-describedby="errors.image ? 'component-basic-image-error' : undefined"
-            @input="errors.image = ''"
+            :placeholder="
+              vm.isEdit ? undefined : t('application.detail.placeholders.componentImage')
+            "
+            :aria-invalid="vm.errors.image ? 'true' : undefined"
+            :aria-describedby="vm.errors.image ? 'component-basic-image-error' : undefined"
+            @input="vm.errors.image = ''"
           />
           <p
-            v-if="errors.image"
+            v-if="vm.errors.image"
             id="component-basic-image-error"
             class="app-field-error"
             role="alert"
           >
-            {{ t(errors.image) }}
+            {{ t(vm.errors.image) }}
           </p>
         </div>
+
         <div>
           <label for="component-basic-pull-policy" class="app-field-label mb-1.5 block">
             {{ t('application.componentDetail.fields.pullPolicy') }}
@@ -67,21 +122,23 @@
           </label>
           <SelectControl
             id="component-basic-pull-policy"
-            v-model="form.pull_policy"
-            :invalid="Boolean(errors.pullPolicy)"
-            :aria-invalid="errors.pullPolicy ? 'true' : undefined"
-            :aria-describedby="errors.pullPolicy ? 'component-basic-pull-policy-error' : undefined"
+            v-model="vm.form.pull_policy"
+            :invalid="Boolean(vm.errors.pullPolicy)"
+            :aria-invalid="vm.errors.pullPolicy ? 'true' : undefined"
+            :aria-describedby="
+              vm.errors.pullPolicy ? 'component-basic-pull-policy-error' : undefined
+            "
             :placeholder="t('common.notSet')"
             :options="componentPullPolicyValues"
-            @update:model-value="errors.pullPolicy = ''"
+            @update:model-value="vm.errors.pullPolicy = ''"
           />
           <p
-            v-if="errors.pullPolicy"
+            v-if="vm.errors.pullPolicy"
             id="component-basic-pull-policy-error"
             class="app-field-error"
             role="alert"
           >
-            {{ t(errors.pullPolicy) }}
+            {{ t(vm.errors.pullPolicy) }}
           </p>
         </div>
         <div>
@@ -91,22 +148,22 @@
           </label>
           <SelectControl
             id="component-basic-restart-policy"
-            v-model="form.restart_policy"
-            :invalid="Boolean(errors.restartPolicy)"
-            :aria-invalid="errors.restartPolicy ? 'true' : undefined"
+            v-model="vm.form.restart_policy"
+            :invalid="Boolean(vm.errors.restartPolicy)"
+            :aria-invalid="vm.errors.restartPolicy ? 'true' : undefined"
             :aria-describedby="
-              errors.restartPolicy ? 'component-basic-restart-policy-error' : undefined
+              vm.errors.restartPolicy ? 'component-basic-restart-policy-error' : undefined
             "
             :options="componentRestartPolicyValues"
-            @update:model-value="errors.restartPolicy = ''"
+            @update:model-value="vm.errors.restartPolicy = ''"
           />
           <p
-            v-if="errors.restartPolicy"
+            v-if="vm.errors.restartPolicy"
             id="component-basic-restart-policy-error"
             class="app-field-error"
             role="alert"
           >
-            {{ t(errors.restartPolicy) }}
+            {{ t(vm.errors.restartPolicy) }}
           </p>
         </div>
         <div class="sm:col-span-2">
@@ -115,7 +172,7 @@
           </label>
           <AppTextarea
             id="component-basic-entrypoint"
-            v-model="form.entrypoint"
+            v-model="vm.form.entrypoint"
             class="app-code-content"
             rows="3"
           />
@@ -126,56 +183,47 @@
           </label>
           <AppTextarea
             id="component-basic-command"
-            v-model="form.command"
+            v-model="vm.form.command"
             class="app-code-content"
             rows="3"
           />
         </div>
         <ComponentIdentityFields
-          v-if="!isEdit"
-          v-model:user="form.user"
-          v-model:groups="form.group_add"
+          v-if="!vm.isEdit"
+          v-model:user="vm.form.user"
+          v-model:groups="vm.form.group_add"
           class="sm:col-span-2"
         />
       </div>
-      <p v-if="submitError" class="app-field-error mt-3" role="alert">
-        {{ submitError }}
+      <p v-if="vm.submitError" class="app-field-error mt-3" role="alert">
+        {{ vm.submitError }}
       </p>
     </form>
     <template #footer>
       <AppDialogActions
-        :busy="isBusy"
-        :confirm-label="isEdit ? t('common.save') : t('common.create')"
-        @cancel="close"
-        @confirm="submit"
+        :busy="vm.isBusy"
+        :confirm-label="vm.isEdit ? t('common.save') : t('common.create')"
+        @cancel="vm.close"
+        @confirm="vm.submit"
       />
     </template>
   </AppDialog>
 </template>
 
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue';
+  import { reactive } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { applicationApi } from '@/api/application/application';
   import ComponentIdentityFields from '@/components/application/ComponentIdentityFields.vue';
+  import ArtifactRegistrySelect from '@/components/artifact_registry/ArtifactRegistrySelect.vue';
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppInput from '@/components/ui/AppInput.vue';
   import AppTextarea from '@/components/ui/AppTextarea.vue';
+  import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import SelectControl from '@/components/ui/SelectControl.vue';
-  import { useToast } from '@/composables/useToast';
   import type { VersionComponentResp } from '@/gen/proto/orbit/v1/application/version';
-  import {
-    componentBasicRequestFromForm,
-    componentCreateRequestFromForm,
-    componentFormErrorMessage,
-    componentFormFromResponse,
-    componentPullPolicyValues,
-    componentRestartPolicyValues,
-    emptyComponentForm,
-    validateComponentBasicFields,
-    type ComponentBasicFieldErrors,
-  } from '../componentForm';
+  import { componentPullPolicyValues, componentRestartPolicyValues } from '../componentForm';
+  import { useComponentBasicDialog } from './useComponentBasicDialog';
 
   const props = withDefaults(
     defineProps<{
@@ -198,115 +246,5 @@
   }>();
 
   const { t } = useI18n();
-  const toast = useToast();
-
-  const saving = ref(false);
-  const submitError = ref('');
-  const form = reactive(emptyComponentForm());
-  const errors = reactive<ComponentBasicFieldErrors>({
-    name: '',
-    image: '',
-    pullPolicy: '',
-    restartPolicy: '',
-  });
-
-  const isEdit = computed(() => Boolean(props.component));
-  const isBusy = computed(() => saving.value || props.busy);
-
-  function resetErrors() {
-    Object.assign(errors, { name: '', image: '', pullPolicy: '', restartPolicy: '' });
-    submitError.value = '';
-  }
-
-  watch(
-    () => [props.open, props.component] as const,
-    ([open, component]) => {
-      resetErrors();
-      if (open) {
-        Object.assign(
-          form,
-          component ? componentFormFromResponse(component) : emptyComponentForm()
-        );
-      }
-    },
-    { immediate: true }
-  );
-
-  function close() {
-    if (!saving.value) {
-      emit('update:open', false);
-    }
-  }
-
-  function handleOpenChange(openValue: boolean) {
-    if (!openValue) {
-      close();
-    }
-  }
-
-  async function submit() {
-    if (isBusy.value || !props.versionId) {
-      return;
-    }
-    submitError.value = '';
-    Object.assign(errors, validateComponentBasicFields(form));
-    if (errors.name || errors.image || errors.pullPolicy || errors.restartPolicy) {
-      return;
-    }
-    if (!props.projectId) {
-      submitError.value = t('application.toast.selectProjectRequired');
-      return;
-    }
-    if (props.component) {
-      const result = componentBasicRequestFromForm(form);
-      if (!result.valid) {
-        submitError.value = componentFormErrorMessage(t, result.error);
-        return;
-      }
-      saving.value = true;
-      emit('update:busy', true);
-      try {
-        const updated = await applicationApi.updateVersionComponentBasic(
-          props.projectId,
-          props.versionId,
-          props.component.id,
-          result.value
-        );
-        emit('saved', updated);
-        emit('update:open', false);
-        toast.success(t('application.toast.updateSuccess'));
-      } catch (error) {
-        submitError.value =
-          error instanceof Error ? error.message : t('application.toast.updateFailed');
-      } finally {
-        saving.value = false;
-        emit('update:busy', false);
-      }
-      return;
-    }
-
-    const result = componentCreateRequestFromForm(form);
-    if (!result.valid) {
-      submitError.value = componentFormErrorMessage(t, result.error);
-      return;
-    }
-    saving.value = true;
-    emit('update:busy', true);
-    try {
-      const created = await applicationApi.createVersionComponent(
-        props.projectId,
-        props.versionId,
-        result.value
-      );
-      emit('saved', created);
-      emit('update:open', false);
-      toast.success(t('application.toast.updateSuccess'));
-    } catch (error) {
-      submitError.value =
-        error instanceof Error ? error.message : t('application.toast.updateFailed');
-    } finally {
-      saving.value = false;
-      emit('update:busy', false);
-    }
-  }
+  const vm = reactive(useComponentBasicDialog(props, emit));
 </script>

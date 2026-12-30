@@ -8,12 +8,9 @@ import (
 )
 
 func TestArtifactRegistryLineageMigrationRoundTrip(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 61)
 	const driver = config.DatabaseDriverSQLite
-	if err := MigrateTo(database, driver, 61); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := database.Exec(`INSERT INTO artifact (id, pipeline_run_id, pipeline_stage_id, stage_name, collector, name)
 		VALUES ('image', 'run', 'stage', 'Build', 'docker_image', 'app')`); err != nil {
 		t.Fatal(err)

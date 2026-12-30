@@ -55,6 +55,9 @@ func openEnvironmentIntegrationDB(t *testing.T, seeds ...integrationProjectSeed)
 			t.Fatal(err)
 		}
 		if seed.userId != "" {
+			if _, err := database.ExecContext(ctx, `INSERT OR IGNORE INTO user (id, username, password_hash, email) VALUES (?, ?, 'hash', ?)`, seed.userId, seed.userId, seed.userId+"@example.test"); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := database.ExecContext(ctx, `INSERT INTO project_member (project_id, user_id) VALUES (?, ?)`, seed.id, seed.userId); err != nil {
 				t.Fatal(err)
 			}

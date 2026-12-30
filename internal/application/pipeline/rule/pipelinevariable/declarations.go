@@ -258,15 +258,15 @@ func ValidatePipelineVariableScopes(variables []map[string]any, stages []model.S
 	return nil
 }
 
-// StageDefinitionsFromPipelineStages decodes persisted Artifact configuration
+// StageDefinitionsFromPipelineStageNodes decodes persisted Artifact configuration
 // for use by variable rules and derived read models.
-func StageDefinitionsFromPipelineStages(stages []model.PipelineStage) ([]model.StageDefinition, error) {
-	definitions := make([]model.StageDefinition, 0, len(stages))
-	for _, stage := range stages {
-		definition := model.StageDefinition{Id: stage.Id, Name: stage.Name, Script: stage.Script}
-		if stage.Artifacts != nil && strings.TrimSpace(*stage.Artifacts) != "" {
+func StageDefinitionsFromPipelineStageNodes(nodes []model.PipelineStageNode) ([]model.StageDefinition, error) {
+	definitions := make([]model.StageDefinition, 0, len(nodes))
+	for _, node := range nodes {
+		definition := model.StageDefinition{Id: node.Id, Name: node.Name, Script: node.Script}
+		if strings.TrimSpace(node.Artifacts) != "" {
 			var artifacts []model.ArtifactConfig
-			if err := json.Unmarshal([]byte(*stage.Artifacts), &artifacts); err != nil {
+			if err := json.Unmarshal([]byte(node.Artifacts), &artifacts); err != nil {
 				return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
 			}
 			definition.Artifacts = artifacts

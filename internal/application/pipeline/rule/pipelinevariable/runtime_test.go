@@ -123,13 +123,13 @@ func TestResolveRuntimeVariablesRequiresFinalValue(t *testing.T) {
 	}
 }
 
-func TestResolveRuntimeVariablesFromPipelineStagesUsesPersistedConfiguration(t *testing.T) {
+func TestResolveRuntimeVariablesFromPipelineStageNodesUsesPersistedConfiguration(t *testing.T) {
 	repo := model.Repository{Id: "repo-1", DefaultBranch: "main"}
 	pipeline := model.Pipeline{Id: "pipeline-1", VariableDeclarations: `[{"name":"IMAGE_TAG","value":"pipeline"}]`}
-	stages := []model.PipelineStage{{Name: "build", Script: `echo {{ IMAGE_TAG | default: "stage" }}`}}
-	_, values, err := ResolveRuntimeVariablesFromPipelineStages(repo, pipeline, stages, RuntimeVariableOverrides{})
+	stages := []model.PipelineStageNode{{Name: "build", Script: `echo {{ IMAGE_TAG | default: "stage" }}`}}
+	_, values, err := ResolveRuntimeVariablesFromPipelineStageNodes(repo, pipeline, stages, RuntimeVariableOverrides{})
 	if err != nil {
-		t.Fatalf("resolve runtime variables from pipeline stages: %v", err)
+		t.Fatalf("resolve runtime variables from pipeline stage nodes: %v", err)
 	}
 	if values.Global["IMAGE_TAG"] != "pipeline" || values.Global["repository_ref"] != "main" {
 		t.Fatalf("resolved values=%#v", values)

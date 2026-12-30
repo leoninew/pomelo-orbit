@@ -16,6 +16,7 @@ import (
 	"time"
 
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/dockerauth"
 )
 
 var pushDigestPattern = regexp.MustCompile(`(?i)digest:\s*(sha256:[0-9a-f]{64})`)
@@ -28,7 +29,7 @@ func (DockerRunner) PublishImage(ctx context.Context, input pipelinerunport.Publ
 		return pipelinerunport.PublishImageResult{}, fmt.Errorf("create temporary Docker configuration: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(directory)) }()
-	if err := os.WriteFile(filepath.Join(directory, "config.json"), FileStoreConfig(input.RegistryHost), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "config.json"), dockerauth.FileStoreConfig(input.RegistryHost), 0o600); err != nil {
 		return pipelinerunport.PublishImageResult{}, err
 	}
 	return PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {
@@ -37,10 +38,6 @@ func (DockerRunner) PublishImage(ctx context.Context, input pipelinerunport.Publ
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 		return cmd.Run()
 	})
-}
-
-func FileStoreConfig(host string) []byte {
-	return fmt.Appendf(nil, `{"auths":{%q:{}}}`, host)
 }
 
 const (

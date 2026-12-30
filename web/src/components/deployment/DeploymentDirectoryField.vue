@@ -1,8 +1,8 @@
 <template>
-  <div class="app-form-field">
-    <label :for="id" class="app-field-label">
+  <div class="space-y-1.5">
+    <label :for="id" class="app-field-label block">
       {{ t('service.deploy.directory') }}
-      <span class="app-required-marker" aria-hidden="true">*</span>
+      <span class="text-destructive" aria-hidden="true">*</span>
     </label>
     <AppInput
       :id="id"

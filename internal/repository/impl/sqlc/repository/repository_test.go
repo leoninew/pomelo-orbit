@@ -266,3 +266,44 @@ func TestRepositoryHasBoundPipelinesAcrossProjects(t *testing.T) {
 		t.Fatal("another project binding must still be counted")
 	}
 }
+
+func TestRepositoriesByIdsHandlesEmptyDuplicatesPartialAndCredentials(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	defer func() { _ = database.Close() }()
+
+	ctx := context.Background()
+	repo := NewRepository(database)
+	if got, err := repo.RepositoriesByIds(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty RepositoriesByIds = (%+v, %v)", got, err)
+	}
+
+	if _, err := database.ExecContext(ctx, `
+		INSERT INTO repository_credential (id, name, type, subtype, encrypted_data, revision)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, "cred-batch", "Batch Git Token", "git", "token", "ciphertext", 1); err != nil {
+		t.Fatal(err)
+	}
+	credId := "cred-batch"
+	for _, item := range []model.Repository{
+		{Id: "repo-a", Name: "Repo A", Code: "repo-a", RepositoryUrl: "https://example.test/a.git", GitCredentialId: &credId, VariableOverrides: "[]", DefaultBranch: "main"},
+		{Id: "repo-b", Name: "Repo B", Code: "repo-b", RepositoryUrl: "https://example.test/b.git", VariableOverrides: "[]", DefaultBranch: "develop"},
+	} {
+		if err := repo.CreateRepository(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := repo.RepositoriesByIds(ctx, []string{"repo-a", "repo-a", "missing-repo", "repo-b"})
+	if err != nil {
+		t.Fatalf("RepositoriesByIds: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("RepositoriesByIds len = %d, want 2: %+v", len(got), got)
+	}
+	if got["repo-a"].GitCredentialName == nil || *got["repo-a"].GitCredentialName != "Batch Git Token" {
+		t.Fatalf("repo-a git credential name = %v, want Batch Git Token", got["repo-a"].GitCredentialName)
+	}
+	if got["repo-b"].GitCredentialName != nil || got["repo-b"].DefaultBranch != "develop" {
+		t.Fatalf("repo-b = %+v", got["repo-b"])
+	}
+}

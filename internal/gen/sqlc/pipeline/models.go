@@ -52,41 +52,32 @@ type PipelineSnapshot struct {
 	CreatedAt             time.Time      `db:"created_at"`
 }
 
-type PipelineStage struct {
+type PipelineStageNode struct {
 	Id                             string         `db:"id"`
-	ProjectId                      sql.NullString `db:"project_id"`
-	Kind                           string         `db:"kind"`
-	PipelineId                     sql.NullString `db:"pipeline_id"`
-	Name                           string         `db:"name"`
-	Image                          string         `db:"image"`
-	Script                         string         `db:"script"`
-	Description                    string         `db:"description"`
-	Version                        sql.NullInt64  `db:"version"`
+	PipelineId                     string         `db:"pipeline_id"`
 	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
 	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
 	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
 	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
-	Artifacts                      sql.NullString `db:"artifacts"`
-	DependsOn                      sql.NullString `db:"depends_on"`
+	Name                           string         `db:"name"`
+	Image                          string         `db:"image"`
+	Script                         string         `db:"script"`
+	Description                    string         `db:"description"`
+	Artifacts                      string         `db:"artifacts"`
+	DependsOn                      string         `db:"depends_on"`
 	SortOrder                      int64          `db:"sort_order"`
 	CreatedAt                      time.Time      `db:"created_at"`
 	UpdatedAt                      time.Time      `db:"updated_at"`
 }
 
-type PipelineStageReference struct {
-	Id                             string    `db:"id"`
-	PipelineId                     string    `db:"pipeline_id"`
-	SourceTemplateStageId          string    `db:"source_template_stage_id"`
-	SourceTemplateStageName        string    `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     int64     `db:"source_template_stage_version"`
-	SourceTemplateStageDescription string    `db:"source_template_stage_description"`
-	Name                           string    `db:"name"`
-	Image                          string    `db:"image"`
-	Script                         string    `db:"script"`
-	Description                    string    `db:"description"`
-	Artifacts                      string    `db:"artifacts"`
-	DependsOn                      string    `db:"depends_on"`
-	SortOrder                      int64     `db:"sort_order"`
-	CreatedAt                      time.Time `db:"created_at"`
-	UpdatedAt                      time.Time `db:"updated_at"`
+type PipelineStageTemplate struct {
+	Id          string    `db:"id"`
+	Name        string    `db:"name"`
+	Image       string    `db:"image"`
+	Script      string    `db:"script"`
+	Description string    `db:"description"`
+	Version     int64     `db:"version"`
+	Artifacts   string    `db:"artifacts"`
+	CreatedAt   time.Time `db:"created_at"`
+	UpdatedAt   time.Time `db:"updated_at"`
 }

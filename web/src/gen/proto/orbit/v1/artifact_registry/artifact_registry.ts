@@ -13,22 +13,26 @@ export interface ArtifactRegistryResp {
   name: string;
   host: string;
   namespace: string;
-  credential_id: string;
-  credential_name: string;
+  push_credential_id?: string | undefined;
+  push_credential_name: string;
+  pull_credential_id?: string | undefined;
+  pull_credential_name: string;
 }
 
 export interface ArtifactRegistryCreateReq {
   name: string;
   host: string;
   namespace: string;
-  credential_id: string;
+  push_credential_id?: string | undefined;
+  pull_credential_id?: string | undefined;
 }
 
 export interface ArtifactRegistryUpdateReq {
   name?: string | undefined;
   host?: string | undefined;
   namespace?: string | undefined;
-  credential_id?: string | undefined;
+  push_credential_id?: string | undefined;
+  pull_credential_id?: string | undefined;
 }
 
 export interface ArtifactRegistryPaginatedResp {

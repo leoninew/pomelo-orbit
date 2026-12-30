@@ -14,8 +14,7 @@ import (
 const countRepositoryCredentials = `-- name: CountRepositoryCredentials :one
 SELECT COUNT(*)
 FROM repository_credential
-WHERE project_id IS NULL
-  AND type IN ('git', 'registry')
+WHERE type IN ('git', 'registry')
   AND (CAST(? AS CHAR) IS NULL OR type = ?)
   AND (CAST(? AS CHAR) IS NULL
     OR LOWER(name) LIKE ?
@@ -75,7 +74,6 @@ func (q *Queries) CreateRepositoryCredential(ctx context.Context, arg CreateRepo
 const deleteRepositoryCredential = `-- name: DeleteRepositoryCredential :execrows
 DELETE FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type IN ('git', 'registry')
 `
 
@@ -91,24 +89,12 @@ const gitCredentialById = `-- name: GitCredentialById :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type = 'git'
 `
 
-type GitCredentialByIdRow struct {
-	Id            string    `db:"id"`
-	Name          string    `db:"name"`
-	Type          string    `db:"type"`
-	Subtype       string    `db:"subtype"`
-	EncryptedData string    `db:"encrypted_data"`
-	Revision      int64     `db:"revision"`
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
-}
-
-func (q *Queries) GitCredentialById(ctx context.Context, id string) (GitCredentialByIdRow, error) {
+func (q *Queries) GitCredentialById(ctx context.Context, id string) (RepositoryCredential, error) {
 	row := q.db.QueryRowContext(ctx, gitCredentialById, id)
-	var i GitCredentialByIdRow
+	var i RepositoryCredential
 	err := row.Scan(
 		&i.Id,
 		&i.Name,
@@ -126,7 +112,6 @@ const gitCredentialName = `-- name: GitCredentialName :one
 SELECT name
 FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type = 'git'
 `
 
@@ -140,8 +125,7 @@ func (q *Queries) GitCredentialName(ctx context.Context, id string) (string, err
 const listRepositoryCredentials = `-- name: ListRepositoryCredentials :many
 SELECT id, name, type, subtype, revision, created_at, updated_at
 FROM repository_credential
-WHERE project_id IS NULL
-  AND type IN ('git', 'registry')
+WHERE type IN ('git', 'registry')
   AND (CAST(? AS CHAR) IS NULL OR type = ?)
   AND (CAST(? AS CHAR) IS NULL
     OR LOWER(name) LIKE ?
@@ -212,24 +196,12 @@ const registryCredentialById = `-- name: RegistryCredentialById :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type = 'registry'
 `
 
-type RegistryCredentialByIdRow struct {
-	Id            string    `db:"id"`
-	Name          string    `db:"name"`
-	Type          string    `db:"type"`
-	Subtype       string    `db:"subtype"`
-	EncryptedData string    `db:"encrypted_data"`
-	Revision      int64     `db:"revision"`
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
-}
-
-func (q *Queries) RegistryCredentialById(ctx context.Context, id string) (RegistryCredentialByIdRow, error) {
+func (q *Queries) RegistryCredentialById(ctx context.Context, id string) (RepositoryCredential, error) {
 	row := q.db.QueryRowContext(ctx, registryCredentialById, id)
-	var i RegistryCredentialByIdRow
+	var i RepositoryCredential
 	err := row.Scan(
 		&i.Id,
 		&i.Name,
@@ -247,24 +219,12 @@ const repositoryCredentialById = `-- name: RepositoryCredentialById :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type IN ('git', 'registry')
 `
 
-type RepositoryCredentialByIdRow struct {
-	Id            string    `db:"id"`
-	Name          string    `db:"name"`
-	Type          string    `db:"type"`
-	Subtype       string    `db:"subtype"`
-	EncryptedData string    `db:"encrypted_data"`
-	Revision      int64     `db:"revision"`
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
-}
-
-func (q *Queries) RepositoryCredentialById(ctx context.Context, id string) (RepositoryCredentialByIdRow, error) {
+func (q *Queries) RepositoryCredentialById(ctx context.Context, id string) (RepositoryCredential, error) {
 	row := q.db.QueryRowContext(ctx, repositoryCredentialById, id)
-	var i RepositoryCredentialByIdRow
+	var i RepositoryCredential
 	err := row.Scan(
 		&i.Id,
 		&i.Name,
@@ -281,25 +241,13 @@ func (q *Queries) RepositoryCredentialById(ctx context.Context, id string) (Repo
 const repositoryCredentialByName = `-- name: RepositoryCredentialByName :one
 SELECT id, name, type, subtype, encrypted_data, revision, created_at, updated_at
 FROM repository_credential
-WHERE project_id IS NULL
-  AND type IN ('git', 'registry')
+WHERE type IN ('git', 'registry')
   AND name = ?
 `
 
-type RepositoryCredentialByNameRow struct {
-	Id            string    `db:"id"`
-	Name          string    `db:"name"`
-	Type          string    `db:"type"`
-	Subtype       string    `db:"subtype"`
-	EncryptedData string    `db:"encrypted_data"`
-	Revision      int64     `db:"revision"`
-	CreatedAt     time.Time `db:"created_at"`
-	UpdatedAt     time.Time `db:"updated_at"`
-}
-
-func (q *Queries) RepositoryCredentialByName(ctx context.Context, name string) (RepositoryCredentialByNameRow, error) {
+func (q *Queries) RepositoryCredentialByName(ctx context.Context, name string) (RepositoryCredential, error) {
 	row := q.db.QueryRowContext(ctx, repositoryCredentialByName, name)
-	var i RepositoryCredentialByNameRow
+	var i RepositoryCredential
 	err := row.Scan(
 		&i.Id,
 		&i.Name,
@@ -318,7 +266,6 @@ UPDATE repository_credential
 SET name = ?, encrypted_data = ?, revision = ?,
     updated_at = ?
 WHERE id = ?
-  AND project_id IS NULL
   AND type IN ('git', 'registry')
 `
 

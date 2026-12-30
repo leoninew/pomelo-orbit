@@ -5,7 +5,7 @@
     width-class="w-[min(480px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <form class="space-y-3" novalidate @submit.prevent="submit">
+    <form class="space-y-4" novalidate @submit.prevent="submit">
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <ComponentIdentityFields v-model:user="user" v-model:groups="groupAdd" />
       <p v-if="submitError" class="app-field-error" role="alert">

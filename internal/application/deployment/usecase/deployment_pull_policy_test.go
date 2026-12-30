@@ -57,7 +57,7 @@ func TestDeploymentPullPolicyIsSavedAndExecuted(t *testing.T) {
 				if !runtime.deployed || runtime.settings.PullPolicy != want || runtime.settings.ForceRecreate != options.ForceRecreate || runtime.scope.Project != store.service.Code {
 					t.Fatalf("executed settings = %+v, saved options = %+v", runtime.settings, options)
 				}
-				if description.settings != runtime.settings || description.project != runtime.scope.Project {
+				if description.settings.PullPolicy != runtime.settings.PullPolicy || description.settings.ForceRecreate != runtime.settings.ForceRecreate || description.project != runtime.scope.Project {
 					t.Fatalf("described=%+v executed=%+v", description, runtime.settings)
 				}
 				if len(runtime.staged) != 1 || !strings.Contains(runtime.staged[0].Compose, "restart: unless-stopped") {

@@ -87,9 +87,9 @@
       </div>
 
       <template v-if="form.healthcheck_enabled">
-        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <div>
-            <label for="component-hc-test-mode" class="app-field-label mb-1 block">
+            <label for="component-hc-test-mode" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.testMode') }}
               <span v-if="!form.healthcheck_disabled" class="text-destructive">*</span>
             </label>
@@ -114,7 +114,7 @@
             </p>
           </div>
           <div>
-            <label for="component-hc-interval" class="app-field-label mb-1 block">
+            <label for="component-hc-interval" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.interval') }}
             </label>
             <AppInput
@@ -125,7 +125,7 @@
             />
           </div>
           <div>
-            <label for="component-hc-timeout" class="app-field-label mb-1 block">
+            <label for="component-hc-timeout" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.timeout') }}
             </label>
             <AppInput
@@ -136,7 +136,7 @@
             />
           </div>
           <div>
-            <label for="component-hc-retries" class="app-field-label mb-1 block">
+            <label for="component-hc-retries" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.retries') }}
             </label>
             <AppInput
@@ -160,7 +160,7 @@
             </p>
           </div>
           <div>
-            <label for="component-hc-start-period" class="app-field-label mb-1 block">
+            <label for="component-hc-start-period" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.startPeriod') }}
             </label>
             <AppInput
@@ -171,7 +171,7 @@
             />
           </div>
           <div>
-            <label for="component-hc-start-interval" class="app-field-label mb-1 block">
+            <label for="component-hc-start-interval" class="app-field-label mb-1.5 block">
               {{ t('application.componentDetail.fields.startInterval') }}
             </label>
             <AppInput
@@ -183,7 +183,7 @@
           </div>
         </div>
         <div v-if="!form.healthcheck_disabled" class="mt-5 border-t border-border pt-5">
-          <label for="component-hc-test" class="app-field-label mb-1 block">
+          <label for="component-hc-test" class="app-field-label mb-1.5 block">
             {{ t('application.componentDetail.fields.test') }}
             <span class="text-destructive">*</span>
           </label>

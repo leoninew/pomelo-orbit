@@ -9,12 +9,10 @@ import (
 )
 
 func TestCredentialTypeSplitUpgradeAndRollbackPreserveCredentials(t *testing.T) {
-	database := openMemoryDb(t)
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 57)
 	const driver = config.DatabaseDriverSQLite
 	const projectId = "historical-project"
-	if err := MigrateTo(database, driver, 57); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := database.Exec(`INSERT INTO project (id, name, code) VALUES (?, ?, ?)`, projectId, "Historical", "historical"); err != nil {
 		t.Fatal(err)
 	}

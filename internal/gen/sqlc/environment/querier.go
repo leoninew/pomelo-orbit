@@ -6,6 +6,7 @@ package environment
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
@@ -21,9 +22,12 @@ type Querier interface {
 	EnvironmentByProjectId(ctx context.Context, projectID string) (Environment, error)
 	EnvironmentNodeAccessByKey(ctx context.Context, arg EnvironmentNodeAccessByKeyParams) (EnvironmentNodeAccess, error)
 	InsertEnvironmentNodeAccess(ctx context.Context, arg InsertEnvironmentNodeAccessParams) error
+	ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx context.Context, arg ListActiveSSHEnvironmentAccessesByNodeAndProjectsParams) ([]ListActiveSSHEnvironmentAccessesByNodeAndProjectsRow, error)
 	ListEnvironmentAccessesByEnvironment(ctx context.Context, environmentID string) ([]ListEnvironmentAccessesByEnvironmentRow, error)
 	RecordEnvironmentAccessHostKey(ctx context.Context, arg RecordEnvironmentAccessHostKeyParams) (int64, error)
 	RecordEnvironmentAccessProbe(ctx context.Context, arg RecordEnvironmentAccessProbeParams) (int64, error)
+	SharedLocalEnvironmentAccessNodeIds(ctx context.Context, arg SharedLocalEnvironmentAccessNodeIdsParams) ([]sql.NullString, error)
+	SharedSSHEnvironmentAccessTargets(ctx context.Context, arg SharedSSHEnvironmentAccessTargetsParams) ([]SharedSSHEnvironmentAccessTargetsRow, error)
 	UnbindGatewayApplication(ctx context.Context, arg UnbindGatewayApplicationParams) (int64, error)
 	UpdateEnvironment(ctx context.Context, arg UpdateEnvironmentParams) error
 	UpdateEnvironmentAccess(ctx context.Context, arg UpdateEnvironmentAccessParams) error

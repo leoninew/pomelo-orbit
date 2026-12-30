@@ -6,9 +6,6 @@ const (
 	PipelineKindTemplate    = "template"
 	PipelineKindApplication = "application"
 
-	PipelineStageKindTemplate    = "template"
-	PipelineStageKindApplication = "application"
-
 	PipelineStageNodeTypeTemplateReference = "template_reference"
 	PipelineStageNodeTypeApplication       = "application"
 
@@ -40,40 +37,29 @@ type Pipeline struct {
 	UpdatedAt             time.Time `db:"updated_at"`
 }
 
-// PipelineStage is either a global reusable template or an application
-// pipeline's private executable node. Global template rows use an empty
-// ProjectId in the model and NULL in storage. Template pipelines use
-// PipelineStageReference for their DAG nodes instead of owning stages.
-type PipelineStage struct {
+// PipelineStageTemplate is a global reusable stage template persisted in
+// pipeline_stage_template.
+type PipelineStageTemplate struct {
+	Id          string    `db:"id"`
+	Name        string    `db:"name"`
+	Image       string    `db:"image"`
+	Script      string    `db:"script"`
+	Description string    `db:"description"`
+	Version     int       `db:"version"`
+	Artifacts   string    `db:"artifacts"`
+	CreatedAt   time.Time `db:"created_at"`
+	UpdatedAt   time.Time `db:"updated_at"`
+}
+
+// PipelineStageNode is a DAG stage node owned by a template or application
+// pipeline, persisted in pipeline_stage_node.
+type PipelineStageNode struct {
 	Id                             string    `db:"id"`
-	ProjectId                      string    `db:"project_id"`
-	Kind                           string    `db:"kind"`
-	PipelineId                     *string   `db:"pipeline_id"`
-	Name                           string    `db:"name"`
-	Image                          string    `db:"image"`
-	Script                         string    `db:"script"`
-	Description                    string    `db:"description"`
-	Version                        *int      `db:"version"`
+	PipelineId                     string    `db:"pipeline_id"`
 	SourceTemplateStageId          *string   `db:"source_template_stage_id"`
 	SourceTemplateStageName        *string   `db:"source_template_stage_name"`
 	SourceTemplateStageVersion     *int      `db:"source_template_stage_version"`
 	SourceTemplateStageDescription *string   `db:"source_template_stage_description"`
-	Artifacts                      *string   `db:"artifacts"`
-	DependsOn                      *string   `db:"depends_on"`
-	SortOrder                      int       `db:"sort_order"`
-	CreatedAt                      time.Time `db:"created_at"`
-	UpdatedAt                      time.Time `db:"updated_at"`
-}
-
-// PipelineStageReference is a copied template-stage definition plus the
-// Template Pipeline-local DAG node configuration.
-type PipelineStageReference struct {
-	Id                             string    `db:"id"`
-	PipelineId                     string    `db:"pipeline_id"`
-	SourceTemplateStageId          string    `db:"source_template_stage_id"`
-	SourceTemplateStageName        string    `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     int       `db:"source_template_stage_version"`
-	SourceTemplateStageDescription string    `db:"source_template_stage_description"`
 	Name                           string    `db:"name"`
 	Image                          string    `db:"image"`
 	Script                         string    `db:"script"`
@@ -83,27 +69,6 @@ type PipelineStageReference struct {
 	SortOrder                      int       `db:"sort_order"`
 	CreatedAt                      time.Time `db:"created_at"`
 	UpdatedAt                      time.Time `db:"updated_at"`
-}
-
-// PipelineStageNode is the editor-facing union of a template reference and
-// an application stage. It is not a separately persisted resource.
-type PipelineStageNode struct {
-	Id                             string
-	NodeType                       string
-	PipelineId                     string
-	Name                           string
-	Image                          string
-	Script                         string
-	Description                    string
-	DependsOn                      string
-	SortOrder                      int
-	SourceTemplateStageId          string
-	SourceTemplateStageName        string
-	SourceTemplateStageVersion     int
-	SourceTemplateStageDescription string
-	Artifacts                      *string
-	CreatedAt                      time.Time
-	UpdatedAt                      time.Time
 }
 
 // PipelineSnapshot is an immutable definition snapshot for a pipeline. Run

@@ -91,8 +91,8 @@ func TestViewWithTargetWarningsComputesTargetMayBeShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if store.accessByTargetCalls != 3 || len(view.Accesses) != 3 {
-		t.Fatalf("accesses=%+v calls=%d", view.Accesses, store.accessByTargetCalls)
+	if store.sharedTargetsCalls != 1 || store.accessByTargetCalls != 0 || len(view.Accesses) != 3 {
+		t.Fatalf("accesses=%+v sharedTargetsCalls=%d accessByTargetCalls=%d", view.Accesses, store.sharedTargetsCalls, store.accessByTargetCalls)
 	}
 	if !view.Accesses[0].TargetMayBeShared || !view.Accesses[1].TargetMayBeShared || view.Accesses[2].TargetMayBeShared {
 		t.Fatalf("TargetMayBeShared flags = [%t, %t, %t], want [true, true, false]",
@@ -101,6 +101,24 @@ func TestViewWithTargetWarningsComputesTargetMayBeShared(t *testing.T) {
 
 	store.targetMatchErr = errors.New("db unavailable")
 	if _, err := service.EnvironmentForUser(context.Background(), "user-1", env1.ProjectId); !apperror.IsKind(err, apperror.KindInternal) {
-		t.Fatalf("EnvironmentAccessByTarget error = %v, want KindInternal", err)
+		t.Fatalf("SharedEnvironmentAccessTargets error = %v, want KindInternal", err)
+	}
+
+	// Unclaimed local access without local_node_id short-circuits target warning lookup.
+	unclaimedStore := &memoryEnvironmentStore{
+		environments: map[string]model.Environment{env1.ProjectId: env1},
+		accesses: []model.EnvironmentAccess{
+			{Id: "acc-unclaimed", EnvironmentId: env1.Id, Name: "local", TargetType: model.EnvironmentTargetTypeLocal, Revision: 1},
+		},
+	}
+	unclaimedService := New(unclaimedStore, probeProjectReader{}, nil, "", nil, nil).
+		WithLocalDisplay(environmentdto.LocalDisplaySnapshot{NodeId: testNodeId, Platform: model.EnvironmentPlatformLinux})
+	unclaimedView, err := unclaimedService.EnvironmentForUser(context.Background(), "user-1", env1.ProjectId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unclaimedStore.sharedTargetsCalls != 0 || unclaimedStore.accessByTargetCalls != 0 || len(unclaimedView.Accesses) != 1 || unclaimedView.Accesses[0].TargetMayBeShared {
+		t.Fatalf("unclaimed local should skip shared target query: view=%+v sharedCalls=%d perItemCalls=%d",
+			unclaimedView.Accesses, unclaimedStore.sharedTargetsCalls, unclaimedStore.accessByTargetCalls)
 	}
 }

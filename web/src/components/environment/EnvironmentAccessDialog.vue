@@ -7,6 +7,7 @@
         : t('project.environment.access.createTitle')
     "
     width-class="w-[min(640px,calc(100vw-32px))]"
+    :busy="busy"
     @update:open="emit('update:open', $event)"
   >
     <form novalidate @submit.prevent="submit">

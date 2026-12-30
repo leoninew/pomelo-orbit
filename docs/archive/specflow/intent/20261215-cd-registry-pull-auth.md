@@ -1,10 +1,12 @@
+> 已归档（历史追溯）：本草案已由 [20261230-artifact-registry-first-class.md](../../../intent/20261230-artifact-registry-first-class.md) 取代，不再作为现行设计或验收依据。
+
 # Intent / 意图：CD 环境制品仓库拉取凭据与部署鉴权
 
-最后修改时间: 2026-12-15 11:25:30
+最后修改时间: 2026-12-30 12:02:00
 
 ## Review status / 审查状态
 
-Draft
+Superseded (Archived)
 
 ## Background and goals / 背景与目标
 

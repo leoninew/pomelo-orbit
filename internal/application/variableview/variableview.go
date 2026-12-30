@@ -173,8 +173,8 @@ func Pipeline(pipeline model.Pipeline, stages []model.StageDefinition, repo *mod
 	return result, nil
 }
 
-func PipelineStages(pipeline model.Pipeline, stages []model.PipelineStage, repo *model.Repository, templateVariables ...model.VariableDeclaration) ([]View, error) {
-	definitions, err := pipelinevariable.StageDefinitionsFromPipelineStages(stages)
+func PipelineStageNodes(pipeline model.Pipeline, nodes []model.PipelineStageNode, repo *model.Repository, templateVariables ...model.VariableDeclaration) ([]View, error) {
+	definitions, err := pipelinevariable.StageDefinitionsFromPipelineStageNodes(nodes)
 	if err != nil {
 		return nil, err
 	}

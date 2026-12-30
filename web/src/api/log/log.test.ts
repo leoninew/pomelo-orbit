@@ -1,13 +1,18 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LogStreamEvent } from '@/gen/proto/orbit/v1/common/log_stream';
+import { registerRequestTokenProvider } from '@/utils/request';
 import { logResourceKey, readLogStream } from './log';
 
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ syncToken: () => 'test-token' }) }));
 const { unauthorized } = vi.hoisted(() => ({ unauthorized: vi.fn() }));
 vi.mock('@/utils/handle-unauthorized', () => ({ handleUnauthorized: unauthorized }));
 
+beforeEach(() => {
+  registerRequestTokenProvider(() => 'test-token');
+});
+
 afterEach(() => {
+  registerRequestTokenProvider(null);
   vi.unstubAllGlobals();
   unauthorized.mockReset();
 });

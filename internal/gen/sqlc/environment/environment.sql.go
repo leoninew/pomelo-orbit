@@ -8,6 +8,7 @@ package environment
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -413,6 +414,80 @@ func (q *Queries) InsertEnvironmentNodeAccess(ctx context.Context, arg InsertEnv
 	return err
 }
 
+const listActiveSSHEnvironmentAccessesByNodeAndProjects = `-- name: ListActiveSSHEnvironmentAccessesByNodeAndProjects :many
+SELECT e.project_id, e.id AS environment_id, e.platform,
+       a.id AS access_id, a.name AS access_name, a.target_type,
+       a.host, a.port, a.username
+FROM environment e
+JOIN environment_node_access ena
+  ON ena.environment_id = e.id AND ena.node_id = ?
+JOIN environment_access a
+  ON a.id = ena.access_id
+WHERE e.project_id IN (/*SLICE:project_ids*/?)
+  AND a.target_type = 'ssh'
+`
+
+type ListActiveSSHEnvironmentAccessesByNodeAndProjectsParams struct {
+	NodeId     string   `db:"node_id"`
+	ProjectIds []string `db:"project_ids"`
+}
+
+type ListActiveSSHEnvironmentAccessesByNodeAndProjectsRow struct {
+	ProjectId     string         `db:"project_id"`
+	EnvironmentId string         `db:"environment_id"`
+	Platform      string         `db:"platform"`
+	AccessId      string         `db:"access_id"`
+	AccessName    string         `db:"access_name"`
+	TargetType    string         `db:"target_type"`
+	Host          sql.NullString `db:"host"`
+	Port          sql.NullInt64  `db:"port"`
+	Username      sql.NullString `db:"username"`
+}
+
+func (q *Queries) ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx context.Context, arg ListActiveSSHEnvironmentAccessesByNodeAndProjectsParams) ([]ListActiveSSHEnvironmentAccessesByNodeAndProjectsRow, error) {
+	query := listActiveSSHEnvironmentAccessesByNodeAndProjects
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.NodeId)
+	if len(arg.ProjectIds) > 0 {
+		for _, v := range arg.ProjectIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:project_ids*/?", strings.Repeat(",?", len(arg.ProjectIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:project_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveSSHEnvironmentAccessesByNodeAndProjectsRow
+	for rows.Next() {
+		var i ListActiveSSHEnvironmentAccessesByNodeAndProjectsRow
+		if err := rows.Scan(
+			&i.ProjectId,
+			&i.EnvironmentId,
+			&i.Platform,
+			&i.AccessId,
+			&i.AccessName,
+			&i.TargetType,
+			&i.Host,
+			&i.Port,
+			&i.Username,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnvironmentAccessesByEnvironment = `-- name: ListEnvironmentAccessesByEnvironment :many
 SELECT a.id, a.environment_id, a.name, a.target_type, a.local_slot, a.local_node_id,
        a.host, a.port, a.username,
@@ -568,6 +643,122 @@ func (q *Queries) RecordEnvironmentAccessProbe(ctx context.Context, arg RecordEn
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const sharedLocalEnvironmentAccessNodeIds = `-- name: SharedLocalEnvironmentAccessNodeIds :many
+SELECT DISTINCT a.local_node_id
+FROM environment_access a
+JOIN environment e ON e.id = a.environment_id
+JOIN project p ON p.id = e.project_id
+WHERE e.project_id <> ?
+  AND p.is_active = TRUE
+  AND a.target_type = 'local'
+  AND a.local_node_id IS NOT NULL
+  AND a.local_node_id IN (/*SLICE:local_node_ids*/?)
+`
+
+type SharedLocalEnvironmentAccessNodeIdsParams struct {
+	ProjectId    string           `db:"project_id"`
+	LocalNodeIds []sql.NullString `db:"local_node_ids"`
+}
+
+func (q *Queries) SharedLocalEnvironmentAccessNodeIds(ctx context.Context, arg SharedLocalEnvironmentAccessNodeIdsParams) ([]sql.NullString, error) {
+	query := sharedLocalEnvironmentAccessNodeIds
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ProjectId)
+	if len(arg.LocalNodeIds) > 0 {
+		for _, v := range arg.LocalNodeIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:local_node_ids*/?", strings.Repeat(",?", len(arg.LocalNodeIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:local_node_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var local_node_id sql.NullString
+		if err := rows.Scan(&local_node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, local_node_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sharedSSHEnvironmentAccessTargets = `-- name: SharedSSHEnvironmentAccessTargets :many
+SELECT DISTINCT a.host, a.port
+FROM environment_access a
+JOIN environment e ON e.id = a.environment_id
+JOIN project p ON p.id = e.project_id
+WHERE e.project_id <> ?
+  AND p.is_active = TRUE
+  AND a.target_type = 'ssh'
+  AND a.host IN (/*SLICE:hosts*/?)
+  AND a.port IN (/*SLICE:ports*/?)
+`
+
+type SharedSSHEnvironmentAccessTargetsParams struct {
+	ProjectId string           `db:"project_id"`
+	Hosts     []sql.NullString `db:"hosts"`
+	Ports     []sql.NullInt64  `db:"ports"`
+}
+
+type SharedSSHEnvironmentAccessTargetsRow struct {
+	Host sql.NullString `db:"host"`
+	Port sql.NullInt64  `db:"port"`
+}
+
+func (q *Queries) SharedSSHEnvironmentAccessTargets(ctx context.Context, arg SharedSSHEnvironmentAccessTargetsParams) ([]SharedSSHEnvironmentAccessTargetsRow, error) {
+	query := sharedSSHEnvironmentAccessTargets
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ProjectId)
+	if len(arg.Hosts) > 0 {
+		for _, v := range arg.Hosts {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:hosts*/?", strings.Repeat(",?", len(arg.Hosts))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:hosts*/?", "NULL", 1)
+	}
+	if len(arg.Ports) > 0 {
+		for _, v := range arg.Ports {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ports*/?", strings.Repeat(",?", len(arg.Ports))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ports*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedSSHEnvironmentAccessTargetsRow
+	for rows.Next() {
+		var i SharedSSHEnvironmentAccessTargetsRow
+		if err := rows.Scan(&i.Host, &i.Port); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unbindGatewayApplication = `-- name: UnbindGatewayApplication :execrows

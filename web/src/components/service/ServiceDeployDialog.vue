@@ -8,7 +8,7 @@
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.deploy.selectVersion') }}
             <span class="text-destructive">*</span>
           </label>

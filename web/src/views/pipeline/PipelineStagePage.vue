@@ -97,9 +97,9 @@
     </div>
 
     <AppDialog v-model:open="formOpen" :title="t('pipeline.stage.createTitle')" :busy="operating">
-      <form class="space-y-4" @submit.prevent="save">
+      <form class="space-y-4" novalidate @submit.prevent="save">
         <div class="space-y-1.5">
-          <label for="pipeline-stage-create-name" class="app-field-label">
+          <label for="pipeline-stage-create-name" class="app-field-label block">
             {{ t('common.name') }}
             <span class="text-destructive">*</span>
           </label>
@@ -114,7 +114,7 @@
           <p v-if="errors.name" class="app-field-error" role="alert">{{ errors.name }}</p>
         </div>
         <div class="space-y-1.5">
-          <label for="pipeline-stage-create-image" class="app-field-label">
+          <label for="pipeline-stage-create-image" class="app-field-label block">
             {{ t('pipeline.fields.executionImage') }}
             <span class="text-destructive">*</span>
           </label>
@@ -129,7 +129,7 @@
           <p v-if="errors.image" class="app-field-error" role="alert">{{ errors.image }}</p>
         </div>
         <div class="space-y-1.5">
-          <label for="pipeline-stage-create-description" class="app-field-label">
+          <label for="pipeline-stage-create-description" class="app-field-label block">
             {{ t('pipeline.fields.description') }}
           </label>
           <AppTextarea

@@ -5,7 +5,7 @@
     width-class="w-[min(760px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <form class="space-y-4" @submit.prevent="submit">
+    <form class="space-y-4" novalidate @submit.prevent="submit">
       <div v-if="!stage" class="space-y-1.5">
         <label class="app-field-label block">
           {{ t('pipeline.fields.stage') }}

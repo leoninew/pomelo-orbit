@@ -253,6 +253,10 @@ func (s ExecutionService) renderAndDeployWithOptions(ctx context.Context, target
 	if s.logStore == nil {
 		return fmt.Errorf("deployment log store is not configured")
 	}
+	registryCredentials, err := s.resolveRegistryCredentials(ctx, opts.RegistryAuthTargets)
+	if err != nil {
+		return err
+	}
 	if sessions, ok := s.runtime.(deploymentport.RuntimeSessions); ok {
 		var closeSession func()
 		var err error
@@ -311,7 +315,11 @@ func (s ExecutionService) renderAndDeployWithOptions(ctx context.Context, target
 		return err
 	}
 	// Recreate Gateway containers so replaced static config bind mounts are reloaded.
-	settings := deploymentport.DeploySettings{PullPolicy: opts.PullPolicy, ForceRecreate: opts.ForceRecreate || isGatewayCarrier(plan)}
+	settings := deploymentport.DeploySettings{
+		PullPolicy:          opts.PullPolicy,
+		ForceRecreate:       opts.ForceRecreate || isGatewayCarrier(plan),
+		RegistryCredentials: registryCredentials,
+	}
 	if _, err := fmt.Fprintln(logWriter, "Starting services"); err != nil {
 		return err
 	}

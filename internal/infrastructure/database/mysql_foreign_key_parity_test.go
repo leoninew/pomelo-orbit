@@ -1,7 +1,6 @@
 package db
 
 import (
-	"database/sql"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,9 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	_ "modernc.org/sqlite"
-
-	"github.com/leoninew/pomelo-orbit/internal/config"
 	migrationfiles "github.com/leoninew/pomelo-orbit/sql"
 )
 
@@ -51,9 +47,38 @@ var (
 )
 
 func TestMySQLForeignKeyParityWithSQLiteAndSchema(t *testing.T) {
+	t.Parallel()
 	sqliteFKs := collectSQLiteForeignKeys(t)
-	if len(sqliteFKs) != 54 {
-		t.Fatalf("expected 54 SQLite foreign keys, got %d", len(sqliteFKs))
+	if len(sqliteFKs) != 60 {
+		t.Fatalf("expected 60 SQLite foreign keys, got %d", len(sqliteFKs))
+	}
+	for fkKey, wantAction := range map[string]string{
+		"user_role.user_id->user.id":                                    "CASCADE",
+		"project_member.user_id->user.id":                               "CASCADE",
+		"service.project_id->project.id":                                "NO ACTION",
+		"environment.project_id->project.id":                            "NO ACTION",
+		"environment.gateway_application_id->application.id":            "NO ACTION",
+		"pipeline_stage_run.pipeline_run_id->pipeline_run.id":           "CASCADE",
+		"pipeline_run_version_binding.pipeline_run_id->pipeline_run.id": "CASCADE",
+		"pipeline.project_id->project.id":                               "NO ACTION",
+		"pipeline_stage_node.pipeline_id->pipeline.id":                  "CASCADE",
+		"pipeline_stage_registry.stage_id->pipeline_stage_node.id":      "CASCADE",
+	} {
+		if got, ok := sqliteFKs[fkKey]; !ok || got != wantAction {
+			t.Fatalf("SQLite FK %s = (%q, exists=%v), want %q", fkKey, got, ok, wantAction)
+		}
+	}
+	for _, removedKey := range []string{
+		"repository.project_id->project.id",
+		"repository_credential.project_id->project.id",
+		"pipeline_run_output.source_output_id->pipeline_run_output.id",
+		"pipeline_stage.pipeline_id->pipeline.id",
+		"pipeline_stage_reference.pipeline_id->pipeline.id",
+		"pipeline_stage_registry.stage_id->pipeline_stage.id",
+	} {
+		if _, ok := sqliteFKs[removedKey]; ok {
+			t.Fatalf("SQLite FK %s should have been removed", removedKey)
+		}
 	}
 
 	entries, err := fs.ReadDir(migrationfiles.Files, "migration/mysql")
@@ -153,15 +178,7 @@ func assertMigration000074UpCleanupOrder(t *testing.T, upRaw string) {
 
 func collectSQLiteForeignKeys(t *testing.T) map[string]string {
 	t.Helper()
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	database.SetMaxOpenConns(1)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openLatestMigratedSQLiteDB(t)
 	rows, err := database.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations' ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)

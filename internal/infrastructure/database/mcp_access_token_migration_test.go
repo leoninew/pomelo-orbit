@@ -8,11 +8,8 @@ import (
 )
 
 func TestMCPAccessTokenEncryptionMigrationLeavesUnrecoverableValuesNull(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 54); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 54)
 	result, err := database.Exec(`INSERT INTO mcp_access_token (id, user_id, name, token_hash)
 		SELECT 'hash-only-token', id, 'Existing token', 'irreversible-hash' FROM user WHERE email = 'admin@lvh.me'`)
 	if err != nil {

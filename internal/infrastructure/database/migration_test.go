@@ -22,6 +22,7 @@ const (
 )
 
 func TestDatabaseMigrationFilesAlign(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 
 	migrationsByDriver := map[string]map[string]map[string]struct{}{
@@ -93,6 +94,7 @@ func openMemoryDb(t *testing.T) *sql.DB {
 }
 
 func TestMigrateUpSQLite(t *testing.T) {
+	t.Parallel()
 	database := openMemoryDb(t)
 	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
 		t.Fatalf("migrate up: %v", err)
@@ -103,10 +105,8 @@ func TestMigrateUpSQLite(t *testing.T) {
 }
 
 func TestMigrateGatewayDomainsSQLite(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 48); err != nil {
-		t.Fatalf("migrate to previous schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 48)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('project-domains', 'Project', 'project-domains')`,
 		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('gateway-domains', 'project-domains', 'Traefik', 'traefik', 'standard')`,
@@ -129,10 +129,8 @@ func TestMigrateGatewayDomainsSQLite(t *testing.T) {
 }
 
 func TestMigrateUpSQLiteRemovesServiceInstanceAndEnvironmentState(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 42); err != nil {
-		t.Fatalf("migrate to pre-removal schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 42)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('01MREMOVESERVICE0000000001', 'Removal test', 'removal-test')`,
 		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('01MREMOVESERVICE0000000002', 'Application', 'application', 'standard', '01MREMOVESERVICE0000000001')`,
@@ -188,10 +186,8 @@ func TestMigrateUpSQLiteRemovesServiceInstanceAndEnvironmentState(t *testing.T) 
 }
 
 func TestMigrateUpSQLiteRestrictsCrossDomainDeletes(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 44); err != nil {
-		t.Fatalf("migrate to pre-restriction schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 44)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`,
 		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('app-1', 'project-1', 'Application', 'application', 'standard')`,
@@ -245,10 +241,8 @@ func TestMigrateUpSQLiteRestrictsCrossDomainDeletes(t *testing.T) {
 }
 
 func TestMigrateUpSQLiteAddsGatewayHostEndpointAndRemovesFactoryDashboardRoute(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 46); err != nil {
-		t.Fatalf("migrate to pre-host-endpoint schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 46)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('project-47', 'Project', 'project-47')`,
 		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('gateway-47', 'project-47', 'Traefik', 'traefik', 'standard')`,
@@ -283,10 +277,8 @@ func TestMigrateUpSQLiteAddsGatewayHostEndpointAndRemovesFactoryDashboardRoute(t
 }
 
 func TestMigrateUpSQLiteSeedsExportedData(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 
 	for table, want := range map[string]int{
 		"application":                  0,
@@ -296,8 +288,8 @@ func TestMigrateUpSQLiteSeedsExportedData(t *testing.T) {
 		"permission":                   9,
 		"role":                         1,
 		"pipeline":                     3,
-		"pipeline_stage":               7,
-		"pipeline_stage_reference":     6,
+		"pipeline_stage_template":      5,
+		"pipeline_stage_node":          8,
 		"route":                        0,
 		"service":                      0,
 		"service_component":            0,
@@ -335,10 +327,8 @@ func TestMigrateUpSQLiteSeedsExportedData(t *testing.T) {
 }
 
 func TestMigrateUpSQLiteDropsGatewayConfigComponentName(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 39); err != nil {
-		t.Fatalf("migrate to environment schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 39)
 	var count int
 	if err := database.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('gateway_config') WHERE name = 'traefik_component_name'`).Scan(&count); err != nil {
 		t.Fatalf("inspect gateway_config before drop: %v", err)
@@ -358,10 +348,8 @@ func TestMigrateUpSQLiteDropsGatewayConfigComponentName(t *testing.T) {
 }
 
 func TestMigrateToSQLiteReplacesHistoricalGatewaySeed(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 36); err != nil {
-		t.Fatalf("migrate to runtime schema: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 36)
 
 	for _, statement := range []string{
 		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('01M01MP0950ECGK2DS1FWYNC0B', 'Legacy Traefik', 'traefik', 'gateway', '01KRRKK0K3T519ZQZES3M4QA9Z')`,
@@ -405,10 +393,8 @@ func TestMigrateToSQLiteReplacesHistoricalGatewaySeed(t *testing.T) {
 }
 
 func TestMigrateToSQLiteAdoptsLegacyGatewayEnvironment(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 38); err != nil {
-		t.Fatalf("migrate to develop baseline: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 38)
 	for _, statement := range []string{
 		`INSERT INTO application (id, name, code, kind, project_id) VALUES ('01M2LEGACYGATEWAY0000000001', 'Traefik', 'traefik', 'standard', '01KRRKK0K3T519ZQZES3M4QA9Z')`,
 		`INSERT INTO version (id, application_id, label, status, component_summary) VALUES ('01M2LEGACYGATEWAY0000000002', '01M2LEGACYGATEWAY0000000001', 'traefik:3.6', 'unpublished', 'traefik')`,
@@ -442,18 +428,16 @@ func TestMigrateToSQLiteAdoptsLegacyGatewayEnvironment(t *testing.T) {
 }
 
 func TestSQLiteSystemSeedIdsAreULIDs(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 	for _, table := range []string{
 		"user",
 		"project",
 		"permission",
 		"role",
 		"pipeline",
-		"pipeline_stage",
-		"pipeline_stage_reference",
+		"pipeline_stage_template",
+		"pipeline_stage_node",
 	} {
 		rows, err := database.Query("SELECT id FROM " + table)
 		if err != nil {
@@ -481,10 +465,8 @@ func TestSQLiteSystemSeedIdsAreULIDs(t *testing.T) {
 }
 
 func TestMigrateUpSQLiteAllowsMultipleActivePipelineRunsForRepository(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 
 	for _, id := range []string{"run-1", "run-2"} {
 		if _, err := database.Exec(`
@@ -499,10 +481,8 @@ func TestMigrateUpSQLiteAllowsMultipleActivePipelineRunsForRepository(t *testing
 }
 
 func TestMigrateUpSQLiteAllowsMultipleActiveDeploymentsForService(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 
 	for _, id := range []string{"deployment-1", "deployment-2"} {
 		if _, err := database.Exec(`
@@ -516,25 +496,23 @@ func TestMigrateUpSQLiteAllowsMultipleActiveDeploymentsForService(t *testing.T) 
 }
 
 func TestMigrateUpSQLitePreservesFrozenStageReferenceAfterTemplateDeletion(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 
 	if _, err := database.Exec(`
-        INSERT INTO pipeline_stage (id, project_id, kind, name, image, script, description, version)
-        VALUES ('stage-template', 'project-1', 'template', 'build', 'golang:1.24', 'go build ./...', '', 1)
+        INSERT INTO pipeline_stage_template (id, name, image, script, description, version)
+        VALUES ('stage-template', 'build', 'golang:1.24', 'go build ./...', '', 1)
     `); err != nil {
-		t.Fatalf("insert template stage: %v", err)
+		t.Fatalf("insert stage template: %v", err)
 	}
 	if _, err := database.Exec(`
         INSERT INTO pipeline (id, project_id, kind, name, description, variable_declarations, version)
-        VALUES ('template-pipeline', 'project-1', 'template', 'pipeline', '', '[]', 1)
+        VALUES ('template-pipeline', NULL, 'template', 'pipeline', '', '[]', 1)
     `); err != nil {
 		t.Fatalf("insert template pipeline: %v", err)
 	}
 	if _, err := database.Exec(`
-        INSERT INTO pipeline_stage_reference (
+        INSERT INTO pipeline_stage_node (
             id, pipeline_id, source_template_stage_id, source_template_stage_name,
             source_template_stage_version, source_template_stage_description,
             name, image, script, description, depends_on, sort_order
@@ -543,32 +521,30 @@ func TestMigrateUpSQLitePreservesFrozenStageReferenceAfterTemplateDeletion(t *te
             'build', 'golang:1.24', 'go build ./...', '', '[]', 0
         )
     `); err != nil {
-		t.Fatalf("insert stage reference: %v", err)
+		t.Fatalf("insert stage node: %v", err)
 	}
 	if _, err := database.Exec(`
-        DELETE FROM pipeline_stage WHERE id = 'stage-template'
+        DELETE FROM pipeline_stage_template WHERE id = 'stage-template'
     `); err != nil {
-		t.Fatalf("delete template stage: %v", err)
+		t.Fatalf("delete stage template: %v", err)
 	}
-	var references int
-	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline_stage_reference WHERE id = 'reference-1'").Scan(&references); err != nil {
-		t.Fatalf("count stage references: %v", err)
+	var nodes int
+	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline_stage_node WHERE id = 'reference-1'").Scan(&nodes); err != nil {
+		t.Fatalf("count stage nodes: %v", err)
 	}
-	if references != 1 {
-		t.Fatal("template stage deletion must not remove frozen references")
+	if nodes != 1 {
+		t.Fatal("stage template deletion must not remove frozen stage nodes")
 	}
 }
 
 func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
+	t.Parallel()
+	database := openLatestMigratedSQLiteDB(t)
 
 	for table, want := range map[string]int{
-		"pipeline":                 3,
-		"pipeline_stage":           7,
-		"pipeline_stage_reference": 6,
+		"pipeline":                3,
+		"pipeline_stage_template": 5,
+		"pipeline_stage_node":     8,
 	} {
 		var got int
 		if err := database.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&got); err != nil {
@@ -578,14 +554,12 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 			t.Fatalf("%s rows=%d, want %d", table, got, want)
 		}
 	}
-	for table := range map[string]struct{}{"pipeline": {}, "pipeline_stage": {}} {
-		var projectOwnedTemplates int
-		if err := database.QueryRow("SELECT COUNT(*) FROM " + table + " WHERE kind = 'template' AND project_id IS NOT NULL").Scan(&projectOwnedTemplates); err != nil {
-			t.Fatalf("count project-owned template %s rows: %v", table, err)
-		}
-		if projectOwnedTemplates != 0 {
-			t.Fatalf("project-owned template %s rows = %d, want 0", table, projectOwnedTemplates)
-		}
+	var projectOwnedTemplates int
+	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline WHERE kind = 'template' AND project_id IS NOT NULL").Scan(&projectOwnedTemplates); err != nil {
+		t.Fatalf("count project-owned template pipeline rows: %v", err)
+	}
+	if projectOwnedTemplates != 0 {
+		t.Fatalf("project-owned template pipeline rows = %d, want 0", projectOwnedTemplates)
 	}
 	var applicationPipelineProjectId sql.NullString
 	if err := database.QueryRow("SELECT project_id FROM pipeline WHERE kind = 'application'").Scan(&applicationPipelineProjectId); err != nil {
@@ -598,23 +572,18 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 3},
-		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 4},
+		{"SELECT version FROM pipeline_stage_template WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 3},
+		{"SELECT version FROM pipeline_stage_template WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 4},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H34VBMJJR'", 13},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H38DXEN8Q'", 2},
-		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 3},
-		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 4},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 1},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 2},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PGA57NVR'", 3},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PM30KXV1'", 4},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PNFD2Q02'", 5},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 1},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 2},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PX20TZ25'", 1},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q0AV391Y'", 2},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q43VEYT7'", 3},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q4NAGD3M'", 4},
+		{"SELECT source_template_stage_version FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 3},
+		{"SELECT source_template_stage_version FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 4},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 1},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 2},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PX20TZ25'", 1},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q0AV391Y'", 2},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q43VEYT7'", 3},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q4NAGD3M'", 4},
 	} {
 		var got int
 		if err := database.QueryRow(check.query).Scan(&got); err != nil {
@@ -627,6 +596,7 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 }
 
 func TestPipelineRunTargetMigrationPreservesExistingRuns(t *testing.T) {
+	t.Parallel()
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -669,10 +639,8 @@ func TestPipelineRunTargetMigrationPreservesExistingRuns(t *testing.T) {
 }
 
 func TestMigrateEnvironmentMultiAccessSQLite(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 66); err != nil {
-		t.Fatalf("migrate to 66: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 66)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('proj-local', 'Local Project', 'proj-local')`,
 		`INSERT INTO project (id, name, code) VALUES ('proj-ssh', 'SSH Project', 'proj-ssh')`,
@@ -773,23 +741,15 @@ func TestMigrateEnvironmentMultiAccessSQLite(t *testing.T) {
 }
 
 func TestGitCloneLockCleanupMigrationUpdatesDefaultAndPreservesCustomScripts(t *testing.T) {
-	database, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	database.SetMaxOpenConns(1)
-
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 68); err != nil {
-		t.Fatalf("migrate to 68: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 68)
 	const customScript = "set -e\necho custom-clone"
 	if _, err := database.Exec(`INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description, source_template_stage_id, source_template_stage_name, source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order)
 		VALUES ('custom-clone-stage', '01KRRKK0K3T519ZQZES3M4QA9Z', 'application', '01M391Y93NTCXQ6J8H38DXEN8Q', 'git clone custom', 'alpine/git', ?, 'Custom clone', '01M38WMQDCY38G5B09PD7JG1YW', 'git clone', 2, 'Clone source repository', '[]', '[]', 9)`, customScript); err != nil {
 		t.Fatalf("insert custom stage: %v", err)
 	}
 
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 69); err != nil {
 		t.Fatalf("migrate up to 69: %v", err)
 	}
 
@@ -832,10 +792,8 @@ func TestGitCloneLockCleanupMigrationUpdatesDefaultAndPreservesCustomScripts(t *
 }
 
 func TestMigrateProjectDNSConfigSQLite(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 75); err != nil {
-		t.Fatalf("migrate to 75: %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 75)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('proj-with-tok', 'With Token', 'with-tok')`,
 		`INSERT INTO project (id, name, code) VALUES ('proj-no-tok', 'No Token', 'no-tok')`,

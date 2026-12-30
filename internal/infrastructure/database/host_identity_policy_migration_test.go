@@ -7,10 +7,8 @@ import (
 )
 
 func TestMigrateHostIdentityPolicyPreservesExistingPins(t *testing.T) {
-	database := openMemoryDb(t)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 56); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 56)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('project-local', 'Local', 'local'), ('project-ssh', 'SSH', 'ssh')`,
 		`INSERT INTO environment (id, project_id, code, target_type, target_revision, host_key_fingerprint) VALUES ('local', 'project-local', 'local', 'local', 1, ''), ('ssh', 'project-ssh', 'ssh', 'ssh', 4, 'SHA256:existing')`,

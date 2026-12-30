@@ -316,7 +316,7 @@ func pipelineRunVersionBindingModel(item pipelinerunsqlc.PipelineRunVersionBindi
 	return model.PipelineRunVersionBinding{PipelineRunId: item.PipelineRunId, ApplicationId: item.ApplicationId, ApplicationName: item.ApplicationName, SourceVersionId: item.SourceVersionId, SourceVersionLabel: item.SourceVersionLabel, GeneratedVersionId: dbmodel.StringPtr(item.GeneratedVersionId), GeneratedVersionLabel: dbmodel.StringPtr(item.GeneratedVersionLabel)}
 }
 
-func pipelineRunOutputModel(item pipelinerunsqlc.ListPipelineRunOutputsByRunRow) model.PipelineRunOutput {
+func pipelineRunOutputModel(item pipelinerunsqlc.PipelineRunOutput) model.PipelineRunOutput {
 	return model.PipelineRunOutput{
 		Id:              item.Id,
 		ProjectId:       dbmodel.StringPtr(item.ProjectId),

@@ -56,19 +56,39 @@
           <dd class="break-all">{{ registry.namespace || t('artifactRegistry.none') }}</dd>
         </div>
         <div>
-          <dt>{{ t('artifactRegistry.fields.credential') }}</dt>
+          <dt>{{ t('artifactRegistry.fields.pushCredential') }}</dt>
           <dd class="break-words">
             <router-link
-              v-if="registry.credential_id && projectStore.activeProjectId"
+              v-if="registry.push_credential_id && projectStore.activeProjectId"
               :to="
                 projectPath(
                   projectStore.activeProjectId,
-                  `/repository-credential/${encodeURIComponent(registry.credential_id)}`
+                  `/repository-credential/${encodeURIComponent(registry.push_credential_id)}`
                 )
               "
               class="app-link"
             >
-              {{ registry.credential_name || registry.credential_id }}
+              {{ registry.push_credential_name || registry.push_credential_id }}
+            </router-link>
+            <span v-else class="text-muted-foreground">
+              {{ t('artifactRegistry.unconfigured') }}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t('artifactRegistry.fields.pullCredential') }}</dt>
+          <dd class="break-words">
+            <router-link
+              v-if="registry.pull_credential_id && projectStore.activeProjectId"
+              :to="
+                projectPath(
+                  projectStore.activeProjectId,
+                  `/repository-credential/${encodeURIComponent(registry.pull_credential_id)}`
+                )
+              "
+              class="app-link"
+            >
+              {{ registry.pull_credential_name || registry.pull_credential_id }}
             </router-link>
             <span v-else class="text-muted-foreground">
               {{ t('artifactRegistry.unconfigured') }}
@@ -142,10 +162,16 @@
                 <router-link
                   :to="
                     projectStore.activeProjectId
-                      ? projectPath(
-                          projectStore.activeProjectId,
-                          `/artifact/${encodeURIComponent(artifact.id)}`
-                        )
+                      ? {
+                          path: projectPath(
+                            projectStore.activeProjectId,
+                            `/artifact/${encodeURIComponent(artifact.id)}`
+                          ),
+                          query:
+                            artifact.project_id !== projectStore.activeProjectId
+                              ? { scope: 'shared' }
+                              : undefined,
+                        }
                       : '/projects'
                   "
                   class="app-link"
@@ -158,15 +184,26 @@
               </td>
               <td class="overflow-hidden">
                 <ArtifactPipelineRunLink
+                  v-if="artifact.project_id === projectStore.activeProjectId"
                   :project-id="projectStore.activeProjectId ?? ''"
                   :pipeline-run-id="artifact.pipeline_run_id"
                   :pipeline-run-exists="artifact.pipeline_run_exists"
                   truncate
                 />
+                <AppTruncatedText
+                  v-else-if="artifact.pipeline_run_id"
+                  :text="artifact.pipeline_run_id"
+                  class="text-muted-foreground"
+                />
+                <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="overflow-hidden">
                 <AppTruncatedText
-                  v-if="artifact.generated_version_id && artifact.generated_version_label"
+                  v-if="
+                    artifact.project_id === projectStore.activeProjectId &&
+                    artifact.generated_version_id &&
+                    artifact.generated_version_label
+                  "
                   :text="artifact.generated_version_label"
                   as-child
                 >
@@ -184,6 +221,11 @@
                     {{ artifact.generated_version_label }}
                   </router-link>
                 </AppTruncatedText>
+                <AppTruncatedText
+                  v-else-if="artifact.generated_version_label"
+                  :text="artifact.generated_version_label"
+                  class="text-muted-foreground"
+                />
                 <span v-else class="text-muted-foreground">-</span>
               </td>
               <td class="text-foreground">
@@ -236,7 +278,6 @@
   import { computed, onUnmounted, reactive, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
-  import { artifactApi } from '@/api/artifact/artifact';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
   import ArtifactPipelineRunLink from '@/components/artifact/ArtifactPipelineRunLink.vue';
   import AppEmptyState from '@/components/ui/AppEmptyState.vue';
@@ -371,10 +412,9 @@
     artifactsLoading.value = true;
     artifactsError.value = '';
     try {
-      const resp = await artifactApi.list(projectId, {
+      const resp = await artifactRegistryApi.listArtifacts(projectId, registryId, {
         page: artifactPagination.current,
         per_page: artifactPagination.pageSize,
-        artifact_registry_id: registryId,
         search: appliedArtifactSearch.value || undefined,
       });
       if (

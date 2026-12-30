@@ -57,7 +57,7 @@ func (r Repository) ListArtifactRegistries(ctx context.Context, page, perPage in
 	}
 	items := make([]model.ArtifactRegistry, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, model.ArtifactRegistry(row))
+		items = append(items, artifactRegistryModel(artifactregistrysqlc.ArtifactRegistryByIdRow(row)))
 	}
 	return repository.Page[model.ArtifactRegistry]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
 }
@@ -67,7 +67,24 @@ func (r Repository) ArtifactRegistry(ctx context.Context, id string) (model.Arti
 	if err != nil {
 		return model.ArtifactRegistry{}, fmt.Errorf("load artifact registry %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	return model.ArtifactRegistry(row), nil
+	return artifactRegistryModel(row), nil
+}
+
+func (r Repository) ArtifactRegistriesByIds(ctx context.Context, ids []string) (map[string]model.ArtifactRegistry, error) {
+	uniqueIds := dbmodel.UniqueIds(ids)
+	result := make(map[string]model.ArtifactRegistry, len(uniqueIds))
+	if len(uniqueIds) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).ArtifactRegistriesByIds(ctx, uniqueIds)
+	if err != nil {
+		return nil, fmt.Errorf("load artifact registries by ids: %w", sqlcommon.TranslateError(err))
+	}
+	for _, row := range rows {
+		item := artifactRegistryModel(artifactregistrysqlc.ArtifactRegistryByIdRow(row))
+		result[item.Id] = item
+	}
+	return result, nil
 }
 
 func (r Repository) ArtifactRegistriesByPipeline(ctx context.Context, pipelineId string) (map[string]model.ArtifactRegistry, error) {
@@ -95,8 +112,14 @@ func (r Repository) CreateArtifactRegistry(ctx context.Context, item model.Artif
 	createdAt := dbmodel.NormalizeUTC(item.CreatedAt, now)
 	updatedAt := dbmodel.NormalizeUTC(item.UpdatedAt, now)
 	err := r.q(ctx).CreateArtifactRegistry(ctx, artifactregistrysqlc.CreateArtifactRegistryParams{
-		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
-		CreatedAt: createdAt, UpdatedAt: updatedAt,
+		Id:               item.Id,
+		Name:             item.Name,
+		Host:             item.Host,
+		Namespace:        item.Namespace,
+		PushCredentialId: optionalStringPtr(item.PushCredentialId),
+		PullCredentialId: optionalStringPtr(item.PullCredentialId),
+		CreatedAt:        createdAt,
+		UpdatedAt:        updatedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("create artifact registry %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
@@ -107,8 +130,13 @@ func (r Repository) CreateArtifactRegistry(ctx context.Context, item model.Artif
 func (r Repository) UpdateArtifactRegistry(ctx context.Context, item model.ArtifactRegistry) error {
 	updatedAt := dbmodel.NormalizeUTC(item.UpdatedAt, time.Now().UTC())
 	affected, err := r.q(ctx).UpdateArtifactRegistry(ctx, artifactregistrysqlc.UpdateArtifactRegistryParams{
-		Id: item.Id, Name: item.Name, Host: item.Host, Namespace: item.Namespace, CredentialId: item.CredentialId,
-		UpdatedAt: updatedAt,
+		Id:               item.Id,
+		Name:             item.Name,
+		Host:             item.Host,
+		Namespace:        item.Namespace,
+		PushCredentialId: optionalStringPtr(item.PushCredentialId),
+		PullCredentialId: optionalStringPtr(item.PullCredentialId),
+		UpdatedAt:        updatedAt,
 	})
 	if err != nil {
 		return fmt.Errorf("update artifact registry %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
@@ -204,6 +232,62 @@ func (r Repository) RegistryArtifact(ctx context.Context, projectId string, arti
 	return registryArtifactModel(row), nil
 }
 
+func (r Repository) ListSharedRegistryArtifacts(ctx context.Context, filter repository.SharedRegistryArtifactFilter, page, perPage int) (repository.Page[model.RegistryArtifact], error) {
+	page, perPage = repository.NormalizePage(page, perPage)
+	rawSearch, pattern := dbmodel.LowerSearchPattern(filter.Search)
+	searchPattern := sql.NullString{String: pattern, Valid: rawSearch != ""}
+	userId := strings.TrimSpace(filter.UserId)
+	registryId := dbmodel.TrimmedNullString(filter.ArtifactRegistryId)
+	repositoryId := dbmodel.TrimmedNullString(filter.RepositoryId)
+	pipelineId := dbmodel.TrimmedNullString(filter.PipelineId)
+	imageName := dbmodel.TrimmedNullString(filter.ImageName)
+	queries := r.q(ctx)
+	total, err := queries.CountSharedRegistryArtifacts(ctx, artifactregistrysqlc.CountSharedRegistryArtifactsParams{
+		UserId:             userId,
+		ArtifactRegistryId: registryId,
+		RepositoryId:       repositoryId,
+		PipelineId:         pipelineId,
+		ImageName:          imageName,
+		SearchPattern:      searchPattern,
+	})
+	if err != nil {
+		return repository.Page[model.RegistryArtifact]{}, fmt.Errorf("count shared registry artifacts: %w", sqlcommon.TranslateError(err))
+	}
+	offset, inRange := dbmodel.BoundedPageOffset(page, perPage, total)
+	if !inRange {
+		return repository.Page[model.RegistryArtifact]{Items: []model.RegistryArtifact{}, Total: int(total), Page: page, PerPage: perPage}, nil
+	}
+	rows, err := queries.ListSharedRegistryArtifacts(ctx, artifactregistrysqlc.ListSharedRegistryArtifactsParams{
+		UserId:             userId,
+		ArtifactRegistryId: registryId,
+		RepositoryId:       repositoryId,
+		PipelineId:         pipelineId,
+		ImageName:          imageName,
+		SearchPattern:      searchPattern,
+		Limit:              int32(perPage),
+		Offset:             offset,
+	})
+	if err != nil {
+		return repository.Page[model.RegistryArtifact]{}, fmt.Errorf("list shared registry artifacts: %w", sqlcommon.TranslateError(err))
+	}
+	items := make([]model.RegistryArtifact, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, registryArtifactModel(artifactregistrysqlc.RegistryArtifactByIdRow(row)))
+	}
+	return repository.Page[model.RegistryArtifact]{Items: items, Total: int(total), Page: page, PerPage: perPage}, nil
+}
+
+func (r Repository) SharedRegistryArtifact(ctx context.Context, userId string, artifactId string) (model.RegistryArtifact, error) {
+	row, err := r.q(ctx).SharedRegistryArtifactById(ctx, artifactregistrysqlc.SharedRegistryArtifactByIdParams{
+		Id:     artifactId,
+		UserId: strings.TrimSpace(userId),
+	})
+	if err != nil {
+		return model.RegistryArtifact{}, fmt.Errorf("load shared registry artifact: %w", sqlcommon.TranslateError(err))
+	}
+	return registryArtifactModel(artifactregistrysqlc.RegistryArtifactByIdRow(row)), nil
+}
+
 func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.RegistryArtifact) error {
 	createdAt := dbmodel.NormalizeUTC(item.CreatedAt, time.Now().UTC())
 	err := r.q(ctx).InsertRegistryArtifact(ctx, artifactregistrysqlc.InsertRegistryArtifactParams{
@@ -234,6 +318,21 @@ func (r Repository) CreateRegistryArtifact(ctx context.Context, item model.Regis
 		return fmt.Errorf("create registry artifact %s: %w", item.Id, sqlcommon.TranslateWriteError(err))
 	}
 	return nil
+}
+
+func artifactRegistryModel(row artifactregistrysqlc.ArtifactRegistryByIdRow) model.ArtifactRegistry {
+	return model.ArtifactRegistry{
+		Id:                 row.Id,
+		Name:               row.Name,
+		Host:               row.Host,
+		Namespace:          row.Namespace,
+		PushCredentialId:   dbmodel.StringPtr(row.PushCredentialId),
+		PushCredentialName: row.PushCredentialName,
+		PullCredentialId:   dbmodel.StringPtr(row.PullCredentialId),
+		PullCredentialName: row.PullCredentialName,
+		CreatedAt:          row.CreatedAt,
+		UpdatedAt:          row.UpdatedAt,
+	}
 }
 
 func registryArtifactModel(row artifactregistrysqlc.RegistryArtifactByIdRow) model.RegistryArtifact {

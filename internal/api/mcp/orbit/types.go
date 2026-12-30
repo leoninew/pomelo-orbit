@@ -128,6 +128,7 @@ type PipelineRunService interface {
 	ListPipelineRunOutputs(context.Context, string, string, string) (pipelinerundto.PipelineRunOutputs, error)
 	ListArtifacts(context.Context, string, pipelinerundto.ArtifactListInput) (repository.Page[model.RegistryArtifact], error)
 	ArtifactForUser(context.Context, string, string, string) (model.RegistryArtifact, error)
+	SharedArtifactForUser(context.Context, string, string) (model.RegistryArtifact, error)
 	DeletePipelineRun(context.Context, string, string, string) error
 	TriggerPipeline(context.Context, string, string, string, string) (pipelinerundto.PipelineRunDetail, error)
 	RetryPipelineRun(context.Context, string, string, string) (pipelinerundto.PipelineRunDetail, error)

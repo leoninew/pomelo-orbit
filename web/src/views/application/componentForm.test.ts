@@ -217,6 +217,8 @@ describe('componentForm', () => {
         command: '',
         pull_policy: 'missing',
         restart_policy: 'unless-stopped',
+        artifact_registry_id: '',
+        artifact_id: '',
       },
     });
   });
@@ -235,8 +237,36 @@ describe('componentForm', () => {
         command: '',
         pull_policy: 'missing',
         restart_policy: 'unless-stopped',
+        artifact_registry_id: undefined,
+        artifact_id: undefined,
         user: undefined,
         group_add: [],
+      },
+    });
+  });
+
+  it('preserves explicit registry and artifact binding on create and explicit clearing on update', () => {
+    const form = emptyComponentForm();
+    form.name = 'api';
+    form.image = 'registry.example.com/team/api:v1';
+    form.artifact_registry_id = 'reg-1';
+    form.artifact_id = 'art-1';
+
+    expect(componentCreateRequestFromForm(form)).toMatchObject({
+      valid: true,
+      value: {
+        artifact_registry_id: 'reg-1',
+        artifact_id: 'art-1',
+      },
+    });
+
+    form.artifact_registry_id = '';
+    form.artifact_id = '';
+    expect(componentBasicRequestFromForm(form)).toMatchObject({
+      valid: true,
+      value: {
+        artifact_registry_id: '',
+        artifact_id: '',
       },
     });
   });
@@ -450,12 +480,20 @@ describe('componentForm', () => {
       tmpfs: [{ target: '/tmp', size_bytes: 2097152, mode: '1777' }],
       ulimits: [{ name: 'nofile', soft: 1024, hard: 2048 }],
       devices: [{ driver: 'nvidia', count: 'all', capabilities: ['gpu', 'compute'] }],
+      artifact_registry_id: 'reg-1',
+      artifact_registry_name: 'Primary Registry',
+      artifact_registry_host: 'registry.example.com',
+      artifact_registry_namespace: 'team',
+      artifact_id: 'art-1',
+      artifact_image_ref: 'registry.example.com/team/worker:v1',
       created_at: '2026-12-16T00:00:00Z',
       updated_at: '2026-12-16T00:00:00Z',
     };
 
     const form = componentFormFromResponse(response);
     expect(form.name).toBe('worker');
+    expect(form.artifact_registry_id).toBe('reg-1');
+    expect(form.artifact_id).toBe('art-1');
     expect(form.group_add).toBe('100, 200');
     expect(form.healthcheck_enabled).toBe(true);
     expect(form.healthcheck_retries).toBe('3');

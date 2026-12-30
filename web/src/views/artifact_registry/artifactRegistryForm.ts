@@ -1,6 +1,17 @@
-import type { ArtifactRegistryCreateReq } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
+import type {
+  ArtifactRegistryCreateReq,
+  ArtifactRegistryUpdateReq,
+} from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
 
-export type ArtifactRegistryFormErrors = Partial<Record<keyof ArtifactRegistryCreateReq, string>>;
+export interface ArtifactRegistryFormValue {
+  name: string;
+  host: string;
+  namespace: string;
+  push_credential_id: string;
+  pull_credential_id: string;
+}
+
+export type ArtifactRegistryFormErrors = Partial<Record<keyof ArtifactRegistryFormValue, string>>;
 
 const registryHost = /^(\[[a-f\d:.]+\]|[a-z\d.-]+)(?::(\d+))?$/i;
 const hostnamePart = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i;
@@ -53,14 +64,15 @@ function isRegistryHost(value: string): boolean {
 }
 
 export function validateArtifactRegistryForm(
-  form: ArtifactRegistryCreateReq,
+  form: ArtifactRegistryFormValue,
   t: (key: string) => string = (key) => key
 ) {
-  const value: ArtifactRegistryCreateReq = {
+  const value: ArtifactRegistryFormValue = {
     name: form.name.trim(),
     host: form.host.trim(),
     namespace: form.namespace.trim(),
-    credential_id: form.credential_id.trim(),
+    push_credential_id: form.push_credential_id.trim(),
+    pull_credential_id: form.pull_credential_id.trim(),
   };
   const errors: ArtifactRegistryFormErrors = {};
   if (!value.name) {
@@ -80,8 +92,30 @@ export function validateArtifactRegistryForm(
   ) {
     errors.namespace = t('artifactRegistry.validation.namespaceInvalid');
   }
-  if (!value.credential_id) {
-    errors.credential_id = t('artifactRegistry.validation.credentialRequired');
-  }
   return Object.keys(errors).length ? { ok: false as const, errors } : { ok: true as const, value };
+}
+
+export function toArtifactRegistryCreateReq(
+  value: ArtifactRegistryFormValue
+): ArtifactRegistryCreateReq {
+  return {
+    name: value.name,
+    host: value.host,
+    namespace: value.namespace,
+    push_credential_id: value.push_credential_id || undefined,
+    pull_credential_id: value.pull_credential_id || undefined,
+  };
+}
+
+export function toArtifactRegistryUpdateReq(
+  value: ArtifactRegistryFormValue
+): ArtifactRegistryUpdateReq {
+  return {
+    name: value.name,
+    host: value.host,
+    namespace: value.namespace,
+    // Empty strings explicitly clear credentials on update.
+    push_credential_id: value.push_credential_id,
+    pull_credential_id: value.pull_credential_id,
+  };
 }

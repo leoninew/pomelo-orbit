@@ -22,7 +22,7 @@ func TestArtifactRegistryTimestampsMigrationPreservesRegistriesAndReferences(t *
 			t.Fatal(err)
 		}
 	}
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 64); err != nil {
 		t.Fatal(err)
 	}
 	var name, host, namespace, credentialId string

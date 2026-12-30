@@ -44,13 +44,24 @@ type ServiceTargetInput struct {
 	RemoveVolumes bool
 }
 
+// RegistryAuthTarget records non-sensitive pull-auth metadata frozen at
+// deployment acceptance time. Plaintext credentials are never stored here.
+type RegistryAuthTarget struct {
+	RegistryId         string `json:"registry_id"`
+	RegistryName       string `json:"registry_name"`
+	Host               string `json:"host"`
+	CredentialId       string `json:"credential_id"`
+	CredentialRevision int64  `json:"credential_revision"`
+}
+
 // DeployOptionsJSON is persisted with a deployment and consumed by the worker.
 type DeployOptionsJSON struct {
-	ForceRecreate      bool                 `json:"force_recreate"`
-	PullPolicy         string               `json:"pull_policy,omitempty"`
-	RemoveVolumes      bool                 `json:"remove_volumes"`
-	JoinTraefikNetwork *bool                `json:"join_traefik_network"`
-	GatewayConfig      *model.GatewayConfig `json:"gateway_config,omitempty"`
+	ForceRecreate       bool                 `json:"force_recreate"`
+	PullPolicy          string               `json:"pull_policy,omitempty"`
+	RemoveVolumes       bool                 `json:"remove_volumes"`
+	JoinTraefikNetwork  *bool                `json:"join_traefik_network"`
+	GatewayConfig       *model.GatewayConfig `json:"gateway_config,omitempty"`
+	RegistryAuthTargets []RegistryAuthTarget `json:"registry_auth_targets,omitempty"`
 }
 
 type DeployDispatchInput struct {

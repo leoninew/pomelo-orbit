@@ -72,17 +72,21 @@
             <dt>{{ t('artifact.fields.pipelineRun') }}</dt>
             <dd>
               <ArtifactPipelineRunLink
+                v-if="isSameProject"
                 :project-id="projectStore.activeProjectId ?? ''"
                 :pipeline-run-id="artifact.pipeline_run_id"
                 :pipeline-run-exists="artifact.pipeline_run_exists"
               />
+              <span v-else class="break-all text-foreground">
+                {{ artifact.pipeline_run_id || '-' }}
+              </span>
             </dd>
           </div>
           <div>
             <dt>{{ t('artifact.fields.pipeline') }}</dt>
             <dd>
               <router-link
-                v-if="artifact.pipeline_id && projectStore.activeProjectId"
+                v-if="isSameProject && artifact.pipeline_id && projectStore.activeProjectId"
                 :to="projectPath(projectStore.activeProjectId, `/pipeline/${artifact.pipeline_id}`)"
                 class="app-link"
               >
@@ -99,7 +103,7 @@
             <dt>{{ t('artifact.fields.repository') }}</dt>
             <dd>
               <router-link
-                v-if="artifact.repository_id && projectStore.activeProjectId"
+                v-if="isSameProject && artifact.repository_id && projectStore.activeProjectId"
                 :to="
                   projectPath(projectStore.activeProjectId, `/repository/${artifact.repository_id}`)
                 "
@@ -126,54 +130,54 @@
             <dt>{{ t('artifact.fields.application') }}</dt>
             <dd>
               <router-link
+                v-if="isSameProject && projectStore.activeProjectId"
                 :to="
-                  projectStore.activeProjectId
-                    ? projectPath(
-                        projectStore.activeProjectId,
-                        `/application/${artifact.application_id}`
-                      )
-                    : '/projects'
+                  projectPath(
+                    projectStore.activeProjectId,
+                    `/application/${artifact.application_id}`
+                  )
                 "
                 class="app-link"
               >
                 {{ artifact.application_name }}
               </router-link>
+              <span v-else>{{ artifact.application_name }}</span>
             </dd>
           </div>
           <div v-if="artifact.source_version_id && artifact.source_version_label">
             <dt>{{ t('artifact.fields.sourceVersion') }}</dt>
             <dd>
               <router-link
+                v-if="isSameProject && projectStore.activeProjectId"
                 :to="
-                  projectStore.activeProjectId
-                    ? projectPath(
-                        projectStore.activeProjectId,
-                        `/version/${artifact.source_version_id}`
-                      )
-                    : '/projects'
+                  projectPath(
+                    projectStore.activeProjectId,
+                    `/version/${artifact.source_version_id}`
+                  )
                 "
                 class="app-link"
               >
                 {{ artifact.source_version_label }}
               </router-link>
+              <span v-else>{{ artifact.source_version_label }}</span>
             </dd>
           </div>
           <div v-if="artifact.generated_version_id && artifact.generated_version_label">
             <dt>{{ t('artifact.fields.generatedVersion') }}</dt>
             <dd>
               <router-link
+                v-if="isSameProject && projectStore.activeProjectId"
                 :to="
-                  projectStore.activeProjectId
-                    ? projectPath(
-                        projectStore.activeProjectId,
-                        `/version/${artifact.generated_version_id}`
-                      )
-                    : '/projects'
+                  projectPath(
+                    projectStore.activeProjectId,
+                    `/version/${artifact.generated_version_id}`
+                  )
                 "
                 class="app-link"
               >
                 {{ artifact.generated_version_label }}
               </router-link>
+              <span v-else>{{ artifact.generated_version_label }}</span>
             </dd>
           </div>
           <div
@@ -186,18 +190,18 @@
             <dt>{{ t('artifact.fields.versionComponent') }}</dt>
             <dd>
               <router-link
+                v-if="isSameProject && projectStore.activeProjectId"
                 :to="
-                  projectStore.activeProjectId
-                    ? projectPath(
-                        projectStore.activeProjectId,
-                        `/version/${artifact.generated_version_id}/component/${artifact.version_component_id}`
-                      )
-                    : '/projects'
+                  projectPath(
+                    projectStore.activeProjectId,
+                    `/version/${artifact.generated_version_id}/component/${artifact.version_component_id}`
+                  )
                 "
                 class="app-link"
               >
                 {{ artifact.version_component_name }}
               </router-link>
+              <span v-else>{{ artifact.version_component_name }}</span>
             </dd>
           </div>
         </dl>
@@ -230,9 +234,14 @@
   const toast = useToast();
   const projectStore = useProjectStore();
   const artifactId = computed(() => String(route.params.id ?? ''));
+  const artifactScope = computed(() => (route.query.scope === 'shared' ? 'shared' : undefined));
   const artifact = ref<ArtifactResp>();
   const { loading, execute } = useAbortableRequest();
   let requestId = 0;
+
+  const isSameProject = computed(
+    () => !artifact.value?.project_id || artifact.value.project_id === projectStore.activeProjectId
+  );
 
   const hasVersionLineage = computed(
     () =>
@@ -264,7 +273,12 @@
     }
     try {
       await execute(async () => {
-        const response = await artifactApi.get(projectId, currentId);
+        const response = await artifactApi.get(
+          projectId,
+          currentId,
+          undefined,
+          artifactScope.value
+        );
         if (
           currentRequestId === requestId &&
           projectStore.activeProjectId === projectId &&
@@ -287,7 +301,7 @@
   }
 
   watch(
-    () => [projectStore.activeProjectId, artifactId.value] as const,
+    () => [projectStore.activeProjectId, artifactId.value, artifactScope.value] as const,
     () => {
       void fetchArtifact();
     },

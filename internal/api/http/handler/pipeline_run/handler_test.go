@@ -334,3 +334,15 @@ func TestHandlerStreamStageLogAuthValidationAndSSE(t *testing.T) {
 		t.Fatalf("missing ready/chunk events: %s", rec.Body.String())
 	}
 }
+
+func TestGetArtifactRejectsInvalidScope(t *testing.T) {
+	svc := pipelinerunsvc.New(nil, nil, stubProjectReader{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, executionlog.Store{})
+	handler, token := newTestHandler(t, svc)
+	router := gin.New()
+	router.GET("/api/artifact/:artifact_id", handler.GetArtifact)
+
+	rec := performRequest(router, http.MethodGet, "/api/artifact/art-1?project_id=proj-1&scope=invalid", "", token)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid scope status = %d, want 400 body=%s", rec.Code, rec.Body.String())
+	}
+}

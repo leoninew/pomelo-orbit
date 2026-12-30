@@ -5,6 +5,7 @@ import (
 	"time"
 
 	pipelinerundto "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/dto"
+	apperror "github.com/leoninew/pomelo-orbit/internal/common/errors"
 )
 
 type runIdInput struct {
@@ -67,8 +68,9 @@ func (c *core) registerRunArtifactTools(reg toolRegistry) {
 			"outputs":   mapItems(result.Outputs, ciPipelineRunOutputItem),
 		}, nil
 	}))
-	addReadTool(reg, "orbit_list_artifacts", "List Project container image artifacts (registry-pushed and local) with pagination, storage_type (registry or local), artifact registry, repository, pipeline, image name and search filters.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
+	addReadTool(reg, "orbit_list_artifacts", "List container image artifacts (registry-pushed and local) with pagination, scope (project or shared), storage_type (registry or local), artifact registry, repository, pipeline, image name and search filters. scope=shared returns only registry artifacts across projects where the user is a member.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
 		ciListInput
+		Scope              string `json:"scope,omitempty"`
 		StorageType        string `json:"storage_type,omitempty"`
 		ArtifactRegistryId string `json:"artifact_registry_id,omitempty"`
 		RepositoryId       string `json:"repository_id,omitempty"`
@@ -76,7 +78,7 @@ func (c *core) registerRunArtifactTools(reg toolRegistry) {
 		ImageName          string `json:"image_name,omitempty"`
 	}) (map[string]any, error) {
 		page, err := c.deps.PipelineRun.ListArtifacts(ctx, actor, pipelinerundto.ArtifactListInput{
-			ProjectId: project, StorageType: input.StorageType, ArtifactRegistryId: input.ArtifactRegistryId,
+			ProjectId: project, Scope: input.Scope, StorageType: input.StorageType, ArtifactRegistryId: input.ArtifactRegistryId,
 			RepositoryId: input.RepositoryId, PipelineId: input.PipelineId, ImageName: input.ImageName,
 			Search: input.Search, Page: input.Page, PerPage: input.PerPage,
 		})
@@ -85,9 +87,21 @@ func (c *core) registerRunArtifactTools(reg toolRegistry) {
 		}
 		return ciPageOutput("artifacts", page, ciArtifactOutput), nil
 	}))
-	addReadTool(reg, "orbit_get_artifact", "Read a Project container image artifact (registry-pushed or local) and its provenance.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
+	addReadTool(reg, "orbit_get_artifact", "Read a container image artifact (registry-pushed or local) and its provenance. Pass scope=shared to read a registry artifact from another project you belong to.", memberScoped(c, func(ctx context.Context, actor, project string, input struct {
 		ArtifactId string `json:"artifact_id"`
+		Scope      string `json:"scope,omitempty"`
 	}) (map[string]any, error) {
+		switch input.Scope {
+		case "shared":
+			item, err := c.deps.PipelineRun.SharedArtifactForUser(ctx, actor, input.ArtifactId)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"artifact": ciArtifactOutput(item)}, nil
+		case "", "project":
+		default:
+			return nil, apperror.New(apperror.KindValidation, "scope must be project or shared")
+		}
 		item, err := c.deps.PipelineRun.ArtifactForUser(ctx, actor, project, input.ArtifactId)
 		if err != nil {
 			return nil, err

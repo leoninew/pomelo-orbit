@@ -97,18 +97,24 @@ func (c *core) registerArtifactRegistryTools(reg toolRegistry) {
 		}
 		return map[string]any{"artifact_registry": artifactRegistryOutput(value)}, nil
 	}))
-	addWriteTool(reg, "orbit_create_artifact_registry", "Create a shared artifact registry referencing a credential by ID.", memberScoped(c, func(ctx context.Context, actor, project string, input artifactRegistryCreateInput) (map[string]any, error) {
+	addWriteTool(reg, "orbit_create_artifact_registry", "Create a shared artifact registry with optional push and pull registry credential IDs.", memberScoped(c, func(ctx context.Context, actor, project string, input artifactRegistryCreateInput) (map[string]any, error) {
 		value, err := c.deps.ArtifactRegistry.Create(ctx, actor, project, artifactregistrydto.CreateInput(input))
 		if err != nil {
 			return nil, err
 		}
 		return writeResult("create_artifact_registry", map[string]string{"registry_id": value.Id}, map[string]any{"artifact_registry": artifactRegistryOutput(value)}), nil
 	}))
-	addWriteTool(reg, "orbit_update_artifact_registry", "Update fields of a shared artifact registry.", memberScoped(c, func(ctx context.Context, actor, project string, input artifactRegistryUpdateInput) (map[string]any, error) {
-		if input.Name == nil && input.Host == nil && input.Namespace == nil && input.CredentialId == nil {
+	addWriteTool(reg, "orbit_update_artifact_registry", "Update fields of a shared artifact registry. Pass an empty string for push_credential_id or pull_credential_id to clear it.", memberScoped(c, func(ctx context.Context, actor, project string, input artifactRegistryUpdateInput) (map[string]any, error) {
+		if input.Name == nil && input.Host == nil && input.Namespace == nil && input.PushCredentialId == nil && input.PullCredentialId == nil {
 			return nil, apperror.New(apperror.KindValidation, "at least one artifact registry field must be supplied")
 		}
-		value, err := c.deps.ArtifactRegistry.Update(ctx, actor, project, input.RegistryId, artifactregistrydto.UpdateInput{Name: input.Name, Host: input.Host, Namespace: input.Namespace, CredentialId: input.CredentialId})
+		value, err := c.deps.ArtifactRegistry.Update(ctx, actor, project, input.RegistryId, artifactregistrydto.UpdateInput{
+			Name:             input.Name,
+			Host:             input.Host,
+			Namespace:        input.Namespace,
+			PushCredentialId: input.PushCredentialId,
+			PullCredentialId: input.PullCredentialId,
+		})
 		if err != nil {
 			return nil, err
 		}

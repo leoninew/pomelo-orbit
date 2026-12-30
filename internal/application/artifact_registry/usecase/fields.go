@@ -27,7 +27,7 @@ func applyFields(item *model.ArtifactRegistry, input artifactregistrydto.UpdateI
 		item.Name = name
 	}
 	if input.Host != nil {
-		host := strings.TrimSpace(*input.Host)
+		host := strings.ToLower(strings.TrimSpace(*input.Host))
 		if !validHost(host) {
 			return apperror.New(apperror.KindValidation, "Use a fully qualified registry hostname, localhost, an IP address, or a hostname with an explicit port. Do not include a scheme or path.")
 		}

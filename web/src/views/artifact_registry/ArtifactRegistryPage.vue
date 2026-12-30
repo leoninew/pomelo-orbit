@@ -30,12 +30,13 @@
       </div>
       <AppEmptyState v-else-if="registries.length === 0" :message="t('artifactRegistry.empty')" />
       <div v-else class="overflow-x-auto">
-        <table class="app-data-table table-fixed min-w-[760px]">
+        <table class="app-data-table table-fixed min-w-[920px]">
           <colgroup>
-            <col class="w-[24%]" />
-            <col class="w-[26%]" />
             <col class="w-[20%]" />
-            <col class="w-[18%]" />
+            <col class="w-[22%]" />
+            <col class="w-[16%]" />
+            <col class="w-[15%]" />
+            <col class="w-[15%]" />
             <col class="w-[12%]" />
           </colgroup>
           <thead>
@@ -43,7 +44,8 @@
               <th>{{ t('artifactRegistry.fields.name') }}</th>
               <th>{{ t('artifactRegistry.fields.host') }}</th>
               <th>{{ t('artifactRegistry.fields.namespace') }}</th>
-              <th>{{ t('artifactRegistry.fields.credential') }}</th>
+              <th>{{ t('artifactRegistry.fields.pushCredential') }}</th>
+              <th>{{ t('artifactRegistry.fields.pullCredential') }}</th>
               <th>{{ t('common.operation') }}</th>
             </tr>
           </thead>
@@ -72,8 +74,17 @@
               <td class="overflow-hidden">
                 <AppTruncatedText
                   :text="
-                    registry.credential_name ||
-                    registry.credential_id ||
+                    registry.push_credential_name ||
+                    registry.push_credential_id ||
+                    t('artifactRegistry.unconfigured')
+                  "
+                />
+              </td>
+              <td class="overflow-hidden">
+                <AppTruncatedText
+                  :text="
+                    registry.pull_credential_name ||
+                    registry.pull_credential_id ||
                     t('artifactRegistry.unconfigured')
                   "
                 />

@@ -63,7 +63,7 @@ func TestPublishedInputSchemasDeclareRequiredFields(t *testing.T) {
 		"orbit_get_credential":                                     "credential_id",
 		"orbit_list_artifact_registries":                           "",
 		"orbit_get_artifact_registry":                              "registry_id",
-		"orbit_create_artifact_registry":                           "name host credential_id",
+		"orbit_create_artifact_registry":                           "name host",
 		"orbit_update_artifact_registry":                           "registry_id",
 		"orbit_delete_artifact_registry":                           "registry_id",
 		"orbit_list_pipeline_stages":                               "",

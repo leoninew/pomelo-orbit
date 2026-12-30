@@ -100,6 +100,8 @@ export interface DeviceRow {
 export interface ComponentForm {
   name: string;
   image: string;
+  artifact_registry_id: string;
+  artifact_id: string;
   entrypoint: string;
   command: string;
   user: string;
@@ -232,6 +234,8 @@ export function emptyComponentForm(): ComponentForm {
   return {
     name: '',
     image: '',
+    artifact_registry_id: '',
+    artifact_id: '',
     entrypoint: '',
     command: '',
     user: '',
@@ -269,6 +273,8 @@ export function componentFormFromResponse(component: VersionComponentResp): Comp
   return {
     name: component.name,
     image: component.image,
+    artifact_registry_id: component.artifact_registry_id ?? '',
+    artifact_id: component.artifact_id ?? '',
     entrypoint: component.entrypoint,
     command: component.command,
     user: component.user ?? '',
@@ -732,7 +738,14 @@ export function componentDevicesRequestFromForm(
 export function componentBasicRequestFromForm(
   form: Pick<
     ComponentForm,
-    'name' | 'image' | 'entrypoint' | 'command' | 'pull_policy' | 'restart_policy'
+    | 'name'
+    | 'image'
+    | 'artifact_registry_id'
+    | 'artifact_id'
+    | 'entrypoint'
+    | 'command'
+    | 'pull_policy'
+    | 'restart_policy'
   >
 ): ComponentFormValidation<VersionComponentBasicUpdateReq> {
   const name = form.name.trim();
@@ -758,6 +771,8 @@ export function componentBasicRequestFromForm(
       command: form.command,
       pull_policy: form.pull_policy,
       restart_policy: form.restart_policy,
+      artifact_registry_id: form.artifact_registry_id.trim(),
+      artifact_id: form.artifact_id.trim(),
     },
   };
 }
@@ -780,6 +795,8 @@ export function componentCreateRequestFromForm(
     ComponentForm,
     | 'name'
     | 'image'
+    | 'artifact_registry_id'
+    | 'artifact_id'
     | 'entrypoint'
     | 'command'
     | 'pull_policy'
@@ -796,7 +813,15 @@ export function componentCreateRequestFromForm(
   if (!identity.valid) {
     return identity;
   }
-  return { valid: true, value: { ...basic.value, ...identity.value } };
+  return {
+    valid: true,
+    value: {
+      ...basic.value,
+      ...identity.value,
+      artifact_registry_id: basic.value.artifact_registry_id || undefined,
+      artifact_id: basic.value.artifact_id || undefined,
+    },
+  };
 }
 
 export function componentRuntimeRequestFromForm(

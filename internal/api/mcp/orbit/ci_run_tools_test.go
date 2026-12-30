@@ -75,6 +75,16 @@ func (rec *ciRunRecorder) ArtifactForUser(ctx context.Context, actor, project, i
 	}, nil
 }
 
+func (rec *ciRunRecorder) SharedArtifactForUser(ctx context.Context, actor, id string) (model.RegistryArtifact, error) {
+	rec.record(ctx, actor, id)
+	digest := "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	return model.RegistryArtifact{
+		Id: id, ProjectId: "proj-other", StorageType: model.ArtifactStorageTypeRegistry, PipelineRunId: "run", PipelineRunExists: false,
+		ArtifactRegistryName: "Builds", RegistryHost: "reg.example", RegistryNamespace: "team",
+		ImageName: "api", Tag: "run-1", ImageRef: "reg.example/team/api:run-1", RemoteDigest: &digest,
+	}, nil
+}
+
 func (rec *ciRunRecorder) DeletePipelineRun(ctx context.Context, actor, project, id string) error {
 	rec.record(ctx, actor, project, id)
 	return nil
@@ -162,6 +172,9 @@ func TestCIRunMemberToolsWithoutEnvironment(t *testing.T) {
 	if artifact["id"] != "artifact" || artifact["storage_type"] != model.ArtifactStorageTypeRegistry || artifact["pipeline_run_id"] != "run" || artifact["pipeline_run_exists"] != false ||
 		artifact["registry_host"] != "reg.example" || artifact["registry_namespace"] != "team" || artifact["image_name"] != "api" || artifact["tag"] != "run-1" {
 		t.Fatalf("artifact = %#v", artifact)
+	}
+	if result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "orbit_get_artifact", Arguments: map[string]any{"artifact_id": "artifact", "scope": "invalid"}}); err != nil || !result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "scope must be project or shared") {
+		t.Fatalf("invalid scope result = %+v, err = %v", result, err)
 	}
 	deleted := callToolOutput(t, session, "orbit_delete_pipeline_run", runId)
 	rec.check(t, "run")

@@ -277,3 +277,32 @@ func TestBuildEffectiveServiceEndpointsSkipsEnvEvaluationAndValidatesOverlays(t 
 		t.Fatalf("mismatched overlay count error = %v", err)
 	}
 }
+
+func TestEffectiveServicePlanHashIncludesArtifactRegistryId(t *testing.T) {
+	regA, regB := "reg-a", "reg-b"
+	base := EffectiveServicePlan{
+		Application: Application{Code: "demo", Kind: "standard"},
+		Version:     Version{Label: "v1"},
+		Service:     Service{Code: "demo"},
+		Components: []EffectiveServiceComponent{
+			{Name: "api", Image: "harbor.example.test/team/api:v1", PullPolicy: "missing"},
+		},
+	}
+	hashNil, err := EffectiveServicePlanHash(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Components[0].ArtifactRegistryId = &regA
+	hashA, err := EffectiveServicePlanHash(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Components[0].ArtifactRegistryId = &regB
+	hashB, err := EffectiveServicePlanHash(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hashNil == hashA || hashA == hashB {
+		t.Fatalf("expected distinct hashes for nil/%s/%s, got %s, %s, %s", regA, regB, hashNil, hashA, hashB)
+	}
+}

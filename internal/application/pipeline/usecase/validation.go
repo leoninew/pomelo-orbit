@@ -94,6 +94,9 @@ func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, p
 	if err := pipelinevariable.ValidateNestedVariableValues(repo, pipeline, definitions); err != nil {
 		return nil, err
 	}
+	if err := s.validateArchiveRegistryCredentials(ctx, definitions); err != nil {
+		return nil, err
+	}
 	dockerArtifacts := dockerImageArtifacts(definitions)
 	if pipeline.ApplicationId == nil {
 		if len(mappings) != 0 {

@@ -13,14 +13,28 @@ import (
 )
 
 type lifecycleRunner struct {
-	command  string
-	target   environmentport.Target
-	location deploymentport.ServiceLocation
-	ctx      context.Context
+	command     string
+	target      environmentport.Target
+	location    deploymentport.ServiceLocation
+	ctx         context.Context
+	usedAuth    bool
+	credentials []deploymentport.RegistryCredential
 }
 
 func (r *lifecycleRunner) Run(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation, output io.Writer, name string, args ...string) error {
 	r.ctx, r.target, r.location = ctx, target, location
+	r.usedAuth = false
+	r.command = name + " " + strings.Join(args, " ")
+	if _, err := io.WriteString(output, "operation output"); err != nil {
+		return err
+	}
+	return ctx.Err()
+}
+
+func (r *lifecycleRunner) RunWithDockerAuth(ctx context.Context, target environmentport.Target, location deploymentport.ServiceLocation, credentials []deploymentport.RegistryCredential, output io.Writer, name string, args ...string) error {
+	r.ctx, r.target, r.location = ctx, target, location
+	r.usedAuth = true
+	r.credentials = credentials
 	r.command = name + " " + strings.Join(args, " ")
 	if _, err := io.WriteString(output, "operation output"); err != nil {
 		return err
@@ -64,5 +78,30 @@ func TestLifecycleCommandsMatchExecutionAndPreserveContext(t *testing.T) {
 				t.Fatalf("error=%v runner=%+v log=%q", err, runner, log.String())
 			}
 		})
+	}
+}
+
+func TestLifecycleDeployUsesDockerAuthOnlyWhenCredentialsPresent(t *testing.T) {
+	scope := deploymentport.RuntimeScope{Project: "service-a", Location: deploymentport.ServiceLocation{Code: "service-a", Directory: "/custom/service"}}
+	runner := &lifecycleRunner{}
+	lifecycle := NewLifecycle(runner)
+	var log bytes.Buffer
+
+	if err := lifecycle.Deploy(context.Background(), scope, deploymentport.DeploySettings{PullPolicy: "missing"}, &log); err != nil {
+		t.Fatal(err)
+	}
+	if runner.usedAuth {
+		t.Fatal("expected plain Run when RegistryCredentials is empty")
+	}
+
+	creds := []deploymentport.RegistryCredential{{RegistryId: "r1", RegistryName: "reg", Host: "reg.example.com", Username: "u", Password: "p"}}
+	if err := lifecycle.Deploy(context.Background(), scope, deploymentport.DeploySettings{PullPolicy: "missing", RegistryCredentials: creds}, &log); err != nil {
+		t.Fatal(err)
+	}
+	if !runner.usedAuth || len(runner.credentials) != 1 || runner.credentials[0].Host != "reg.example.com" {
+		t.Fatalf("expected RunWithDockerAuth with credentials, got usedAuth=%v creds=%+v", runner.usedAuth, runner.credentials)
+	}
+	if strings.Contains(runner.command, "p") && strings.Contains(runner.command, "login") {
+		t.Fatalf("unexpected credentials in command description: %s", runner.command)
 	}
 }

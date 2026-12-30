@@ -41,17 +41,23 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 			t.Fatalf("credential %s: exists=%t, want %t, err=%v", id, exists, want, err)
 		}
 	}
-	first := model.ArtifactRegistry{Id: "registry-1", Name: "First", Host: "registry.example.test:5000", Namespace: "team", CredentialId: "registry-credential"}
-	second := model.ArtifactRegistry{Id: "registry-2", Name: "Second", Host: "registry.example.test", CredentialId: "registry-credential"}
+	pushCred := "registry-credential"
+	pullCred := "registry-credential"
+	first := model.ArtifactRegistry{Id: "registry-1", Name: "First", Host: "registry.example.test:5000", Namespace: "team", PushCredentialId: &pushCred, PullCredentialId: &pullCred}
+	second := model.ArtifactRegistry{Id: "registry-2", Name: "Second", Host: "registry.example.test", PushCredentialId: &pushCred}
 	for _, item := range []model.ArtifactRegistry{first, second} {
 		if err := store.CreateArtifactRegistry(ctx, item); err != nil {
 			t.Fatal(err)
 		}
 	}
+	byIds, err := store.ArtifactRegistriesByIds(ctx, []string{first.Id, second.Id, "missing"})
+	if err != nil || len(byIds) != 2 || byIds[first.Id].PushCredentialName != "Registry credential" || byIds[second.Id].PullCredentialId != nil {
+		t.Fatalf("ArtifactRegistriesByIds = %+v, err=%v", byIds, err)
+	}
 	if page, err := store.ListArtifactRegistries(ctx, 2, 1, ""); err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].Id != first.Id {
 		t.Fatalf("unexpected second page: %+v, %v", page, err)
 	}
-	if page, err := store.ListArtifactRegistries(ctx, 1, 20, "TEAM"); err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].CredentialName != "Registry credential" {
+	if page, err := store.ListArtifactRegistries(ctx, 1, 20, "TEAM"); err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].PushCredentialName != "Registry credential" || page.Items[0].PullCredentialName != "Registry credential" {
 		t.Fatalf("unexpected filtered page: %+v, %v", page, err)
 	}
 	first.Name = second.Name
@@ -63,7 +69,7 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 	if err := store.UpdateArtifactRegistry(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	if loaded, err := store.ArtifactRegistry(ctx, first.Id); err != nil || loaded.Name != first.Name || loaded.Namespace != "" || loaded.CredentialName != "Registry credential" {
+	if loaded, err := store.ArtifactRegistry(ctx, first.Id); err != nil || loaded.Name != first.Name || loaded.Namespace != "" || loaded.PushCredentialName != "Registry credential" || loaded.PullCredentialName != "Registry credential" {
 		t.Fatalf("unexpected updated registry: %+v, %v", loaded, err)
 	}
 	credentials := credentialrepo.NewRepository(database)
@@ -71,7 +77,7 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 		INSERT INTO repository_credential (id, name, type, encrypted_data, project_id) VALUES ('scoped-token', 'Scoped token', 'registry', 'ciphertext', 'scoped')`); err != nil {
 		t.Fatal(err)
 	}
-	if token, err := credentials.RegistryCredential(ctx, first.CredentialId); err != nil || token.Id != first.CredentialId || token.EncryptedData != "ciphertext" {
+	if token, err := credentials.RegistryCredential(ctx, *first.PushCredentialId); err != nil || token.Id != *first.PushCredentialId || token.EncryptedData != "ciphertext" {
 		t.Fatalf("registry token: %+v, %v", token, err)
 	}
 	for _, id := range []string{"git-credential", "scoped-token"} {
@@ -79,7 +85,7 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 			t.Fatalf("registry token %s: %v", id, err)
 		}
 	}
-	if err := credentials.DeleteCredential(ctx, first.CredentialId); !errors.Is(err, repository.ErrReferenced) {
+	if err := credentials.DeleteCredential(ctx, *first.PushCredentialId); !errors.Is(err, repository.ErrReferenced) {
 		t.Fatalf("expected credential in use to be protected: %v", err)
 	}
 	for _, id := range []string{first.Id, second.Id} {
@@ -90,7 +96,7 @@ func TestArtifactRegistryPersistence(t *testing.T) {
 	if err := store.DeleteArtifactRegistry(ctx, first.Id); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("expected deleting missing registry to fail: %v", err)
 	}
-	if err := credentials.DeleteCredential(ctx, first.CredentialId); err != nil {
+	if err := credentials.DeleteCredential(ctx, *first.PushCredentialId); err != nil {
 		t.Fatalf("delete unreferenced credential: %v", err)
 	}
 	if err := store.CreateArtifactRegistry(ctx, first); !errors.Is(err, repository.ErrMissingReference) {
@@ -115,9 +121,9 @@ func TestRegistryArtifactPersistenceFiltersAndLifecycle(t *testing.T) {
 	for _, stmt := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project One', 'proj-1'), ('proj-2', 'Project Two', 'proj-2')`,
 		`INSERT INTO repository_credential (id, name, type, encrypted_data) VALUES ('cred-1', 'RegCred', 'registry', 'ciphertext')`,
-		`INSERT INTO artifact_registry (id, name, host, namespace, credential_id) VALUES
-			('reg-1', 'AlphaRegistry', 'registry.example.test:5000', 'team', 'cred-1'),
-			('reg-2', 'BetaRegistry', 'ghcr.io', 'org', 'cred-1')`,
+		`INSERT INTO artifact_registry (id, name, host, namespace, push_credential_id, pull_credential_id) VALUES
+			('reg-1', 'AlphaRegistry', 'registry.example.test:5000', 'team', 'cred-1', 'cred-1'),
+			('reg-2', 'BetaRegistry', 'ghcr.io', 'org', 'cred-1', 'cred-1')`,
 		`INSERT INTO pipeline_run (
 			id, project_id, repository_id, repository_name, snapshot_id, pipeline_id, pipeline_name,
 			pipeline_version, trigger, repository_ref, variables_snapshot, status
@@ -344,8 +350,10 @@ func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
 	store := NewRepository(database)
 	cst := time.FixedZone("CST", 8*3600)
 	localTime := time.Date(2026, 12, 17, 12, 0, 0, 0, cst)
+	credId := "cred-1"
+	missingCred := "missing-cred"
 	reg := model.ArtifactRegistry{
-		Id: "reg-1", Name: "MixedCase", Host: "Registry.Example.Test:5000", Namespace: "TeamAlpha/App", CredentialId: "cred-1",
+		Id: "reg-1", Name: "MixedCase", Host: "Registry.Example.Test:5000", Namespace: "TeamAlpha/App", PushCredentialId: &credId, PullCredentialId: &credId,
 		CreatedAt: localTime, UpdatedAt: localTime,
 	}
 	if err := store.CreateArtifactRegistry(ctx, reg); err != nil {
@@ -354,7 +362,7 @@ func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
 
 	// Duplicate primary key id translates to ErrDuplicate.
 	if err := store.CreateArtifactRegistry(ctx, model.ArtifactRegistry{
-		Id: "reg-1", Name: "OtherName", Host: "ghcr.io", CredentialId: "cred-1",
+		Id: "reg-1", Name: "OtherName", Host: "ghcr.io", PushCredentialId: &credId,
 	}); !errors.Is(err, repository.ErrDuplicate) {
 		t.Fatalf("duplicate PK err = %v, want ErrDuplicate", err)
 	}
@@ -382,12 +390,12 @@ func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
 
 	// UpdateArtifactRegistry ErrNotFound & ErrMissingReference.
 	if err := store.UpdateArtifactRegistry(ctx, model.ArtifactRegistry{
-		Id: "missing", Name: "Missing", Host: "ghcr.io", CredentialId: "cred-1",
+		Id: "missing", Name: "Missing", Host: "ghcr.io", PushCredentialId: &credId,
 	}); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("update missing err = %v, want ErrNotFound", err)
 	}
 	if err := store.UpdateArtifactRegistry(ctx, model.ArtifactRegistry{
-		Id: "reg-1", Name: "MixedCase", Host: "ghcr.io", CredentialId: "missing-cred",
+		Id: "reg-1", Name: "MixedCase", Host: "ghcr.io", PushCredentialId: &missingCred,
 	}); !errors.Is(err, repository.ErrMissingReference) {
 		t.Fatalf("update missing cred err = %v, want ErrMissingReference", err)
 	}
@@ -412,5 +420,100 @@ func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
 	}
 	if got := optionalStringPtr(&blank); got.Valid {
 		t.Fatalf("optionalStringPtr(blank) = %+v, want invalid", got)
+	}
+}
+
+func TestSharedRegistryArtifactsMembershipAndVersionComponentFK(t *testing.T) {
+	ctx := context.Background()
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	database.SetMaxOpenConns(1)
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO project (id, name, code) VALUES ('proj-a', 'A', 'proj-a'), ('proj-b', 'B', 'proj-b'), ('proj-c', 'C', 'proj-c')`,
+		`INSERT INTO user (id, username, password_hash, email) VALUES ('user-ab', 'ab', 'h', 'ab@test'), ('user-c', 'c', 'h', 'c@test')`,
+		`INSERT INTO project_member (project_id, user_id) VALUES ('proj-a', 'user-ab'), ('proj-b', 'user-ab'), ('proj-c', 'user-c')`,
+		`INSERT INTO repository_credential (id, name, type, encrypted_data) VALUES ('cred-1', 'Cred', 'registry', 'ct')`,
+		`INSERT INTO artifact_registry (id, name, host, namespace, push_credential_id, pull_credential_id) VALUES ('reg-shared', 'Shared', 'harbor.example.test', 'team', 'cred-1', 'cred-1')`,
+		`INSERT INTO registry_artifact (id, project_id, storage_type, artifact_registry_id, artifact_registry_name, registry_host, registry_namespace, image_name, tag, image_ref, local_image_sha256, name, pipeline_run_id, pipeline_stage_id, stage_name) VALUES
+			('art-a-reg', 'proj-a', 'registry', 'reg-shared', 'Shared', 'harbor.example.test', 'team', 'api', 'v1', 'harbor.example.test/team/api:v1', 'sha256:1', 'api', 'run-a', 's1', 'build'),
+			('art-a-local', 'proj-a', 'local', NULL, '', '', '', 'worker', 'dev', 'worker:dev', 'sha256:2', 'worker', 'run-a', 's2', 'build'),
+			('art-c-reg', 'proj-c', 'registry', 'reg-shared', 'Shared', 'harbor.example.test', 'team', 'secret', 'v1', 'harbor.example.test/team/secret:v1', 'sha256:3', 'secret', 'run-c', 's1', 'build')`,
+		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('app-b', 'proj-b', 'AppB', 'app-b', 'standard')`,
+		`INSERT INTO version (id, application_id, label, status) VALUES ('ver-b', 'app-b', 'v1', 'unpublished')`,
+		`INSERT INTO version_component (id, version_id, name, image, artifact_registry_id, artifact_id, pull_policy) VALUES ('vc-b', 'ver-b', 'api', 'harbor.example.test/team/api:v1', 'reg-shared', 'art-a-reg', 'missing')`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+
+	store := NewRepository(database)
+	// user-ab sees only proj-a's registry artifact (not proj-a local, not proj-c registry).
+	shared, err := store.ListSharedRegistryArtifacts(ctx, repository.SharedRegistryArtifactFilter{UserId: "user-ab", ArtifactRegistryId: "reg-shared"}, 1, 20)
+	if err != nil {
+		t.Fatalf("ListSharedRegistryArtifacts: %v", err)
+	}
+	if shared.Total != 1 || len(shared.Items) != 1 || shared.Items[0].Id != "art-a-reg" {
+		t.Fatalf("shared artifacts for user-ab = %+v, want only art-a-reg", shared)
+	}
+	if _, err := store.SharedRegistryArtifact(ctx, "user-ab", "art-a-reg"); err != nil {
+		t.Fatalf("SharedRegistryArtifact(art-a-reg): %v", err)
+	}
+	// Cross-project binding metadata from proj-b must never leak into proj-a artifact queries.
+	assertNoCrossProjectLeak := func(name string, item model.RegistryArtifact) {
+		t.Helper()
+		if item.ApplicationId != nil || item.ApplicationName != nil || item.GeneratedVersionId != nil || item.VersionComponentId != nil {
+			t.Fatalf("%s leaked cross-project binding metadata: %+v", name, item)
+		}
+	}
+	assertNoCrossProjectLeak("ListSharedRegistryArtifacts", shared.Items[0])
+	if item, err := store.SharedRegistryArtifact(ctx, "user-ab", "art-a-reg"); err != nil {
+		t.Fatal(err)
+	} else {
+		assertNoCrossProjectLeak("SharedRegistryArtifact", item)
+	}
+	if item, err := store.RegistryArtifact(ctx, "proj-a", "art-a-reg"); err != nil {
+		t.Fatal(err)
+	} else {
+		assertNoCrossProjectLeak("RegistryArtifact", item)
+	}
+	if page, err := store.ListRegistryArtifacts(ctx, repository.RegistryArtifactFilter{ProjectId: "proj-a", ArtifactRegistryId: "reg-shared"}, 1, 10); err != nil || len(page.Items) != 1 {
+		t.Fatalf("ListRegistryArtifacts = %+v, err=%v", page, err)
+	} else {
+		assertNoCrossProjectLeak("ListRegistryArtifacts", page.Items[0])
+	}
+	if byRun, err := store.ListRegistryArtifactsByRun(ctx, "proj-a", "run-a"); err != nil || len(byRun) != 2 {
+		t.Fatalf("ListRegistryArtifactsByRun = %+v, err=%v", byRun, err)
+	} else {
+		for _, item := range byRun {
+			if item.Id == "art-a-reg" {
+				assertNoCrossProjectLeak("ListRegistryArtifactsByRun", item)
+			}
+		}
+	}
+	for _, hidden := range []string{"art-a-local", "art-c-reg"} {
+		if _, err := store.SharedRegistryArtifact(ctx, "user-ab", hidden); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("SharedRegistryArtifact(%s) = %v, want ErrNotFound", hidden, err)
+		}
+	}
+	// Deleting a registry referenced by version_component must fail with ErrReferenced.
+	if err := store.DeleteArtifactRegistry(ctx, "reg-shared"); !errors.Is(err, repository.ErrReferenced) {
+		t.Fatalf("DeleteArtifactRegistry referenced by version_component = %v, want ErrReferenced", err)
+	}
+	// Removing version_component reference allows deletion cleanly.
+	if _, err := database.ExecContext(ctx, `DELETE FROM version_component WHERE id = 'vc-b'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteArtifactRegistry(ctx, "reg-shared"); err != nil {
+		t.Fatalf("DeleteArtifactRegistry after unreferencing = %v", err)
 	}
 }

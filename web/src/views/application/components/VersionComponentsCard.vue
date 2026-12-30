@@ -18,8 +18,8 @@
         <thead>
           <tr>
             <th>{{ t('application.detail.fields.component') }}</th>
+            <th>{{ t('application.componentDetail.fields.artifactRegistry') }}</th>
             <th>{{ t('application.detail.fields.image') }}</th>
-            <th>{{ t('application.componentDetail.fields.imageSha256') }}</th>
             <th>{{ t('application.componentDetail.fields.pullPolicy') }}</th>
             <th>{{ t('application.componentDetail.fields.restartPolicy') }}</th>
             <th>{{ t('common.operation') }}</th>
@@ -35,14 +35,30 @@
                 {{ component.name }}
               </router-link>
             </td>
-            <td class="text-muted-foreground">
-              <AppTruncatedText :text="component.image" class="max-w-xs" />
+            <td class="overflow-hidden">
+              <AppTruncatedText
+                v-if="component.artifact_registry_id"
+                :text="component.artifact_registry_name || component.artifact_registry_id"
+                as-child
+              >
+                <router-link
+                  :to="
+                    projectPath(
+                      projectId,
+                      `/artifact-registry/${encodeURIComponent(component.artifact_registry_id)}`
+                    )
+                  "
+                  class="app-link"
+                >
+                  {{ component.artifact_registry_name || component.artifact_registry_id }}
+                </router-link>
+              </AppTruncatedText>
+              <span v-else class="text-muted-foreground">
+                {{ t('application.componentDetail.fields.publicImage') }}
+              </span>
             </td>
             <td class="text-muted-foreground">
-              <AppTruncatedText
-                :text="component.artifact_local_image_sha256 || '-'"
-                class="max-w-xs"
-              />
+              <AppTruncatedText :text="component.image" class="max-w-xs" />
             </td>
             <td class="text-muted-foreground">{{ component.pull_policy }}</td>
             <td class="text-muted-foreground">{{ component.restart_policy }}</td>
@@ -105,7 +121,8 @@
       (component) =>
         component.name.toLowerCase().includes(keyword) ||
         component.image.toLowerCase().includes(keyword) ||
-        (component.artifact_name || '').toLowerCase().includes(keyword)
+        (component.artifact_name || '').toLowerCase().includes(keyword) ||
+        (component.artifact_registry_name || '').toLowerCase().includes(keyword)
     );
   });
 

@@ -7,22 +7,26 @@ message ArtifactRegistryResp {
   string name = 2;
   string host = 3;
   string namespace = 4;
-  string credential_id = 5;
-  string credential_name = 6;
+  optional string push_credential_id = 5;
+  string push_credential_name = 6;
+  optional string pull_credential_id = 7;
+  string pull_credential_name = 8;
 }
 
 message ArtifactRegistryCreateReq {
   string name = 1;
   string host = 2;
   string namespace = 3;
-  string credential_id = 4;
+  optional string push_credential_id = 4;
+  optional string pull_credential_id = 5;
 }
 
 message ArtifactRegistryUpdateReq {
   optional string name = 1;
   optional string host = 2;
   optional string namespace = 3;
-  optional string credential_id = 4;
+  optional string push_credential_id = 4;
+  optional string pull_credential_id = 5;
 }
 
 message ArtifactRegistryPaginatedResp {

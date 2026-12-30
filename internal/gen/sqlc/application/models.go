@@ -31,26 +31,6 @@ type Version struct {
 	UpdatedAt            time.Time      `db:"updated_at"`
 }
 
-type VersionComponent struct {
-	Id                       string         `db:"id"`
-	VersionId                string         `db:"version_id"`
-	Name                     string         `db:"name"`
-	Image                    string         `db:"image"`
-	ArtifactId               sql.NullString `db:"artifact_id"`
-	CommandJson              string         `db:"command_json"`
-	PullPolicy               string         `db:"pull_policy"`
-	RestartPolicy            sql.NullString `db:"restart_policy"`
-	ContainerUser            sql.NullString `db:"container_user"`
-	GroupAddJson             sql.NullString `db:"group_add_json"`
-	CreatedAt                time.Time      `db:"created_at"`
-	UpdatedAt                time.Time      `db:"updated_at"`
-	EntrypointJson           string         `db:"entrypoint_json"`
-	ArtifactName             sql.NullString `db:"artifact_name"`
-	ArtifactImageRef         sql.NullString `db:"artifact_image_ref"`
-	ArtifactLocalImageSha256 sql.NullString `db:"artifact_local_image_sha256"`
-	ArtifactSourceCommitSha  sql.NullString `db:"artifact_source_commit_sha"`
-}
-
 type VersionComponentDependency struct {
 	ComponentId   string `db:"component_id"`
 	DependsOnName string `db:"depends_on_name"`

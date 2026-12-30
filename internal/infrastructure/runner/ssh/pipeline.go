@@ -16,6 +16,7 @@ import (
 	pipelinerunport "github.com/leoninew/pomelo-orbit/internal/application/pipeline_run/port"
 	idutil "github.com/leoninew/pomelo-orbit/internal/common/util"
 	"github.com/leoninew/pomelo-orbit/internal/common/workspacepath"
+	"github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/dockerauth"
 	pipelinerunner "github.com/leoninew/pomelo-orbit/internal/infrastructure/runner/pipeline"
 	"github.com/leoninew/pomelo-orbit/internal/model"
 	"github.com/pkg/sftp"
@@ -336,7 +337,7 @@ func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipe
 			return pipelinerunport.PublishImageResult{}, fmt.Errorf("secure remote Docker configuration: %w", err)
 		}
 	}
-	if err := writeWorkspaceFile(ctx, client, platform, path.Join(directory, "config.json"), pipelinerunner.FileStoreConfig(input.RegistryHost), 0o600, false, input.RunId); err != nil {
+	if err := writeWorkspaceFile(ctx, client, platform, path.Join(directory, "config.json"), dockerauth.FileStoreConfig(input.RegistryHost), 0o600, false, input.RunId); err != nil {
 		return pipelinerunport.PublishImageResult{}, err
 	}
 	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {

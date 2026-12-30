@@ -82,7 +82,16 @@ func ciVariableOutput(value variableview.View) map[string]any {
 }
 
 func artifactRegistryOutput(value model.ArtifactRegistry) map[string]any {
-	return map[string]any{"id": value.Id, "name": value.Name, "host": value.Host, "namespace": value.Namespace, "credential_id": value.CredentialId, "credential_name": value.CredentialName}
+	return map[string]any{
+		"id":                   value.Id,
+		"name":                 value.Name,
+		"host":                 value.Host,
+		"namespace":            value.Namespace,
+		"push_credential_id":   value.PushCredentialId,
+		"push_credential_name": value.PushCredentialName,
+		"pull_credential_id":   value.PullCredentialId,
+		"pull_credential_name": value.PullCredentialName,
+	}
 }
 
 func stageTemplateOutput(detail pipelinedto.PipelineStageTemplateDetail) map[string]any {

@@ -252,8 +252,8 @@ func (q *Queries) DeleteVersionComponents(ctx context.Context, arg DeleteVersion
 
 const insertVersionComponent = `-- name: InsertVersionComponent :exec
 INSERT INTO version_component (
-  id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  id, version_id, name, image, artifact_registry_id, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertVersionComponentParams struct {
@@ -261,6 +261,7 @@ type InsertVersionComponentParams struct {
 	VersionId                string         `db:"version_id"`
 	Name                     string         `db:"name"`
 	Image                    string         `db:"image"`
+	ArtifactRegistryId       sql.NullString `db:"artifact_registry_id"`
 	ArtifactId               sql.NullString `db:"artifact_id"`
 	ArtifactName             sql.NullString `db:"artifact_name"`
 	ArtifactImageRef         sql.NullString `db:"artifact_image_ref"`
@@ -282,6 +283,7 @@ func (q *Queries) InsertVersionComponent(ctx context.Context, arg InsertVersionC
 		arg.VersionId,
 		arg.Name,
 		arg.Image,
+		arg.ArtifactRegistryId,
 		arg.ArtifactId,
 		arg.ArtifactName,
 		arg.ArtifactImageRef,
@@ -785,6 +787,12 @@ const updateVersionComponentBasic = `-- name: UpdateVersionComponentBasic :exec
 UPDATE version_component
 SET name = ?,
     image = ?,
+    artifact_registry_id = ?,
+    artifact_id = ?,
+    artifact_name = ?,
+    artifact_image_ref = ?,
+    artifact_local_image_sha256 = ?,
+    artifact_source_commit_sha = ?,
     entrypoint_json = ?,
     command_json = ?,
     pull_policy = ?,
@@ -800,21 +808,33 @@ WHERE version_component.id = ?
 `
 
 type UpdateVersionComponentBasicParams struct {
-	Name           string         `db:"name"`
-	Image          string         `db:"image"`
-	EntrypointJson string         `db:"entrypoint_json"`
-	CommandJson    string         `db:"command_json"`
-	PullPolicy     string         `db:"pull_policy"`
-	RestartPolicy  sql.NullString `db:"restart_policy"`
-	UpdatedAt      time.Time      `db:"updated_at"`
-	Id             string         `db:"id"`
-	ProjectId      sql.NullString `db:"project_id"`
+	Name                     string         `db:"name"`
+	Image                    string         `db:"image"`
+	ArtifactRegistryId       sql.NullString `db:"artifact_registry_id"`
+	ArtifactId               sql.NullString `db:"artifact_id"`
+	ArtifactName             sql.NullString `db:"artifact_name"`
+	ArtifactImageRef         sql.NullString `db:"artifact_image_ref"`
+	ArtifactLocalImageSha256 sql.NullString `db:"artifact_local_image_sha256"`
+	ArtifactSourceCommitSha  sql.NullString `db:"artifact_source_commit_sha"`
+	EntrypointJson           string         `db:"entrypoint_json"`
+	CommandJson              string         `db:"command_json"`
+	PullPolicy               string         `db:"pull_policy"`
+	RestartPolicy            sql.NullString `db:"restart_policy"`
+	UpdatedAt                time.Time      `db:"updated_at"`
+	Id                       string         `db:"id"`
+	ProjectId                sql.NullString `db:"project_id"`
 }
 
 func (q *Queries) UpdateVersionComponentBasic(ctx context.Context, arg UpdateVersionComponentBasicParams) error {
 	_, err := q.db.ExecContext(ctx, updateVersionComponentBasic,
 		arg.Name,
 		arg.Image,
+		arg.ArtifactRegistryId,
+		arg.ArtifactId,
+		arg.ArtifactName,
+		arg.ArtifactImageRef,
+		arg.ArtifactLocalImageSha256,
+		arg.ArtifactSourceCommitSha,
 		arg.EntrypointJson,
 		arg.CommandJson,
 		arg.PullPolicy,
@@ -919,8 +939,13 @@ func (q *Queries) VersionById(ctx context.Context, arg VersionByIdParams) (Versi
 }
 
 const versionComponentById = `-- name: VersionComponentById :one
-SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
+SELECT
+    version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_registry_id, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
 WHERE version_component.id = ?
   AND EXISTS (
     SELECT 1 FROM version
@@ -935,14 +960,39 @@ type VersionComponentByIdParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponent, error) {
+type VersionComponentByIdRow struct {
+	Id                        string         `db:"id"`
+	VersionId                 string         `db:"version_id"`
+	Name                      string         `db:"name"`
+	Image                     string         `db:"image"`
+	ArtifactRegistryId        sql.NullString `db:"artifact_registry_id"`
+	ArtifactId                sql.NullString `db:"artifact_id"`
+	CommandJson               string         `db:"command_json"`
+	PullPolicy                string         `db:"pull_policy"`
+	RestartPolicy             sql.NullString `db:"restart_policy"`
+	ContainerUser             sql.NullString `db:"container_user"`
+	GroupAddJson              sql.NullString `db:"group_add_json"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	UpdatedAt                 time.Time      `db:"updated_at"`
+	EntrypointJson            string         `db:"entrypoint_json"`
+	ArtifactName              sql.NullString `db:"artifact_name"`
+	ArtifactImageRef          sql.NullString `db:"artifact_image_ref"`
+	ArtifactLocalImageSha256  sql.NullString `db:"artifact_local_image_sha256"`
+	ArtifactSourceCommitSha   sql.NullString `db:"artifact_source_commit_sha"`
+	ArtifactRegistryName      string         `db:"artifact_registry_name"`
+	ArtifactRegistryHost      string         `db:"artifact_registry_host"`
+	ArtifactRegistryNamespace string         `db:"artifact_registry_namespace"`
+}
+
+func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponentByIdParams) (VersionComponentByIdRow, error) {
 	row := q.db.QueryRowContext(ctx, versionComponentById, arg.Id, arg.ProjectId)
-	var i VersionComponent
+	var i VersionComponentByIdRow
 	err := row.Scan(
 		&i.Id,
 		&i.VersionId,
 		&i.Name,
 		&i.Image,
+		&i.ArtifactRegistryId,
 		&i.ArtifactId,
 		&i.CommandJson,
 		&i.PullPolicy,
@@ -956,6 +1006,9 @@ func (q *Queries) VersionComponentById(ctx context.Context, arg VersionComponent
 		&i.ArtifactImageRef,
 		&i.ArtifactLocalImageSha256,
 		&i.ArtifactSourceCommitSha,
+		&i.ArtifactRegistryName,
+		&i.ArtifactRegistryHost,
+		&i.ArtifactRegistryNamespace,
 	)
 	return i, err
 }
@@ -1385,16 +1438,21 @@ func (q *Queries) VersionComponentUlimitsByComponents(ctx context.Context, compo
 }
 
 const versionComponentsByVersion = `-- name: VersionComponentsByVersion :many
-SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
+SELECT
+    version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_registry_id, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
-WHERE version_id = ?
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
+WHERE version_component.version_id = ?
   AND EXISTS (
     SELECT 1 FROM version
     JOIN application ON application.id = version.application_id
     WHERE version.id = version_component.version_id
       AND application.project_id = ?
   )
-ORDER BY name
+ORDER BY version_component.name
 `
 
 type VersionComponentsByVersionParams struct {
@@ -1402,20 +1460,45 @@ type VersionComponentsByVersionParams struct {
 	ProjectId sql.NullString `db:"project_id"`
 }
 
-func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponent, error) {
+type VersionComponentsByVersionRow struct {
+	Id                        string         `db:"id"`
+	VersionId                 string         `db:"version_id"`
+	Name                      string         `db:"name"`
+	Image                     string         `db:"image"`
+	ArtifactRegistryId        sql.NullString `db:"artifact_registry_id"`
+	ArtifactId                sql.NullString `db:"artifact_id"`
+	CommandJson               string         `db:"command_json"`
+	PullPolicy                string         `db:"pull_policy"`
+	RestartPolicy             sql.NullString `db:"restart_policy"`
+	ContainerUser             sql.NullString `db:"container_user"`
+	GroupAddJson              sql.NullString `db:"group_add_json"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	UpdatedAt                 time.Time      `db:"updated_at"`
+	EntrypointJson            string         `db:"entrypoint_json"`
+	ArtifactName              sql.NullString `db:"artifact_name"`
+	ArtifactImageRef          sql.NullString `db:"artifact_image_ref"`
+	ArtifactLocalImageSha256  sql.NullString `db:"artifact_local_image_sha256"`
+	ArtifactSourceCommitSha   sql.NullString `db:"artifact_source_commit_sha"`
+	ArtifactRegistryName      string         `db:"artifact_registry_name"`
+	ArtifactRegistryHost      string         `db:"artifact_registry_host"`
+	ArtifactRegistryNamespace string         `db:"artifact_registry_namespace"`
+}
+
+func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionComponentsByVersionParams) ([]VersionComponentsByVersionRow, error) {
 	rows, err := q.db.QueryContext(ctx, versionComponentsByVersion, arg.VersionId, arg.ProjectId)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []VersionComponent
+	var items []VersionComponentsByVersionRow
 	for rows.Next() {
-		var i VersionComponent
+		var i VersionComponentsByVersionRow
 		if err := rows.Scan(
 			&i.Id,
 			&i.VersionId,
 			&i.Name,
 			&i.Image,
+			&i.ArtifactRegistryId,
 			&i.ArtifactId,
 			&i.CommandJson,
 			&i.PullPolicy,
@@ -1429,6 +1512,9 @@ func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionCom
 			&i.ArtifactImageRef,
 			&i.ArtifactLocalImageSha256,
 			&i.ArtifactSourceCommitSha,
+			&i.ArtifactRegistryName,
+			&i.ArtifactRegistryHost,
+			&i.ArtifactRegistryNamespace,
 		); err != nil {
 			return nil, err
 		}
@@ -1444,8 +1530,13 @@ func (q *Queries) VersionComponentsByVersion(ctx context.Context, arg VersionCom
 }
 
 const versionComponentsByVersions = `-- name: VersionComponentsByVersions :many
-SELECT version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha
+SELECT
+    version_component.id, version_component.version_id, version_component.name, version_component.image, version_component.artifact_registry_id, version_component.artifact_id, version_component.command_json, version_component.pull_policy, version_component.restart_policy, version_component.container_user, version_component.group_add_json, version_component.created_at, version_component.updated_at, version_component.entrypoint_json, version_component.artifact_name, version_component.artifact_image_ref, version_component.artifact_local_image_sha256, version_component.artifact_source_commit_sha,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
 WHERE version_component.version_id IN (/*SLICE:version_ids*/?)
   AND EXISTS (
     SELECT 1 FROM version
@@ -1461,7 +1552,31 @@ type VersionComponentsByVersionsParams struct {
 	ProjectId  sql.NullString `db:"project_id"`
 }
 
-func (q *Queries) VersionComponentsByVersions(ctx context.Context, arg VersionComponentsByVersionsParams) ([]VersionComponent, error) {
+type VersionComponentsByVersionsRow struct {
+	Id                        string         `db:"id"`
+	VersionId                 string         `db:"version_id"`
+	Name                      string         `db:"name"`
+	Image                     string         `db:"image"`
+	ArtifactRegistryId        sql.NullString `db:"artifact_registry_id"`
+	ArtifactId                sql.NullString `db:"artifact_id"`
+	CommandJson               string         `db:"command_json"`
+	PullPolicy                string         `db:"pull_policy"`
+	RestartPolicy             sql.NullString `db:"restart_policy"`
+	ContainerUser             sql.NullString `db:"container_user"`
+	GroupAddJson              sql.NullString `db:"group_add_json"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	UpdatedAt                 time.Time      `db:"updated_at"`
+	EntrypointJson            string         `db:"entrypoint_json"`
+	ArtifactName              sql.NullString `db:"artifact_name"`
+	ArtifactImageRef          sql.NullString `db:"artifact_image_ref"`
+	ArtifactLocalImageSha256  sql.NullString `db:"artifact_local_image_sha256"`
+	ArtifactSourceCommitSha   sql.NullString `db:"artifact_source_commit_sha"`
+	ArtifactRegistryName      string         `db:"artifact_registry_name"`
+	ArtifactRegistryHost      string         `db:"artifact_registry_host"`
+	ArtifactRegistryNamespace string         `db:"artifact_registry_namespace"`
+}
+
+func (q *Queries) VersionComponentsByVersions(ctx context.Context, arg VersionComponentsByVersionsParams) ([]VersionComponentsByVersionsRow, error) {
 	query := versionComponentsByVersions
 	var queryParams []interface{}
 	if len(arg.VersionIds) > 0 {
@@ -1478,14 +1593,15 @@ func (q *Queries) VersionComponentsByVersions(ctx context.Context, arg VersionCo
 		return nil, err
 	}
 	defer rows.Close()
-	var items []VersionComponent
+	var items []VersionComponentsByVersionsRow
 	for rows.Next() {
-		var i VersionComponent
+		var i VersionComponentsByVersionsRow
 		if err := rows.Scan(
 			&i.Id,
 			&i.VersionId,
 			&i.Name,
 			&i.Image,
+			&i.ArtifactRegistryId,
 			&i.ArtifactId,
 			&i.CommandJson,
 			&i.PullPolicy,
@@ -1499,6 +1615,9 @@ func (q *Queries) VersionComponentsByVersions(ctx context.Context, arg VersionCo
 			&i.ArtifactImageRef,
 			&i.ArtifactLocalImageSha256,
 			&i.ArtifactSourceCommitSha,
+			&i.ArtifactRegistryName,
+			&i.ArtifactRegistryHost,
+			&i.ArtifactRegistryNamespace,
 		); err != nil {
 			return nil, err
 		}

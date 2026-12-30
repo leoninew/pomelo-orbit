@@ -10,18 +10,22 @@ import (
 )
 
 type Querier interface {
+	ArtifactRegistriesByIds(ctx context.Context, ids []string) ([]ArtifactRegistriesByIdsRow, error)
 	ArtifactRegistriesByPipeline(ctx context.Context, pipelineID sql.NullString) ([]ArtifactRegistriesByPipelineRow, error)
 	ArtifactRegistryById(ctx context.Context, id string) (ArtifactRegistryByIdRow, error)
 	ArtifactRegistryCredentialExists(ctx context.Context, id string) (int64, error)
 	CountArtifactRegistries(ctx context.Context, arg CountArtifactRegistriesParams) (int64, error)
 	CountRegistryArtifacts(ctx context.Context, arg CountRegistryArtifactsParams) (int64, error)
+	CountSharedRegistryArtifacts(ctx context.Context, arg CountSharedRegistryArtifactsParams) (int64, error)
 	CreateArtifactRegistry(ctx context.Context, arg CreateArtifactRegistryParams) error
 	DeleteArtifactRegistry(ctx context.Context, id string) (int64, error)
 	InsertRegistryArtifact(ctx context.Context, arg InsertRegistryArtifactParams) error
 	ListArtifactRegistries(ctx context.Context, arg ListArtifactRegistriesParams) ([]ListArtifactRegistriesRow, error)
 	ListRegistryArtifacts(ctx context.Context, arg ListRegistryArtifactsParams) ([]ListRegistryArtifactsRow, error)
 	ListRegistryArtifactsByRun(ctx context.Context, arg ListRegistryArtifactsByRunParams) ([]ListRegistryArtifactsByRunRow, error)
+	ListSharedRegistryArtifacts(ctx context.Context, arg ListSharedRegistryArtifactsParams) ([]ListSharedRegistryArtifactsRow, error)
 	RegistryArtifactById(ctx context.Context, arg RegistryArtifactByIdParams) (RegistryArtifactByIdRow, error)
+	SharedRegistryArtifactById(ctx context.Context, arg SharedRegistryArtifactByIdParams) (SharedRegistryArtifactByIdRow, error)
 	UpdateArtifactRegistry(ctx context.Context, arg UpdateArtifactRegistryParams) (int64, error)
 }
 

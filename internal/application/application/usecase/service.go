@@ -18,12 +18,25 @@ import (
 
 var applicationCreateCodePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
+// ArtifactRegistryReader reads shared artifact registry metadata for component binding validation.
+type ArtifactRegistryReader interface {
+	ArtifactRegistry(ctx context.Context, id string) (model.ArtifactRegistry, error)
+}
+
+// RegistryArtifactReader resolves image artifacts accessible to a user or project.
+type RegistryArtifactReader interface {
+	RegistryArtifact(ctx context.Context, projectId string, artifactId string) (model.RegistryArtifact, error)
+	SharedRegistryArtifact(ctx context.Context, userId string, artifactId string) (model.RegistryArtifact, error)
+}
+
 // Service owns application and version specifications only.
 type Service struct {
-	project     repository.ProjectReader
-	application repository.ApplicationStore
-	service     repository.ServiceReader
-	transaction applicationport.TransactionRunner
+	project            repository.ProjectReader
+	application        repository.ApplicationStore
+	service            repository.ServiceReader
+	artifactRegistries ArtifactRegistryReader
+	registryArtifacts  RegistryArtifactReader
+	transaction        applicationport.TransactionRunner
 }
 
 func New(project repository.ProjectReader, application repository.ApplicationStore, services ...repository.ServiceReader) Service {
@@ -32,6 +45,12 @@ func New(project repository.ProjectReader, application repository.ApplicationSto
 		svc.service = services[0]
 	}
 	return svc
+}
+
+func (s Service) WithArtifactReaders(registries ArtifactRegistryReader, artifacts RegistryArtifactReader) Service {
+	s.artifactRegistries = registries
+	s.registryArtifacts = artifacts
+	return s
 }
 
 func (s Service) WithTransactionRunner(runner applicationport.TransactionRunner) Service {

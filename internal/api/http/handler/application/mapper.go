@@ -51,9 +51,11 @@ func applicationResponse(item model.Application) applicationv1.ApplicationResp {
 func versionComponentInput(req *applicationv1.VersionComponentReq) applicationdto.VersionComponentInput {
 	return applicationdto.VersionComponentInput{
 		Name: req.Name, Image: req.Image,
-		Entrypoint: req.Entrypoint,
-		Command:    req.Command,
-		Env:        componentEnvInput(req.Env), Endpoints: componentEndpointInput(req.Endpoints), Mounts: componentMountInput(req.Mounts),
+		ArtifactRegistryId: req.ArtifactRegistryId,
+		ArtifactId:         req.ArtifactId,
+		Entrypoint:         req.Entrypoint,
+		Command:            req.Command,
+		Env:                componentEnvInput(req.Env), Endpoints: componentEndpointInput(req.Endpoints), Mounts: componentMountInput(req.Mounts),
 		Dependencies: componentDependencyInput(req.Dependencies),
 		Healthcheck:  componentHealthcheckInput(req.Healthcheck), Resources: componentResourcesInput(req.Resources),
 		PullPolicy: req.PullPolicy, RestartPolicy: req.RestartPolicy, User: req.User, GroupAdd: req.GroupAdd, Tmpfs: componentTmpfsInput(req.Tmpfs), Ulimits: componentUlimitInput(req.Ulimits), Devices: componentDeviceInput(req.Devices),
@@ -62,7 +64,8 @@ func versionComponentInput(req *applicationv1.VersionComponentReq) applicationdt
 
 func versionComponentBasicUpdateInput(req *applicationv1.VersionComponentBasicUpdateReq) applicationdto.VersionComponentBasicUpdateInput {
 	return applicationdto.VersionComponentBasicUpdateInput{
-		Name: req.Name, Image: req.Image, Entrypoint: req.Entrypoint, Command: req.Command, PullPolicy: req.PullPolicy, RestartPolicy: req.RestartPolicy,
+		Name: req.Name, Image: req.Image, ArtifactRegistryId: req.ArtifactRegistryId, ArtifactId: req.ArtifactId,
+		Entrypoint: req.Entrypoint, Command: req.Command, PullPolicy: req.PullPolicy, RestartPolicy: req.RestartPolicy,
 	}
 }
 
@@ -72,7 +75,8 @@ func versionComponentIdentityUpdateInput(req *applicationv1.VersionComponentIden
 
 func versionComponentCreateInput(req *applicationv1.VersionComponentCreateReq) applicationdto.VersionComponentInput {
 	return applicationdto.VersionComponentInput{
-		Name: req.Name, Image: req.Image, Entrypoint: req.Entrypoint, Command: req.Command, PullPolicy: req.PullPolicy, RestartPolicy: req.RestartPolicy, User: req.User, GroupAdd: req.GroupAdd,
+		Name: req.Name, Image: req.Image, ArtifactRegistryId: req.ArtifactRegistryId, ArtifactId: req.ArtifactId,
+		Entrypoint: req.Entrypoint, Command: req.Command, PullPolicy: req.PullPolicy, RestartPolicy: req.RestartPolicy, User: req.User, GroupAdd: req.GroupAdd,
 	}
 }
 
@@ -251,9 +255,13 @@ func versionResponse(view applicationdto.VersionView) applicationv1.VersionResp 
 func versionComponentResponse(component model.VersionComponent) *applicationv1.VersionComponentResp {
 	response := &applicationv1.VersionComponentResp{
 		Id: component.Id, VersionId: component.VersionId, Name: component.Name, Image: component.Image,
-		Entrypoint: commandline.Format(component.Entrypoint),
-		Command:    commandline.Format(component.Command),
-		Env:        componentEnvResponse(component.Env), Endpoints: componentEndpointResponse(component.Endpoints), Mounts: componentMountResponse(component.Mounts),
+		ArtifactRegistryId:        component.ArtifactRegistryId,
+		ArtifactRegistryName:      component.ArtifactRegistryName,
+		ArtifactRegistryHost:      component.ArtifactRegistryHost,
+		ArtifactRegistryNamespace: component.ArtifactRegistryNamespace,
+		Entrypoint:                commandline.Format(component.Entrypoint),
+		Command:                   commandline.Format(component.Command),
+		Env:                       componentEnvResponse(component.Env), Endpoints: componentEndpointResponse(component.Endpoints), Mounts: componentMountResponse(component.Mounts),
 		Dependencies: componentDependencyResponse(component.Dependencies),
 		Healthcheck:  componentHealthcheckResponse(component.Healthcheck), Resources: componentResourcesResponse(component.Resources),
 		PullPolicy: component.PullPolicy, RestartPolicy: component.RestartPolicy, User: component.User, GroupAdd: component.GroupAdd, Tmpfs: componentTmpfsResponse(component.Tmpfs), Ulimits: componentUlimitResponse(component.Ulimits),

@@ -35,11 +35,23 @@ type Service struct {
 	transactionRunner  deploymentport.TransactionRunner
 	gatewayCoordinator deploymentport.GatewayDeploymentCoordinator
 	dnsConfig          deploymentport.DNSConfigReader
+	registries         deploymentport.ArtifactRegistryReader
+	credentials        deploymentport.RegistryCredentialReader
+	secretKey          string
 }
 
 // WithDNSConfigReader wires project-scoped DNS credentials for Gateway DNS-01 plans.
 func (s Service) WithDNSConfigReader(reader deploymentport.DNSConfigReader) Service {
 	s.dnsConfig = reader
+	return s
+}
+
+// WithRegistryAuth wires explicit artifact registry and pull-credential readers
+// used to validate and freeze non-sensitive RegistryAuthTargets at acceptance time.
+func (s Service) WithRegistryAuth(registries deploymentport.ArtifactRegistryReader, credentials deploymentport.RegistryCredentialReader, secretKey string) Service {
+	s.registries = registries
+	s.credentials = credentials
+	s.secretKey = secretKey
 	return s
 }
 

@@ -9,12 +9,13 @@ import (
 // BuildVersionComponentUpdate is one image artifact applied while a build forks
 // a single Version.
 type BuildVersionComponentUpdate struct {
-	ComponentName    string
-	Image            string
-	ArtifactId       string
-	ArtifactName     string
-	LocalImageSha256 string
-	SourceCommitSha  string
+	ComponentName      string
+	Image              string
+	ArtifactRegistryId *string
+	ArtifactId         string
+	ArtifactName       string
+	LocalImageSha256   string
+	SourceCommitSha    string
 }
 
 // BuildVersionForkInput identifies the source Version and all build outputs

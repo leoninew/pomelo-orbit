@@ -65,6 +65,61 @@ func (q *Queries) CountRegistryArtifacts(ctx context.Context, arg CountRegistryA
 	return count, err
 }
 
+const countSharedRegistryArtifacts = `-- name: CountSharedRegistryArtifacts :one
+SELECT COUNT(*)
+FROM registry_artifact AS ra
+WHERE ra.storage_type = 'registry'
+  AND EXISTS (
+      SELECT 1 FROM project_member AS pm
+      WHERE pm.project_id = ra.project_id
+        AND pm.user_id = ?
+  )
+  AND (CAST(? AS CHAR) IS NULL OR ra.artifact_registry_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.repository_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.pipeline_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.image_name = ?)
+  AND (CAST(? AS CHAR) IS NULL
+    OR LOWER(ra.image_name) LIKE ?
+    OR LOWER(ra.tag) LIKE ?
+    OR LOWER(ra.image_ref) LIKE ?
+    OR LOWER(ra.name) LIKE ?
+    OR LOWER(ra.stage_name) LIKE ?
+    OR LOWER(ra.artifact_registry_name) LIKE ?)
+`
+
+type CountSharedRegistryArtifactsParams struct {
+	UserId             string         `db:"user_id"`
+	ArtifactRegistryId sql.NullString `db:"artifact_registry_id"`
+	RepositoryId       sql.NullString `db:"repository_id"`
+	PipelineId         sql.NullString `db:"pipeline_id"`
+	ImageName          sql.NullString `db:"image_name"`
+	SearchPattern      sql.NullString `db:"search_pattern"`
+}
+
+func (q *Queries) CountSharedRegistryArtifacts(ctx context.Context, arg CountSharedRegistryArtifactsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSharedRegistryArtifacts,
+		arg.UserId,
+		arg.ArtifactRegistryId,
+		arg.ArtifactRegistryId,
+		arg.RepositoryId,
+		arg.RepositoryId,
+		arg.PipelineId,
+		arg.PipelineId,
+		arg.ImageName,
+		arg.ImageName,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const insertRegistryArtifact = `-- name: InsertRegistryArtifact :exec
 INSERT INTO registry_artifact (
     id, project_id, storage_type, artifact_registry_id, artifact_registry_name,
@@ -172,7 +227,10 @@ LEFT JOIN pipeline_run AS pr ON pr.id = ra.pipeline_run_id
 LEFT JOIN version_component ON version_component.id = (
     SELECT MIN(vc.id)
     FROM version_component AS vc
+    JOIN version AS v ON v.id = vc.version_id
+    JOIN application AS a ON a.id = v.application_id
     WHERE vc.artifact_id = ra.id
+      AND a.project_id = ra.project_id
 )
 LEFT JOIN version AS generated_version ON generated_version.id = version_component.version_id
 LEFT JOIN application ON application.id = generated_version.application_id
@@ -354,7 +412,10 @@ LEFT JOIN pipeline_run AS pr ON pr.id = ra.pipeline_run_id
 LEFT JOIN version_component ON version_component.id = (
     SELECT MIN(vc.id)
     FROM version_component AS vc
+    JOIN version AS v ON v.id = vc.version_id
+    JOIN application AS a ON a.id = v.application_id
     WHERE vc.artifact_id = ra.id
+      AND a.project_id = ra.project_id
 )
 LEFT JOIN version AS generated_version ON generated_version.id = version_component.version_id
 LEFT JOIN application ON application.id = generated_version.application_id
@@ -458,6 +519,192 @@ func (q *Queries) ListRegistryArtifactsByRun(ctx context.Context, arg ListRegist
 	return items, nil
 }
 
+const listSharedRegistryArtifacts = `-- name: ListSharedRegistryArtifacts :many
+SELECT
+    ra.id,
+    ra.project_id,
+    ra.storage_type,
+    ra.artifact_registry_id,
+    ra.artifact_registry_name,
+    ra.registry_host,
+    ra.registry_namespace,
+    ra.image_name,
+    ra.tag,
+    ra.image_ref,
+    ra.remote_digest,
+    ra.local_image_sha256,
+    ra.name,
+    ra.pipeline_run_id,
+    CASE WHEN pr.id IS NOT NULL THEN 1 ELSE 0 END AS pipeline_run_exists,
+    ra.repository_id,
+    ra.repository_name,
+    ra.pipeline_id,
+    ra.pipeline_name,
+    ra.pipeline_stage_id,
+    ra.stage_name,
+    ra.source_commit_sha,
+    application.id AS application_id,
+    application.name AS application_name,
+    source_version.id AS source_version_id,
+    source_version.label AS source_version_label,
+    generated_version.id AS generated_version_id,
+    generated_version.label AS generated_version_label,
+    version_component.id AS version_component_id,
+    version_component.name AS version_component_name,
+    ra.created_at
+FROM registry_artifact AS ra
+LEFT JOIN pipeline_run AS pr ON pr.id = ra.pipeline_run_id
+LEFT JOIN version_component ON version_component.id = (
+    SELECT MIN(vc.id)
+    FROM version_component AS vc
+    JOIN version AS v ON v.id = vc.version_id
+    JOIN application AS a ON a.id = v.application_id
+    WHERE vc.artifact_id = ra.id
+      AND a.project_id = ra.project_id
+)
+LEFT JOIN version AS generated_version ON generated_version.id = version_component.version_id
+LEFT JOIN application ON application.id = generated_version.application_id
+LEFT JOIN version AS source_version ON source_version.id = generated_version.created_from_version_id
+WHERE ra.storage_type = 'registry'
+  AND EXISTS (
+      SELECT 1 FROM project_member AS pm
+      WHERE pm.project_id = ra.project_id
+        AND pm.user_id = ?
+  )
+  AND (CAST(? AS CHAR) IS NULL OR ra.artifact_registry_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.repository_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.pipeline_id = ?)
+  AND (CAST(? AS CHAR) IS NULL OR ra.image_name = ?)
+  AND (CAST(? AS CHAR) IS NULL
+    OR LOWER(ra.image_name) LIKE ?
+    OR LOWER(ra.tag) LIKE ?
+    OR LOWER(ra.image_ref) LIKE ?
+    OR LOWER(ra.name) LIKE ?
+    OR LOWER(ra.stage_name) LIKE ?
+    OR LOWER(ra.artifact_registry_name) LIKE ?)
+ORDER BY ra.id DESC
+LIMIT ? OFFSET ?
+`
+
+type ListSharedRegistryArtifactsParams struct {
+	UserId             string         `db:"user_id"`
+	ArtifactRegistryId sql.NullString `db:"artifact_registry_id"`
+	RepositoryId       sql.NullString `db:"repository_id"`
+	PipelineId         sql.NullString `db:"pipeline_id"`
+	ImageName          sql.NullString `db:"image_name"`
+	SearchPattern      sql.NullString `db:"search_pattern"`
+	Limit              int32          `db:"limit"`
+	Offset             int32          `db:"offset"`
+}
+
+type ListSharedRegistryArtifactsRow struct {
+	Id                    string         `db:"id"`
+	ProjectId             string         `db:"project_id"`
+	StorageType           string         `db:"storage_type"`
+	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
+	ArtifactRegistryName  string         `db:"artifact_registry_name"`
+	RegistryHost          string         `db:"registry_host"`
+	RegistryNamespace     string         `db:"registry_namespace"`
+	ImageName             string         `db:"image_name"`
+	Tag                   string         `db:"tag"`
+	ImageRef              string         `db:"image_ref"`
+	RemoteDigest          sql.NullString `db:"remote_digest"`
+	LocalImageSha256      string         `db:"local_image_sha256"`
+	Name                  string         `db:"name"`
+	PipelineRunId         string         `db:"pipeline_run_id"`
+	PipelineRunExists     int32          `db:"pipeline_run_exists"`
+	RepositoryId          string         `db:"repository_id"`
+	RepositoryName        string         `db:"repository_name"`
+	PipelineId            string         `db:"pipeline_id"`
+	PipelineName          string         `db:"pipeline_name"`
+	PipelineStageId       string         `db:"pipeline_stage_id"`
+	StageName             string         `db:"stage_name"`
+	SourceCommitSha       sql.NullString `db:"source_commit_sha"`
+	ApplicationId         sql.NullString `db:"application_id"`
+	ApplicationName       sql.NullString `db:"application_name"`
+	SourceVersionId       sql.NullString `db:"source_version_id"`
+	SourceVersionLabel    sql.NullString `db:"source_version_label"`
+	GeneratedVersionId    sql.NullString `db:"generated_version_id"`
+	GeneratedVersionLabel sql.NullString `db:"generated_version_label"`
+	VersionComponentId    sql.NullString `db:"version_component_id"`
+	VersionComponentName  sql.NullString `db:"version_component_name"`
+	CreatedAt             time.Time      `db:"created_at"`
+}
+
+func (q *Queries) ListSharedRegistryArtifacts(ctx context.Context, arg ListSharedRegistryArtifactsParams) ([]ListSharedRegistryArtifactsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSharedRegistryArtifacts,
+		arg.UserId,
+		arg.ArtifactRegistryId,
+		arg.ArtifactRegistryId,
+		arg.RepositoryId,
+		arg.RepositoryId,
+		arg.PipelineId,
+		arg.PipelineId,
+		arg.ImageName,
+		arg.ImageName,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.SearchPattern,
+		arg.Limit,
+		arg.Offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSharedRegistryArtifactsRow
+	for rows.Next() {
+		var i ListSharedRegistryArtifactsRow
+		if err := rows.Scan(
+			&i.Id,
+			&i.ProjectId,
+			&i.StorageType,
+			&i.ArtifactRegistryId,
+			&i.ArtifactRegistryName,
+			&i.RegistryHost,
+			&i.RegistryNamespace,
+			&i.ImageName,
+			&i.Tag,
+			&i.ImageRef,
+			&i.RemoteDigest,
+			&i.LocalImageSha256,
+			&i.Name,
+			&i.PipelineRunId,
+			&i.PipelineRunExists,
+			&i.RepositoryId,
+			&i.RepositoryName,
+			&i.PipelineId,
+			&i.PipelineName,
+			&i.PipelineStageId,
+			&i.StageName,
+			&i.SourceCommitSha,
+			&i.ApplicationId,
+			&i.ApplicationName,
+			&i.SourceVersionId,
+			&i.SourceVersionLabel,
+			&i.GeneratedVersionId,
+			&i.GeneratedVersionLabel,
+			&i.VersionComponentId,
+			&i.VersionComponentName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const registryArtifactById = `-- name: RegistryArtifactById :one
 SELECT
     ra.id,
@@ -496,7 +743,10 @@ LEFT JOIN pipeline_run AS pr ON pr.id = ra.pipeline_run_id
 LEFT JOIN version_component ON version_component.id = (
     SELECT MIN(vc.id)
     FROM version_component AS vc
+    JOIN version AS v ON v.id = vc.version_id
+    JOIN application AS a ON a.id = v.application_id
     WHERE vc.artifact_id = ra.id
+      AND a.project_id = ra.project_id
 )
 LEFT JOIN version AS generated_version ON generated_version.id = version_component.version_id
 LEFT JOIN application ON application.id = generated_version.application_id
@@ -547,6 +797,139 @@ type RegistryArtifactByIdRow struct {
 func (q *Queries) RegistryArtifactById(ctx context.Context, arg RegistryArtifactByIdParams) (RegistryArtifactByIdRow, error) {
 	row := q.db.QueryRowContext(ctx, registryArtifactById, arg.Id, arg.ProjectId)
 	var i RegistryArtifactByIdRow
+	err := row.Scan(
+		&i.Id,
+		&i.ProjectId,
+		&i.StorageType,
+		&i.ArtifactRegistryId,
+		&i.ArtifactRegistryName,
+		&i.RegistryHost,
+		&i.RegistryNamespace,
+		&i.ImageName,
+		&i.Tag,
+		&i.ImageRef,
+		&i.RemoteDigest,
+		&i.LocalImageSha256,
+		&i.Name,
+		&i.PipelineRunId,
+		&i.PipelineRunExists,
+		&i.RepositoryId,
+		&i.RepositoryName,
+		&i.PipelineId,
+		&i.PipelineName,
+		&i.PipelineStageId,
+		&i.StageName,
+		&i.SourceCommitSha,
+		&i.ApplicationId,
+		&i.ApplicationName,
+		&i.SourceVersionId,
+		&i.SourceVersionLabel,
+		&i.GeneratedVersionId,
+		&i.GeneratedVersionLabel,
+		&i.VersionComponentId,
+		&i.VersionComponentName,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const sharedRegistryArtifactById = `-- name: SharedRegistryArtifactById :one
+SELECT
+    ra.id,
+    ra.project_id,
+    ra.storage_type,
+    ra.artifact_registry_id,
+    ra.artifact_registry_name,
+    ra.registry_host,
+    ra.registry_namespace,
+    ra.image_name,
+    ra.tag,
+    ra.image_ref,
+    ra.remote_digest,
+    ra.local_image_sha256,
+    ra.name,
+    ra.pipeline_run_id,
+    CASE WHEN pr.id IS NOT NULL THEN 1 ELSE 0 END AS pipeline_run_exists,
+    ra.repository_id,
+    ra.repository_name,
+    ra.pipeline_id,
+    ra.pipeline_name,
+    ra.pipeline_stage_id,
+    ra.stage_name,
+    ra.source_commit_sha,
+    application.id AS application_id,
+    application.name AS application_name,
+    source_version.id AS source_version_id,
+    source_version.label AS source_version_label,
+    generated_version.id AS generated_version_id,
+    generated_version.label AS generated_version_label,
+    version_component.id AS version_component_id,
+    version_component.name AS version_component_name,
+    ra.created_at
+FROM registry_artifact AS ra
+LEFT JOIN pipeline_run AS pr ON pr.id = ra.pipeline_run_id
+LEFT JOIN version_component ON version_component.id = (
+    SELECT MIN(vc.id)
+    FROM version_component AS vc
+    JOIN version AS v ON v.id = vc.version_id
+    JOIN application AS a ON a.id = v.application_id
+    WHERE vc.artifact_id = ra.id
+      AND a.project_id = ra.project_id
+)
+LEFT JOIN version AS generated_version ON generated_version.id = version_component.version_id
+LEFT JOIN application ON application.id = generated_version.application_id
+LEFT JOIN version AS source_version ON source_version.id = generated_version.created_from_version_id
+WHERE ra.id = ?
+  AND ra.storage_type = 'registry'
+  AND EXISTS (
+      SELECT 1 FROM project_member AS pm
+      WHERE pm.project_id = ra.project_id
+        AND pm.user_id = ?
+  )
+`
+
+type SharedRegistryArtifactByIdParams struct {
+	Id     string `db:"id"`
+	UserId string `db:"user_id"`
+}
+
+type SharedRegistryArtifactByIdRow struct {
+	Id                    string         `db:"id"`
+	ProjectId             string         `db:"project_id"`
+	StorageType           string         `db:"storage_type"`
+	ArtifactRegistryId    sql.NullString `db:"artifact_registry_id"`
+	ArtifactRegistryName  string         `db:"artifact_registry_name"`
+	RegistryHost          string         `db:"registry_host"`
+	RegistryNamespace     string         `db:"registry_namespace"`
+	ImageName             string         `db:"image_name"`
+	Tag                   string         `db:"tag"`
+	ImageRef              string         `db:"image_ref"`
+	RemoteDigest          sql.NullString `db:"remote_digest"`
+	LocalImageSha256      string         `db:"local_image_sha256"`
+	Name                  string         `db:"name"`
+	PipelineRunId         string         `db:"pipeline_run_id"`
+	PipelineRunExists     int32          `db:"pipeline_run_exists"`
+	RepositoryId          string         `db:"repository_id"`
+	RepositoryName        string         `db:"repository_name"`
+	PipelineId            string         `db:"pipeline_id"`
+	PipelineName          string         `db:"pipeline_name"`
+	PipelineStageId       string         `db:"pipeline_stage_id"`
+	StageName             string         `db:"stage_name"`
+	SourceCommitSha       sql.NullString `db:"source_commit_sha"`
+	ApplicationId         sql.NullString `db:"application_id"`
+	ApplicationName       sql.NullString `db:"application_name"`
+	SourceVersionId       sql.NullString `db:"source_version_id"`
+	SourceVersionLabel    sql.NullString `db:"source_version_label"`
+	GeneratedVersionId    sql.NullString `db:"generated_version_id"`
+	GeneratedVersionLabel sql.NullString `db:"generated_version_label"`
+	VersionComponentId    sql.NullString `db:"version_component_id"`
+	VersionComponentName  sql.NullString `db:"version_component_name"`
+	CreatedAt             time.Time      `db:"created_at"`
+}
+
+func (q *Queries) SharedRegistryArtifactById(ctx context.Context, arg SharedRegistryArtifactByIdParams) (SharedRegistryArtifactByIdRow, error) {
+	row := q.db.QueryRowContext(ctx, sharedRegistryArtifactById, arg.Id, arg.UserId)
+	var i SharedRegistryArtifactByIdRow
 	err := row.Scan(
 		&i.Id,
 		&i.ProjectId,

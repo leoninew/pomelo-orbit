@@ -28,12 +28,13 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 			},
 		},
 	}
+	regId := "reg-1"
 	before := time.Now().UTC()
 	version, err := forkVersionForBuild(context.Background(), store, applicationport.BuildVersionForkInput{
 		ProjectId: "project-1", SourceVersionId: "version-source", Label: "build-1",
 		Components: []applicationport.BuildVersionComponentUpdate{
 			{
-				ComponentName: "api", Image: "example/api:build", ArtifactId: "artifact-1", ArtifactName: "image",
+				ComponentName: "api", Image: "example/api:build", ArtifactRegistryId: &regId, ArtifactId: "artifact-1", ArtifactName: "image",
 				LocalImageSha256: "sha256:abc", SourceCommitSha: "0123456789012345678901234567890123456789",
 			},
 			{
@@ -75,11 +76,13 @@ func TestForkVersionForBuildUsesForkTimeForVersionAndComponents(t *testing.T) {
 	if store.components[0].CreatedAt != sourceTime || store.components[1].CreatedAt != sourceTime.Add(2*time.Hour) {
 		t.Fatal("source component timestamps were mutated")
 	}
-	if store.createdComponents[0].ArtifactId == nil || *store.createdComponents[0].ArtifactId != "artifact-1" ||
+	if store.createdComponents[0].ArtifactRegistryId == nil || *store.createdComponents[0].ArtifactRegistryId != "reg-1" ||
+		store.createdComponents[0].ArtifactId == nil || *store.createdComponents[0].ArtifactId != "artifact-1" ||
 		store.createdComponents[0].Artifact == nil || store.createdComponents[0].Artifact.ArtifactId != "artifact-1" {
 		t.Fatalf("registry-backed component artifact = %+v", store.createdComponents[0])
 	}
-	if store.createdComponents[1].ArtifactId == nil || *store.createdComponents[1].ArtifactId != "artifact-local" ||
+	if store.createdComponents[1].ArtifactRegistryId != nil ||
+		store.createdComponents[1].ArtifactId == nil || *store.createdComponents[1].ArtifactId != "artifact-local" ||
 		store.createdComponents[1].Artifact == nil || store.createdComponents[1].Artifact.ArtifactId != "artifact-local" ||
 		store.createdComponents[1].Artifact.ArtifactName != "worker-image" ||
 		store.createdComponents[1].Artifact.ImageRef != "local-worker:dev" || store.createdComponents[1].Artifact.LocalImageSha256 != "sha256:def" {

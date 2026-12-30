@@ -1,6 +1,7 @@
 package pipelinesvc
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -50,4 +51,45 @@ func applyArchiveBindings(stage *model.PipelineStage, bindings []pipelinedto.Arc
 	}
 	stage.Artifacts = &updated
 	return true, nil
+}
+
+func (s Service) validateArchiveRegistryCredentials(ctx context.Context, definitions []model.StageDefinition) error {
+	idSet := make(map[string]struct{})
+	ids := make([]string, 0)
+	for _, stage := range definitions {
+		for _, artifact := range stage.Artifacts {
+			if artifact.RegistryId == nil {
+				continue
+			}
+			id := strings.TrimSpace(*artifact.RegistryId)
+			if id == "" {
+				continue
+			}
+			if _, exists := idSet[id]; exists {
+				continue
+			}
+			idSet[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if s.registries == nil {
+		return apperror.New(apperror.KindInternal, "artifact registry reader is not configured")
+	}
+	registries, err := s.registries.ArtifactRegistriesByIds(ctx, ids)
+	if err != nil {
+		return apperror.Wrap(apperror.KindInternal, "Failed to load archive registries", err)
+	}
+	for _, id := range ids {
+		registry, exists := registries[id]
+		if !exists {
+			return apperror.New(apperror.KindValidation, "Archive registry does not exist")
+		}
+		if registry.PushCredentialId == nil || strings.TrimSpace(*registry.PushCredentialId) == "" {
+			return apperror.New(apperror.KindValidation, "Archive registry "+registry.Name+" has no push credential configured")
+		}
+	}
+	return nil
 }

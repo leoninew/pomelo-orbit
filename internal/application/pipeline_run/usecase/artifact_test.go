@@ -13,11 +13,26 @@ import (
 
 type artifactQueryStoreStub struct {
 	repository.RegistryArtifactStore
-	lastFilter  repository.RegistryArtifactFilter
-	page        repository.Page[model.RegistryArtifact]
-	byRun       []model.RegistryArtifact
-	detail      model.RegistryArtifact
-	detailError error
+	lastFilter       repository.RegistryArtifactFilter
+	lastSharedFilter repository.SharedRegistryArtifactFilter
+	page             repository.Page[model.RegistryArtifact]
+	byRun            []model.RegistryArtifact
+	detail           model.RegistryArtifact
+	detailError      error
+}
+
+func (s *artifactQueryStoreStub) ListSharedRegistryArtifacts(_ context.Context, filter repository.SharedRegistryArtifactFilter, page, perPage int) (repository.Page[model.RegistryArtifact], error) {
+	s.lastSharedFilter = filter
+	result := s.page
+	result.Page, result.PerPage = page, perPage
+	return result, nil
+}
+
+func (s *artifactQueryStoreStub) SharedRegistryArtifact(context.Context, string, string) (model.RegistryArtifact, error) {
+	if s.detailError != nil {
+		return model.RegistryArtifact{}, s.detailError
+	}
+	return s.detail, nil
 }
 
 func (s *artifactQueryStoreStub) ListRegistryArtifacts(_ context.Context, filter repository.RegistryArtifactFilter, page, perPage int) (repository.Page[model.RegistryArtifact], error) {
@@ -121,5 +136,23 @@ func TestServiceListArtifactsAndRunOutputs(t *testing.T) {
 	}
 	if len(runOutputs.Outputs) != 1 || runOutputs.Outputs[0].Id != "out-1" || len(runOutputs.Artifacts) != 1 || runOutputs.Artifacts[0].Id != "art-1" {
 		t.Fatalf("run outputs = %+v", runOutputs)
+	}
+
+	// Shared scope does not require project_id and forbids local storage_type.
+	sharedPage, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+		Scope: "shared", ArtifactRegistryId: "reg-1", Search: "api", Page: 1, PerPage: 10,
+	})
+	if err != nil || sharedPage.Total != 1 || regStore.lastSharedFilter.UserId != "user-1" || regStore.lastSharedFilter.ArtifactRegistryId != "reg-1" {
+		t.Fatalf("shared list: filter=%+v page=%+v err=%v", regStore.lastSharedFilter, sharedPage, err)
+	}
+	if _, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+		Scope: "shared", StorageType: model.ArtifactStorageTypeLocal,
+	}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("shared local err = %v, want KindValidation", err)
+	}
+	if _, err := service.ListArtifacts(t.Context(), "user-1", pipelinerundto.ArtifactListInput{
+		Scope: "invalid",
+	}); !apperror.IsKind(err, apperror.KindValidation) {
+		t.Fatalf("invalid scope err = %v, want KindValidation", err)
 	}
 }

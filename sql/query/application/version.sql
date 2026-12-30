@@ -113,20 +113,30 @@ WHERE version.id = sqlc.arg(id)
   );
 
 -- name: VersionComponentsByVersion :many
-SELECT version_component.*
+SELECT
+    version_component.*,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
-WHERE version_id = sqlc.arg(version_id)
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
+WHERE version_component.version_id = sqlc.arg(version_id)
   AND EXISTS (
     SELECT 1 FROM version
     JOIN application ON application.id = version.application_id
     WHERE version.id = version_component.version_id
       AND application.project_id = sqlc.arg(project_id)
   )
-ORDER BY name;
+ORDER BY version_component.name;
 
 -- name: VersionComponentsByVersions :many
-SELECT version_component.*
+SELECT
+    version_component.*,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
 WHERE version_component.version_id IN (sqlc.slice('version_ids'))
   AND EXISTS (
     SELECT 1 FROM version
@@ -137,8 +147,13 @@ WHERE version_component.version_id IN (sqlc.slice('version_ids'))
 ORDER BY version_component.version_id, version_component.name;
 
 -- name: VersionComponentById :one
-SELECT version_component.*
+SELECT
+    version_component.*,
+    COALESCE(artifact_registry.name, '') AS artifact_registry_name,
+    COALESCE(artifact_registry.host, '') AS artifact_registry_host,
+    COALESCE(artifact_registry.namespace, '') AS artifact_registry_namespace
 FROM version_component
+LEFT JOIN artifact_registry ON artifact_registry.id = version_component.artifact_registry_id
 WHERE version_component.id = sqlc.arg(id)
   AND EXISTS (
     SELECT 1 FROM version
@@ -149,13 +164,19 @@ WHERE version_component.id = sqlc.arg(id)
 
 -- name: InsertVersionComponent :exec
 INSERT INTO version_component (
-  id, version_id, name, image, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  id, version_id, name, image, artifact_registry_id, artifact_id, artifact_name, artifact_image_ref, artifact_local_image_sha256, artifact_source_commit_sha, entrypoint_json, command_json, pull_policy, restart_policy, container_user, group_add_json, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateVersionComponentBasic :exec
 UPDATE version_component
 SET name = sqlc.arg(name),
     image = sqlc.arg(image),
+    artifact_registry_id = sqlc.arg(artifact_registry_id),
+    artifact_id = sqlc.arg(artifact_id),
+    artifact_name = sqlc.arg(artifact_name),
+    artifact_image_ref = sqlc.arg(artifact_image_ref),
+    artifact_local_image_sha256 = sqlc.arg(artifact_local_image_sha256),
+    artifact_source_commit_sha = sqlc.arg(artifact_source_commit_sha),
     entrypoint_json = sqlc.arg(entrypoint_json),
     command_json = sqlc.arg(command_json),
     pull_policy = sqlc.arg(pull_policy),

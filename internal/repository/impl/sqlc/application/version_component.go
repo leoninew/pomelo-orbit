@@ -20,7 +20,11 @@ func (r Repository) VersionComponentsByVersion(ctx context.Context, projectId st
 	if err != nil {
 		return nil, fmt.Errorf("list version components %s: %w", versionId, sqlcommon.TranslateError(err))
 	}
-	return hydrateVersionComponents(ctx, q, rows)
+	converted := make([]applicationsqlc.VersionComponentByIdRow, len(rows))
+	for i, row := range rows {
+		converted[i] = applicationsqlc.VersionComponentByIdRow(row)
+	}
+	return hydrateVersionComponents(ctx, q, converted)
 }
 
 func (r Repository) VersionComponentsByVersions(ctx context.Context, projectId string, versionIds []string) (map[string][]model.VersionComponent, error) {
@@ -37,7 +41,11 @@ func (r Repository) VersionComponentsByVersions(ctx context.Context, projectId s
 	if err != nil {
 		return nil, fmt.Errorf("list version components by versions: %w", sqlcommon.TranslateError(err))
 	}
-	components, err := hydrateVersionComponents(ctx, q, rows)
+	converted := make([]applicationsqlc.VersionComponentByIdRow, len(rows))
+	for i, row := range rows {
+		converted[i] = applicationsqlc.VersionComponentByIdRow(row)
+	}
+	components, err := hydrateVersionComponents(ctx, q, converted)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +61,7 @@ func (r Repository) VersionComponent(ctx context.Context, projectId string, id s
 	if err != nil {
 		return model.VersionComponent{}, fmt.Errorf("load version component %s: %w", id, sqlcommon.TranslateError(err))
 	}
-	items, err := hydrateVersionComponents(ctx, q, []applicationsqlc.VersionComponent{row})
+	items, err := hydrateVersionComponents(ctx, q, []applicationsqlc.VersionComponentByIdRow{row})
 	if err != nil {
 		return model.VersionComponent{}, err
 	}
@@ -112,18 +120,25 @@ func (r Repository) UpdateVersionComponentBasic(ctx context.Context, projectId s
 	if err != nil {
 		return fmt.Errorf("encode component command: %w", err)
 	}
+	artifactId, artifactName, artifactImageRef, artifactLocalImageSha256, artifactSourceCommitSha := artifactColumns(component)
 	return tx.RunInTx(ctx, r.db, func(txCtx context.Context) error {
 		q := r.q(txCtx)
 		if err := q.UpdateVersionComponentBasic(txCtx, applicationsqlc.UpdateVersionComponentBasicParams{
-			Name:           component.Name,
-			Image:          component.Image,
-			EntrypointJson: entrypointJSON,
-			CommandJson:    commandJSON,
-			PullPolicy:     component.PullPolicy,
-			RestartPolicy:  dbmodel.NullString(component.RestartPolicy),
-			UpdatedAt:      now,
-			Id:             component.Id,
-			ProjectId:      projectScopeId(projectId),
+			Name:                     component.Name,
+			Image:                    component.Image,
+			ArtifactRegistryId:       dbmodel.NullString(component.ArtifactRegistryId),
+			ArtifactId:               artifactId,
+			ArtifactName:             artifactName,
+			ArtifactImageRef:         artifactImageRef,
+			ArtifactLocalImageSha256: artifactLocalImageSha256,
+			ArtifactSourceCommitSha:  artifactSourceCommitSha,
+			EntrypointJson:           entrypointJSON,
+			CommandJson:              commandJSON,
+			PullPolicy:               component.PullPolicy,
+			RestartPolicy:            dbmodel.NullString(component.RestartPolicy),
+			UpdatedAt:                now,
+			Id:                       component.Id,
+			ProjectId:                projectScopeId(projectId),
 		}); err != nil {
 			return fmt.Errorf("update version component %s: %w", component.Id, sqlcommon.TranslateWriteError(err))
 		}
@@ -204,7 +219,7 @@ func (r Repository) DeleteVersionComponent(ctx context.Context, projectId string
 	})
 }
 
-func hydrateVersionComponents(ctx context.Context, q *applicationsqlc.Queries, rows []applicationsqlc.VersionComponent) ([]model.VersionComponent, error) {
+func hydrateVersionComponents(ctx context.Context, q *applicationsqlc.Queries, rows []applicationsqlc.VersionComponentByIdRow) ([]model.VersionComponent, error) {
 	if len(rows) == 0 {
 		return []model.VersionComponent{}, nil
 	}
@@ -225,7 +240,10 @@ func hydrateVersionComponents(ctx context.Context, q *applicationsqlc.Queries, r
 			return nil, fmt.Errorf("decode version component group_add %s: %w", row.Id, err)
 		}
 		component := model.VersionComponent{
-			Id: row.Id, VersionId: row.VersionId, Name: row.Name, Image: row.Image, ArtifactId: dbmodel.StringPtr(row.ArtifactId),
+			Id: row.Id, VersionId: row.VersionId, Name: row.Name, Image: row.Image,
+			ArtifactRegistryId:   dbmodel.StringPtr(row.ArtifactRegistryId),
+			ArtifactRegistryName: row.ArtifactRegistryName, ArtifactRegistryHost: row.ArtifactRegistryHost, ArtifactRegistryNamespace: row.ArtifactRegistryNamespace,
+			ArtifactId: dbmodel.StringPtr(row.ArtifactId),
 			Entrypoint: entrypoint, Command: command,
 			PullPolicy: row.PullPolicy, RestartPolicy: dbmodel.StringPtr(row.RestartPolicy), User: dbmodel.StringPtr(row.ContainerUser), GroupAdd: groupAdd,
 			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
@@ -367,21 +385,14 @@ func insertVersionComponent(ctx context.Context, q *applicationsqlc.Queries, com
 	if updatedAt.IsZero() {
 		updatedAt = fallback
 	}
-	artifactId := dbmodel.NullString(component.ArtifactId)
-	artifactName, artifactImageRef, artifactLocalImageSha256, artifactSourceCommitSha := sql.NullString{}, sql.NullString{}, sql.NullString{}, sql.NullString{}
-	if artifact := component.Artifact; artifact != nil {
-		artifactId = sql.NullString{String: artifact.ArtifactId, Valid: artifact.ArtifactId != ""}
-		artifactName = sql.NullString{String: artifact.ArtifactName, Valid: artifact.ArtifactName != ""}
-		artifactImageRef = sql.NullString{String: artifact.ImageRef, Valid: artifact.ImageRef != ""}
-		artifactLocalImageSha256 = sql.NullString{String: artifact.LocalImageSha256, Valid: artifact.LocalImageSha256 != ""}
-		artifactSourceCommitSha = sql.NullString{String: artifact.SourceCommitSha, Valid: artifact.SourceCommitSha != ""}
-	}
+	artifactId, artifactName, artifactImageRef, artifactLocalImageSha256, artifactSourceCommitSha := artifactColumns(component)
 	groupAddJSON, err := dbmodel.StringListJSON(component.GroupAdd)
 	if err != nil {
 		return fmt.Errorf("encode version component group_add %s: %w", component.Name, err)
 	}
 	if err := q.InsertVersionComponent(ctx, applicationsqlc.InsertVersionComponentParams{
-		Id: component.Id, VersionId: component.VersionId, Name: component.Name, Image: component.Image, ArtifactId: artifactId,
+		Id: component.Id, VersionId: component.VersionId, Name: component.Name, Image: component.Image,
+		ArtifactRegistryId: dbmodel.NullString(component.ArtifactRegistryId), ArtifactId: artifactId,
 		ArtifactName: artifactName, ArtifactImageRef: artifactImageRef, ArtifactLocalImageSha256: artifactLocalImageSha256, ArtifactSourceCommitSha: artifactSourceCommitSha, EntrypointJson: entrypointJSON, CommandJson: commandJSON,
 		PullPolicy: component.PullPolicy, RestartPolicy: dbmodel.NullString(component.RestartPolicy), ContainerUser: dbmodel.NullString(component.User), GroupAddJson: groupAddJSON,
 		CreatedAt: createdAt, UpdatedAt: updatedAt,
@@ -389,6 +400,18 @@ func insertVersionComponent(ctx context.Context, q *applicationsqlc.Queries, com
 		return fmt.Errorf("insert version component %s: %w", component.Name, sqlcommon.TranslateWriteError(err))
 	}
 	return insertVersionComponentConfig(ctx, q, component)
+}
+
+func artifactColumns(component model.VersionComponent) (artifactId, artifactName, artifactImageRef, artifactLocalImageSha256, artifactSourceCommitSha sql.NullString) {
+	artifactId = dbmodel.NullString(component.ArtifactId)
+	if artifact := component.Artifact; artifact != nil {
+		artifactId = sql.NullString{String: artifact.ArtifactId, Valid: artifact.ArtifactId != ""}
+		artifactName = sql.NullString{String: artifact.ArtifactName, Valid: artifact.ArtifactName != ""}
+		artifactImageRef = sql.NullString{String: artifact.ImageRef, Valid: artifact.ImageRef != ""}
+		artifactLocalImageSha256 = sql.NullString{String: artifact.LocalImageSha256, Valid: artifact.LocalImageSha256 != ""}
+		artifactSourceCommitSha = sql.NullString{String: artifact.SourceCommitSha, Valid: artifact.SourceCommitSha != ""}
+	}
+	return artifactId, artifactName, artifactImageRef, artifactLocalImageSha256, artifactSourceCommitSha
 }
 
 func insertVersionComponentConfig(ctx context.Context, q *applicationsqlc.Queries, component model.VersionComponent) error {

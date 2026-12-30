@@ -6,13 +6,13 @@ import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registr
 import i18n from '@/i18n';
 import ArtifactRegistryEditorDialog from './ArtifactRegistryEditorDialog.vue';
 
-const { mockCredList, mockCreate, mockUpdate, mockToastSuccess, selectProps, actionProps } =
+const { mockCredList, mockCreate, mockUpdate, mockToastSuccess, selectPropsById, actionProps } =
   vi.hoisted(() => ({
     mockCredList: vi.fn(),
     mockCreate: vi.fn(),
     mockUpdate: vi.fn(),
     mockToastSuccess: vi.fn(),
-    selectProps: { current: {} as Record<string, unknown> },
+    selectPropsById: new Map<string, Record<string, unknown>>(),
     actionProps: { current: {} as Record<string, unknown> },
   }));
 
@@ -74,20 +74,25 @@ vi.mock('@/components/ui/AppInput.vue', () => ({
 
 vi.mock('@/components/ui/SelectControl.vue', () => ({
   default: (props: Record<string, unknown>, { attrs }: SetupContext) => {
-    selectProps.current = { ...props, ...attrs };
+    const id = String(props.id ?? attrs.id ?? '');
+    selectPropsById.set(id, { ...props, ...attrs });
     const onUpdate = attrs['onUpdate:modelValue'] as ((val: string) => void) | undefined;
     return h(
       'select',
       {
-        'data-testid': 'credential-select',
+        id,
+        'data-testid': id.includes('push') ? 'push-credential-select' : 'pull-credential-select',
         value: props.modelValue,
         disabled: Boolean(props.disabled),
         'aria-describedby': attrs['aria-describedby'],
         onChange: (event: Event) => onUpdate?.((event.target as HTMLSelectElement).value),
       },
-      ((props.options as SelectOption[]) ?? []).map((opt) =>
-        h('option', { value: opt.value }, opt.label)
-      )
+      [
+        h('option', { value: '' }, '--'),
+        ...((props.options as SelectOption[]) ?? []).map((opt) =>
+          h('option', { value: opt.value }, opt.label)
+        ),
+      ]
     );
   },
 }));
@@ -98,8 +103,10 @@ function makeRegistry(overrides: Partial<ArtifactRegistryResp> = {}): ArtifactRe
     name: 'Build Registry',
     host: 'registry.example.com',
     namespace: 'team',
-    credential_id: 'cred-deleted',
-    credential_name: '',
+    push_credential_id: 'cred-push-deleted',
+    push_credential_name: '',
+    pull_credential_id: 'cred-pull-1',
+    pull_credential_name: 'Pull Cred',
     ...overrides,
   };
 }
@@ -115,7 +122,7 @@ describe('ArtifactRegistryEditorDialog', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    selectProps.current = {};
+    selectPropsById.clear();
     actionProps.current = {};
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -157,7 +164,7 @@ describe('ArtifactRegistryEditorDialog', () => {
     return { state, savedEvents };
   }
 
-  it('shows inline retry and links aria-describedby when loading credentials fails', async () => {
+  it('shows inline retry and links aria-describedby on both credential selects when loading fails', async () => {
     mockCredList
       .mockRejectedValueOnce(new Error('cred boom'))
       .mockResolvedValueOnce({ items: [{ id: 'cred-1', name: 'Recovered' }], pages: 1 });
@@ -167,8 +174,10 @@ describe('ArtifactRegistryEditorDialog', () => {
 
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('cred boom');
-    const select = container.querySelector('[data-testid="credential-select"]');
-    expect(select?.getAttribute('aria-describedby')).toBe(alert?.id);
+    const pushSelect = container.querySelector('[data-testid="push-credential-select"]');
+    const pullSelect = container.querySelector('[data-testid="pull-credential-select"]');
+    expect(pushSelect?.getAttribute('aria-describedby')).toBe(alert?.id);
+    expect(pullSelect?.getAttribute('aria-describedby')).toBe(alert?.id);
 
     const retryButton = Array.from(container.querySelectorAll('button')).find(
       (btn) => btn.textContent?.trim() === i18n.global.t('common.retry')
@@ -177,15 +186,25 @@ describe('ArtifactRegistryEditorDialog', () => {
     await flush();
 
     expect(mockCredList).toHaveBeenCalledTimes(2);
-    expect(selectProps.current.options).toEqual([{ value: 'cred-1', label: 'Recovered' }]);
+    expect(selectPropsById.get(pushSelect?.id ?? '')?.options).toEqual([
+      { value: 'cred-1', label: 'Recovered' },
+    ]);
+    expect(selectPropsById.get(pullSelect?.id ?? '')?.options).toEqual([
+      { value: 'cred-1', label: 'Recovered' },
+    ]);
   });
 
-  it('provides fallback label for deleted credential in edit mode and supports form submit', async () => {
+  it('provides fallback label for deleted push credential and sends explicit empty string when cleared on update', async () => {
     mockCredList.mockResolvedValueOnce({
-      items: [{ id: 'cred-2', name: 'Active Cred' }],
+      items: [{ id: 'cred-pull-1', name: 'Pull Cred' }],
       pages: 1,
     });
-    const updated = makeRegistry({ name: 'Updated Registry', credential_id: 'cred-deleted' });
+    const updated = makeRegistry({
+      push_credential_id: undefined,
+      push_credential_name: '',
+      pull_credential_id: 'cred-pull-1',
+      pull_credential_name: 'Pull Cred',
+    });
     mockUpdate.mockResolvedValueOnce(updated);
 
     const { savedEvents } = mountDialog({
@@ -195,13 +214,20 @@ describe('ArtifactRegistryEditorDialog', () => {
     });
     await flush();
 
-    expect(selectProps.current.options).toEqual([
+    const pushSelect = container.querySelector(
+      '[data-testid="push-credential-select"]'
+    ) as HTMLSelectElement;
+    expect(selectPropsById.get(pushSelect.id)?.options).toEqual([
       {
-        value: 'cred-deleted',
+        value: 'cred-push-deleted',
         label: i18n.global.t('artifactRegistry.deletedCredentialFallback'),
       },
-      { value: 'cred-2', label: 'Active Cred' },
+      { value: 'cred-pull-1', label: 'Pull Cred' },
     ]);
+
+    pushSelect.value = '';
+    pushSelect.dispatchEvent(new Event('change'));
+    await nextTick();
 
     const form = container.querySelector('form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -214,7 +240,8 @@ describe('ArtifactRegistryEditorDialog', () => {
         name: 'Build Registry',
         host: 'registry.example.com',
         namespace: 'team',
-        credential_id: 'cred-deleted',
+        push_credential_id: '',
+        pull_credential_id: 'cred-pull-1',
       },
       expect.any(AbortSignal)
     );

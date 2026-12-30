@@ -21,6 +21,8 @@ sql:
           component_id: ComponentId
           conversation_id: ConversationId
           credential_id: CredentialId
+          push_credential_id: PushCredentialId
+          pull_credential_id: PullCredentialId
           registry_id: RegistryId
           created_by_user_id: CreatedByUserId
           created_from_version_id: CreatedFromVersionId

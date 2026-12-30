@@ -17,9 +17,11 @@ import (
 
 func componentInput(input versionComponentFields) applicationdto.VersionComponentInput {
 	return applicationdto.VersionComponentInput{
-		Name:    input.Name,
-		Image:   input.Image,
-		Command: input.Command, Entrypoint: input.Entrypoint,
+		Name:               input.Name,
+		Image:              input.Image,
+		ArtifactRegistryId: input.ArtifactRegistryId,
+		ArtifactId:         input.ArtifactId,
+		Command:            input.Command, Entrypoint: input.Entrypoint,
 		PullPolicy:    input.PullPolicy,
 		RestartPolicy: input.RestartPolicy, User: input.User, GroupAdd: input.GroupAdd, Env: componentEnvInput(input.Env), Endpoints: componentEndpointsInput(input.Endpoints),
 		Mounts: componentMountsInput(input.Mounts), Dependencies: componentDependenciesInput(input.Dependencies),
@@ -264,7 +266,12 @@ func componentOutput(value model.VersionComponent) map[string]any {
 	for _, item := range value.Devices {
 		devices = append(devices, map[string]any{"driver": item.Driver, "count": item.Count, "capabilities": item.Capabilities})
 	}
-	result := map[string]any{"id": value.Id, "version_id": value.VersionId, "name": value.Name, "image": value.Image, "entrypoint": commandline.Format(value.Entrypoint), "command": commandline.Format(value.Command), "env": env, "endpoints": endpoints, "mounts": mounts, "dependencies": dependencies, "pull_policy": value.PullPolicy, "restart_policy": value.RestartPolicy, "user": value.User, "group_add": value.GroupAdd, "tmpfs": tmpfs, "ulimits": ulimits, "devices": devices, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt)}
+	result := map[string]any{
+		"id": value.Id, "version_id": value.VersionId, "name": value.Name, "image": value.Image,
+		"artifact_registry_id": value.ArtifactRegistryId, "artifact_registry_name": value.ArtifactRegistryName,
+		"artifact_registry_host": value.ArtifactRegistryHost, "artifact_registry_namespace": value.ArtifactRegistryNamespace,
+		"entrypoint": commandline.Format(value.Entrypoint), "command": commandline.Format(value.Command), "env": env, "endpoints": endpoints, "mounts": mounts, "dependencies": dependencies, "pull_policy": value.PullPolicy, "restart_policy": value.RestartPolicy, "user": value.User, "group_add": value.GroupAdd, "tmpfs": tmpfs, "ulimits": ulimits, "devices": devices, "created_at": formatTime(value.CreatedAt), "updated_at": formatTime(value.UpdatedAt),
+	}
 	if value.Healthcheck != nil {
 		result["healthcheck"] = healthcheckOutput(*value.Healthcheck)
 	}

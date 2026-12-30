@@ -20,6 +20,8 @@ message VersionComponentReq {
   string entrypoint = 17;
   optional string user = 18;
   repeated string group_add = 19;
+  optional string artifact_registry_id = 20;
+  optional string artifact_id = 21;
 }
 
 message VersionComponentCreateReq {
@@ -31,6 +33,8 @@ message VersionComponentCreateReq {
   string entrypoint = 6;
   optional string user = 7;
   repeated string group_add = 8;
+  optional string artifact_registry_id = 9;
+  optional string artifact_id = 10;
 }
 
 message VersionComponentBasicUpdateReq {
@@ -40,6 +44,8 @@ message VersionComponentBasicUpdateReq {
   optional string restart_policy = 4;
   string command = 5;
   string entrypoint = 6;
+  optional string artifact_registry_id = 7;
+  optional string artifact_id = 8;
 }
 
 message VersionComponentIdentityUpdateReq {
@@ -104,6 +110,10 @@ message VersionComponentResp {
   string entrypoint = 26;
   optional string user = 27;
   repeated string group_add = 28;
+  optional string artifact_registry_id = 29;
+  string artifact_registry_name = 30;
+  string artifact_registry_host = 31;
+  string artifact_registry_namespace = 32;
 }
 
 message ComponentEnv {

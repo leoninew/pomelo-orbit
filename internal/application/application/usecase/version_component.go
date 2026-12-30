@@ -48,7 +48,7 @@ func (s Service) CreateVersionComponent(ctx context.Context, userId string, proj
 	if err != nil {
 		return model.VersionComponent{}, apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
 	}
-	componentsFromInput, err := versionComponentsFromInputs([]applicationdto.VersionComponentInput{input})
+	componentsFromInput, err := s.versionComponentsFromInputs(ctx, userId, projectId, []applicationdto.VersionComponentInput{input})
 	if err != nil {
 		return model.VersionComponent{}, err
 	}
@@ -62,6 +62,9 @@ func (s Service) CreateVersionComponent(ctx context.Context, userId string, proj
 	if err := s.application.CreateVersionComponent(ctx, projectId, component); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
 			return model.VersionComponent{}, apperror.New(apperror.KindValidation, "Component '"+component.Name+"' already exists")
+		}
+		if errors.Is(err, repository.ErrMissingReference) {
+			return model.VersionComponent{}, apperror.New(apperror.KindValidation, "Artifact registry does not exist")
 		}
 		return model.VersionComponent{}, apperror.Wrap(apperror.KindInternal, "Failed to create component", err)
 	}
@@ -77,16 +80,67 @@ func (s Service) UpdateVersionComponentBasic(ctx context.Context, userId string,
 	if err != nil {
 		return model.VersionComponent{}, err
 	}
-	return s.updateVersionComponentGroup(ctx, userId, projectId, versionId, componentId, func(component *model.VersionComponent) {
-		component.Name = input.Name
-		component.Image = input.Image
-		component.Entrypoint = entrypoint
-		component.Command = command
-		component.PullPolicy = input.PullPolicy
-		component.RestartPolicy = input.RestartPolicy
-	}, func(ctx context.Context, projectId string, component model.VersionComponent, oldName string) error {
-		return s.application.UpdateVersionComponentBasic(ctx, projectId, component, oldName)
-	})
+	version, err := s.loadVersionForUser(ctx, userId, projectId, versionId)
+	if err != nil {
+		return model.VersionComponent{}, err
+	}
+	if version.Status != status.VersionStatusUnpublished {
+		return model.VersionComponent{}, apperror.New(apperror.KindValidation, "Published version components cannot be changed")
+	}
+	components, err := s.application.VersionComponentsByVersion(ctx, projectId, version.Id)
+	if err != nil {
+		return model.VersionComponent{}, apperror.Wrap(apperror.KindInternal, "Failed to list components", err)
+	}
+	componentIndex := -1
+	for index := range components {
+		if components[index].Id == componentId {
+			componentIndex = index
+			break
+		}
+	}
+	if componentIndex == -1 {
+		return model.VersionComponent{}, apperror.New(apperror.KindNotFound, "Component "+componentId+" not found")
+	}
+	current := components[componentIndex]
+	resolvedImage, resolvedRegistryId, resolvedArtifactId, resolvedArtifact, err := s.resolveComponentImageBinding(
+		ctx, userId, projectId, &current, input.Image, input.ArtifactRegistryId, input.ArtifactId,
+	)
+	if err != nil {
+		return model.VersionComponent{}, err
+	}
+	oldName := current.Name
+	components[componentIndex].Name = input.Name
+	components[componentIndex].Image = resolvedImage
+	components[componentIndex].ArtifactRegistryId = resolvedRegistryId
+	components[componentIndex].ArtifactId = resolvedArtifactId
+	components[componentIndex].Artifact = resolvedArtifact
+	components[componentIndex].Entrypoint = entrypoint
+	components[componentIndex].Command = command
+	components[componentIndex].PullPolicy = input.PullPolicy
+	components[componentIndex].RestartPolicy = input.RestartPolicy
+	component := components[componentIndex]
+	if oldName != component.Name {
+		for index := range components {
+			for dependencyIndex := range components[index].Dependencies {
+				if components[index].Dependencies[dependencyIndex].Name == oldName {
+					components[index].Dependencies[dependencyIndex].Name = component.Name
+				}
+			}
+		}
+	}
+	if err := validateVersionComponents(components); err != nil {
+		return model.VersionComponent{}, apperror.New(apperror.KindValidation, err.Error())
+	}
+	if err := s.application.UpdateVersionComponentBasic(ctx, projectId, component, oldName); err != nil {
+		if errors.Is(err, repository.ErrDuplicate) {
+			return model.VersionComponent{}, apperror.New(apperror.KindValidation, "Component '"+component.Name+"' already exists")
+		}
+		if errors.Is(err, repository.ErrMissingReference) {
+			return model.VersionComponent{}, apperror.New(apperror.KindValidation, "Artifact registry does not exist")
+		}
+		return model.VersionComponent{}, apperror.Wrap(apperror.KindInternal, "Failed to update component", err)
+	}
+	return s.versionComponentById(ctx, projectId, version.Id, component.Id)
 }
 
 func (s Service) UpdateVersionComponentIdentity(ctx context.Context, userId string, projectId string, versionId string, componentId string, input applicationdto.VersionComponentIdentityUpdateInput) (model.VersionComponent, error) {
@@ -249,7 +303,7 @@ func (s Service) DeleteVersionComponent(ctx context.Context, userId string, proj
 	return nil
 }
 
-func versionComponentsFromInputs(inputs []applicationdto.VersionComponentInput) ([]model.VersionComponent, error) {
+func (s Service) versionComponentsFromInputs(ctx context.Context, userId string, projectId string, inputs []applicationdto.VersionComponentInput) ([]model.VersionComponent, error) {
 	// Empty is allowed for unpublished drafts; PublishVersion enforces at least one component.
 	if len(inputs) == 0 {
 		return []model.VersionComponent{}, nil
@@ -257,8 +311,13 @@ func versionComponentsFromInputs(inputs []applicationdto.VersionComponentInput) 
 	components := make([]model.VersionComponent, 0, len(inputs))
 	for _, input := range inputs {
 		name := input.Name
-		image := input.Image
-		if name == "" || image == "" {
+		resolvedImage, resolvedRegistryId, resolvedArtifactId, resolvedArtifact, err := s.resolveComponentImageBinding(
+			ctx, userId, projectId, nil, input.Image, input.ArtifactRegistryId, input.ArtifactId,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if name == "" || resolvedImage == "" {
 			return nil, apperror.New(apperror.KindValidation, "Component name and image are required")
 		}
 		if !applicationCreateCodePattern.MatchString(name) {
@@ -280,8 +339,11 @@ func versionComponentsFromInputs(inputs []applicationdto.VersionComponentInput) 
 			return nil, err
 		}
 		components = append(components, model.VersionComponent{
-			Name: name, Image: image,
-			Entrypoint: entrypoint, Command: command,
+			Name: name, Image: resolvedImage,
+			ArtifactRegistryId: resolvedRegistryId,
+			ArtifactId:         resolvedArtifactId,
+			Artifact:           resolvedArtifact,
+			Entrypoint:         entrypoint, Command: command,
 			Env: append([]model.VersionComponentEnv(nil), input.Env...), Endpoints: append([]model.VersionComponentEndpoint(nil), input.Endpoints...),
 			Mounts:       append([]model.VersionComponentMount(nil), input.Mounts...),
 			Dependencies: append([]model.VersionComponentDependency(nil), input.Dependencies...), Healthcheck: healthcheck,
@@ -292,6 +354,130 @@ func versionComponentsFromInputs(inputs []applicationdto.VersionComponentInput) 
 		})
 	}
 	return components, nil
+}
+
+func (s Service) resolveComponentImageBinding(
+	ctx context.Context,
+	userId string,
+	projectId string,
+	current *model.VersionComponent,
+	image string,
+	reqRegistryId *string,
+	reqArtifactId *string,
+) (resolvedImage string, registryId *string, artifactId *string, artifact *model.VersionComponentArtifact, err error) {
+	if reqArtifactId != nil && strings.TrimSpace(*reqArtifactId) != "" {
+		artId := strings.TrimSpace(*reqArtifactId)
+		if s.registryArtifacts == nil {
+			return "", nil, nil, nil, apperror.New(apperror.KindInternal, "registry artifact reader is not configured")
+		}
+		resolvedArtifact, loadErr := s.registryArtifacts.RegistryArtifact(ctx, projectId, artId)
+		if errors.Is(loadErr, repository.ErrNotFound) {
+			resolvedArtifact, loadErr = s.registryArtifacts.SharedRegistryArtifact(ctx, userId, artId)
+		}
+		if errors.Is(loadErr, repository.ErrNotFound) {
+			return "", nil, nil, nil, apperror.New(apperror.KindValidation, "Artifact not found or not accessible")
+		}
+		if loadErr != nil {
+			return "", nil, nil, nil, apperror.Wrap(apperror.KindInternal, "Failed to load artifact", loadErr)
+		}
+		if reqRegistryId != nil && strings.TrimSpace(*reqRegistryId) != "" {
+			requestedRegistryId := strings.TrimSpace(*reqRegistryId)
+			if resolvedArtifact.ArtifactRegistryId == nil || *resolvedArtifact.ArtifactRegistryId != requestedRegistryId {
+				return "", nil, nil, nil, apperror.New(apperror.KindValidation, "artifact_registry_id does not match the selected artifact")
+			}
+		}
+		sourceCommit := ""
+		if resolvedArtifact.SourceCommitSha != nil {
+			sourceCommit = *resolvedArtifact.SourceCommitSha
+		}
+		idCopy := resolvedArtifact.Id
+		var regIdCopy *string
+		if resolvedArtifact.ArtifactRegistryId != nil && strings.TrimSpace(*resolvedArtifact.ArtifactRegistryId) != "" {
+			value := strings.TrimSpace(*resolvedArtifact.ArtifactRegistryId)
+			if s.artifactRegistries == nil {
+				return "", nil, nil, nil, apperror.New(apperror.KindInternal, "artifact registry reader is not configured")
+			}
+			_, regErr := s.artifactRegistries.ArtifactRegistry(ctx, value)
+			switch {
+			case regErr == nil:
+				regIdCopy = &value
+			case errors.Is(regErr, repository.ErrNotFound):
+				if reqRegistryId != nil && strings.TrimSpace(*reqRegistryId) != "" {
+					return "", nil, nil, nil, apperror.New(apperror.KindValidation, "Artifact registry not found")
+				}
+				regIdCopy = nil
+			default:
+				return "", nil, nil, nil, apperror.Wrap(apperror.KindInternal, "Failed to load artifact registry", regErr)
+			}
+		}
+		return resolvedArtifact.ImageRef, regIdCopy, &idCopy, &model.VersionComponentArtifact{
+			ArtifactId:       resolvedArtifact.Id,
+			ArtifactName:     resolvedArtifact.Name,
+			ImageRef:         resolvedArtifact.ImageRef,
+			LocalImageSha256: resolvedArtifact.LocalImageSha256,
+			SourceCommitSha:  sourceCommit,
+		}, nil
+	}
+
+	resolvedImage = image
+	if current != nil {
+		if reqRegistryId == nil {
+			registryId = cloneOptionalString(current.ArtifactRegistryId)
+		} else if trimmed := strings.TrimSpace(*reqRegistryId); trimmed != "" {
+			registryId = &trimmed
+		}
+	} else if reqRegistryId != nil {
+		if trimmed := strings.TrimSpace(*reqRegistryId); trimmed != "" {
+			registryId = &trimmed
+		}
+	}
+
+	if registryId != nil {
+		if s.artifactRegistries == nil {
+			return "", nil, nil, nil, apperror.New(apperror.KindInternal, "artifact registry reader is not configured")
+		}
+		registry, loadErr := s.artifactRegistries.ArtifactRegistry(ctx, *registryId)
+		if errors.Is(loadErr, repository.ErrNotFound) {
+			return "", nil, nil, nil, apperror.New(apperror.KindValidation, "Artifact registry not found")
+		}
+		if loadErr != nil {
+			return "", nil, nil, nil, apperror.Wrap(apperror.KindInternal, "Failed to load artifact registry", loadErr)
+		}
+		if err := model.ValidateImageMatchesRegistry(resolvedImage, registry); err != nil {
+			return "", nil, nil, nil, apperror.New(apperror.KindValidation, err.Error())
+		}
+	}
+
+	if current == nil {
+		return resolvedImage, registryId, nil, nil, nil
+	}
+
+	explicitlyClearedArtifact := reqArtifactId != nil && strings.TrimSpace(*reqArtifactId) == ""
+	imageChanged := resolvedImage != current.Image
+	registryChanged := !equalOptionalString(registryId, current.ArtifactRegistryId)
+	artifactImageMismatch := current.Artifact != nil && current.Artifact.ImageRef != "" && current.Artifact.ImageRef != resolvedImage
+	if explicitlyClearedArtifact || imageChanged || registryChanged || artifactImageMismatch {
+		return resolvedImage, registryId, nil, nil, nil
+	}
+	return resolvedImage, registryId, cloneOptionalString(current.ArtifactId), current.Artifact, nil
+}
+
+func cloneOptionalString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	copyValue := *value
+	return &copyValue
+}
+
+func equalOptionalString(a, b *string) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
 }
 
 func cloneVersionDefinitionComponents(input []model.VersionComponent) []model.VersionComponent {

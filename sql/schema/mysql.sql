@@ -139,13 +139,15 @@ CREATE TABLE IF NOT EXISTS artifact_registry (
     name TEXT NOT NULL,
     host TEXT NOT NULL,
     namespace TEXT NOT NULL,
-    credential_id TEXT NOT NULL REFERENCES repository_credential(id),
+    push_credential_id TEXT NULL REFERENCES repository_credential(id) ON DELETE RESTRICT,
+    pull_credential_id TEXT NULL REFERENCES repository_credential(id) ON DELETE RESTRICT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_artifact_registry_name UNIQUE (name)
 );
 
-CREATE INDEX idx_artifact_registry_credential ON artifact_registry(credential_id);
+CREATE INDEX idx_artifact_registry_push_credential ON artifact_registry(push_credential_id);
+CREATE INDEX idx_artifact_registry_pull_credential ON artifact_registry(pull_credential_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline (
@@ -419,6 +421,7 @@ CREATE TABLE IF NOT EXISTS version_component (
     version_id TEXT NOT NULL,
     name TEXT NOT NULL,
     image TEXT NOT NULL,
+    artifact_registry_id TEXT NULL REFERENCES artifact_registry(id) ON DELETE RESTRICT,
     artifact_id TEXT,
     command_json TEXT NOT NULL DEFAULT '[]',
     pull_policy TEXT NOT NULL CHECK (pull_policy IN ('always', 'missing', 'never')),
@@ -435,6 +438,9 @@ CREATE TABLE IF NOT EXISTS version_component (
     FOREIGN KEY (version_id) REFERENCES version(id) ON DELETE CASCADE,
     UNIQUE(version_id, name)
 );
+
+CREATE INDEX idx_version_component_artifact_id ON version_component(artifact_id);
+CREATE INDEX idx_version_component_artifact_registry ON version_component(artifact_registry_id);
 
 
 CREATE TABLE IF NOT EXISTS version_component_env (

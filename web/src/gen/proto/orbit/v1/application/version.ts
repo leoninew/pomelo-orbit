@@ -26,6 +26,8 @@ export interface VersionComponentReq {
   entrypoint: string;
   user?: string | undefined;
   group_add: string[];
+  artifact_registry_id?: string | undefined;
+  artifact_id?: string | undefined;
 }
 
 export interface VersionComponentCreateReq {
@@ -37,6 +39,8 @@ export interface VersionComponentCreateReq {
   entrypoint: string;
   user?: string | undefined;
   group_add: string[];
+  artifact_registry_id?: string | undefined;
+  artifact_id?: string | undefined;
 }
 
 export interface VersionComponentBasicUpdateReq {
@@ -46,6 +50,8 @@ export interface VersionComponentBasicUpdateReq {
   restart_policy?: string | undefined;
   command: string;
   entrypoint: string;
+  artifact_registry_id?: string | undefined;
+  artifact_id?: string | undefined;
 }
 
 export interface VersionComponentIdentityUpdateReq {
@@ -110,6 +116,10 @@ export interface VersionComponentResp {
   entrypoint: string;
   user?: string | undefined;
   group_add: string[];
+  artifact_registry_id?: string | undefined;
+  artifact_registry_name: string;
+  artifact_registry_host: string;
+  artifact_registry_namespace: string;
 }
 
 export interface ComponentEnv {

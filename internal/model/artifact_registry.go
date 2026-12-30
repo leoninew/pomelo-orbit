@@ -1,16 +1,85 @@
 package model
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 type ArtifactRegistry struct {
-	Id             string
-	Name           string
-	Host           string
-	Namespace      string
-	CredentialId   string
-	CredentialName string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	Id                 string
+	Name               string
+	Host               string
+	Namespace          string
+	PushCredentialId   *string
+	PushCredentialName string
+	PullCredentialId   *string
+	PullCredentialName string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+// NormalizedRegistryHost returns a canonical lowercase registry hostname,
+// folding Docker Hub's index.docker.io alias to docker.io.
+func NormalizedRegistryHost(host string) string {
+	normalized := strings.ToLower(strings.TrimSpace(host))
+	if normalized == "index.docker.io" {
+		return "docker.io"
+	}
+	return normalized
+}
+
+// RegistryImagePrefix returns the canonical image reference prefix for a registry
+// ("<host>/" or "<host>/<namespace>/").
+func RegistryImagePrefix(host, namespace string) string {
+	normalizedHost := NormalizedRegistryHost(host)
+	normalizedNamespace := strings.Trim(strings.TrimSpace(namespace), "/")
+	if normalizedNamespace != "" {
+		return normalizedHost + "/" + normalizedNamespace + "/"
+	}
+	return normalizedHost + "/"
+}
+
+// ValidateImageMatchesRegistry checks that an image reference (with optional tag
+// or digest) starts with the registry's normalized host and optional namespace
+// followed by a non-empty image path.
+func ValidateImageMatchesRegistry(image string, registry ArtifactRegistry) error {
+	trimmed := strings.TrimSpace(image)
+	if trimmed == "" {
+		return fmt.Errorf("image is required")
+	}
+	if strings.ContainsAny(trimmed, " \t\r\n") {
+		return fmt.Errorf("image must not contain whitespace")
+	}
+	refNoDigest := trimmed
+	if digestIdx := strings.IndexByte(refNoDigest, '@'); digestIdx >= 0 {
+		refNoDigest = refNoDigest[:digestIdx]
+	}
+	refPath := refNoDigest
+	lastSlash := strings.LastIndexByte(refNoDigest, '/')
+	lastColon := strings.LastIndexByte(refNoDigest, ':')
+	if lastColon > lastSlash {
+		refPath = refNoDigest[:lastColon]
+	}
+	hostPart, rest, hasSlash := strings.Cut(refPath, "/")
+	if !hasSlash || hostPart == "" {
+		return fmt.Errorf("image %q must start with %s", image, RegistryImagePrefix(registry.Host, registry.Namespace))
+	}
+	if NormalizedRegistryHost(hostPart) != NormalizedRegistryHost(registry.Host) {
+		return fmt.Errorf("image %q does not match registry host %s", image, NormalizedRegistryHost(registry.Host))
+	}
+	namespace := strings.Trim(strings.TrimSpace(registry.Namespace), "/")
+	if namespace != "" {
+		nsPrefix := namespace + "/"
+		if !strings.HasPrefix(rest, nsPrefix) {
+			return fmt.Errorf("image %q must start with %s", image, RegistryImagePrefix(registry.Host, registry.Namespace))
+		}
+		rest = strings.TrimPrefix(rest, nsPrefix)
+	}
+	if rest == "" || strings.HasPrefix(rest, "/") || strings.HasSuffix(rest, "/") {
+		return fmt.Errorf("image %q must include a repository path under %s", image, RegistryImagePrefix(registry.Host, registry.Namespace))
+	}
+	return nil
 }
 
 const (

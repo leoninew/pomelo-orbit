@@ -97,7 +97,7 @@ func artifactRegistryOutput(value model.ArtifactRegistry) map[string]any {
 func stageTemplateOutput(detail pipelinedto.PipelineStageTemplateDetail) map[string]any {
 	stage := detail.Stage
 	return map[string]any{
-		"id": stage.Id, "kind": stage.Kind, "name": stage.Name, "image": stage.Image, "script": stage.Script,
+		"id": stage.Id, "kind": model.PipelineKindTemplate, "name": stage.Name, "image": stage.Image, "script": stage.Script,
 		"description": stage.Description, "version": stage.Version, "artifacts": detail.Artifacts,
 		"created_at": formatTime(stage.CreatedAt), "updated_at": formatTime(stage.UpdatedAt),
 	}
@@ -114,12 +114,26 @@ func stageArtifactOutput(value pipelinedto.StageArtifactDetail) map[string]any {
 func stageNodeOutput(detail pipelinedto.PipelineStageNodeDetail) map[string]any {
 	node := detail.Node
 	return map[string]any{
-		"id": node.Id, "node_type": node.NodeType, "pipeline_id": node.PipelineId, "name": node.Name, "image": node.Image, "script": node.Script,
+		"id": node.Id, "node_type": detail.NodeType, "pipeline_id": node.PipelineId, "name": node.Name, "image": node.Image, "script": node.Script,
 		"description": node.Description, "depends_on": detail.DependsOn, "sort_order": node.SortOrder, "artifacts": mapItems(detail.Artifacts, stageArtifactOutput),
-		"source_template_stage_id": node.SourceTemplateStageId, "source_template_stage_name": node.SourceTemplateStageName,
-		"source_template_stage_version": node.SourceTemplateStageVersion, "source_template_stage_description": node.SourceTemplateStageDescription,
+		"source_template_stage_id": stringOrEmpty(node.SourceTemplateStageId), "source_template_stage_name": stringOrEmpty(node.SourceTemplateStageName),
+		"source_template_stage_version": intOrZero(node.SourceTemplateStageVersion), "source_template_stage_description": stringOrEmpty(node.SourceTemplateStageDescription),
 		"latest_template_stage_version": detail.LatestTemplateStageVersion, "created_at": formatTime(node.CreatedAt), "updated_at": formatTime(node.UpdatedAt),
 	}
+}
+
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func intOrZero(value *int) int {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 func pipelineOutput(detail pipelinedto.PipelineDetail) map[string]any {

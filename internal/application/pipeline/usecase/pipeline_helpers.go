@@ -65,7 +65,7 @@ func (s Service) pipelineDetail(ctx context.Context, projectId string, pipeline 
 }
 
 func (s Service) pipelineDetailWithOptions(ctx context.Context, projectId string, pipeline model.Pipeline, opts pipelineDetailOptions) (pipelinedto.PipelineDetail, error) {
-	nodes, stageViews, err := s.pipelineStageNodes(ctx, projectId, pipeline, opts)
+	nodes, stageNodes, err := s.pipelineStageNodes(ctx, projectId, pipeline, opts)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
@@ -77,18 +77,18 @@ func (s Service) pipelineDetailWithOptions(ctx context.Context, projectId string
 		}
 		repo = &item
 	}
-	templateVariables, err := s.adoptedTemplateVariables(ctx, projectId, pipeline, stageViews)
+	templateVariables, err := s.adoptedTemplateVariables(ctx, projectId, pipeline, stageNodes)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	variables, err := variableview.PipelineStages(pipeline, stageViews, repo, templateVariables...)
+	variables, err := variableview.PipelineStageNodes(pipeline, stageNodes, repo, templateVariables...)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	return pipelinedto.PipelineDetail{Pipeline: pipeline, StageNodes: nodes, Variables: variables}, nil
 }
 
-func (s Service) adoptedTemplateVariables(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) ([]model.VariableDeclaration, error) {
+func (s Service) adoptedTemplateVariables(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStageNode) ([]model.VariableDeclaration, error) {
 	if pipeline.Kind != model.PipelineKindApplication || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateVersion == nil {
 		return nil, nil
 	}

@@ -72,7 +72,7 @@ type PipelineStageTemplateUpdateInput struct {
 }
 
 type PipelineStageTemplateDetail struct {
-	Stage     model.PipelineStage
+	Stage     model.PipelineStageTemplate
 	Artifacts []ArtifactConfig
 }
 
@@ -96,6 +96,7 @@ type PipelineStageNodeUpdateInput struct {
 
 type PipelineStageNodeDetail struct {
 	Node                       model.PipelineStageNode
+	NodeType                   string
 	Artifacts                  []StageArtifactDetail
 	DependsOn                  []string
 	LatestTemplateStageVersion *int
@@ -111,7 +112,7 @@ type StageArtifactDetail struct {
 type PipelineStageTemplateUpdatePreview struct {
 	Available                     bool
 	Node                          PipelineStageNodeDetail
-	CurrentTemplate               model.PipelineStage
+	CurrentTemplate               model.PipelineStageTemplate
 	ExpectedSourceTemplateVersion int
 	TargetTemplateVersion         int
 	Differences                   []PipelineStageTemplateFieldDifference

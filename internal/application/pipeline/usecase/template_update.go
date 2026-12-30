@@ -48,7 +48,7 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 		}
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load source template pipeline", err)
 	}
-	preview, stages, variables, err := s.buildPipelineTemplateUpdate(ctx, projectId, pipeline, template)
+	preview, nodes, variables, err := s.buildPipelineTemplateUpdate(ctx, projectId, pipeline, template)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
@@ -59,12 +59,10 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 	pipeline.SourceTemplateVersion = intPtr(template.Version)
 	pipeline.VariableDeclarations = variables
 	pipeline.Version++
-	for index := range stages {
-		stages[index].ProjectId = projectId
-		pipelineId := pipeline.Id
-		stages[index].PipelineId = &pipelineId
+	for index := range nodes {
+		nodes[index].PipelineId = pipeline.Id
 	}
-	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{})
+	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, nodes, pipelineValidationOptions{})
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
@@ -72,7 +70,7 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 		if _, err := GetOrCreatePipelineSnapshot(txCtx, s.pipeline, projectId, template, model.Repository{}); err != nil {
 			return err
 		}
-		if err := s.pipeline.UpdateApplicationPipelineWithStagesIfVersion(txCtx, projectId, pipeline, stages, input.ExpectedPipelineVersion); err != nil {
+		if err := s.pipeline.UpdateApplicationPipelineWithStageNodesIfVersion(txCtx, projectId, pipeline, nodes, input.ExpectedPipelineVersion); err != nil {
 			if errors.Is(err, repository.ErrStateConflict) {
 				return apperror.New(apperror.KindConflict, "Pipeline changed; reload the template update preview")
 			}
@@ -89,9 +87,9 @@ func (s Service) ApplyPipelineTemplateUpdate(ctx context.Context, userId, projec
 		return pipelinedto.PipelineDetail{}, err
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
-		repo:      repo,
-		stages:    stages,
-		hasStages: true,
+		repo:     repo,
+		nodes:    nodes,
+		hasNodes: true,
 	})
 }
 
@@ -110,7 +108,7 @@ func (s Service) pipelineTemplateUpdatePreview(ctx context.Context, projectId st
 	return preview, err
 }
 
-func (s Service) buildPipelineTemplateUpdate(ctx context.Context, projectId string, pipeline, template model.Pipeline) (pipelinedto.PipelineTemplateUpdatePreview, []model.PipelineStage, string, error) {
+func (s Service) buildPipelineTemplateUpdate(ctx context.Context, projectId string, pipeline, template model.Pipeline) (pipelinedto.PipelineTemplateUpdatePreview, []model.PipelineStageNode, string, error) {
 	preview := pipelinedto.PipelineTemplateUpdatePreview{
 		Available: true, ExpectedPipelineVersion: pipeline.Version, ExpectedSourceTemplateVersion: valueOrZero(pipeline.SourceTemplateVersion),
 		TargetSourceTemplateVersion: template.Version, SourceTemplateName: template.Name,
@@ -146,35 +144,35 @@ func (s Service) buildPipelineTemplateUpdate(ctx context.Context, projectId stri
 	if err != nil {
 		return preview, nil, "", err
 	}
-	references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, template.Id)
+	templateNodes, err := s.pipeline.PipelineStageNodes(ctx, projectId, template.Id)
 	if err != nil {
-		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load source template stage references", err)
+		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load source template stage nodes", err)
 	}
-	if err := validateTemplatePipelineConfiguration(template, references); err != nil {
+	if _, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, template, templateNodes, pipelineValidationOptions{}); err != nil {
 		return preview, nil, "", err
 	}
-	currentStages, err := s.pipeline.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
+	currentNodes, err := s.pipeline.PipelineStageNodes(ctx, projectId, pipeline.Id)
 	if err != nil {
-		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load application pipeline stages", err)
+		return preview, nil, "", apperror.Wrap(apperror.KindInternal, "Failed to load application pipeline stage nodes", err)
 	}
-	mergedStages, stageUpdates, conflicts, err := mergeApplicationStages(currentStages, references, oldStages)
+	mergedNodes, stageUpdates, conflicts, err := mergeApplicationStages(currentNodes, templateNodes, oldStages)
 	if err != nil {
 		return preview, nil, "", err
 	}
 	preview.Stages = stageUpdates
 	preview.Conflicts = append(preview.Conflicts, conflicts...)
-	variables, variableUpdates, variableConflicts, err := mergeApplicationVariables(pipeline.VariableDeclarations, template.VariableDeclarations, oldVariables, oldStages, references, mergedStages)
+	variables, variableUpdates, variableConflicts, err := mergeApplicationVariables(pipeline.VariableDeclarations, template.VariableDeclarations, oldVariables, oldStages, templateNodes, mergedNodes)
 	if err != nil {
 		return preview, nil, "", err
 	}
 	preview.Variables = variableUpdates
 	preview.Conflicts = append(preview.Conflicts, variableConflicts...)
 	preview.Available = len(preview.Conflicts) == 0
-	return preview, mergedStages, variables, nil
+	return preview, mergedNodes, variables, nil
 }
 
-func mergeApplicationStages(current []model.PipelineStage, references []model.PipelineStageReference, old []model.StageDefinition) ([]model.PipelineStage, []pipelinedto.PipelineTemplateStageUpdate, []string, error) {
-	currentBySource := make(map[string]model.PipelineStage, len(current))
+func mergeApplicationStages(current []model.PipelineStageNode, templateNodes []model.PipelineStageNode, old []model.StageDefinition) ([]model.PipelineStageNode, []pipelinedto.PipelineTemplateStageUpdate, []string, error) {
+	currentBySource := make(map[string]model.PipelineStageNode, len(current))
 	for _, stage := range current {
 		if stage.SourceTemplateStageId != nil && *stage.SourceTemplateStageId != "" {
 			if _, exists := currentBySource[*stage.SourceTemplateStageId]; exists {
@@ -183,15 +181,17 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			currentBySource[*stage.SourceTemplateStageId] = stage
 		}
 	}
-	referenceBySource := make(map[string]model.PipelineStageReference, len(references))
+	templateNodeBySource := make(map[string]model.PipelineStageNode, len(templateNodes))
 	conflicts := []string{}
-	for _, reference := range references {
-		if previous, exists := referenceBySource[reference.SourceTemplateStageId]; exists && previous.SourceTemplateStageVersion == reference.SourceTemplateStageVersion && !sameReferenceContent(previous, reference) {
-			conflicts = append(conflicts, "template contains conflicting references for stage "+reference.SourceTemplateStageId)
+	for _, node := range templateNodes {
+		sourceId := stringOrEmpty(node.SourceTemplateStageId)
+		nodeVersion := valueOrZero(node.SourceTemplateStageVersion)
+		if previous, exists := templateNodeBySource[sourceId]; exists && valueOrZero(previous.SourceTemplateStageVersion) == nodeVersion && !sameStageNodeContent(previous, node) {
+			conflicts = append(conflicts, "template contains conflicting references for stage "+sourceId)
 			continue
 		}
-		if previous, exists := referenceBySource[reference.SourceTemplateStageId]; !exists || previous.SourceTemplateStageVersion < reference.SourceTemplateStageVersion {
-			referenceBySource[reference.SourceTemplateStageId] = reference
+		if previous, exists := templateNodeBySource[sourceId]; !exists || valueOrZero(previous.SourceTemplateStageVersion) < nodeVersion {
+			templateNodeBySource[sourceId] = node
 		}
 	}
 	oldBySource := make(map[string]model.StageDefinition, len(old))
@@ -200,8 +200,8 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			oldBySource[stage.SourceTemplateStageId] = stage
 		}
 	}
-	updates := make([]pipelinedto.PipelineTemplateStageUpdate, 0, len(current)+len(references))
-	merged := make([]model.PipelineStage, 0, len(current)+len(references))
+	updates := make([]pipelinedto.PipelineTemplateStageUpdate, 0, len(current)+len(templateNodes))
+	merged := make([]model.PipelineStageNode, 0, len(current)+len(templateNodes))
 	seen := make(map[string]struct{}, len(current))
 	for _, stage := range current {
 		if stage.SourceTemplateStageId == nil || *stage.SourceTemplateStageId == "" {
@@ -210,7 +210,7 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			continue
 		}
 		sourceId := *stage.SourceTemplateStageId
-		target, exists := referenceBySource[sourceId]
+		target, exists := templateNodeBySource[sourceId]
 		if !exists {
 			conflicts = append(conflicts, "template stage removed: "+sourceId)
 			merged = append(merged, stage)
@@ -218,17 +218,18 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 		}
 		seen[sourceId] = struct{}{}
 		currentVersion := valueOrZero(stage.SourceTemplateStageVersion)
+		targetVersion := valueOrZero(target.SourceTemplateStageVersion)
 		status := pipelineTemplateUpdateStatusKeep
 		contentChangedAtSameVersion := false
-		if oldStage, exists := oldBySource[sourceId]; exists && target.SourceTemplateStageVersion == currentVersion {
-			contentChangedAtSameVersion = referenceDiffersFromSnapshot(target, oldStage)
+		if oldStage, exists := oldBySource[sourceId]; exists && targetVersion == currentVersion {
+			contentChangedAtSameVersion = stageNodeDiffersFromSnapshot(target, oldStage)
 		}
-		if target.SourceTemplateStageVersion > currentVersion || (target.SourceTemplateStageVersion == currentVersion && contentChangedAtSameVersion) {
+		if targetVersion > currentVersion || (targetVersion == currentVersion && contentChangedAtSameVersion) {
 			stage.Image, stage.Script, stage.Description = target.Image, target.Script, target.Description
-			stage.SourceTemplateStageName, stage.SourceTemplateStageDescription = stringPtr(target.SourceTemplateStageName), stringPtr(target.SourceTemplateStageDescription)
-			stage.SourceTemplateStageVersion = intPtr(target.SourceTemplateStageVersion)
-			artifacts := target.Artifacts
-			mergedArtifacts, err := mergeTemplateStageArtifacts(model.PipelineStage{Artifacts: &artifacts}, stage.Artifacts)
+			stage.SourceTemplateStageName = stringPtr(stringOrEmpty(target.SourceTemplateStageName))
+			stage.SourceTemplateStageDescription = stringPtr(stringOrEmpty(target.SourceTemplateStageDescription))
+			stage.SourceTemplateStageVersion = intPtr(targetVersion)
+			mergedArtifacts, err := mergeTemplateStageArtifacts(target.Artifacts, stage.Artifacts)
 			if apperror.IsKind(err, apperror.KindConflict) {
 				conflicts = append(conflicts, err.Error())
 				merged = append(merged, currentBySource[sourceId])
@@ -240,45 +241,52 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			stage.Artifacts = mergedArtifacts
 			status = pipelineTemplateUpdateStatusUpdate
 		}
-		updates = append(updates, pipelinedto.PipelineTemplateStageUpdate{StageId: stage.Id, SourceTemplateStageId: sourceId, Status: status, CurrentVersion: currentVersion, TargetVersion: target.SourceTemplateStageVersion})
+		updates = append(updates, pipelinedto.PipelineTemplateStageUpdate{StageId: stage.Id, SourceTemplateStageId: sourceId, Status: status, CurrentVersion: currentVersion, TargetVersion: targetVersion})
 		merged = append(merged, stage)
 	}
-	stageIdBySource := make(map[string]string, len(currentBySource)+len(referenceBySource))
+	stageIdBySource := make(map[string]string, len(currentBySource)+len(templateNodeBySource))
 	for sourceId, stage := range currentBySource {
 		stageIdBySource[sourceId] = stage.Id
 	}
-	for sourceId := range referenceBySource {
+	for sourceId := range templateNodeBySource {
 		if _, exists := stageIdBySource[sourceId]; !exists {
 			stageIdBySource[sourceId] = idutil.NewId()
 		}
 	}
-	stageIdByReference := make(map[string]string, len(references))
-	for _, reference := range references {
-		stageIdByReference[reference.Id] = stageIdBySource[reference.SourceTemplateStageId]
+	stageIdByTemplateNode := make(map[string]string, len(templateNodes))
+	for _, node := range templateNodes {
+		stageIdByTemplateNode[node.Id] = stageIdBySource[stringOrEmpty(node.SourceTemplateStageId)]
 	}
-	for _, reference := range references {
-		sourceId := reference.SourceTemplateStageId
+	for _, node := range templateNodes {
+		sourceId := stringOrEmpty(node.SourceTemplateStageId)
 		if _, exists := seen[sourceId]; exists {
 			continue
 		}
-		if referenceBySource[sourceId].Id != reference.Id {
+		if templateNodeBySource[sourceId].Id != node.Id {
 			continue
 		}
 		id := stageIdBySource[sourceId]
-		pipelineId := ""
-		stage := model.PipelineStage{Id: id, ProjectId: "", Kind: model.PipelineStageKindApplication, PipelineId: &pipelineId, Name: reference.Name, Image: reference.Image, Script: reference.Script, Description: reference.Description}
-		stage.SourceTemplateStageId = stringPtr(sourceId)
-		stage.SourceTemplateStageName = stringPtr(reference.SourceTemplateStageName)
-		stage.SourceTemplateStageVersion = intPtr(reference.SourceTemplateStageVersion)
-		stage.SourceTemplateStageDescription = stringPtr(reference.SourceTemplateStageDescription)
-		artifacts, dependsOn, sortOrder := reference.Artifacts, reference.DependsOn, reference.SortOrder
-		dependencies, err := dependsOnFromJSON(dependsOn)
+		targetVersion := valueOrZero(node.SourceTemplateStageVersion)
+		stage := model.PipelineStageNode{
+			Id:                             id,
+			Name:                           node.Name,
+			Image:                          node.Image,
+			Script:                         node.Script,
+			Description:                    node.Description,
+			SourceTemplateStageId:          stringPtr(sourceId),
+			SourceTemplateStageName:        stringPtr(stringOrEmpty(node.SourceTemplateStageName)),
+			SourceTemplateStageVersion:     intPtr(targetVersion),
+			SourceTemplateStageDescription: stringPtr(stringOrEmpty(node.SourceTemplateStageDescription)),
+			Artifacts:                      node.Artifacts,
+			SortOrder:                      node.SortOrder,
+		}
+		dependencies, err := dependsOnFromJSON(node.DependsOn)
 		if err != nil {
 			conflicts = append(conflicts, "invalid dependencies for template stage "+sourceId)
 			continue
 		}
 		for index, dependency := range dependencies {
-			if mapped, exists := stageIdByReference[dependency]; exists {
+			if mapped, exists := stageIdByTemplateNode[dependency]; exists {
 				dependencies[index] = mapped
 			}
 		}
@@ -287,15 +295,14 @@ func mergeApplicationStages(current []model.PipelineStage, references []model.Pi
 			conflicts = append(conflicts, "invalid dependencies for template stage "+sourceId)
 			continue
 		}
-		dependsOn = dependsOnData
-		stage.Artifacts, stage.DependsOn, stage.SortOrder = &artifacts, &dependsOn, sortOrder
-		updates = append(updates, pipelinedto.PipelineTemplateStageUpdate{StageId: id, SourceTemplateStageId: sourceId, Status: pipelineTemplateUpdateStatusAdded, TargetVersion: reference.SourceTemplateStageVersion})
+		stage.DependsOn = dependsOnData
+		updates = append(updates, pipelinedto.PipelineTemplateStageUpdate{StageId: id, SourceTemplateStageId: sourceId, Status: pipelineTemplateUpdateStatusAdded, TargetVersion: targetVersion})
 		merged = append(merged, stage)
 	}
 	return merged, updates, conflicts, nil
 }
 
-func mergeApplicationVariables(currentJSON, targetJSON string, old []model.VariableDeclaration, oldStages []model.StageDefinition, references []model.PipelineStageReference, stages []model.PipelineStage) (string, []pipelinedto.PipelineTemplateVariableUpdate, []string, error) {
+func mergeApplicationVariables(currentJSON, targetJSON string, old []model.VariableDeclaration, oldStages []model.StageDefinition, templateNodes []model.PipelineStageNode, stages []model.PipelineStageNode) (string, []pipelinedto.PipelineTemplateVariableUpdate, []string, error) {
 	current, err := pipelinevariable.VariableDeclarations(currentJSON)
 	if err != nil {
 		return "", nil, nil, err
@@ -304,25 +311,25 @@ func mergeApplicationVariables(currentJSON, targetJSON string, old []model.Varia
 	if err != nil {
 		return "", nil, nil, err
 	}
-	oldByKey := variableBySourceKey(old, oldStages, references)
+	oldByKey := variableBySourceKey(old, oldStages, templateNodes)
 	currentByKey := make(map[string]model.VariableDeclaration, len(current))
 	for _, item := range current {
 		currentByKey[variableKey(item.Name, item.StageId)] = item
 	}
 	stageIdBySource := make(map[string]string, len(stages))
-	sourceByReference := make(map[string]string, len(references))
+	sourceByTemplateNode := make(map[string]string, len(templateNodes))
 	for _, stage := range stages {
 		if stage.SourceTemplateStageId != nil {
 			stageIdBySource[*stage.SourceTemplateStageId] = stage.Id
 		}
 	}
-	for _, reference := range references {
-		sourceByReference[reference.Id] = reference.SourceTemplateStageId
+	for _, node := range templateNodes {
+		sourceByTemplateNode[node.Id] = stringOrEmpty(node.SourceTemplateStageId)
 	}
-	oldSourceByReference := make(map[string]string, len(oldStages))
+	oldSourceByTemplateNode := make(map[string]string, len(oldStages))
 	for _, stage := range oldStages {
 		if stage.SourceTemplateStageId != "" {
-			oldSourceByReference[stage.Id] = stage.SourceTemplateStageId
+			oldSourceByTemplateNode[stage.Id] = stage.SourceTemplateStageId
 		}
 	}
 	result := append([]model.VariableDeclaration(nil), current...)
@@ -333,7 +340,7 @@ func mergeApplicationVariables(currentJSON, targetJSON string, old []model.Varia
 		sourceStageId := item.StageId
 		appStageId := item.StageId
 		if item.StageId != "" {
-			sourceStageId = sourceByReference[item.StageId]
+			sourceStageId = sourceByTemplateNode[item.StageId]
 			appStageId = stageIdBySource[sourceStageId]
 			if appStageId == "" {
 				conflicts = append(conflicts, "template variable stage is not present: "+item.StageId)
@@ -359,7 +366,7 @@ func mergeApplicationVariables(currentJSON, targetJSON string, old []model.Varia
 	}
 	for _, item := range old {
 		stageId := item.StageId
-		if sourceId := oldSourceByReference[item.StageId]; sourceId != "" {
+		if sourceId := oldSourceByTemplateNode[item.StageId]; sourceId != "" {
 			stageId = stageIdBySource[sourceId]
 		}
 		key := variableKey(item.Name, stageId)
@@ -377,10 +384,10 @@ func mergeApplicationVariables(currentJSON, targetJSON string, old []model.Varia
 	return string(data), updates, conflicts, nil
 }
 
-func variableBySourceKey(items []model.VariableDeclaration, oldStages []model.StageDefinition, references []model.PipelineStageReference) map[string]model.VariableDeclaration {
-	refSourceById := make(map[string]string, len(references))
-	for _, reference := range references {
-		refSourceById[reference.Id] = reference.SourceTemplateStageId
+func variableBySourceKey(items []model.VariableDeclaration, oldStages []model.StageDefinition, templateNodes []model.PipelineStageNode) map[string]model.VariableDeclaration {
+	refSourceById := make(map[string]string, len(templateNodes))
+	for _, node := range templateNodes {
+		refSourceById[node.Id] = stringOrEmpty(node.SourceTemplateStageId)
 	}
 	for _, stage := range oldStages {
 		if stage.SourceTemplateStageId != "" {
@@ -409,21 +416,20 @@ func replaceVariable(items []model.VariableDeclaration, key string, replacement 
 	}
 }
 
-func sameReferenceContent(left, right model.PipelineStageReference) bool {
+func sameStageNodeContent(left, right model.PipelineStageNode) bool {
 	return left.Name == right.Name && left.Image == right.Image && left.Script == right.Script && left.Description == right.Description && left.Artifacts == right.Artifacts && left.DependsOn == right.DependsOn && left.SortOrder == right.SortOrder
 }
 
-func referenceDiffersFromSnapshot(reference model.PipelineStageReference, snapshot model.StageDefinition) bool {
-	artifacts := reference.Artifacts
-	targetArtifacts, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
+func stageNodeDiffersFromSnapshot(node model.PipelineStageNode, snapshot model.StageDefinition) bool {
+	targetArtifacts, err := templateStageArtifacts(node.Artifacts)
 	if err != nil {
 		return true
 	}
-	targetDependsOn, err := dependsOnFromJSON(reference.DependsOn)
+	targetDependsOn, err := dependsOnFromJSON(node.DependsOn)
 	if err != nil {
 		return true
 	}
-	return reference.Name != snapshot.Name || reference.Image != snapshot.Image || reference.Script != snapshot.Script || reference.SourceTemplateStageName != snapshot.SourceTemplateStageName || reference.SourceTemplateStageVersion != snapshot.SourceTemplateStageVersion || reference.SourceTemplateStageDescription != snapshot.SourceTemplateStageDescription || reference.Description != snapshot.Description || reference.SortOrder != snapshot.SortOrder || !reflect.DeepEqual(targetArtifacts, snapshot.Artifacts) || !reflect.DeepEqual(targetDependsOn, snapshot.DependsOn)
+	return node.Name != snapshot.Name || node.Image != snapshot.Image || node.Script != snapshot.Script || stringOrEmpty(node.SourceTemplateStageName) != snapshot.SourceTemplateStageName || valueOrZero(node.SourceTemplateStageVersion) != snapshot.SourceTemplateStageVersion || stringOrEmpty(node.SourceTemplateStageDescription) != snapshot.SourceTemplateStageDescription || node.Description != snapshot.Description || node.SortOrder != snapshot.SortOrder || !reflect.DeepEqual(targetArtifacts, snapshot.Artifacts) || !reflect.DeepEqual(targetDependsOn, snapshot.DependsOn)
 }
 
 func valueOrZero(value *int) int {

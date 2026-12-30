@@ -15,8 +15,8 @@ const imagePathComponent = `[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*`
 
 var imagePath = regexp.MustCompile(`^` + imagePathComponent + `(?:/` + imagePathComponent + `)*$`)
 
-func applyArchiveBindings(stage *model.PipelineStage, bindings []pipelinedto.ArchiveBinding) (bool, error) {
-	artifacts, err := pipelineStageArtifacts(*stage)
+func applyArchiveBindings(node *model.PipelineStageNode, bindings []pipelinedto.ArchiveBinding) (bool, error) {
+	artifacts, err := stageNodeArtifacts(node.Artifacts)
 	if err != nil {
 		return false, err
 	}
@@ -46,10 +46,10 @@ func applyArchiveBindings(stage *model.PipelineStage, bindings []pipelinedto.Arc
 		return false, err
 	}
 	updated := string(data)
-	if *stage.Artifacts == updated {
+	if node.Artifacts == updated {
 		return false, nil
 	}
-	stage.Artifacts = &updated
+	node.Artifacts = updated
 	return true, nil
 }
 

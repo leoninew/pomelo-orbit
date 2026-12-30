@@ -6,6 +6,7 @@ import (
 	pipelinedto "github.com/leoninew/pomelo-orbit/internal/application/pipeline/dto"
 	commonv1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/common"
 	pipelinev1 "github.com/leoninew/pomelo-orbit/internal/gen/proto/orbit/v1/pipeline"
+	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
 func pipelineResponse(detail pipelinedto.PipelineDetail) *pipelinev1.PipelineResp {
@@ -23,7 +24,7 @@ func pipelineStageTemplateResponse(detail pipelinedto.PipelineStageTemplateDetai
 	for _, artifact := range detail.Artifacts {
 		artifacts = append(artifacts, &pipelinev1.ArtifactConfigResp{Name: artifact.Name, Collector: artifact.Collector, Reference: artifact.Reference, Command: artifact.Command, Format: artifact.Format})
 	}
-	return &pipelinev1.PipelineStageResp{Id: item.Id, ProjectId: item.ProjectId, Kind: item.Kind, Name: item.Name, Image: item.Image, Script: item.Script, Description: item.Description, Version: int32(valueOrZero(item.Version)), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt), Artifacts: artifacts}
+	return &pipelinev1.PipelineStageResp{Id: item.Id, ProjectId: "", Kind: model.PipelineKindTemplate, Name: item.Name, Image: item.Image, Script: item.Script, Description: item.Description, Version: int32(item.Version), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt), Artifacts: artifacts}
 }
 func pipelineStageNodeResponse(detail pipelinedto.PipelineStageNodeDetail) *pipelinev1.PipelineStageNodeResp {
 	item := detail.Node
@@ -35,7 +36,7 @@ func pipelineStageNodeResponse(detail pipelinedto.PipelineStageNodeDetail) *pipe
 			RegistryName: artifact.RegistryName, RegistryHost: artifact.RegistryHost, RegistryNamespace: artifact.RegistryNamespace,
 		})
 	}
-	return &pipelinev1.PipelineStageNodeResp{Id: item.Id, NodeType: item.NodeType, PipelineId: item.PipelineId, Name: item.Name, Image: item.Image, Script: item.Script, Artifacts: artifacts, DependsOn: detail.DependsOn, SortOrder: int32(item.SortOrder), Description: item.Description, SourceTemplateStageId: item.SourceTemplateStageId, SourceTemplateStageName: item.SourceTemplateStageName, SourceTemplateStageDescription: item.SourceTemplateStageDescription, SourceTemplateStageVersion: int32(item.SourceTemplateStageVersion), LatestTemplateStageVersion: transport.OptionalInt32(detail.LatestTemplateStageVersion), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
+	return &pipelinev1.PipelineStageNodeResp{Id: item.Id, NodeType: detail.NodeType, PipelineId: item.PipelineId, Name: item.Name, Image: item.Image, Script: item.Script, Artifacts: artifacts, DependsOn: detail.DependsOn, SortOrder: int32(item.SortOrder), Description: item.Description, SourceTemplateStageId: stringOrEmpty(item.SourceTemplateStageId), SourceTemplateStageName: stringOrEmpty(item.SourceTemplateStageName), SourceTemplateStageDescription: stringOrEmpty(item.SourceTemplateStageDescription), SourceTemplateStageVersion: int32(valueOrZero(item.SourceTemplateStageVersion)), LatestTemplateStageVersion: transport.OptionalInt32(detail.LatestTemplateStageVersion), CreatedAt: transport.FormatTime(item.CreatedAt), UpdatedAt: transport.FormatTime(item.UpdatedAt)}
 }
 func pipelineStageTemplateUpdatePreviewResponse(detail pipelinedto.PipelineStageTemplateUpdatePreview) *pipelinev1.PipelineStageTemplateUpdatePreviewResp {
 	differences := make([]*pipelinev1.PipelineStageTemplateFieldDifferenceResp, 0, len(detail.Differences))
@@ -92,6 +93,12 @@ func int32PtrToInt(value *int32) *int {
 	}
 	result := int(*value)
 	return &result
+}
+func stringOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 func valueOrZero(value *int) int {
 	if value == nil {

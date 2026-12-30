@@ -27,7 +27,7 @@ SELECT id, name, host, namespace
 FROM artifact_registry
 WHERE id IN (
     SELECT binding.registry_id FROM pipeline_stage_registry AS binding
-    JOIN pipeline_stage AS stage ON stage.id = binding.stage_id
+    JOIN pipeline_stage_node AS stage ON stage.id = binding.stage_id
     WHERE stage.pipeline_id = sqlc.arg(pipeline_id)
 );
 

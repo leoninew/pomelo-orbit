@@ -23,12 +23,13 @@ func (s Service) PipelineStageTemplateUpdatePreview(ctx context.Context, userId 
 		return pipelinedto.PipelineStageTemplateUpdatePreview{Available: false, Node: target.node}, nil
 	}
 	template := *target.template
-	if template.Version == nil || *template.Version <= target.node.Node.SourceTemplateStageVersion {
+	sourceVersion := valueOrZero(target.node.Node.SourceTemplateStageVersion)
+	if template.Version <= sourceVersion {
 		return pipelinedto.PipelineStageTemplateUpdatePreview{Available: false, Node: target.node, CurrentTemplate: template}, nil
 	}
 	differences := templateDifferences(target.node.Node, template)
 	if pipeline.Kind == model.PipelineKindApplication {
-		if _, err := mergeTemplateStageArtifacts(template, target.node.Node.Artifacts); err != nil {
+		if _, err := mergeTemplateStageArtifacts(template.Artifacts, target.node.Node.Artifacts); err != nil {
 			return pipelinedto.PipelineStageTemplateUpdatePreview{}, err
 		}
 	}
@@ -36,8 +37,8 @@ func (s Service) PipelineStageTemplateUpdatePreview(ctx context.Context, userId 
 		Available:                     true,
 		Node:                          target.node,
 		CurrentTemplate:               template,
-		ExpectedSourceTemplateVersion: target.node.Node.SourceTemplateStageVersion,
-		TargetTemplateVersion:         *template.Version,
+		ExpectedSourceTemplateVersion: sourceVersion,
+		TargetTemplateVersion:         template.Version,
 		Differences:                   differences,
 	}, nil
 }
@@ -51,63 +52,40 @@ func (s Service) ApplyPipelineStageTemplateUpdate(ctx context.Context, userId st
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	if target.node.Node.SourceTemplateStageVersion != input.ExpectedSourceTemplateStageVersion {
+	sourceVersion := valueOrZero(target.node.Node.SourceTemplateStageVersion)
+	if sourceVersion != input.ExpectedSourceTemplateStageVersion {
 		return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline stage source version changed; reload the template update preview")
 	}
 	if target.template == nil {
 		return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindNotFound, "Pipeline stage template not found")
 	}
 	template := *target.template
-	if template.Version == nil || *template.Version != input.TargetTemplateStageVersion || *template.Version <= target.node.Node.SourceTemplateStageVersion {
+	if template.Version != input.TargetTemplateStageVersion || template.Version <= sourceVersion {
 		return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline stage template version changed; reload the template update preview")
 	}
-	templateCache := map[string]*model.PipelineStage{template.Id: &template}
+	nodes := target.nodes
+	var artifacts string
 	if pipeline.Kind == model.PipelineKindTemplate {
-		references := target.references
-		artifacts, err := templateStageArtifactsJSON(template)
-		if err != nil {
-			return pipelinedto.PipelineDetail{}, err
-		}
-		references[target.index].Image = template.Image
-		references[target.index].Script = template.Script
-		references[target.index].Artifacts = artifacts
-		references[target.index].SourceTemplateStageName = template.Name
-		references[target.index].SourceTemplateStageDescription = template.Description
-		references[target.index].SourceTemplateStageVersion = *template.Version
-		if err := validateTemplatePipelineConfiguration(pipeline, references); err != nil {
-			return pipelinedto.PipelineDetail{}, err
-		}
-		pipeline.Version++
-		if err := s.pipeline.UpdateTemplatePipelineWithReferences(ctx, projectId, pipeline, references); err != nil {
-			if errors.Is(err, repository.ErrDuplicate) {
-				return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindConflict, "Pipeline stage name already exists")
-			}
-			return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to update pipeline stage template", err)
-		}
-		return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
-			references:    references,
-			hasReferences: true,
-			templateCache: templateCache,
-		})
+		artifacts, err = templateStageArtifactsJSON(template)
+	} else {
+		artifacts, err = mergeTemplateStageArtifacts(template.Artifacts, nodes[target.index].Artifacts)
 	}
-	stages := target.stages
-	artifacts, err := mergeTemplateStageArtifacts(template, stages[target.index].Artifacts)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	stages[target.index].Image = template.Image
-	stages[target.index].Script = template.Script
-	stages[target.index].Artifacts = artifacts
-	stages[target.index].SourceTemplateStageName = stringPtr(template.Name)
-	stages[target.index].SourceTemplateStageDescription = stringPtr(template.Description)
-	version := *template.Version
-	stages[target.index].SourceTemplateStageVersion = &version
-	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{})
+	nodes[target.index].Image = template.Image
+	nodes[target.index].Script = template.Script
+	nodes[target.index].Artifacts = artifacts
+	nodes[target.index].SourceTemplateStageName = stringPtr(template.Name)
+	nodes[target.index].SourceTemplateStageDescription = stringPtr(template.Description)
+	nodes[target.index].SourceTemplateStageVersion = intPtr(template.Version)
+
+	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, nodes, pipelineValidationOptions{})
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	pipeline.Version++
-	if err := s.pipeline.UpdateApplicationPipelineWithStages(ctx, projectId, pipeline, stages); err != nil {
+	if err := s.pipeline.UpdatePipelineWithStageNodes(ctx, projectId, pipeline, nodes); err != nil {
 		if errors.Is(err, repository.ErrMissingReference) {
 			return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "Archive registry does not exist")
 		}
@@ -118,72 +96,53 @@ func (s Service) ApplyPipelineStageTemplateUpdate(ctx context.Context, userId st
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
 		repo:          repo,
-		stages:        stages,
-		hasStages:     true,
-		templateCache: templateCache,
+		nodes:         nodes,
+		hasNodes:      true,
+		templateCache: map[string]*model.PipelineStageTemplate{template.Id: &template},
 	})
 }
 
 type stageNodeTarget struct {
-	node       pipelinedto.PipelineStageNodeDetail
-	template   *model.PipelineStage
-	index      int
-	references []model.PipelineStageReference
-	stages     []model.PipelineStage
+	node     pipelinedto.PipelineStageNodeDetail
+	template *model.PipelineStageTemplate
+	index    int
+	nodes    []model.PipelineStageNode
 }
 
 func (s Service) loadStageNodeTarget(ctx context.Context, projectId string, pipeline model.Pipeline, stageId string) (stageNodeTarget, error) {
-	if pipeline.Kind == model.PipelineKindTemplate {
-		references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, pipeline.Id)
-		if err != nil {
-			return stageNodeTarget{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage references", err)
-		}
-		for index, reference := range references {
-			if reference.Id != stageId {
-				continue
-			}
-			template, err := s.loadOptionalPipelineStageTemplate(ctx, projectId, reference.SourceTemplateStageId)
-			if err != nil {
-				return stageNodeTarget{}, err
-			}
-			node, err := referenceNodeDetailWithTemplate(reference, template)
-			if err != nil {
-				return stageNodeTarget{}, err
-			}
-			return stageNodeTarget{node: node, template: template, index: index, references: references}, nil
-		}
-		return stageNodeTarget{}, apperror.New(apperror.KindNotFound, "Pipeline stage "+stageId+" not found")
-	}
-	stages, err := s.pipeline.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
+	nodes, err := s.pipeline.PipelineStageNodes(ctx, projectId, pipeline.Id)
 	if err != nil {
-		return stageNodeTarget{}, apperror.Wrap(apperror.KindInternal, "Failed to load application pipeline stages", err)
+		return stageNodeTarget{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage nodes", err)
 	}
-	for index, stage := range stages {
-		if stage.Id != stageId {
+	for index, node := range nodes {
+		if node.Id != stageId {
 			continue
 		}
-		if stage.SourceTemplateStageId == nil {
+		if node.SourceTemplateStageId == nil || *node.SourceTemplateStageId == "" {
 			return stageNodeTarget{}, apperror.New(apperror.KindValidation, "application pipeline stage source snapshot is required")
 		}
-		template, err := s.loadOptionalPipelineStageTemplate(ctx, projectId, *stage.SourceTemplateStageId)
+		template, err := s.loadOptionalPipelineStageTemplate(ctx, *node.SourceTemplateStageId)
 		if err != nil {
 			return stageNodeTarget{}, err
 		}
-		node, err := applicationNodeDetailWithTemplate(stage, template)
+		detail, err := stageNodeDetailWithTemplate(pipeline.Kind, node, template)
 		if err != nil {
 			return stageNodeTarget{}, err
 		}
-		singleNode := []pipelinedto.PipelineStageNodeDetail{node}
-		if err := s.populateArchiveRegistries(ctx, pipeline.Id, singleNode); err != nil {
-			return stageNodeTarget{}, err
+		if pipeline.Kind == model.PipelineKindApplication {
+			singleNode := []pipelinedto.PipelineStageNodeDetail{detail}
+			if err := s.populateArchiveRegistries(ctx, pipeline.Id, singleNode); err != nil {
+				return stageNodeTarget{}, err
+			}
+			detail = singleNode[0]
 		}
-		return stageNodeTarget{node: singleNode[0], template: template, index: index, stages: stages}, nil
+		return stageNodeTarget{node: detail, template: template, index: index, nodes: nodes}, nil
 	}
 	return stageNodeTarget{}, apperror.New(apperror.KindNotFound, "Pipeline stage "+stageId+" not found")
 }
 
-func (s Service) loadOptionalPipelineStageTemplate(ctx context.Context, projectId string, templateId string) (*model.PipelineStage, error) {
-	template, err := s.pipeline.PipelineStageTemplate(ctx, projectId, templateId)
+func (s Service) loadOptionalPipelineStageTemplate(ctx context.Context, templateId string) (*model.PipelineStageTemplate, error) {
+	template, err := s.pipeline.PipelineStageTemplate(ctx, templateId)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, nil
 	}

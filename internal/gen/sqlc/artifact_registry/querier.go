@@ -6,12 +6,11 @@ package artifactregistry
 
 import (
 	"context"
-	"database/sql"
 )
 
 type Querier interface {
 	ArtifactRegistriesByIds(ctx context.Context, ids []string) ([]ArtifactRegistriesByIdsRow, error)
-	ArtifactRegistriesByPipeline(ctx context.Context, pipelineID sql.NullString) ([]ArtifactRegistriesByPipelineRow, error)
+	ArtifactRegistriesByPipeline(ctx context.Context, pipelineID string) ([]ArtifactRegistriesByPipelineRow, error)
 	ArtifactRegistryById(ctx context.Context, id string) (ArtifactRegistryByIdRow, error)
 	ArtifactRegistryCredentialExists(ctx context.Context, id string) (int64, error)
 	CountArtifactRegistries(ctx context.Context, arg CountArtifactRegistriesParams) (int64, error)

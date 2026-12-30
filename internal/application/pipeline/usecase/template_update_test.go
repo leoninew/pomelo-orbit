@@ -14,15 +14,15 @@ func TestMergeApplicationStagesUsesSnapshotForSameVersionContentChanges(t *testi
 	sortOrder := 0
 	version := 1
 	sourceId, sourceName, sourceDescription := "stage-template", "build", "build template"
-	current := []model.PipelineStage{{
-		Id: "application-stage", ProjectId: "project-1", Kind: model.PipelineStageKindApplication,
+	current := []model.PipelineStageNode{{
+		Id:   "application-stage",
 		Name: "private build", Image: "old-image", Script: "old-script", Description: "private",
 		SourceTemplateStageId: &sourceId, SourceTemplateStageName: &sourceName, SourceTemplateStageVersion: &version,
-		SourceTemplateStageDescription: &sourceDescription, Artifacts: &artifacts, DependsOn: &dependsOn, SortOrder: sortOrder,
+		SourceTemplateStageDescription: &sourceDescription, Artifacts: artifacts, DependsOn: dependsOn, SortOrder: sortOrder,
 	}}
-	references := []model.PipelineStageReference{{
-		Id: "reference-1", SourceTemplateStageId: sourceId, SourceTemplateStageName: sourceName,
-		SourceTemplateStageVersion: version, SourceTemplateStageDescription: sourceDescription,
+	templateNodes := []model.PipelineStageNode{{
+		Id: "reference-1", SourceTemplateStageId: &sourceId, SourceTemplateStageName: &sourceName,
+		SourceTemplateStageVersion: &version, SourceTemplateStageDescription: &sourceDescription,
 		Name: "build", Image: "new-image", Script: "new-script", Description: "template description",
 		Artifacts: updatedArtifacts, DependsOn: dependsOn, SortOrder: sortOrder,
 	}}
@@ -32,7 +32,7 @@ func TestMergeApplicationStagesUsesSnapshotForSameVersionContentChanges(t *testi
 		SourceTemplateStageId: sourceId, SourceTemplateStageName: sourceName, SourceTemplateStageVersion: version,
 		SourceTemplateStageDescription: sourceDescription,
 	}}
-	merged, updates, conflicts, err := mergeApplicationStages(current, references, old)
+	merged, updates, conflicts, err := mergeApplicationStages(current, templateNodes, old)
 	if err != nil {
 		t.Fatalf("merge stages: %v", err)
 	}
@@ -54,16 +54,17 @@ func TestMergeApplicationStagesPreservesComponentMappings(t *testing.T) {
 	dependsOn := "[]"
 	sortOrder := 0
 	version := 1
+	targetVersion := 2
 	sourceId, sourceName, sourceDescription := "stage-template", "build", "build template"
-	current := []model.PipelineStage{{
-		Id: "application-stage", ProjectId: "project-1", Kind: model.PipelineStageKindApplication,
+	current := []model.PipelineStageNode{{
+		Id:   "application-stage",
 		Name: "private build", Image: "old-image", Script: "old-script", Description: "private",
 		SourceTemplateStageId: &sourceId, SourceTemplateStageName: &sourceName, SourceTemplateStageVersion: &version,
-		SourceTemplateStageDescription: &sourceDescription, Artifacts: &currentArtifacts, DependsOn: &dependsOn, SortOrder: sortOrder,
+		SourceTemplateStageDescription: &sourceDescription, Artifacts: currentArtifacts, DependsOn: dependsOn, SortOrder: sortOrder,
 	}}
-	references := []model.PipelineStageReference{{
-		Id: "reference-1", SourceTemplateStageId: sourceId, SourceTemplateStageName: sourceName,
-		SourceTemplateStageVersion: 2, SourceTemplateStageDescription: sourceDescription,
+	templateNodes := []model.PipelineStageNode{{
+		Id: "reference-1", SourceTemplateStageId: &sourceId, SourceTemplateStageName: &sourceName,
+		SourceTemplateStageVersion: &targetVersion, SourceTemplateStageDescription: &sourceDescription,
 		Name: "build", Image: "new-image", Script: "new-script", Description: "template description",
 		Artifacts: templateArtifacts, DependsOn: dependsOn, SortOrder: sortOrder,
 	}}
@@ -73,14 +74,14 @@ func TestMergeApplicationStagesPreservesComponentMappings(t *testing.T) {
 		SourceTemplateStageId: sourceId, SourceTemplateStageName: sourceName, SourceTemplateStageVersion: version,
 		SourceTemplateStageDescription: sourceDescription,
 	}}
-	merged, _, conflicts, err := mergeApplicationStages(current, references, old)
+	merged, _, conflicts, err := mergeApplicationStages(current, templateNodes, old)
 	if err != nil || len(conflicts) != 0 {
 		t.Fatalf("merge stages: merged=%#v conflicts=%v err=%v", merged, conflicts, err)
 	}
-	if len(merged) != 1 || merged[0].Artifacts == nil {
+	if len(merged) != 1 || merged[0].Artifacts == "" {
 		t.Fatalf("merged stages = %#v", merged)
 	}
-	artifacts, err := pipelineStageArtifacts(merged[0])
+	artifacts, err := stageNodeArtifacts(merged[0].Artifacts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,10 +96,10 @@ func TestMergeApplicationVariablesPreservesChangedApplicationValue(t *testing.T)
 	targetJSON := `[ {"name":"image_tag","stage_id":"reference-1","value":"new","default":"new"} ]`
 	version := 1
 	sourceId := "stage-template"
-	stages := []model.PipelineStage{{Id: "application-stage", SourceTemplateStageId: &sourceId, SourceTemplateStageVersion: &version}}
-	references := []model.PipelineStageReference{{Id: "reference-1", SourceTemplateStageId: sourceId}}
+	stages := []model.PipelineStageNode{{Id: "application-stage", SourceTemplateStageId: &sourceId, SourceTemplateStageVersion: &version}}
+	templateNodes := []model.PipelineStageNode{{Id: "reference-1", SourceTemplateStageId: &sourceId}}
 	oldVariables := mustVariables(t, oldJSON)
-	variables, updates, conflicts, err := mergeApplicationVariables(currentJSON, targetJSON, oldVariables, []model.StageDefinition{{Id: "reference-1", SourceTemplateStageId: sourceId}}, references, stages)
+	variables, updates, conflicts, err := mergeApplicationVariables(currentJSON, targetJSON, oldVariables, []model.StageDefinition{{Id: "reference-1", SourceTemplateStageId: sourceId}}, templateNodes, stages)
 	if err != nil || len(conflicts) != 0 {
 		t.Fatalf("merge variables: variables=%s conflicts=%v err=%v", variables, conflicts, err)
 	}

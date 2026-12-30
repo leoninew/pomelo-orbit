@@ -98,11 +98,11 @@ func (s Service) createPipelineRun(ctx context.Context, projectId string, pipeli
 		if err := s.ensureRepositoryHasNoRunningPipelineRun(txCtx, projectId, repo.Id); err != nil {
 			return err
 		}
-		stages, err := s.pipelines.ApplicationPipelineStages(txCtx, projectId, pipeline.Id)
+		stages, err := s.pipelines.PipelineStageNodes(txCtx, projectId, pipeline.Id)
 		if err != nil {
-			return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stages", err)
+			return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage nodes", err)
 		}
-		if _, _, err := pipelinevariable.ResolveRuntimeVariablesFromPipelineStages(repo, pipeline, stages, overrides); err != nil {
+		if _, _, err := pipelinevariable.ResolveRuntimeVariablesFromPipelineStageNodes(repo, pipeline, stages, overrides); err != nil {
 			return err
 		}
 		target, err := resolveProjectTarget(txCtx, s.targetResolver, projectId)

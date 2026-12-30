@@ -6,9 +6,8 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-// PipelineStore persists Pipeline aggregates, project stage templates, and
-// their immutable snapshots. A Template Pipeline owns references; an
-// Application Pipeline owns executable stages.
+// PipelineStore persists Pipeline aggregates, global stage templates, unified
+// pipeline stage nodes, and immutable snapshots.
 type PipelineStore interface {
 	Pipeline(ctx context.Context, projectId string, id string) (model.Pipeline, error)
 	PipelineByName(ctx context.Context, projectId string, kind string, name string) (model.Pipeline, error)
@@ -18,19 +17,17 @@ type PipelineStore interface {
 	DeletePipeline(ctx context.Context, projectId string, id string) error
 	LockApplicationPipeline(ctx context.Context, projectId string, id string) error
 
-	ListPipelineStageTemplates(ctx context.Context, projectId string, page int, perPage int, search string) (Page[model.PipelineStage], error)
-	PipelineStageTemplate(ctx context.Context, projectId string, id string) (model.PipelineStage, error)
-	PipelineStageTemplateByName(ctx context.Context, projectId string, name string) (model.PipelineStage, error)
-	CreatePipelineStageTemplate(ctx context.Context, stage model.PipelineStage) error
-	UpdatePipelineStageTemplate(ctx context.Context, projectId string, stage model.PipelineStage) error
-	DeletePipelineStageTemplate(ctx context.Context, projectId string, id string) error
+	ListPipelineStageTemplates(ctx context.Context, page int, perPage int, search string) (Page[model.PipelineStageTemplate], error)
+	PipelineStageTemplate(ctx context.Context, id string) (model.PipelineStageTemplate, error)
+	PipelineStageTemplateByName(ctx context.Context, name string) (model.PipelineStageTemplate, error)
+	CreatePipelineStageTemplate(ctx context.Context, template model.PipelineStageTemplate) error
+	UpdatePipelineStageTemplate(ctx context.Context, template model.PipelineStageTemplate) error
+	DeletePipelineStageTemplate(ctx context.Context, id string) error
 
-	TemplatePipelineStageReferences(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageReference, error)
-	ApplicationPipelineStages(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStage, error)
-	UpdateTemplatePipelineWithReferences(ctx context.Context, projectId string, pipeline model.Pipeline, references []model.PipelineStageReference) error
-	UpdateApplicationPipelineWithStages(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) error
-	UpdateApplicationPipelineWithStagesIfVersion(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage, expectedVersion int) error
-	CreateApplicationPipelineWithStages(ctx context.Context, pipeline model.Pipeline, stages []model.PipelineStage) error
+	PipelineStageNodes(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageNode, error)
+	CreatePipelineWithStageNodes(ctx context.Context, pipeline model.Pipeline, nodes []model.PipelineStageNode) error
+	UpdatePipelineWithStageNodes(ctx context.Context, projectId string, pipeline model.Pipeline, nodes []model.PipelineStageNode) error
+	UpdateApplicationPipelineWithStageNodesIfVersion(ctx context.Context, projectId string, pipeline model.Pipeline, nodes []model.PipelineStageNode, expectedVersion int) error
 
 	LatestPipelineSnapshot(ctx context.Context, projectId string, pipelineId string) (model.PipelineSnapshot, error)
 	PipelineSnapshotAtVersion(ctx context.Context, projectId string, pipelineId string, pipelineVersion int) (model.PipelineSnapshot, error)

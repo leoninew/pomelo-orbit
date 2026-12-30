@@ -13,12 +13,12 @@ import (
 func TestTemplateUpdatePreservesPrivateArchiveBinding(t *testing.T) {
 	existing := `[{"name":"api","collector":"docker_image","reference":"old","component_name":"service","registry_id":"registry","image_name":"api"}]`
 	replacement := `[{"name":"api","collector":"docker_image","reference":"new"}]`
-	result, err := mergeTemplateStageArtifacts(model.PipelineStage{Artifacts: &replacement}, &existing)
+	result, err := mergeTemplateStageArtifacts(replacement, existing)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var outputs []model.ArtifactConfig
-	if err := json.Unmarshal([]byte(*result), &outputs); err != nil {
+	if err := json.Unmarshal([]byte(result), &outputs); err != nil {
 		t.Fatal(err)
 	}
 	output := outputs[0]

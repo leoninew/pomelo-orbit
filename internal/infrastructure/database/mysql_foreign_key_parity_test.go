@@ -49,8 +49,8 @@ var (
 func TestMySQLForeignKeyParityWithSQLiteAndSchema(t *testing.T) {
 	t.Parallel()
 	sqliteFKs := collectSQLiteForeignKeys(t)
-	if len(sqliteFKs) != 61 {
-		t.Fatalf("expected 61 SQLite foreign keys, got %d", len(sqliteFKs))
+	if len(sqliteFKs) != 60 {
+		t.Fatalf("expected 60 SQLite foreign keys, got %d", len(sqliteFKs))
 	}
 	for fkKey, wantAction := range map[string]string{
 		"user_role.user_id->user.id":                                    "CASCADE",
@@ -61,6 +61,8 @@ func TestMySQLForeignKeyParityWithSQLiteAndSchema(t *testing.T) {
 		"pipeline_stage_run.pipeline_run_id->pipeline_run.id":           "CASCADE",
 		"pipeline_run_version_binding.pipeline_run_id->pipeline_run.id": "CASCADE",
 		"pipeline.project_id->project.id":                               "NO ACTION",
+		"pipeline_stage_node.pipeline_id->pipeline.id":                  "CASCADE",
+		"pipeline_stage_registry.stage_id->pipeline_stage_node.id":      "CASCADE",
 	} {
 		if got, ok := sqliteFKs[fkKey]; !ok || got != wantAction {
 			t.Fatalf("SQLite FK %s = (%q, exists=%v), want %q", fkKey, got, ok, wantAction)
@@ -70,9 +72,12 @@ func TestMySQLForeignKeyParityWithSQLiteAndSchema(t *testing.T) {
 		"repository.project_id->project.id",
 		"repository_credential.project_id->project.id",
 		"pipeline_run_output.source_output_id->pipeline_run_output.id",
+		"pipeline_stage.pipeline_id->pipeline.id",
+		"pipeline_stage_reference.pipeline_id->pipeline.id",
+		"pipeline_stage_registry.stage_id->pipeline_stage.id",
 	} {
 		if _, ok := sqliteFKs[removedKey]; ok {
-			t.Fatalf("SQLite FK %s should have been removed in 000078", removedKey)
+			t.Fatalf("SQLite FK %s should have been removed", removedKey)
 		}
 	}
 

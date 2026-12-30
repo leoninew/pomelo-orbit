@@ -88,7 +88,7 @@ func (r Repository) ArtifactRegistriesByIds(ctx context.Context, ids []string) (
 }
 
 func (r Repository) ArtifactRegistriesByPipeline(ctx context.Context, pipelineId string) (map[string]model.ArtifactRegistry, error) {
-	rows, err := r.q(ctx).ArtifactRegistriesByPipeline(ctx, sql.NullString{String: pipelineId, Valid: true})
+	rows, err := r.q(ctx).ArtifactRegistriesByPipeline(ctx, pipelineId)
 	if err != nil {
 		return nil, fmt.Errorf("load pipeline artifact registries %s: %w", pipelineId, sqlcommon.TranslateError(err))
 	}

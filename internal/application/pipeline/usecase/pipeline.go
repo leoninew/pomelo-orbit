@@ -50,11 +50,9 @@ func (s Service) runInTransaction(ctx context.Context, fn func(context.Context) 
 
 type pipelineDetailOptions struct {
 	repo          *model.Repository
-	references    []model.PipelineStageReference
-	hasReferences bool
-	stages        []model.PipelineStage
-	hasStages     bool
-	templateCache map[string]*model.PipelineStage
+	nodes         []model.PipelineStageNode
+	hasNodes      bool
+	templateCache map[string]*model.PipelineStageTemplate
 }
 
 // EnsureNoCDConfigurationReferences prevents replacing deployment
@@ -90,7 +88,7 @@ func (s Service) ListPipelines(ctx context.Context, userId string, projectId str
 	if err != nil {
 		return repository.Page[pipelinedto.PipelineDetail]{}, apperror.Wrap(apperror.KindInternal, "Failed to list pipelines", err)
 	}
-	templateCache := make(map[string]*model.PipelineStage)
+	templateCache := make(map[string]*model.PipelineStageTemplate)
 	items := make([]pipelinedto.PipelineDetail, 0, len(pageOfPipelines.Items))
 	for _, pipeline := range pageOfPipelines.Items {
 		detail, err := s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{templateCache: templateCache})
@@ -141,8 +139,8 @@ func (s Service) CreatePipeline(ctx context.Context, userId string, input pipeli
 		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to create pipeline", err)
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
-		references:    []model.PipelineStageReference{},
-		hasReferences: true,
+		nodes:    []model.PipelineStageNode{},
+		hasNodes: true,
 	})
 }
 
@@ -214,11 +212,9 @@ func (s Service) UpdatePipeline(ctx context.Context, userId string, projectId st
 		}
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
-		repo:          resources.repo,
-		references:    resources.references,
-		hasReferences: resources.hasReferences,
-		stages:        resources.stages,
-		hasStages:     resources.hasStages,
+		repo:     resources.repo,
+		nodes:    resources.nodes,
+		hasNodes: resources.hasNodes,
 	})
 }
 

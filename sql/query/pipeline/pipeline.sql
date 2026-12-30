@@ -94,116 +94,86 @@ WHERE id = sqlc.arg(id)
   AND version = sqlc.arg(expected_version);
 
 -- name: CountPipelineStageTemplates :one
-SELECT COUNT(*) FROM pipeline_stage
-WHERE project_id IS NULL
-  AND kind = 'template'
-  AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern));
+SELECT COUNT(*) FROM pipeline_stage_template
+WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern));
 
 -- name: ListPipelineStageTemplates :many
-SELECT pipeline_stage.*
-FROM pipeline_stage
-WHERE project_id IS NULL
-  AND kind = 'template'
-  AND (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern))
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE (CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL OR name LIKE sqlc.narg(search_pattern))
 ORDER BY id DESC
 LIMIT ? OFFSET ?;
 
 -- name: PipelineStageTemplateById :one
-SELECT pipeline_stage.*
-FROM pipeline_stage
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL
-  AND kind = 'template';
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE id = sqlc.arg(id);
 
 -- name: PipelineStageTemplateByName :one
-SELECT pipeline_stage.*
-FROM pipeline_stage
-WHERE project_id IS NULL
-  AND name = sqlc.arg(name)
-  AND kind = 'template';
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE name = sqlc.arg(name);
 
 -- name: InsertPipelineStageTemplate :exec
-INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description,
-                            version, source_template_stage_id, source_template_stage_name,
-                            source_template_stage_version, source_template_stage_description,
-                            artifacts, depends_on, sort_order, created_at, updated_at)
-VALUES (?, NULL, 'template', NULL, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, NULL, 0, ?, ?);
+INSERT INTO pipeline_stage_template (
+    id, name, image, script, description, version, artifacts, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdatePipelineStageTemplate :exec
-UPDATE pipeline_stage
+UPDATE pipeline_stage_template
 SET name = sqlc.arg(name),
     image = sqlc.arg(image),
     script = sqlc.arg(script),
     description = sqlc.arg(description),
-    artifacts = sqlc.arg(artifacts),
     version = sqlc.arg(version),
+    artifacts = sqlc.arg(artifacts),
     updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL
-  AND kind = 'template';
+WHERE id = sqlc.arg(id);
 
 -- name: DeletePipelineStageTemplate :exec
-DELETE FROM pipeline_stage
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL
-  AND kind = 'template';
+DELETE FROM pipeline_stage_template
+WHERE id = sqlc.arg(id);
 
--- name: TemplatePipelineStageReferences :many
+-- name: PipelineStageNodes :many
 SELECT id, pipeline_id, source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, name, image,
-        script, description, artifacts, depends_on, sort_order, created_at, updated_at
-FROM pipeline_stage_reference
+       source_template_stage_version, source_template_stage_description,
+       name, image, script, description, artifacts, depends_on, sort_order,
+       created_at, updated_at
+FROM pipeline_stage_node
 WHERE pipeline_id = sqlc.arg(pipeline_id)
   AND EXISTS (
     SELECT 1
     FROM pipeline
-    WHERE pipeline.id = pipeline_stage_reference.pipeline_id
-      AND pipeline.kind = 'template'
-      AND pipeline.project_id IS NULL
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = sqlc.arg(project_id))
+      )
   )
 ORDER BY sort_order, id;
 
--- name: DeleteTemplatePipelineStageReferences :exec
-DELETE FROM pipeline_stage_reference
+-- name: DeletePipelineStageNodes :exec
+DELETE FROM pipeline_stage_node
 WHERE pipeline_id = sqlc.arg(pipeline_id)
   AND EXISTS (
     SELECT 1
     FROM pipeline
-    WHERE pipeline.id = pipeline_stage_reference.pipeline_id
-      AND pipeline.kind = 'template'
-      AND pipeline.project_id IS NULL
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = sqlc.arg(project_id))
+      )
   );
 
--- name: InsertTemplatePipelineStageReference :exec
-INSERT INTO pipeline_stage_reference (id, pipeline_id, source_template_stage_id,
-                                      source_template_stage_name, source_template_stage_version,
-                                      source_template_stage_description, name, image, script,
-                                       description, artifacts, depends_on, sort_order, created_at, updated_at)
+-- name: InsertPipelineStageNode :exec
+INSERT INTO pipeline_stage_node (
+    id, pipeline_id, source_template_stage_id, source_template_stage_name,
+    source_template_stage_version, source_template_stage_description,
+    name, image, script, description, artifacts, depends_on, sort_order,
+    created_at, updated_at
+)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-
--- name: ApplicationPipelineStages :many
-SELECT id, project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
-FROM pipeline_stage
-WHERE pipeline_id = sqlc.arg(pipeline_id)
-  AND project_id = sqlc.arg(project_id)
-  AND kind = 'application'
-ORDER BY sort_order, id;
-
--- name: DeleteApplicationPipelineStages :exec
-DELETE FROM pipeline_stage
-WHERE pipeline_id = sqlc.arg(pipeline_id)
-  AND project_id = sqlc.arg(project_id)
-  AND kind = 'application';
-
--- name: InsertApplicationPipelineStage :exec
-INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description,
-                            version, source_template_stage_id, source_template_stage_name,
-                            source_template_stage_version, source_template_stage_description,
-                            artifacts, depends_on, sort_order, created_at, updated_at)
-VALUES (?, ?, 'application', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: PipelineSnapshotById :one
 SELECT id, project_id, pipeline_id, pipeline_name, pipeline_version, source_pipeline_id, source_template_name, source_template_version, application_id, application_name, repository_id, repository_name, version_fork_strategy, fixed_version_id, fixed_version_label, stages_snapshot, variables_snapshot, created_at

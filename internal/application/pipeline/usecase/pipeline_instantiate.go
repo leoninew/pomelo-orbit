@@ -43,17 +43,17 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 		}
 		applicationId, applicationName = &application.Id, &application.Name
 	}
-	references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, template.Id)
+	templateNodes, err := s.pipeline.PipelineStageNodes(ctx, projectId, template.Id)
 	if err != nil {
-		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load template pipeline stage references", err)
+		return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load template pipeline stage nodes", err)
 	}
-	if err := validateTemplatePipelineConfiguration(template, references); err != nil {
+	if _, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, template, templateNodes, pipelineValidationOptions{}); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	templateIdCopy, templateName, templateVersion := template.Id, template.Name, template.Version
 	repositoryId, repositoryName := repo.Id, repo.Name
 	pipelineId := idutil.NewId()
-	stages, stageIdMap, err := clonePipelineStageReferences(references, pipelineId, projectId)
+	stages, stageIdMap, err := clonePipelineStageNodes(templateNodes, pipelineId)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
@@ -70,7 +70,7 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 	if len(input.ArtifactBindings) > 0 && applicationId == nil {
 		return pipelinedto.PipelineDetail{}, apperror.New(apperror.KindValidation, "artifact bindings require an application")
 	}
-	if err := applyPipelineArtifactBindings(stages, references, input.ArtifactBindings); err != nil {
+	if err := applyPipelineArtifactBindings(stages, templateNodes, input.ArtifactBindings); err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
 	if _, err := s.applyVersionForkStrategy(ctx, projectId, &pipeline, input.VersionForkStrategy, input.FixedVersionId, false); err != nil {
@@ -86,7 +86,7 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 		if _, err := GetOrCreatePipelineSnapshot(txCtx, s.pipeline, projectId, template, model.Repository{}); err != nil {
 			return err
 		}
-		if err := s.pipeline.CreateApplicationPipelineWithStages(txCtx, pipeline, stages); err != nil {
+		if err := s.pipeline.CreatePipelineWithStageNodes(txCtx, pipeline, stages); err != nil {
 			if errors.Is(err, repository.ErrDuplicate) {
 				return apperror.New(apperror.KindConflict, "Pipeline '"+pipeline.Name+"' already exists")
 			}
@@ -100,22 +100,22 @@ func (s Service) InstantiatePipeline(ctx context.Context, userId string, project
 		return pipelinedto.PipelineDetail{}, err
 	}
 	return s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{
-		repo:      &repo,
-		stages:    stages,
-		hasStages: true,
+		repo:     &repo,
+		nodes:    stages,
+		hasNodes: true,
 	})
 }
 
-func applyPipelineArtifactBindings(stages []model.PipelineStage, references []model.PipelineStageReference, bindings []pipelinedto.PipelineArtifactBinding) error {
+func applyPipelineArtifactBindings(stages []model.PipelineStageNode, templateNodes []model.PipelineStageNode, bindings []pipelinedto.PipelineArtifactBinding) error {
 	if len(bindings) == 0 {
 		return nil
 	}
-	if len(stages) != len(references) {
+	if len(stages) != len(templateNodes) {
 		return apperror.New(apperror.KindInternal, "pipeline stage references could not be materialized")
 	}
-	stageIndexByReferenceId := make(map[string]int, len(references))
-	for index, reference := range references {
-		stageIndexByReferenceId[reference.Id] = index
+	stageIndexByTemplateNodeId := make(map[string]int, len(templateNodes))
+	for index, node := range templateNodes {
+		stageIndexByTemplateNodeId[node.Id] = index
 	}
 	seen := make(map[string]struct{}, len(bindings))
 	for _, binding := range bindings {
@@ -129,11 +129,11 @@ func applyPipelineArtifactBindings(stages []model.PipelineStage, references []mo
 			return apperror.New(apperror.KindValidation, "pipeline artifact may only be bound once")
 		}
 		seen[key] = struct{}{}
-		index, exists := stageIndexByReferenceId[stageId]
+		index, exists := stageIndexByTemplateNodeId[stageId]
 		if !exists {
 			return apperror.New(apperror.KindValidation, "pipeline artifact binding stage does not exist")
 		}
-		artifacts, err := pipelineStageArtifacts(stages[index])
+		artifacts, err := stageNodeArtifacts(stages[index].Artifacts)
 		if err != nil {
 			return err
 		}
@@ -156,9 +156,6 @@ func applyPipelineArtifactBindings(stages []model.PipelineStage, references []mo
 		data, err := marshalPipelineStageArtifacts(items)
 		if err != nil {
 			return err
-		}
-		if data == nil {
-			return apperror.New(apperror.KindValidation, "application pipeline stage artifacts are required")
 		}
 		stages[index].Artifacts = data
 	}

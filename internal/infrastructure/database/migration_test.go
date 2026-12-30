@@ -288,8 +288,8 @@ func TestMigrateUpSQLiteSeedsExportedData(t *testing.T) {
 		"permission":                   9,
 		"role":                         1,
 		"pipeline":                     3,
-		"pipeline_stage":               7,
-		"pipeline_stage_reference":     6,
+		"pipeline_stage_template":      5,
+		"pipeline_stage_node":          8,
 		"route":                        0,
 		"service":                      0,
 		"service_component":            0,
@@ -436,8 +436,8 @@ func TestSQLiteSystemSeedIdsAreULIDs(t *testing.T) {
 		"permission",
 		"role",
 		"pipeline",
-		"pipeline_stage",
-		"pipeline_stage_reference",
+		"pipeline_stage_template",
+		"pipeline_stage_node",
 	} {
 		rows, err := database.Query("SELECT id FROM " + table)
 		if err != nil {
@@ -500,10 +500,10 @@ func TestMigrateUpSQLitePreservesFrozenStageReferenceAfterTemplateDeletion(t *te
 	database := openLatestMigratedSQLiteDB(t)
 
 	if _, err := database.Exec(`
-        INSERT INTO pipeline_stage (id, project_id, kind, name, image, script, description, version)
-        VALUES ('stage-template', 'project-1', 'template', 'build', 'golang:1.24', 'go build ./...', '', 1)
+        INSERT INTO pipeline_stage_template (id, name, image, script, description, version)
+        VALUES ('stage-template', 'build', 'golang:1.24', 'go build ./...', '', 1)
     `); err != nil {
-		t.Fatalf("insert template stage: %v", err)
+		t.Fatalf("insert stage template: %v", err)
 	}
 	if _, err := database.Exec(`
         INSERT INTO pipeline (id, project_id, kind, name, description, variable_declarations, version)
@@ -512,7 +512,7 @@ func TestMigrateUpSQLitePreservesFrozenStageReferenceAfterTemplateDeletion(t *te
 		t.Fatalf("insert template pipeline: %v", err)
 	}
 	if _, err := database.Exec(`
-        INSERT INTO pipeline_stage_reference (
+        INSERT INTO pipeline_stage_node (
             id, pipeline_id, source_template_stage_id, source_template_stage_name,
             source_template_stage_version, source_template_stage_description,
             name, image, script, description, depends_on, sort_order
@@ -521,19 +521,19 @@ func TestMigrateUpSQLitePreservesFrozenStageReferenceAfterTemplateDeletion(t *te
             'build', 'golang:1.24', 'go build ./...', '', '[]', 0
         )
     `); err != nil {
-		t.Fatalf("insert stage reference: %v", err)
+		t.Fatalf("insert stage node: %v", err)
 	}
 	if _, err := database.Exec(`
-        DELETE FROM pipeline_stage WHERE id = 'stage-template'
+        DELETE FROM pipeline_stage_template WHERE id = 'stage-template'
     `); err != nil {
-		t.Fatalf("delete template stage: %v", err)
+		t.Fatalf("delete stage template: %v", err)
 	}
-	var references int
-	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline_stage_reference WHERE id = 'reference-1'").Scan(&references); err != nil {
-		t.Fatalf("count stage references: %v", err)
+	var nodes int
+	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline_stage_node WHERE id = 'reference-1'").Scan(&nodes); err != nil {
+		t.Fatalf("count stage nodes: %v", err)
 	}
-	if references != 1 {
-		t.Fatal("template stage deletion must not remove frozen references")
+	if nodes != 1 {
+		t.Fatal("stage template deletion must not remove frozen stage nodes")
 	}
 }
 
@@ -542,9 +542,9 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 	database := openLatestMigratedSQLiteDB(t)
 
 	for table, want := range map[string]int{
-		"pipeline":                 3,
-		"pipeline_stage":           7,
-		"pipeline_stage_reference": 6,
+		"pipeline":                3,
+		"pipeline_stage_template": 5,
+		"pipeline_stage_node":     8,
 	} {
 		var got int
 		if err := database.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&got); err != nil {
@@ -554,14 +554,12 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 			t.Fatalf("%s rows=%d, want %d", table, got, want)
 		}
 	}
-	for table := range map[string]struct{}{"pipeline": {}, "pipeline_stage": {}} {
-		var projectOwnedTemplates int
-		if err := database.QueryRow("SELECT COUNT(*) FROM " + table + " WHERE kind = 'template' AND project_id IS NOT NULL").Scan(&projectOwnedTemplates); err != nil {
-			t.Fatalf("count project-owned template %s rows: %v", table, err)
-		}
-		if projectOwnedTemplates != 0 {
-			t.Fatalf("project-owned template %s rows = %d, want 0", table, projectOwnedTemplates)
-		}
+	var projectOwnedTemplates int
+	if err := database.QueryRow("SELECT COUNT(*) FROM pipeline WHERE kind = 'template' AND project_id IS NOT NULL").Scan(&projectOwnedTemplates); err != nil {
+		t.Fatalf("count project-owned template pipeline rows: %v", err)
+	}
+	if projectOwnedTemplates != 0 {
+		t.Fatalf("project-owned template pipeline rows = %d, want 0", projectOwnedTemplates)
 	}
 	var applicationPipelineProjectId sql.NullString
 	if err := database.QueryRow("SELECT project_id FROM pipeline WHERE kind = 'application'").Scan(&applicationPipelineProjectId); err != nil {
@@ -574,23 +572,18 @@ func TestSQLiteSeedContainsExportedPipelineLibrary(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 3},
-		{"SELECT version FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 4},
+		{"SELECT version FROM pipeline_stage_template WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 3},
+		{"SELECT version FROM pipeline_stage_template WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 4},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H34VBMJJR'", 13},
 		{"SELECT version FROM pipeline WHERE id = '01M391Y93NTCXQ6J8H38DXEN8Q'", 2},
-		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 3},
-		{"SELECT source_template_stage_version FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 4},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PD7JG1YW'", 1},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PF8M85XG'", 2},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PGA57NVR'", 3},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PM30KXV1'", 4},
-		{"SELECT sort_order FROM pipeline_stage WHERE id = '01M38WMQDCY38G5B09PNFD2Q02'", 5},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 1},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 2},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09PX20TZ25'", 1},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q0AV391Y'", 2},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q43VEYT7'", 3},
-		{"SELECT sort_order FROM pipeline_stage_reference WHERE id = '01M38WMQDCY38G5B09Q4NAGD3M'", 4},
+		{"SELECT source_template_stage_version FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 3},
+		{"SELECT source_template_stage_version FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 4},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PTZ4KKAB'", 1},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PVB697C5'", 2},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09PX20TZ25'", 1},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q0AV391Y'", 2},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q43VEYT7'", 3},
+		{"SELECT sort_order FROM pipeline_stage_node WHERE id = '01M38WMQDCY38G5B09Q4NAGD3M'", 4},
 	} {
 		var got int
 		if err := database.QueryRow(check.query).Scan(&got); err != nil {
@@ -756,7 +749,7 @@ func TestGitCloneLockCleanupMigrationUpdatesDefaultAndPreservesCustomScripts(t *
 		t.Fatalf("insert custom stage: %v", err)
 	}
 
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 69); err != nil {
 		t.Fatalf("migrate up to 69: %v", err)
 	}
 

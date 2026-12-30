@@ -10,35 +10,34 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
-func marshalPipelineStageArtifacts(input []pipelinedto.ArtifactConfig) (*string, error) {
+func marshalPipelineStageArtifacts(input []pipelinedto.ArtifactConfig) (string, error) {
 	artifacts := make([]model.ArtifactConfig, 0, len(input))
 	for _, artifact := range input {
 		componentName, err := optionalComponentName(artifact.ComponentName)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		artifact.Name, artifact.Collector, artifact.Reference, artifact.Command, artifact.Format, artifact.ComponentName = strings.TrimSpace(artifact.Name), strings.TrimSpace(artifact.Collector), strings.TrimSpace(artifact.Reference), strings.TrimSpace(artifact.Command), strings.TrimSpace(artifact.Format), componentName
 		if err := validateArtifact(artifact); err != nil {
-			return nil, err
+			return "", err
 		}
 		artifacts = append(artifacts, artifact)
 	}
 	seen := map[string]struct{}{}
 	for _, artifact := range artifacts {
 		if _, exists := seen[artifact.Name]; exists {
-			return nil, apperror.New(apperror.KindValidation, "Pipeline stage artifact names must be unique")
+			return "", apperror.New(apperror.KindValidation, "Pipeline stage artifact names must be unique")
 		}
 		seen[artifact.Name] = struct{}{}
 	}
 	if len(artifacts) == 0 {
-		return nil, nil
+		return "[]", nil
 	}
 	data, err := json.Marshal(artifacts)
 	if err != nil {
-		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
+		return "", apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
 	}
-	value := string(data)
-	return &value, nil
+	return string(data), nil
 }
 
 func validateArtifact(artifact pipelinedto.ArtifactConfig) error {
@@ -102,15 +101,15 @@ func dependsOnFromJSON(value string) ([]string, error) {
 	return result, nil
 }
 
-func pipelineStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, error) {
-	if stage.Artifacts == nil {
+func stageNodeArtifacts(value string) ([]model.ArtifactConfig, error) {
+	if strings.TrimSpace(value) == "" {
 		return nil, apperror.New(apperror.KindValidation, "application pipeline stage artifacts are required")
 	}
-	if err := validateJSONArray(*stage.Artifacts, "artifacts"); err != nil {
+	if err := validateJSONArray(value, "artifacts"); err != nil {
 		return nil, err
 	}
 	var artifacts []model.ArtifactConfig
-	if err := json.Unmarshal([]byte(*stage.Artifacts), &artifacts); err != nil {
+	if err := json.Unmarshal([]byte(value), &artifacts); err != nil {
 		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage artifacts")
 	}
 	seen := map[string]struct{}{}
@@ -124,20 +123,6 @@ func pipelineStageArtifacts(stage model.PipelineStage) ([]model.ArtifactConfig, 
 		seen[artifact.Name] = struct{}{}
 	}
 	return artifacts, nil
-}
-
-func stageDependsOn(stage model.PipelineStage) ([]string, error) {
-	if stage.DependsOn == nil {
-		return nil, apperror.New(apperror.KindValidation, "application pipeline stage dependencies are required")
-	}
-	if err := validateJSONArray(*stage.DependsOn, "depends_on"); err != nil {
-		return nil, err
-	}
-	var dependsOn []string
-	if err := json.Unmarshal([]byte(*stage.DependsOn), &dependsOn); err != nil {
-		return nil, apperror.New(apperror.KindValidation, "Invalid pipeline stage dependencies")
-	}
-	return dependsOn, nil
 }
 
 type componentMapping struct {
@@ -170,29 +155,48 @@ func dockerImageArtifacts(stages []model.StageDefinition) []model.ArtifactConfig
 	return result
 }
 
-func componentMappingsForStages(stages []model.PipelineStage) ([]componentMapping, error) {
-	definitions, err := pipelineStageDefinitions(stages)
+func componentMappingsForStageNodes(pipeline model.Pipeline, nodes []model.PipelineStageNode) ([]componentMapping, error) {
+	definitions, err := pipelineStageNodeDefinitions(pipeline, nodes)
 	if err != nil {
 		return nil, err
 	}
 	return componentMappings(definitions), nil
 }
 
-func pipelineStageDefinitions(stages []model.PipelineStage) ([]model.StageDefinition, error) {
-	definitions := make([]model.StageDefinition, 0, len(stages))
-	for _, stage := range stages {
-		if err := validateApplicationPipelineStage(stage); err != nil {
+func pipelineStageNodeDefinitions(pipeline model.Pipeline, nodes []model.PipelineStageNode) ([]model.StageDefinition, error) {
+	definitions := make([]model.StageDefinition, 0, len(nodes))
+	for _, node := range nodes {
+		if err := validateStageNode(pipeline, node); err != nil {
 			return nil, err
 		}
-		artifacts, err := pipelineStageArtifacts(stage)
+		var artifacts []model.ArtifactConfig
+		var err error
+		if pipeline.Kind == model.PipelineKindTemplate {
+			artifacts, err = templateStageArtifacts(node.Artifacts)
+		} else {
+			artifacts, err = stageNodeArtifacts(node.Artifacts)
+		}
 		if err != nil {
 			return nil, err
 		}
-		dependsOn, err := stageDependsOn(stage)
+		dependsOn, err := dependsOnFromJSON(node.DependsOn)
 		if err != nil {
 			return nil, err
 		}
-		definitions = append(definitions, model.StageDefinition{Id: stage.Id, Name: stage.Name, Image: stage.Image, Script: stage.Script, Artifacts: artifacts, DependsOn: dependsOn, SortOrder: stage.SortOrder, Description: stage.Description, SourceTemplateStageId: *stage.SourceTemplateStageId, SourceTemplateStageName: *stage.SourceTemplateStageName, SourceTemplateStageVersion: *stage.SourceTemplateStageVersion, SourceTemplateStageDescription: *stage.SourceTemplateStageDescription})
+		definitions = append(definitions, model.StageDefinition{
+			Id:                             node.Id,
+			Name:                           node.Name,
+			Image:                          node.Image,
+			Script:                         node.Script,
+			Artifacts:                      artifacts,
+			DependsOn:                      dependsOn,
+			SortOrder:                      node.SortOrder,
+			Description:                    node.Description,
+			SourceTemplateStageId:          stringOrEmpty(node.SourceTemplateStageId),
+			SourceTemplateStageName:        stringOrEmpty(node.SourceTemplateStageName),
+			SourceTemplateStageVersion:     valueOrZero(node.SourceTemplateStageVersion),
+			SourceTemplateStageDescription: stringOrEmpty(node.SourceTemplateStageDescription),
+		})
 	}
 	return definitions, nil
 }

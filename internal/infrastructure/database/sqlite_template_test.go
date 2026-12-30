@@ -30,7 +30,7 @@ var (
 // once per process instead of repeating thousands of historical DDL steps.
 var sqliteTemplateCheckpoints = []uint{
 	36, 38, 39, 42, 44, 46, 48, 49, 50, 51, 54, 56, 57,
-	61, 63, 64, 65, 66, 67, 68, 69, 71, 75, 76, 77,
+	61, 63, 64, 65, 66, 67, 68, 69, 71, 75, 76, 77, 78,
 }
 
 func initSQLiteSnapshots() error {

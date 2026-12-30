@@ -29,65 +29,35 @@ func removePipelineVariablesForStage(value, stageId string) (string, error) {
 	return marshalPipelineVariables(remaining)
 }
 
-func templateStageDeletionDependency(references []model.PipelineStageReference, stageId string) (string, string, error) {
-	targetId := stageId
+func stageNodeDeletionDependency(nodes []model.PipelineStageNode, stageId string) (string, string, error) {
 	targetName := ""
-	for _, reference := range references {
-		if reference.Id == targetId {
-			targetName = reference.Name
+	for _, node := range nodes {
+		if node.Id == stageId {
+			targetName = node.Name
 			break
 		}
 	}
 	if targetName == "" {
 		return "", "", nil
 	}
-	for _, reference := range references {
-		if reference.Id == targetId {
+	for _, node := range nodes {
+		if node.Id == stageId {
 			continue
 		}
-		dependsOn, err := dependsOnFromJSON(reference.DependsOn)
+		dependsOn, err := dependsOnFromJSON(node.DependsOn)
 		if err != nil {
 			return "", "", err
 		}
 		for _, dependency := range dependsOn {
-			if dependency == targetId {
-				return targetName, reference.Name, nil
+			if dependency == stageId {
+				return targetName, node.Name, nil
 			}
 		}
 	}
 	return targetName, "", nil
 }
 
-func applicationStageDeletionDependency(stages []model.PipelineStage, stageId string) (string, string, error) {
-	targetId := stageId
-	targetName := ""
-	for _, stage := range stages {
-		if stage.Id == targetId {
-			targetName = stage.Name
-			break
-		}
-	}
-	if targetName == "" {
-		return "", "", nil
-	}
-	for _, stage := range stages {
-		if stage.Id == targetId {
-			continue
-		}
-		dependsOn, err := stageDependsOn(stage)
-		if err != nil {
-			return "", "", err
-		}
-		for _, dependency := range dependsOn {
-			if dependency == targetId {
-				return targetName, stage.Name, nil
-			}
-		}
-	}
-	return targetName, "", nil
-}
-
-func importNodeFields(template model.PipelineStage, input pipelinedto.PipelineStageImportInput) (string, string, string, error) {
+func importNodeFields(template model.PipelineStageTemplate, input pipelinedto.PipelineStageImportInput) (string, string, string, error) {
 	name, description := template.Name, template.Description
 	if input.Name != nil {
 		name = strings.TrimSpace(*input.Name)
@@ -105,54 +75,14 @@ func importNodeFields(template model.PipelineStage, input pipelinedto.PipelineSt
 	return name, description, dependsOn, nil
 }
 
-func applyTemplateReferenceUpdate(references []model.PipelineStageReference, stageId string, input pipelinedto.PipelineStageNodeUpdateInput) (bool, bool, error) {
-	for index := range references {
-		if references[index].Id != stageId {
-			continue
-		}
-		changed := false
-		if input.Name != nil {
-			name := strings.TrimSpace(*input.Name)
-			if name == "" {
-				return false, true, apperror.New(apperror.KindValidation, "name is required")
-			}
-			if references[index].Name != name {
-				references[index].Name, changed = name, true
-			}
-		}
-		if input.Description != nil && references[index].Description != *input.Description {
-			references[index].Description, changed = *input.Description, true
-		}
-		if input.DependsOn != nil {
-			dependsOn, err := marshalDependsOn(*input.DependsOn)
-			if err != nil {
-				return false, true, err
-			}
-			if references[index].DependsOn != dependsOn {
-				references[index].DependsOn, changed = dependsOn, true
-			}
-		}
-		if input.SortOrder != nil {
-			if *input.SortOrder < 0 {
-				return false, true, apperror.New(apperror.KindValidation, "sort_order must not be negative")
-			}
-			if references[index].SortOrder != *input.SortOrder {
-				references[index].SortOrder, changed = *input.SortOrder, true
-			}
-		}
-		return changed, true, nil
-	}
-	return false, false, nil
-}
-
-func applyApplicationStageUpdate(stages []model.PipelineStage, stageId string, input pipelinedto.PipelineStageNodeUpdateInput) (bool, bool, error) {
-	for index := range stages {
-		if stages[index].Id != stageId {
+func applyStageNodeUpdate(nodes []model.PipelineStageNode, stageId string, input pipelinedto.PipelineStageNodeUpdateInput) (bool, bool, error) {
+	for index := range nodes {
+		if nodes[index].Id != stageId {
 			continue
 		}
 		changed := false
 		if input.ArchiveBindings != nil {
-			updated, err := applyArchiveBindings(&stages[index], *input.ArchiveBindings)
+			updated, err := applyArchiveBindings(&nodes[index], *input.ArchiveBindings)
 			if err != nil {
 				return false, true, err
 			}
@@ -163,8 +93,8 @@ func applyApplicationStageUpdate(stages []model.PipelineStage, stageId string, i
 			if name == "" {
 				return false, true, apperror.New(apperror.KindValidation, "name is required")
 			}
-			if stages[index].Name != name {
-				stages[index].Name, changed = name, true
+			if nodes[index].Name != name {
+				nodes[index].Name, changed = name, true
 			}
 		}
 		if input.Image != nil {
@@ -172,34 +102,34 @@ func applyApplicationStageUpdate(stages []model.PipelineStage, stageId string, i
 			if image == "" {
 				return false, true, apperror.New(apperror.KindValidation, "image is required")
 			}
-			if stages[index].Image != image {
-				stages[index].Image, changed = image, true
+			if nodes[index].Image != image {
+				nodes[index].Image, changed = image, true
 			}
 		}
 		if input.Script != nil {
 			script := strings.TrimSpace(*input.Script)
-			if stages[index].Script != script {
-				stages[index].Script, changed = script, true
+			if nodes[index].Script != script {
+				nodes[index].Script, changed = script, true
 			}
 		}
-		if input.Description != nil && stages[index].Description != *input.Description {
-			stages[index].Description, changed = *input.Description, true
+		if input.Description != nil && nodes[index].Description != *input.Description {
+			nodes[index].Description, changed = *input.Description, true
 		}
 		if input.DependsOn != nil {
 			dependsOn, err := marshalDependsOn(*input.DependsOn)
 			if err != nil {
 				return false, true, err
 			}
-			if stages[index].DependsOn == nil || *stages[index].DependsOn != dependsOn {
-				stages[index].DependsOn, changed = &dependsOn, true
+			if nodes[index].DependsOn != dependsOn {
+				nodes[index].DependsOn, changed = dependsOn, true
 			}
 		}
 		if input.SortOrder != nil {
 			if *input.SortOrder < 0 {
 				return false, true, apperror.New(apperror.KindValidation, "sort_order must not be negative")
 			}
-			if stages[index].SortOrder != *input.SortOrder {
-				stages[index].SortOrder, changed = *input.SortOrder, true
+			if nodes[index].SortOrder != *input.SortOrder {
+				nodes[index].SortOrder, changed = *input.SortOrder, true
 			}
 		}
 		return changed, true, nil
@@ -207,43 +137,30 @@ func applyApplicationStageUpdate(stages []model.PipelineStage, stageId string, i
 	return false, false, nil
 }
 
-func removeTemplateReference(references []model.PipelineStageReference, stageId string) ([]model.PipelineStageReference, bool) {
-	remaining := make([]model.PipelineStageReference, 0, len(references))
+func removeStageNode(nodes []model.PipelineStageNode, stageId string) ([]model.PipelineStageNode, bool) {
+	remaining := make([]model.PipelineStageNode, 0, len(nodes))
 	found := false
-	for _, reference := range references {
-		if reference.Id == stageId {
+	for _, node := range nodes {
+		if node.Id == stageId {
 			found = true
 			continue
 		}
-		remaining = append(remaining, reference)
+		remaining = append(remaining, node)
 	}
 	return remaining, found
 }
 
-func removeApplicationStage(stages []model.PipelineStage, stageId string) ([]model.PipelineStage, bool) {
-	remaining := make([]model.PipelineStage, 0, len(stages))
-	found := false
-	for _, stage := range stages {
-		if stage.Id == stageId {
-			found = true
-			continue
-		}
-		remaining = append(remaining, stage)
-	}
-	return remaining, found
-}
-
-func clonePipelineStageReferences(references []model.PipelineStageReference, pipelineId, projectId string) ([]model.PipelineStage, map[string]string, error) {
-	idMap := make(map[string]string, len(references))
-	for _, reference := range references {
-		if reference.Id == "" || reference.SourceTemplateStageId == "" || reference.SourceTemplateStageVersion <= 0 {
+func clonePipelineStageNodes(templateNodes []model.PipelineStageNode, pipelineId string) ([]model.PipelineStageNode, map[string]string, error) {
+	idMap := make(map[string]string, len(templateNodes))
+	for _, node := range templateNodes {
+		if node.Id == "" || node.SourceTemplateStageId == nil || *node.SourceTemplateStageId == "" || node.SourceTemplateStageVersion == nil || *node.SourceTemplateStageVersion <= 0 {
 			return nil, nil, apperror.New(apperror.KindValidation, "template pipeline stage reference source snapshot is required")
 		}
-		idMap[reference.Id] = idutil.NewId()
+		idMap[node.Id] = idutil.NewId()
 	}
-	result := make([]model.PipelineStage, 0, len(references))
-	for _, reference := range references {
-		dependsOn, err := dependsOnFromJSON(reference.DependsOn)
+	result := make([]model.PipelineStageNode, 0, len(templateNodes))
+	for _, node := range templateNodes {
+		dependsOn, err := dependsOnFromJSON(node.DependsOn)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -258,14 +175,28 @@ func clonePipelineStageReferences(references []model.PipelineStageReference, pip
 		if err != nil {
 			return nil, nil, err
 		}
-		id, sourceId, sourceName, sourceDescription := idMap[reference.Id], reference.SourceTemplateStageId, reference.SourceTemplateStageName, reference.SourceTemplateStageDescription
-		version, sortOrder := reference.SourceTemplateStageVersion, reference.SortOrder
-		artifacts := reference.Artifacts
-		if strings.TrimSpace(artifacts) == "" {
+		if strings.TrimSpace(node.Artifacts) == "" {
 			return nil, nil, apperror.New(apperror.KindValidation, "template pipeline stage reference artifacts are required")
 		}
-		pipelineIdCopy := pipelineId
-		result = append(result, model.PipelineStage{Id: id, ProjectId: projectId, Kind: model.PipelineStageKindApplication, PipelineId: &pipelineIdCopy, Name: reference.Name, Image: reference.Image, Script: reference.Script, Description: reference.Description, SourceTemplateStageId: &sourceId, SourceTemplateStageName: &sourceName, SourceTemplateStageVersion: &version, SourceTemplateStageDescription: &sourceDescription, Artifacts: &artifacts, DependsOn: &dependsOnData, SortOrder: sortOrder})
+		sourceId := *node.SourceTemplateStageId
+		sourceName := stringOrEmpty(node.SourceTemplateStageName)
+		sourceVersion := *node.SourceTemplateStageVersion
+		sourceDesc := stringOrEmpty(node.SourceTemplateStageDescription)
+		result = append(result, model.PipelineStageNode{
+			Id:                             idMap[node.Id],
+			PipelineId:                     pipelineId,
+			SourceTemplateStageId:          &sourceId,
+			SourceTemplateStageName:        &sourceName,
+			SourceTemplateStageVersion:     &sourceVersion,
+			SourceTemplateStageDescription: &sourceDesc,
+			Name:                           node.Name,
+			Image:                          node.Image,
+			Script:                         node.Script,
+			Description:                    node.Description,
+			Artifacts:                      node.Artifacts,
+			DependsOn:                      dependsOnData,
+			SortOrder:                      node.SortOrder,
+		})
 	}
 	return result, idMap, nil
 }

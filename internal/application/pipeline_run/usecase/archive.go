@@ -56,16 +56,16 @@ func ArchiveImageRef(target model.RunArchiveTarget) string {
 	return archiveImageAddress(target.Host, target.Namespace, target.ImageName) + ":" + target.Tag
 }
 
-func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, tag string, stages []model.PipelineStage) ([]model.RunArchiveTarget, error) {
+func freezeArchiveTargets(ctx context.Context, registries repository.ArtifactRegistryReader, tag string, stages []model.PipelineStageNode) ([]model.RunArchiveTarget, error) {
 	var targets []model.RunArchiveTarget
 	cache := map[string]model.ArtifactRegistry{}
 	destinations := map[string]bool{}
 	for _, stage := range stages {
-		if stage.Artifacts == nil {
+		if strings.TrimSpace(stage.Artifacts) == "" {
 			continue
 		}
 		var outputs []model.ArtifactConfig
-		if err := json.Unmarshal([]byte(*stage.Artifacts), &outputs); err != nil {
+		if err := json.Unmarshal([]byte(stage.Artifacts), &outputs); err != nil {
 			return nil, apperror.Wrap(apperror.KindInternal, "Failed to load stage outputs", err)
 		}
 		for _, output := range outputs {

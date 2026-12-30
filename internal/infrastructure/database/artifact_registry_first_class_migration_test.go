@@ -38,8 +38,8 @@ func TestArtifactRegistryFirstClassMigrationBackfillAndForeignKeys(t *testing.T)
 		}
 	}
 
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatalf("MigrateUp(77): %v", err)
+	if err := MigrateTo(database, config.DatabaseDriverSQLite, 77); err != nil {
+		t.Fatalf("MigrateTo(77): %v", err)
 	}
 
 	var pushCred, pullCred sql.NullString

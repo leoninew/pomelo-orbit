@@ -11,65 +11,6 @@ import (
 	"time"
 )
 
-const applicationPipelineStages = `-- name: ApplicationPipelineStages :many
-SELECT id, project_id, kind, pipeline_id, name, image, script, description, version,
-       source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, artifacts, depends_on, sort_order,
-       created_at, updated_at
-FROM pipeline_stage
-WHERE pipeline_id = ?
-  AND project_id = ?
-  AND kind = 'application'
-ORDER BY sort_order, id
-`
-
-type ApplicationPipelineStagesParams struct {
-	PipelineId sql.NullString `db:"pipeline_id"`
-	ProjectId  sql.NullString `db:"project_id"`
-}
-
-func (q *Queries) ApplicationPipelineStages(ctx context.Context, arg ApplicationPipelineStagesParams) ([]PipelineStage, error) {
-	rows, err := q.db.QueryContext(ctx, applicationPipelineStages, arg.PipelineId, arg.ProjectId)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PipelineStage
-	for rows.Next() {
-		var i PipelineStage
-		if err := rows.Scan(
-			&i.Id,
-			&i.ProjectId,
-			&i.Kind,
-			&i.PipelineId,
-			&i.Name,
-			&i.Image,
-			&i.Script,
-			&i.Description,
-			&i.Version,
-			&i.SourceTemplateStageId,
-			&i.SourceTemplateStageName,
-			&i.SourceTemplateStageVersion,
-			&i.SourceTemplateStageDescription,
-			&i.Artifacts,
-			&i.DependsOn,
-			&i.SortOrder,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countCDConfigurationReferences = `-- name: CountCDConfigurationReferences :one
 SELECT (
   SELECT COUNT(*)
@@ -96,10 +37,8 @@ func (q *Queries) CountCDConfigurationReferences(ctx context.Context, arg CountC
 }
 
 const countPipelineStageTemplates = `-- name: CountPipelineStageTemplates :one
-SELECT COUNT(*) FROM pipeline_stage
-WHERE project_id IS NULL
-  AND kind = 'template'
-  AND (CAST(? AS CHAR) IS NULL OR name LIKE ?)
+SELECT COUNT(*) FROM pipeline_stage_template
+WHERE (CAST(? AS CHAR) IS NULL OR name LIKE ?)
 `
 
 type CountPipelineStageTemplatesParams struct {
@@ -194,23 +133,6 @@ func (q *Queries) CreatePipeline(ctx context.Context, arg CreatePipelineParams) 
 	return err
 }
 
-const deleteApplicationPipelineStages = `-- name: DeleteApplicationPipelineStages :exec
-DELETE FROM pipeline_stage
-WHERE pipeline_id = ?
-  AND project_id = ?
-  AND kind = 'application'
-`
-
-type DeleteApplicationPipelineStagesParams struct {
-	PipelineId sql.NullString `db:"pipeline_id"`
-	ProjectId  sql.NullString `db:"project_id"`
-}
-
-func (q *Queries) DeleteApplicationPipelineStages(ctx context.Context, arg DeleteApplicationPipelineStagesParams) error {
-	_, err := q.db.ExecContext(ctx, deleteApplicationPipelineStages, arg.PipelineId, arg.ProjectId)
-	return err
-}
-
 const deletePipeline = `-- name: DeletePipeline :exec
 DELETE FROM pipeline
 WHERE id = ?
@@ -230,81 +152,37 @@ func (q *Queries) DeletePipeline(ctx context.Context, arg DeletePipelineParams) 
 	return err
 }
 
-const deletePipelineStageTemplate = `-- name: DeletePipelineStageTemplate :exec
-DELETE FROM pipeline_stage
-WHERE id = ?
-  AND project_id IS NULL
-  AND kind = 'template'
-`
-
-func (q *Queries) DeletePipelineStageTemplate(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deletePipelineStageTemplate, id)
-	return err
-}
-
-const deleteTemplatePipelineStageReferences = `-- name: DeleteTemplatePipelineStageReferences :exec
-DELETE FROM pipeline_stage_reference
+const deletePipelineStageNodes = `-- name: DeletePipelineStageNodes :exec
+DELETE FROM pipeline_stage_node
 WHERE pipeline_id = ?
   AND EXISTS (
     SELECT 1
     FROM pipeline
-    WHERE pipeline.id = pipeline_stage_reference.pipeline_id
-      AND pipeline.kind = 'template'
-      AND pipeline.project_id IS NULL
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = ?)
+      )
   )
 `
 
-func (q *Queries) DeleteTemplatePipelineStageReferences(ctx context.Context, pipelineID string) error {
-	_, err := q.db.ExecContext(ctx, deleteTemplatePipelineStageReferences, pipelineID)
+type DeletePipelineStageNodesParams struct {
+	PipelineId string         `db:"pipeline_id"`
+	ProjectId  sql.NullString `db:"project_id"`
+}
+
+func (q *Queries) DeletePipelineStageNodes(ctx context.Context, arg DeletePipelineStageNodesParams) error {
+	_, err := q.db.ExecContext(ctx, deletePipelineStageNodes, arg.PipelineId, arg.ProjectId)
 	return err
 }
 
-const insertApplicationPipelineStage = `-- name: InsertApplicationPipelineStage :exec
-INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description,
-                            version, source_template_stage_id, source_template_stage_name,
-                            source_template_stage_version, source_template_stage_description,
-                            artifacts, depends_on, sort_order, created_at, updated_at)
-VALUES (?, ?, 'application', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+const deletePipelineStageTemplate = `-- name: DeletePipelineStageTemplate :exec
+DELETE FROM pipeline_stage_template
+WHERE id = ?
 `
 
-type InsertApplicationPipelineStageParams struct {
-	Id                             string         `db:"id"`
-	ProjectId                      sql.NullString `db:"project_id"`
-	PipelineId                     sql.NullString `db:"pipeline_id"`
-	Name                           string         `db:"name"`
-	Image                          string         `db:"image"`
-	Script                         string         `db:"script"`
-	Description                    string         `db:"description"`
-	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
-	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
-	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
-	Artifacts                      sql.NullString `db:"artifacts"`
-	DependsOn                      sql.NullString `db:"depends_on"`
-	SortOrder                      int64          `db:"sort_order"`
-	CreatedAt                      time.Time      `db:"created_at"`
-	UpdatedAt                      time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) InsertApplicationPipelineStage(ctx context.Context, arg InsertApplicationPipelineStageParams) error {
-	_, err := q.db.ExecContext(ctx, insertApplicationPipelineStage,
-		arg.Id,
-		arg.ProjectId,
-		arg.PipelineId,
-		arg.Name,
-		arg.Image,
-		arg.Script,
-		arg.Description,
-		arg.SourceTemplateStageId,
-		arg.SourceTemplateStageName,
-		arg.SourceTemplateStageVersion,
-		arg.SourceTemplateStageDescription,
-		arg.Artifacts,
-		arg.DependsOn,
-		arg.SortOrder,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
+func (q *Queries) DeletePipelineStageTemplate(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deletePipelineStageTemplate, id)
 	return err
 }
 
@@ -358,69 +236,36 @@ func (q *Queries) InsertPipelineSnapshot(ctx context.Context, arg InsertPipeline
 	return err
 }
 
-const insertPipelineStageTemplate = `-- name: InsertPipelineStageTemplate :exec
-INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script, description,
-                            version, source_template_stage_id, source_template_stage_name,
-                            source_template_stage_version, source_template_stage_description,
-                            artifacts, depends_on, sort_order, created_at, updated_at)
-VALUES (?, NULL, 'template', NULL, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, NULL, 0, ?, ?)
-`
-
-type InsertPipelineStageTemplateParams struct {
-	Id          string         `db:"id"`
-	Name        string         `db:"name"`
-	Image       string         `db:"image"`
-	Script      string         `db:"script"`
-	Description string         `db:"description"`
-	Version     sql.NullInt64  `db:"version"`
-	Artifacts   sql.NullString `db:"artifacts"`
-	CreatedAt   time.Time      `db:"created_at"`
-	UpdatedAt   time.Time      `db:"updated_at"`
-}
-
-func (q *Queries) InsertPipelineStageTemplate(ctx context.Context, arg InsertPipelineStageTemplateParams) error {
-	_, err := q.db.ExecContext(ctx, insertPipelineStageTemplate,
-		arg.Id,
-		arg.Name,
-		arg.Image,
-		arg.Script,
-		arg.Description,
-		arg.Version,
-		arg.Artifacts,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
-const insertTemplatePipelineStageReference = `-- name: InsertTemplatePipelineStageReference :exec
-INSERT INTO pipeline_stage_reference (id, pipeline_id, source_template_stage_id,
-                                      source_template_stage_name, source_template_stage_version,
-                                      source_template_stage_description, name, image, script,
-                                       description, artifacts, depends_on, sort_order, created_at, updated_at)
+const insertPipelineStageNode = `-- name: InsertPipelineStageNode :exec
+INSERT INTO pipeline_stage_node (
+    id, pipeline_id, source_template_stage_id, source_template_stage_name,
+    source_template_stage_version, source_template_stage_description,
+    name, image, script, description, artifacts, depends_on, sort_order,
+    created_at, updated_at
+)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
-type InsertTemplatePipelineStageReferenceParams struct {
-	Id                             string    `db:"id"`
-	PipelineId                     string    `db:"pipeline_id"`
-	SourceTemplateStageId          string    `db:"source_template_stage_id"`
-	SourceTemplateStageName        string    `db:"source_template_stage_name"`
-	SourceTemplateStageVersion     int64     `db:"source_template_stage_version"`
-	SourceTemplateStageDescription string    `db:"source_template_stage_description"`
-	Name                           string    `db:"name"`
-	Image                          string    `db:"image"`
-	Script                         string    `db:"script"`
-	Description                    string    `db:"description"`
-	Artifacts                      string    `db:"artifacts"`
-	DependsOn                      string    `db:"depends_on"`
-	SortOrder                      int64     `db:"sort_order"`
-	CreatedAt                      time.Time `db:"created_at"`
-	UpdatedAt                      time.Time `db:"updated_at"`
+type InsertPipelineStageNodeParams struct {
+	Id                             string         `db:"id"`
+	PipelineId                     string         `db:"pipeline_id"`
+	SourceTemplateStageId          sql.NullString `db:"source_template_stage_id"`
+	SourceTemplateStageName        sql.NullString `db:"source_template_stage_name"`
+	SourceTemplateStageVersion     sql.NullInt64  `db:"source_template_stage_version"`
+	SourceTemplateStageDescription sql.NullString `db:"source_template_stage_description"`
+	Name                           string         `db:"name"`
+	Image                          string         `db:"image"`
+	Script                         string         `db:"script"`
+	Description                    string         `db:"description"`
+	Artifacts                      string         `db:"artifacts"`
+	DependsOn                      string         `db:"depends_on"`
+	SortOrder                      int64          `db:"sort_order"`
+	CreatedAt                      time.Time      `db:"created_at"`
+	UpdatedAt                      time.Time      `db:"updated_at"`
 }
 
-func (q *Queries) InsertTemplatePipelineStageReference(ctx context.Context, arg InsertTemplatePipelineStageReferenceParams) error {
-	_, err := q.db.ExecContext(ctx, insertTemplatePipelineStageReference,
+func (q *Queries) InsertPipelineStageNode(ctx context.Context, arg InsertPipelineStageNodeParams) error {
+	_, err := q.db.ExecContext(ctx, insertPipelineStageNode,
 		arg.Id,
 		arg.PipelineId,
 		arg.SourceTemplateStageId,
@@ -434,6 +279,40 @@ func (q *Queries) InsertTemplatePipelineStageReference(ctx context.Context, arg 
 		arg.Artifacts,
 		arg.DependsOn,
 		arg.SortOrder,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const insertPipelineStageTemplate = `-- name: InsertPipelineStageTemplate :exec
+INSERT INTO pipeline_stage_template (
+    id, name, image, script, description, version, artifacts, created_at, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertPipelineStageTemplateParams struct {
+	Id          string    `db:"id"`
+	Name        string    `db:"name"`
+	Image       string    `db:"image"`
+	Script      string    `db:"script"`
+	Description string    `db:"description"`
+	Version     int64     `db:"version"`
+	Artifacts   string    `db:"artifacts"`
+	CreatedAt   time.Time `db:"created_at"`
+	UpdatedAt   time.Time `db:"updated_at"`
+}
+
+func (q *Queries) InsertPipelineStageTemplate(ctx context.Context, arg InsertPipelineStageTemplateParams) error {
+	_, err := q.db.ExecContext(ctx, insertPipelineStageTemplate,
+		arg.Id,
+		arg.Name,
+		arg.Image,
+		arg.Script,
+		arg.Description,
+		arg.Version,
+		arg.Artifacts,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -481,11 +360,9 @@ func (q *Queries) LatestPipelineSnapshot(ctx context.Context, arg LatestPipeline
 }
 
 const listPipelineStageTemplates = `-- name: ListPipelineStageTemplates :many
-SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
-FROM pipeline_stage
-WHERE project_id IS NULL
-  AND kind = 'template'
-  AND (CAST(? AS CHAR) IS NULL OR name LIKE ?)
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE (CAST(? AS CHAR) IS NULL OR name LIKE ?)
 ORDER BY id DESC
 LIMIT ? OFFSET ?
 `
@@ -496,7 +373,7 @@ type ListPipelineStageTemplatesParams struct {
 	Offset        int32          `db:"offset"`
 }
 
-func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStage, error) {
+func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipelineStageTemplatesParams) ([]PipelineStageTemplate, error) {
 	rows, err := q.db.QueryContext(ctx, listPipelineStageTemplates,
 		arg.SearchPattern,
 		arg.SearchPattern,
@@ -507,26 +384,17 @@ func (q *Queries) ListPipelineStageTemplates(ctx context.Context, arg ListPipeli
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PipelineStage
+	var items []PipelineStageTemplate
 	for rows.Next() {
-		var i PipelineStage
+		var i PipelineStageTemplate
 		if err := rows.Scan(
 			&i.Id,
-			&i.ProjectId,
-			&i.Kind,
-			&i.PipelineId,
 			&i.Name,
 			&i.Image,
 			&i.Script,
 			&i.Description,
 			&i.Version,
-			&i.SourceTemplateStageId,
-			&i.SourceTemplateStageName,
-			&i.SourceTemplateStageVersion,
-			&i.SourceTemplateStageDescription,
 			&i.Artifacts,
-			&i.DependsOn,
-			&i.SortOrder,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -799,99 +667,39 @@ func (q *Queries) PipelineSnapshotById(ctx context.Context, arg PipelineSnapshot
 	return i, err
 }
 
-const pipelineStageTemplateById = `-- name: PipelineStageTemplateById :one
-SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
-FROM pipeline_stage
-WHERE id = ?
-  AND project_id IS NULL
-  AND kind = 'template'
-`
-
-func (q *Queries) PipelineStageTemplateById(ctx context.Context, id string) (PipelineStage, error) {
-	row := q.db.QueryRowContext(ctx, pipelineStageTemplateById, id)
-	var i PipelineStage
-	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.Kind,
-		&i.PipelineId,
-		&i.Name,
-		&i.Image,
-		&i.Script,
-		&i.Description,
-		&i.Version,
-		&i.SourceTemplateStageId,
-		&i.SourceTemplateStageName,
-		&i.SourceTemplateStageVersion,
-		&i.SourceTemplateStageDescription,
-		&i.Artifacts,
-		&i.DependsOn,
-		&i.SortOrder,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const pipelineStageTemplateByName = `-- name: PipelineStageTemplateByName :one
-SELECT pipeline_stage.id, pipeline_stage.project_id, pipeline_stage.kind, pipeline_stage.pipeline_id, pipeline_stage.name, pipeline_stage.image, pipeline_stage.script, pipeline_stage.description, pipeline_stage.version, pipeline_stage.source_template_stage_id, pipeline_stage.source_template_stage_name, pipeline_stage.source_template_stage_version, pipeline_stage.source_template_stage_description, pipeline_stage.artifacts, pipeline_stage.depends_on, pipeline_stage.sort_order, pipeline_stage.created_at, pipeline_stage.updated_at
-FROM pipeline_stage
-WHERE project_id IS NULL
-  AND name = ?
-  AND kind = 'template'
-`
-
-func (q *Queries) PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStage, error) {
-	row := q.db.QueryRowContext(ctx, pipelineStageTemplateByName, name)
-	var i PipelineStage
-	err := row.Scan(
-		&i.Id,
-		&i.ProjectId,
-		&i.Kind,
-		&i.PipelineId,
-		&i.Name,
-		&i.Image,
-		&i.Script,
-		&i.Description,
-		&i.Version,
-		&i.SourceTemplateStageId,
-		&i.SourceTemplateStageName,
-		&i.SourceTemplateStageVersion,
-		&i.SourceTemplateStageDescription,
-		&i.Artifacts,
-		&i.DependsOn,
-		&i.SortOrder,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const templatePipelineStageReferences = `-- name: TemplatePipelineStageReferences :many
+const pipelineStageNodes = `-- name: PipelineStageNodes :many
 SELECT id, pipeline_id, source_template_stage_id, source_template_stage_name,
-       source_template_stage_version, source_template_stage_description, name, image,
-        script, description, artifacts, depends_on, sort_order, created_at, updated_at
-FROM pipeline_stage_reference
+       source_template_stage_version, source_template_stage_description,
+       name, image, script, description, artifacts, depends_on, sort_order,
+       created_at, updated_at
+FROM pipeline_stage_node
 WHERE pipeline_id = ?
   AND EXISTS (
     SELECT 1
     FROM pipeline
-    WHERE pipeline.id = pipeline_stage_reference.pipeline_id
-      AND pipeline.kind = 'template'
-      AND pipeline.project_id IS NULL
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = ?)
+      )
   )
 ORDER BY sort_order, id
 `
 
-func (q *Queries) TemplatePipelineStageReferences(ctx context.Context, pipelineID string) ([]PipelineStageReference, error) {
-	rows, err := q.db.QueryContext(ctx, templatePipelineStageReferences, pipelineID)
+type PipelineStageNodesParams struct {
+	PipelineId string         `db:"pipeline_id"`
+	ProjectId  sql.NullString `db:"project_id"`
+}
+
+func (q *Queries) PipelineStageNodes(ctx context.Context, arg PipelineStageNodesParams) ([]PipelineStageNode, error) {
+	rows, err := q.db.QueryContext(ctx, pipelineStageNodes, arg.PipelineId, arg.ProjectId)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PipelineStageReference
+	var items []PipelineStageNode
 	for rows.Next() {
-		var i PipelineStageReference
+		var i PipelineStageNode
 		if err := rows.Scan(
 			&i.Id,
 			&i.PipelineId,
@@ -920,6 +728,52 @@ func (q *Queries) TemplatePipelineStageReferences(ctx context.Context, pipelineI
 		return nil, err
 	}
 	return items, nil
+}
+
+const pipelineStageTemplateById = `-- name: PipelineStageTemplateById :one
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE id = ?
+`
+
+func (q *Queries) PipelineStageTemplateById(ctx context.Context, id string) (PipelineStageTemplate, error) {
+	row := q.db.QueryRowContext(ctx, pipelineStageTemplateById, id)
+	var i PipelineStageTemplate
+	err := row.Scan(
+		&i.Id,
+		&i.Name,
+		&i.Image,
+		&i.Script,
+		&i.Description,
+		&i.Version,
+		&i.Artifacts,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const pipelineStageTemplateByName = `-- name: PipelineStageTemplateByName :one
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE name = ?
+`
+
+func (q *Queries) PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStageTemplate, error) {
+	row := q.db.QueryRowContext(ctx, pipelineStageTemplateByName, name)
+	var i PipelineStageTemplate
+	err := row.Scan(
+		&i.Id,
+		&i.Name,
+		&i.Image,
+		&i.Script,
+		&i.Description,
+		&i.Version,
+		&i.Artifacts,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const updateApplicationPipelineIfVersion = `-- name: UpdateApplicationPipelineIfVersion :execrows
@@ -1037,28 +891,26 @@ func (q *Queries) UpdatePipeline(ctx context.Context, arg UpdatePipelineParams) 
 }
 
 const updatePipelineStageTemplate = `-- name: UpdatePipelineStageTemplate :exec
-UPDATE pipeline_stage
+UPDATE pipeline_stage_template
 SET name = ?,
     image = ?,
     script = ?,
     description = ?,
-    artifacts = ?,
     version = ?,
+    artifacts = ?,
     updated_at = ?
 WHERE id = ?
-  AND project_id IS NULL
-  AND kind = 'template'
 `
 
 type UpdatePipelineStageTemplateParams struct {
-	Name        string         `db:"name"`
-	Image       string         `db:"image"`
-	Script      string         `db:"script"`
-	Description string         `db:"description"`
-	Artifacts   sql.NullString `db:"artifacts"`
-	Version     sql.NullInt64  `db:"version"`
-	UpdatedAt   time.Time      `db:"updated_at"`
-	Id          string         `db:"id"`
+	Name        string    `db:"name"`
+	Image       string    `db:"image"`
+	Script      string    `db:"script"`
+	Description string    `db:"description"`
+	Version     int64     `db:"version"`
+	Artifacts   string    `db:"artifacts"`
+	UpdatedAt   time.Time `db:"updated_at"`
+	Id          string    `db:"id"`
 }
 
 func (q *Queries) UpdatePipelineStageTemplate(ctx context.Context, arg UpdatePipelineStageTemplateParams) error {
@@ -1067,8 +919,8 @@ func (q *Queries) UpdatePipelineStageTemplate(ctx context.Context, arg UpdatePip
 		arg.Image,
 		arg.Script,
 		arg.Description,
-		arg.Artifacts,
 		arg.Version,
+		arg.Artifacts,
 		arg.UpdatedAt,
 		arg.Id,
 	)

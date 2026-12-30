@@ -300,21 +300,21 @@ func ResolveRuntimeVariables(repo model.Repository, pipeline model.Pipeline, sta
 	return declarations, runtime, nil
 }
 
-func ResolveRuntimeVariablesFromPipelineStages(repo model.Repository, pipeline model.Pipeline, stages []model.PipelineStage, overrides RuntimeVariableOverrides) ([]model.VariableDeclaration, RuntimeVariables, error) {
-	definitions := make([]model.StageDefinition, 0, len(stages))
-	for _, stage := range stages {
-		definition := model.StageDefinition{Id: stage.Id, Name: stage.Name, Image: stage.Image, Script: stage.Script, Description: stage.Description}
-		if stage.Artifacts != nil && strings.TrimSpace(*stage.Artifacts) != "" {
-			if err := json.Unmarshal([]byte(*stage.Artifacts), &definition.Artifacts); err != nil {
+func ResolveRuntimeVariablesFromPipelineStageNodes(repo model.Repository, pipeline model.Pipeline, nodes []model.PipelineStageNode, overrides RuntimeVariableOverrides) ([]model.VariableDeclaration, RuntimeVariables, error) {
+	definitions := make([]model.StageDefinition, 0, len(nodes))
+	for _, node := range nodes {
+		definition := model.StageDefinition{Id: node.Id, Name: node.Name, Image: node.Image, Script: node.Script, Description: node.Description}
+		if strings.TrimSpace(node.Artifacts) != "" {
+			if err := json.Unmarshal([]byte(node.Artifacts), &definition.Artifacts); err != nil {
 				return nil, RuntimeVariables{}, apperror.Wrap(apperror.KindInternal, "Invalid pipeline stage artifacts", err)
 			}
 		}
-		if stage.DependsOn != nil && strings.TrimSpace(*stage.DependsOn) != "" {
-			if err := json.Unmarshal([]byte(*stage.DependsOn), &definition.DependsOn); err != nil {
+		if strings.TrimSpace(node.DependsOn) != "" {
+			if err := json.Unmarshal([]byte(node.DependsOn), &definition.DependsOn); err != nil {
 				return nil, RuntimeVariables{}, apperror.Wrap(apperror.KindInternal, "Invalid pipeline stage dependencies", err)
 			}
 		}
-		definition.SortOrder = stage.SortOrder
+		definition.SortOrder = node.SortOrder
 		definitions = append(definitions, definition)
 	}
 	return ResolveRuntimeVariables(repo, pipeline, definitions, overrides)

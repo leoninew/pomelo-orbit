@@ -334,7 +334,7 @@ func TestArtifactRegistryOverflowErrorsBindingsAndUTC(t *testing.T) {
 		`INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project One', 'proj-1')`,
 		`INSERT INTO repository_credential (id, name, type, encrypted_data) VALUES ('cred-1', 'RegCred', 'registry', 'ciphertext')`,
 		`INSERT INTO pipeline (id, project_id, kind, name) VALUES ('pipe-1', 'proj-1', 'application', 'Build')`,
-		`INSERT INTO pipeline_stage (id, project_id, kind, pipeline_id, name, image, script) VALUES ('stage-1', 'proj-1', 'application', 'pipe-1', 'Push', 'alpine', 'echo ok')`,
+		`INSERT INTO pipeline_stage_node (id, pipeline_id, name, image, script) VALUES ('stage-1', 'pipe-1', 'Push', 'alpine', 'echo ok')`,
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed %q: %v", stmt, err)

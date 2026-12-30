@@ -176,37 +176,26 @@ CREATE TABLE IF NOT EXISTS pipeline (
 );
 
 
-CREATE TABLE IF NOT EXISTS pipeline_stage (
+CREATE TABLE IF NOT EXISTS pipeline_stage_template (
     id TEXT PRIMARY KEY,
-    project_id TEXT,
-    kind TEXT NOT NULL,
-    pipeline_id TEXT,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL UNIQUE,
     image TEXT NOT NULL,
     script TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
-    version BIGINT,
+    version BIGINT NOT NULL DEFAULT 1,
+    artifacts TEXT NOT NULL DEFAULT '[]',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE IF NOT EXISTS pipeline_stage_node (
+    id TEXT PRIMARY KEY,
+    pipeline_id TEXT NOT NULL,
     source_template_stage_id TEXT,
     source_template_stage_name TEXT,
     source_template_stage_version BIGINT,
     source_template_stage_description TEXT,
-    artifacts TEXT,
-    depends_on TEXT,
-    sort_order BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (pipeline_id) REFERENCES pipeline(id) ON DELETE CASCADE,
-    UNIQUE (pipeline_id, name)
-);
-
-
-CREATE TABLE IF NOT EXISTS pipeline_stage_reference (
-    id TEXT PRIMARY KEY,
-    pipeline_id TEXT NOT NULL,
-    source_template_stage_id TEXT NOT NULL,
-    source_template_stage_name TEXT NOT NULL,
-    source_template_stage_version BIGINT NOT NULL,
-    source_template_stage_description TEXT NOT NULL,
     name TEXT NOT NULL,
     image TEXT NOT NULL,
     script TEXT NOT NULL DEFAULT '',
@@ -219,6 +208,9 @@ CREATE TABLE IF NOT EXISTS pipeline_stage_reference (
     FOREIGN KEY (pipeline_id) REFERENCES pipeline(id) ON DELETE CASCADE,
     UNIQUE (pipeline_id, name)
 );
+
+CREATE INDEX idx_pipeline_stage_node_pipeline_sort ON pipeline_stage_node(pipeline_id, sort_order, id);
+CREATE INDEX idx_pipeline_stage_node_source_template ON pipeline_stage_node(source_template_stage_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline_snapshot (
@@ -290,7 +282,7 @@ CREATE TABLE IF NOT EXISTS pipeline_run (
 
 
 CREATE TABLE IF NOT EXISTS pipeline_stage_registry (
-    stage_id TEXT NOT NULL REFERENCES pipeline_stage(id) ON DELETE CASCADE,
+    stage_id TEXT NOT NULL REFERENCES pipeline_stage_node(id) ON DELETE CASCADE,
     registry_id TEXT NOT NULL REFERENCES artifact_registry(id),
     PRIMARY KEY (stage_id, registry_id)
 );

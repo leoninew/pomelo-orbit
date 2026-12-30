@@ -87,7 +87,7 @@ SELECT id, name, host, namespace
 FROM artifact_registry
 WHERE id IN (
     SELECT binding.registry_id FROM pipeline_stage_registry AS binding
-    JOIN pipeline_stage AS stage ON stage.id = binding.stage_id
+    JOIN pipeline_stage_node AS stage ON stage.id = binding.stage_id
     WHERE stage.pipeline_id = ?
 )
 `
@@ -99,7 +99,7 @@ type ArtifactRegistriesByPipelineRow struct {
 	Namespace string `db:"namespace"`
 }
 
-func (q *Queries) ArtifactRegistriesByPipeline(ctx context.Context, pipelineID sql.NullString) ([]ArtifactRegistriesByPipelineRow, error) {
+func (q *Queries) ArtifactRegistriesByPipeline(ctx context.Context, pipelineID string) ([]ArtifactRegistriesByPipelineRow, error) {
 	rows, err := q.db.QueryContext(ctx, artifactRegistriesByPipeline, pipelineID)
 	if err != nil {
 		return nil, err

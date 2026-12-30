@@ -19,42 +19,35 @@ type pipelineValidationOptions struct {
 }
 
 type validatedPipelineResources struct {
-	repo          *model.Repository
-	references    []model.PipelineStageReference
-	hasReferences bool
-	stages        []model.PipelineStage
-	hasStages     bool
+	repo     *model.Repository
+	nodes    []model.PipelineStageNode
+	hasNodes bool
 }
 
 func (s Service) validateStoredPipelineConfiguration(ctx context.Context, projectId string, pipeline model.Pipeline) (validatedPipelineResources, error) {
-	if pipeline.Kind == model.PipelineKindTemplate {
-		references, err := s.pipeline.TemplatePipelineStageReferences(ctx, projectId, pipeline.Id)
-		if err != nil {
-			return validatedPipelineResources{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage references", err)
-		}
-		if err := validateTemplatePipelineConfiguration(pipeline, references); err != nil {
-			return validatedPipelineResources{}, err
-		}
-		return validatedPipelineResources{references: references, hasReferences: true}, nil
-	}
-	stages, err := s.pipeline.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
+	nodes, err := s.pipeline.PipelineStageNodes(ctx, projectId, pipeline.Id)
 	if err != nil {
-		return validatedPipelineResources{}, apperror.Wrap(apperror.KindInternal, "Failed to load application pipeline stages", err)
+		return validatedPipelineResources{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage nodes", err)
 	}
-	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{})
+	repo, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, nodes, pipelineValidationOptions{})
 	if err != nil {
 		return validatedPipelineResources{}, err
 	}
-	return validatedPipelineResources{repo: repo, stages: stages, hasStages: true}, nil
+	return validatedPipelineResources{repo: repo, nodes: nodes, hasNodes: true}, nil
 }
 
-func (s Service) validatePipelineConfiguration(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage) error {
-	_, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, stages, pipelineValidationOptions{})
+func (s Service) validatePipelineConfiguration(ctx context.Context, projectId string, pipeline model.Pipeline, nodes []model.PipelineStageNode) error {
+	_, err := s.validatePipelineConfigurationWithOptions(ctx, projectId, pipeline, nodes, pipelineValidationOptions{})
 	return err
 }
 
-func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStage, opts pipelineValidationOptions) (*model.Repository, error) {
-	definitions, err := pipelineStageDefinitions(stages)
+func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, projectId string, pipeline model.Pipeline, nodes []model.PipelineStageNode, opts pipelineValidationOptions) (*model.Repository, error) {
+	if pipeline.Kind == model.PipelineKindTemplate {
+		if pipeline.ApplicationId != nil || pipeline.RepositoryId != nil || pipeline.SourcePipelineId != nil || pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
+			return nil, apperror.New(apperror.KindValidation, "template pipeline cannot have application bindings")
+		}
+	}
+	definitions, err := pipelineStageNodeDefinitions(pipeline, nodes)
 	if err != nil {
 		return nil, err
 	}
@@ -66,9 +59,6 @@ func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, p
 	}
 	mappings := componentMappings(definitions)
 	if pipeline.Kind == model.PipelineKindTemplate {
-		if pipeline.ApplicationId != nil || pipeline.RepositoryId != nil || pipeline.SourcePipelineId != nil || pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
-			return nil, apperror.New(apperror.KindValidation, "template pipeline cannot have application bindings")
-		}
 		if len(mappings) != 0 {
 			return nil, apperror.New(apperror.KindValidation, "template artifact component_name must be empty")
 		}
@@ -160,40 +150,6 @@ func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, p
 	return repo, nil
 }
 
-func validateTemplatePipelineConfiguration(pipeline model.Pipeline, references []model.PipelineStageReference) error {
-	if pipeline.Kind != model.PipelineKindTemplate || pipeline.ApplicationId != nil || pipeline.RepositoryId != nil || pipeline.SourcePipelineId != nil || pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
-		return apperror.New(apperror.KindValidation, "template pipeline cannot have application bindings")
-	}
-	definitions := make([]model.StageDefinition, 0, len(references))
-	for _, reference := range references {
-		artifactDefinitions, dependsOn, err := validatePipelineStageReference(pipeline, reference)
-		if err != nil {
-			return err
-		}
-		definitions = append(definitions, model.StageDefinition{Id: reference.Id, Name: reference.Name, Image: reference.Image, Script: reference.Script, Description: reference.Description, Artifacts: artifactDefinitions, DependsOn: dependsOn, SortOrder: reference.SortOrder})
-	}
-	if err := validatePipelineDAG(definitions); err != nil {
-		return apperror.New(apperror.KindValidation, err.Error())
-	}
-	return pipelinevariable.ValidateNestedVariableValues(nil, pipeline, definitions)
-}
-
-func validatePipelineStageReference(pipeline model.Pipeline, reference model.PipelineStageReference) ([]model.ArtifactConfig, []string, error) {
-	if reference.Id == "" || reference.PipelineId != pipeline.Id || reference.SourceTemplateStageId == "" || strings.TrimSpace(reference.SourceTemplateStageName) == "" || reference.SourceTemplateStageVersion <= 0 || strings.TrimSpace(reference.Name) == "" || strings.TrimSpace(reference.Image) == "" || strings.TrimSpace(reference.Artifacts) == "" || reference.SortOrder < 0 {
-		return nil, nil, apperror.New(apperror.KindValidation, "invalid template pipeline stage reference")
-	}
-	dependsOn, err := dependsOnFromJSON(reference.DependsOn)
-	if err != nil {
-		return nil, nil, err
-	}
-	artifacts := reference.Artifacts
-	artifactDefinitions, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
-	if err != nil {
-		return nil, nil, err
-	}
-	return artifactDefinitions, dependsOn, nil
-}
-
 func validatePipelineVariableScopes(pipeline model.Pipeline, stages []model.StageDefinition) error {
 	variables, err := pipelinevariable.PipelineVariables(pipeline.VariableDeclarations)
 	if err != nil {
@@ -206,22 +162,25 @@ func validatePipelineVariableScopes(pipeline model.Pipeline, stages []model.Stag
 	return pipelinevariable.ValidatePipelineVariableScopes(variables, stages)
 }
 
-func validatePipelineStageTemplate(stage model.PipelineStage) error {
-	if stage.Id == "" || stage.Kind != model.PipelineStageKindTemplate || strings.TrimSpace(stage.Name) == "" || strings.TrimSpace(stage.Image) == "" || stage.Version == nil || *stage.Version <= 0 || stage.SortOrder < 0 {
+func validatePipelineStageTemplate(template model.PipelineStageTemplate) error {
+	if template.Id == "" || strings.TrimSpace(template.Name) == "" || strings.TrimSpace(template.Image) == "" || template.Version <= 0 {
 		return apperror.New(apperror.KindValidation, "invalid pipeline stage template")
 	}
-	if stage.PipelineId != nil || stage.SourceTemplateStageId != nil || stage.SourceTemplateStageName != nil || stage.SourceTemplateStageVersion != nil || stage.SourceTemplateStageDescription != nil || stage.DependsOn != nil {
-		return apperror.New(apperror.KindValidation, "pipeline stage templates cannot contain pipeline configuration")
-	}
-	_, err := templateStageArtifacts(stage)
+	_, err := templateStageArtifacts(template.Artifacts)
 	return err
 }
 
-func validateApplicationPipelineStage(stage model.PipelineStage) error {
-	if stage.Id == "" || stage.ProjectId == "" || stage.Kind != model.PipelineStageKindApplication || stage.PipelineId == nil || *stage.PipelineId == "" || strings.TrimSpace(stage.Name) == "" || strings.TrimSpace(stage.Image) == "" || stage.Version != nil || stage.Artifacts == nil || stage.DependsOn == nil || stage.SortOrder < 0 {
+func validateStageNode(pipeline model.Pipeline, node model.PipelineStageNode) error {
+	if pipeline.Kind == model.PipelineKindTemplate {
+		if node.Id == "" || node.PipelineId != pipeline.Id || node.SourceTemplateStageId == nil || *node.SourceTemplateStageId == "" || node.SourceTemplateStageName == nil || strings.TrimSpace(*node.SourceTemplateStageName) == "" || node.SourceTemplateStageVersion == nil || *node.SourceTemplateStageVersion <= 0 || strings.TrimSpace(node.Name) == "" || strings.TrimSpace(node.Image) == "" || strings.TrimSpace(node.Artifacts) == "" || node.SortOrder < 0 {
+			return apperror.New(apperror.KindValidation, "invalid template pipeline stage reference")
+		}
+		return nil
+	}
+	if node.Id == "" || node.PipelineId == "" || strings.TrimSpace(node.Name) == "" || strings.TrimSpace(node.Image) == "" || strings.TrimSpace(node.Artifacts) == "" || strings.TrimSpace(node.DependsOn) == "" || node.SortOrder < 0 {
 		return apperror.New(apperror.KindValidation, "invalid application pipeline stage")
 	}
-	if stage.SourceTemplateStageId == nil || *stage.SourceTemplateStageId == "" || stage.SourceTemplateStageName == nil || strings.TrimSpace(*stage.SourceTemplateStageName) == "" || stage.SourceTemplateStageVersion == nil || *stage.SourceTemplateStageVersion <= 0 || stage.SourceTemplateStageDescription == nil {
+	if node.SourceTemplateStageId == nil || *node.SourceTemplateStageId == "" || node.SourceTemplateStageName == nil || strings.TrimSpace(*node.SourceTemplateStageName) == "" || node.SourceTemplateStageVersion == nil || *node.SourceTemplateStageVersion <= 0 {
 		return apperror.New(apperror.KindValidation, "application pipeline stage source snapshot is required")
 	}
 	return nil

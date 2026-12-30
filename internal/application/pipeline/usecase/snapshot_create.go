@@ -16,8 +16,7 @@ type SnapshotStore interface {
 	LatestPipelineSnapshot(ctx context.Context, projectId string, pipelineId string) (model.PipelineSnapshot, error)
 	PipelineSnapshot(ctx context.Context, projectId string, id string) (model.PipelineSnapshot, error)
 	CreatePipelineSnapshot(ctx context.Context, snapshot model.PipelineSnapshot) error
-	ApplicationPipelineStages(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStage, error)
-	TemplatePipelineStageReferences(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageReference, error)
+	PipelineStageNodes(ctx context.Context, projectId string, pipelineId string) ([]model.PipelineStageNode, error)
 }
 
 // GetOrCreatePipelineSnapshot materializes the immutable definition of either
@@ -31,31 +30,29 @@ func GetOrCreatePipelineSnapshot(ctx context.Context, store SnapshotStore, proje
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline snapshot", err)
 	}
-	var definitions []model.StageDefinition
-	switch pipeline.Kind {
-	case model.PipelineKindApplication:
-		stages, loadErr := store.ApplicationPipelineStages(ctx, projectId, pipeline.Id)
-		if loadErr != nil {
-			return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stages", loadErr)
-		}
-		definitions, err = pipelineStageDefinitions(stages)
-	case model.PipelineKindTemplate:
-		references, loadErr := store.TemplatePipelineStageReferences(ctx, projectId, pipeline.Id)
-		if loadErr != nil {
-			return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage references", loadErr)
-		}
-		if err := validateTemplatePipelineConfiguration(pipeline, references); err != nil {
-			return model.PipelineSnapshot{}, err
-		}
-		definitions, err = templatePipelineSnapshotDefinitions(references)
-	default:
+	if pipeline.Kind != model.PipelineKindApplication && pipeline.Kind != model.PipelineKindTemplate {
 		return model.PipelineSnapshot{}, apperror.New(apperror.KindValidation, "unknown pipeline kind")
 	}
+	if pipeline.Kind == model.PipelineKindTemplate {
+		if pipeline.ApplicationId != nil || pipeline.RepositoryId != nil || pipeline.SourcePipelineId != nil || pipeline.VersionForkStrategy != nil || pipeline.FixedVersionId != nil {
+			return model.PipelineSnapshot{}, apperror.New(apperror.KindValidation, "template pipeline cannot have application bindings")
+		}
+	}
+	nodes, err := store.PipelineStageNodes(ctx, projectId, pipeline.Id)
+	if err != nil {
+		return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline stage nodes", err)
+	}
+	definitions, err := pipelineStageNodeDefinitions(pipeline, nodes)
 	if err != nil {
 		return model.PipelineSnapshot{}, err
 	}
 	if err := validatePipelineDAG(definitions); err != nil {
 		return model.PipelineSnapshot{}, apperror.New(apperror.KindValidation, err.Error())
+	}
+	if pipeline.Kind == model.PipelineKindTemplate {
+		if err := pipelinevariable.ValidateNestedVariableValues(nil, pipeline, definitions); err != nil {
+			return model.PipelineSnapshot{}, err
+		}
 	}
 	for _, stage := range definitions {
 		for index := range stage.Artifacts {
@@ -111,26 +108,4 @@ func GetOrCreatePipelineSnapshot(ctx context.Context, store SnapshotStore, proje
 		return model.PipelineSnapshot{}, apperror.Wrap(apperror.KindInternal, "Failed to load pipeline snapshot", err)
 	}
 	return created, nil
-}
-
-func templatePipelineSnapshotDefinitions(references []model.PipelineStageReference) ([]model.StageDefinition, error) {
-	definitions := make([]model.StageDefinition, 0, len(references))
-	for _, reference := range references {
-		artifacts := reference.Artifacts
-		artifactDefinitions, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
-		if err != nil {
-			return nil, err
-		}
-		dependsOn, err := dependsOnFromJSON(reference.DependsOn)
-		if err != nil {
-			return nil, err
-		}
-		definitions = append(definitions, model.StageDefinition{
-			Id: reference.Id, Name: reference.Name, Image: reference.Image, Script: reference.Script,
-			Artifacts: artifactDefinitions, DependsOn: dependsOn, SortOrder: reference.SortOrder,
-			Description: reference.Description, SourceTemplateStageId: reference.SourceTemplateStageId,
-			SourceTemplateStageName: reference.SourceTemplateStageName, SourceTemplateStageVersion: reference.SourceTemplateStageVersion, SourceTemplateStageDescription: reference.SourceTemplateStageDescription,
-		})
-	}
-	return definitions, nil
 }

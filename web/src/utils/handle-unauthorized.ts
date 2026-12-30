@@ -1,13 +1,20 @@
 import type { Router } from 'vue-router';
-import { useAuthStore } from '@/stores/auth';
-import { useProjectStore } from '@/stores/project';
-import { useProjectInitializationStore } from '@/stores/projectInitialization';
 import { resolveLoginRedirect } from '@/utils/login-redirect';
 
+export interface UnauthorizedHandlers {
+  getToken: () => string | null;
+  clearSession: () => void;
+}
+
 let registeredRouter: Router | null = null;
+let registeredHandlers: UnauthorizedHandlers | null = null;
 
 export function registerUnauthorizedRouter(router: Router | null): void {
   registeredRouter = router;
+}
+
+export function registerUnauthorizedHandlers(handlers: UnauthorizedHandlers | null): void {
+  registeredHandlers = handlers;
 }
 
 /**
@@ -15,13 +22,11 @@ export function registerUnauthorizedRouter(router: Router | null): void {
  * 仅当前请求使用的 token 仍为当前会话时，清除登录状态并跳转。
  */
 export function handleUnauthorized(requestToken: string | null): boolean {
-  const authStore = useAuthStore();
-  if (!requestToken || authStore.syncToken() !== requestToken) {
+  const handlers = registeredHandlers;
+  if (!requestToken || !handlers || handlers.getToken() !== requestToken) {
     return false;
   }
-  authStore.clearToken();
-  useProjectStore().clearProjects();
-  useProjectInitializationStore().clear();
+  handlers.clearSession();
 
   const router = registeredRouter;
   if (!router) {

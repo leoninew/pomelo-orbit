@@ -4,12 +4,12 @@ import request from '@/utils/request';
 import { assistantApi } from './assistant';
 
 vi.mock('@/config', () => ({ default: { publicUrl: 'https://orbit.example.test' } }));
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ syncToken: () => 'test-token' }) }));
 vi.mock('@/utils/handle-unauthorized', () => ({ handleUnauthorized: vi.fn() }));
 vi.mock('@/utils/request', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/request')>();
   return {
     ...actual,
+    getRequestToken: () => 'test-token',
     default: {
       get: vi.fn(),
       delete: vi.fn(),

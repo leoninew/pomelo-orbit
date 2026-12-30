@@ -1,0 +1,37 @@
+# Verification / 验证：多轮熵减治理（2026-12-30）
+
+最后修改时间: 2026-12-30 13:52:00
+
+## Review status / 审查状态
+
+In Progress（基线提交：`78df2652`）
+
+## Overall progress / 总进度
+
+| 轮次 | 阶段 | 范围 | 状态 | 提交 |
+| --- | --- | --- | --- | --- |
+| Round 1 | Phase 1（纯结构） | 前端 3 环 + 1 反向导入 + `DNSPage.vue` / `navigation.ts`；后端 `traefik/publication.go` + `config/config.go`；历史 SpecFlow 归档 | 已验收（Accepted） | 本次提交 |
+| Round 2 | Phase 1（纯结构） | 后端 `runner/ssh/{runtime,pipeline}.go` + `runner/local/runtime.go`；前端 `ApplicationDetail.vue` + `componentForm.ts` | 待启动 | - |
+| Round 3 | Phase 1（纯结构） | 后端 `pipeline/usecase/{stage_node,pipeline,validation}.go`；前端 `PipelineDetail.vue` + `PipelineRunDetail.vue` + `PipelinePage.vue` | 待启动 | - |
+| Round 4 | Phase 1（纯结构） | 后端 `route/usecase/service.go` + `environment/usecase/service.go` + `sqlc/{application/version_component,service/repository}.go`；前端 `ProjectInitializationPage.vue` + `EnvironmentPage.vue` + `RouteFormDialog.vue` | 待启动 | - |
+| Round 5 | Phase 2（内聚优化） | 消化前 4 轮登记的二阶段观察项（多弹窗状态隔离、表单 `novalidate`、查询/测试边界优化等） | 待启动 | - |
+
+## Phase 2 observation backlog / 二阶段观察清单
+
+> 规则：Phase 1 拆解过程中发现的非纯结构问题（多弹窗状态桶共享、表单缺失 `novalidate`、潜在 N+1、单测边界等）仅在此登记，严禁在 Phase 1 顺手修改；统一留待 Round 5 评估并实施。
+
+- `OBS-01`（全仓审计已确认）：前端 10 处 `<form>` 缺少 `novalidate`（`PipelinePage.vue`、`ProjectInitializationPage.vue`、`AssistantComposer.vue`、`StageScriptDrawer.vue`、`PipelineEditDialog.vue`、`PipelineStageNodeDialog.vue`、`PipelineInstantiateDialog.vue`、`PipelineRunDialog.vue`、`PipelineVariableDialog.vue`、`EnvironmentVariableListEditor.vue`）。
+- `OBS-02`（Round 1 后端 — `traefik/publication_publish.go`）：`PublishRoute` 单函数 ~207 行，Phase 2 可进一步内聚子步骤。
+- `OBS-03`（Round 1 后端 — `traefik/publication_gateway.go`）：`ValidateGateway` 连续 4 次 `ComposeMountSourceDir` + 2 次 `QueryAtEnvironmentRoot`，可评估合并/复用。
+- `OBS-04`（Round 1 后端 — `traefik/publication.go` & `publication_match.go`）：`publicationFingerprint` 忽略 `json.Marshal` 错误；`matchesConfigurationWithMiddlewares` 忽略 `json.Unmarshal` 错误；`waitConfiguration` 循环使用 `time.After` 可改为复用 `time.NewTimer`。
+- `OBS-05`（Round 1 后端 — `config/{normalize,validate}.go`）：`normalizeInitializationWorkspaceRoot`（`filepath.IsAbs`）与 `validInitializationLocalWorkspaceRoot`（Windows 正则 `^[A-Za-z]:\\`）存在轻微不一致；`validateServerRuntimeOriginConfig` 重复 `url.Parse`；`normalizeLogHTTPConfig` 将 `<= 0` 限流静默归零。
+- `OBS-06`（Round 1 前端 — `views/dns/{useDNSRecordMutations,useDNSRecords,components/DNSRecordsTable}`）：create/edit/delete 共用 `saveVersion`/`mutationAbort`/`busy`；`selectZone` 未显式 `mutations.cancel()`；`DNSRecordsTable` 上 `ListPagination` 存在冗余 `!loadError` 判空；新建记录自动并入筛选类型逻辑待复核。
+
+## Round 1 verification record / 第 1 轮验收记录（Accepted）
+
+- **基线**：`78df2652`（独立审查：验收）
+- **量化收敛**：
+  - 后端：`traefik/publication.go` `970 → 239`（+ `publication_{publish,gateway,match}.go` `287/255/241`）；`traefik/route.go` `403 → 305`（+ `route_snapshot.go` `106`）；`config/config.go` `737 → 276`（+ `normalize.go` `135`、`validate.go` `348`）。
+  - 前端：循环依赖 `3 → 0`（SCC `0`）、`utils -> stores` `3 → 0`、反向分层导入 `1 → 0`；`DNSPage.vue` `801 → 166`（+ 5 个子模块 ≤ 334 行）；`navigation.ts` `486 → 22`（+ `navigation-config/` 4 个子模块 ≤ 213 行）；`credentialForm.ts` `258 → 239`（+ `utils/credentialLabel.ts` `38`）。
+  - 文档：7 批已合入主干的历史 SpecFlow 文档（39 个文件）无损归档至 `docs/archive/specflow/`。
+- **独立门禁实测**：`git diff --check`（exit 0）、`task check`（exit 0，`0 issues`）、`task test`（exit 0，Web 134 文件 453 用例 + Go `-tags=unit` 全绿）、`go test -count=1 ./internal/infrastructure/external/traefik/... ./internal/config/... ./internal/bootstrap/...`（exit 0）。

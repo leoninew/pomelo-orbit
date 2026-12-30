@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/utils/api-error';
+import { registerRequestTokenProvider } from '@/utils/request';
 import { readEventStream } from './sse-client';
 
 const { handleUnauthorized } = vi.hoisted(() => ({
@@ -7,7 +8,6 @@ const { handleUnauthorized } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/config', () => ({ default: { publicUrl: 'https://orbit.example.test' } }));
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ syncToken: () => 'stream-token' }) }));
 vi.mock('@/utils/handle-unauthorized', () => ({ handleUnauthorized }));
 
 function mismatch(status?: number) {
@@ -26,7 +26,12 @@ function streamBody(chunks: string[]) {
   });
 }
 
+beforeEach(() => {
+  registerRequestTokenProvider(() => 'stream-token');
+});
+
 afterEach(() => {
+  registerRequestTokenProvider(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();
   handleUnauthorized.mockReset();

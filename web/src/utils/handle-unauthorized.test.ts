@@ -30,17 +30,23 @@ const { authStore, projectStore, projectInitializationStore, router } = vi.hoist
   },
 }));
 
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => authStore }));
-vi.mock('@/stores/project', () => ({ useProjectStore: () => projectStore }));
-vi.mock('@/stores/projectInitialization', () => ({
-  useProjectInitializationStore: () => projectInitializationStore,
-}));
-
-import { handleUnauthorized, registerUnauthorizedRouter } from './handle-unauthorized';
+import {
+  handleUnauthorized,
+  registerUnauthorizedHandlers,
+  registerUnauthorizedRouter,
+} from './handle-unauthorized';
 
 describe('handleUnauthorized', () => {
   beforeEach(() => {
     registerUnauthorizedRouter(router as never);
+    registerUnauthorizedHandlers({
+      getToken: () => authStore.syncToken(),
+      clearSession: () => {
+        authStore.clearToken();
+        projectStore.clearProjects();
+        projectInitializationStore.clear();
+      },
+    });
     authStore.clearToken.mockReset();
     authStore.syncToken.mockReturnValue('current-token');
     projectStore.clearProjects.mockReset();

@@ -22,7 +22,7 @@
   import { credentialApi } from '@/api/credential/credential';
   import ComboboxSelect from '@/components/ui/ComboboxSelect.vue';
   import { useRemoteSelect } from '@/composables/useRemoteSelect';
-  import { credentialSubtypeLabel } from '@/views/credential/credentialForm';
+  import { credentialSubtypeLabel } from '@/utils/credentialLabel';
 
   const props = withDefaults(
     defineProps<{

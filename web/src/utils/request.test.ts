@@ -6,24 +6,22 @@ const { authStore, handleUnauthorized } = vi.hoisted(() => ({
   handleUnauthorized: vi.fn(),
 }));
 
-vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => authStore,
-}));
-
 vi.mock('@/utils/handle-unauthorized', () => ({
   handleUnauthorized,
 }));
 
-import request from '@/utils/request';
+import request, { registerRequestTokenProvider } from '@/utils/request';
 
 const originalAdapter = request.defaults.adapter;
 afterEach(() => {
   request.defaults.adapter = originalAdapter;
+  registerRequestTokenProvider(null);
 });
 
 describe('HTTP error contract', () => {
   beforeEach(() => {
     authStore.syncToken.mockReturnValue(null);
+    registerRequestTokenProvider(() => authStore.syncToken());
     handleUnauthorized.mockReset();
     handleUnauthorized.mockReturnValue(true);
   });

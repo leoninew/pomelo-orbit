@@ -1,8 +1,19 @@
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios';
 import runtimeConfig from '@/config';
-import { useAuthStore } from '@/stores/auth';
 import { ApiError, toApiError } from '@/utils/api-error';
 import { handleUnauthorized } from '@/utils/handle-unauthorized';
+
+type RequestTokenProvider = () => string | null;
+
+let tokenProvider: RequestTokenProvider | null = null;
+
+export function registerRequestTokenProvider(provider: RequestTokenProvider | null): void {
+  tokenProvider = provider;
+}
+
+export function getRequestToken(): string | null {
+  return tokenProvider?.() ?? null;
+}
 
 export const DEFAULT_REQUEST_TIMEOUT = 30_000;
 export const REMOTE_OPERATION_TIMEOUT = 120_000;
@@ -19,8 +30,7 @@ const request = axios.create({
 // 请求拦截器 - 添加 token
 request.interceptors.request.use(
   (axiosConfig) => {
-    const authStore = useAuthStore();
-    const token = authStore.syncToken();
+    const token = getRequestToken();
     if (token) {
       axiosConfig.headers.Authorization = `Bearer ${token}`;
     } else {

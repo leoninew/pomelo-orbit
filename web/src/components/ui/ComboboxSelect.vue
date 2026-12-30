@@ -30,7 +30,7 @@
         @compositionend="handleSearchCompositionEnd"
       />
       <AppClearButton
-        v-if="(hasValue(modelValue) || searchTerm) && !disabled"
+        v-if="showClearButton"
         :label="t('common.clearSelection')"
         :disabled="disabled"
         @click.stop="clear"
@@ -140,6 +140,7 @@
       filterOptions?: boolean;
       loading?: boolean;
       hasMore?: boolean;
+      resetValue?: ComboboxOptionValue;
     }>(),
     {
       disabled: false,
@@ -176,6 +177,18 @@
   }
 
   const selectedLabel = computed(() => displayValue(props.modelValue));
+  const showClearButton = computed(() => {
+    if (props.disabled) {
+      return false;
+    }
+    if (props.resetValue === undefined) {
+      return hasValue(props.modelValue) || Boolean(searchTerm.value);
+    }
+    return (
+      (hasValue(props.modelValue) && props.modelValue !== props.resetValue) ||
+      (Boolean(searchTerm.value) && searchTerm.value !== selectedLabel.value)
+    );
+  });
 
   watch(
     [selectedLabel, open],
@@ -210,8 +223,9 @@
 
   function clear() {
     open.value = false;
-    searchTerm.value = '';
-    emit('update:modelValue', '');
+    const nextValue = props.resetValue ?? '';
+    searchTerm.value = props.resetValue === undefined ? '' : displayValue(nextValue);
+    emit('update:modelValue', nextValue);
     emit('search', '');
     input.value?.$el?.focus();
   }

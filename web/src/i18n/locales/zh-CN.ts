@@ -651,7 +651,6 @@ export default {
         startInterval: '启动检查间隔',
         disabled: '禁用健康检查',
         pullPolicy: '镜像拉取策略',
-        imageSource: '镜像来源',
         artifactRegistry: '制品仓库',
         publicImage: '无（公共/外部镜像）',
         registryArtifact: '制品选择',
@@ -680,12 +679,7 @@ export default {
         delete: '删除组件',
         enableHealthcheck: '配置健康检查',
       },
-      imageSources: {
-        custom: '自定义镜像',
-        registry: '制品仓库',
-      },
       placeholders: {
-        selectArtifactRegistry: '请选择制品仓库',
         selectRegistryArtifact: '请选择制品',
       },
       hints: {
@@ -704,7 +698,6 @@ export default {
         componentName: '组件名必须以小写字母开头，只能包含小写字母、数字和连字符',
         pullPolicy: '请选择拉取策略',
         imageRequired: '请输入镜像',
-        artifactRegistryRequired: '请选择制品仓库',
         artifactRequired: '请选择制品',
         rowIncomplete: '{section} 中存在未填写完整的配置行',
         invalidPort: '端口必须是 1 到 65535 的整数',

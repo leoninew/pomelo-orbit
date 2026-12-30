@@ -663,7 +663,6 @@ export default {
         startInterval: 'Start interval',
         disabled: 'Disable health check',
         pullPolicy: 'Image pull policy',
-        imageSource: 'Image source',
         artifactRegistry: 'Artifact Registry',
         publicImage: 'None (Public / External Image)',
         registryArtifact: 'Select Artifact',
@@ -692,12 +691,7 @@ export default {
         delete: 'Delete component',
         enableHealthcheck: 'Configure health check',
       },
-      imageSources: {
-        custom: 'Custom image',
-        registry: 'Artifact registry',
-      },
       placeholders: {
-        selectArtifactRegistry: 'Select an artifact registry',
         selectRegistryArtifact: 'Select an artifact',
       },
       hints: {
@@ -717,7 +711,6 @@ export default {
           'Component names must start with a lowercase letter and only contain lowercase letters, numbers, and hyphens',
         pullPolicy: 'Select a pull policy',
         imageRequired: 'Enter an image',
-        artifactRegistryRequired: 'Select an artifact registry',
         artifactRequired: 'Select an artifact',
         rowIncomplete: 'There is an incomplete configuration row in {section}',
         invalidPort: 'Ports must be integers from 1 to 65535',

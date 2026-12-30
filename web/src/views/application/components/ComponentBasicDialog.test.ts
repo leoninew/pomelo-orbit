@@ -47,56 +47,35 @@ vi.mock('@/components/ui/AppDialog.vue', () => ({
       : null,
 }));
 
-vi.mock('@/components/ui/AppSegmentedControl.vue', () => ({
-  default: (
-    props: {
-      modelValue: string;
-      items: Array<{ value: string; label?: string }>;
-    },
-    { emit }: { emit: (event: string, value: string) => void }
-  ) =>
-    h(
-      'div',
-      { 'data-testid': 'image-source-toggle' },
-      props.items.map((item) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            'data-source-mode': item.value,
-            'aria-pressed': props.modelValue === item.value ? 'true' : 'false',
-            onClick: () => emit('update:modelValue', item.value),
-          },
-          item.label
-        )
-      )
-    ),
-}));
-
 vi.mock('@/components/artifact_registry/ArtifactRegistrySelect.vue', () => ({
   default: (
     props: {
       id?: string;
       modelValue?: string;
-      invalid?: boolean;
-      'aria-describedby'?: string;
+      'model-value'?: string;
+      defaultUnconfigured?: boolean;
+      'default-unconfigured'?: unknown;
     },
-    {
-      emit,
-      attrs,
-    }: { emit: (event: string, value: string) => void; attrs: Record<string, unknown> }
+    { emit }: { emit: (event: string, value: string) => void }
   ) =>
     h(
       'select',
       {
         id: props.id,
-        value: props.modelValue ?? '',
-        'aria-invalid': props.invalid ? 'true' : undefined,
-        'aria-describedby': props['aria-describedby'] ?? attrs['aria-describedby'],
+        value: props.modelValue ?? props['model-value'] ?? '',
+        'data-default-unconfigured':
+          props.defaultUnconfigured ||
+          props['default-unconfigured'] === '' ||
+          props['default-unconfigured'] === true
+            ? 'true'
+            : undefined,
         onChange: (event: Event) =>
           emit('update:modelValue', (event.target as HTMLSelectElement).value),
       },
-      [h('option', { value: '' }, '--'), h('option', { value: 'reg-1' }, 'Primary Registry')]
+      [
+        h('option', { value: '' }, i18n.global.t('artifactRegistry.unconfigured')),
+        h('option', { value: 'reg-1' }, 'Primary Registry'),
+      ]
     ),
 }));
 
@@ -228,14 +207,6 @@ function mountDialog(component?: VersionComponentResp, onSaved = vi.fn()) {
   return { root: target, onSaved };
 }
 
-function switchMode(root: ParentNode, mode: 'custom' | 'registry') {
-  const button = root.querySelector<HTMLButtonElement>(`[data-source-mode="${mode}"]`);
-  if (!button) {
-    throw new Error(`Mode button not found: ${mode}`);
-  }
-  button.click();
-}
-
 function clickButton(root: ParentNode, label: string) {
   const button = Array.from(root.querySelectorAll('button')).find(
     (btn) => btn.textContent?.trim() === label
@@ -255,14 +226,17 @@ afterEach(() => {
 });
 
 describe('ComponentBasicDialog', () => {
-  it('defaults to custom image mode with mutually exclusive fields and creates component', async () => {
+  it('defaults registry to unconfigured with custom image input and no image source toggle', async () => {
     const created = sampleComponent();
     createComponentMock.mockResolvedValue(created);
     const { root, onSaved } = mountDialog();
     await flushPromises();
 
+    const registrySelect = root.querySelector<HTMLSelectElement>('#component-basic-registry');
+    expect(registrySelect).not.toBeNull();
+    expect(registrySelect?.dataset.defaultUnconfigured).toBe('true');
+    expect(registrySelect?.value).toBe('');
     expect(root.querySelector('#component-basic-image')).not.toBeNull();
-    expect(root.querySelector('#component-basic-registry')).toBeNull();
     expect(root.querySelector('#component-basic-artifact')).toBeNull();
 
     const pullPolicySelect = root.querySelector<HTMLSelectElement>('#component-basic-pull-policy');
@@ -308,7 +282,7 @@ describe('ComponentBasicDialog', () => {
     expect(toastSuccessMock).toHaveBeenCalledWith(i18n.global.t('application.toast.updateSuccess'));
   });
 
-  it('requires registry and artifact in registry mode and binds selected artifact', async () => {
+  it('switches to artifact select when a registry is chosen and requires selecting an artifact', async () => {
     listRegistryArtifactsMock.mockResolvedValue({
       items: [
         {
@@ -346,22 +320,7 @@ describe('ComponentBasicDialog', () => {
     const { root } = mountDialog();
     await flushPromises();
 
-    switchMode(root, 'registry');
-    await flushPromises();
-
-    expect(root.querySelector('#component-basic-image')).toBeNull();
-    expect(root.querySelector('#component-basic-registry')).not.toBeNull();
-    const artifactSelect = root.querySelector<HTMLSelectElement>('#component-basic-artifact');
-    expect(artifactSelect?.disabled).toBe(true);
-
     setField(root, '#component-basic-name', 'orders-api');
-    clickButton(root, i18n.global.t('common.create'));
-    await flushPromises();
-
-    expect(createComponentMock).not.toHaveBeenCalled();
-    expect(root.querySelector('#component-basic-registry-error')).not.toBeNull();
-    expect(root.querySelector('#component-basic-artifact-error')).not.toBeNull();
-
     const registrySelect = root.querySelector<HTMLSelectElement>('#component-basic-registry');
     if (!registrySelect) {
       throw new Error('Registry select not found');
@@ -370,7 +329,16 @@ describe('ComponentBasicDialog', () => {
     registrySelect.dispatchEvent(new Event('change'));
     await flushPromises();
 
-    expect(artifactSelect?.disabled).toBe(false);
+    expect(root.querySelector('#component-basic-image')).toBeNull();
+    const artifactSelect = root.querySelector<HTMLSelectElement>('#component-basic-artifact');
+    expect(artifactSelect).not.toBeNull();
+
+    clickButton(root, i18n.global.t('common.create'));
+    await flushPromises();
+
+    expect(createComponentMock).not.toHaveBeenCalled();
+    expect(root.querySelector('#component-basic-artifact-error')).not.toBeNull();
+
     if (!artifactSelect) {
       throw new Error('Artifact select not found');
     }
@@ -393,7 +361,7 @@ describe('ComponentBasicDialog', () => {
     );
   });
 
-  it('hydrates registry mode on edit and clears bindings when switching back to custom image', async () => {
+  it('hydrates bound registry on edit and clears bindings when switched back to unconfigured', async () => {
     listRegistryArtifactsMock.mockResolvedValue({
       items: [],
       total: 0,
@@ -413,13 +381,19 @@ describe('ComponentBasicDialog', () => {
     const { root } = mountDialog(boundComponent);
     await flushPromises();
 
-    expect(root.querySelector('#component-basic-registry')).not.toBeNull();
+    const registrySelect = root.querySelector<HTMLSelectElement>('#component-basic-registry');
+    expect(registrySelect?.value).toBe('reg-1');
+    expect(root.querySelector('#component-basic-artifact')).not.toBeNull();
     expect(root.querySelector('#component-basic-image')).toBeNull();
 
-    switchMode(root, 'custom');
+    if (!registrySelect) {
+      throw new Error('Registry select not found');
+    }
+    registrySelect.value = '';
+    registrySelect.dispatchEvent(new Event('change'));
     await flushPromises();
 
-    expect(root.querySelector('#component-basic-registry')).toBeNull();
+    expect(root.querySelector('#component-basic-artifact')).toBeNull();
     expect(root.querySelector('#component-basic-image')).not.toBeNull();
 
     setField(root, '#component-basic-image', 'nginx:1.28');

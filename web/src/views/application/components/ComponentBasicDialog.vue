@@ -38,79 +38,53 @@
         </div>
 
         <div class="sm:col-span-2">
-          <span class="app-field-label mb-1.5 block">
-            {{ t('application.componentDetail.fields.imageSource') }}
-          </span>
-          <AppSegmentedControl
-            :model-value="imageSourceMode"
-            :items="imageSourceOptions"
-            :aria-label="t('application.componentDetail.fields.imageSource')"
-            @update:model-value="handleImageSourceChange"
+          <label for="component-basic-registry" class="app-field-label mb-1.5 block">
+            {{ t('application.componentDetail.fields.artifactRegistry') }}
+          </label>
+          <ArtifactRegistrySelect
+            id="component-basic-registry"
+            :model-value="form.artifact_registry_id"
+            :project-id="projectId"
+            :selected-label="selectedRegistryLabel"
+            :disabled="isBusy"
+            default-unconfigured
+            @update:model-value="handleRegistryChange"
           />
         </div>
 
-        <template v-if="imageSourceMode === 'registry'">
-          <div class="sm:col-span-2">
-            <label for="component-basic-registry" class="app-field-label mb-1.5 block">
-              {{ t('application.componentDetail.fields.artifactRegistry') }}
-              <span class="text-destructive">*</span>
-            </label>
-            <ArtifactRegistrySelect
-              id="component-basic-registry"
-              :model-value="form.artifact_registry_id"
-              :project-id="projectId"
-              :selected-label="selectedRegistryLabel"
-              :placeholder="t('application.componentDetail.placeholders.selectArtifactRegistry')"
-              :invalid="Boolean(registryError)"
-              :aria-invalid="registryError ? 'true' : undefined"
-              :aria-describedby="registryError ? 'component-basic-registry-error' : undefined"
-              :disabled="isBusy"
-              @update:model-value="handleRegistryChange"
-            />
-            <p
-              v-if="registryError"
-              id="component-basic-registry-error"
-              class="app-field-error"
-              role="alert"
-            >
-              {{ t(registryError) }}
-            </p>
-          </div>
-
-          <div class="sm:col-span-2">
-            <label for="component-basic-artifact" class="app-field-label mb-1.5 block">
-              {{ t('application.componentDetail.fields.registryArtifact') }}
-              <span class="text-destructive">*</span>
-            </label>
-            <ComboboxSelect
-              id="component-basic-artifact"
-              :model-value="form.artifact_id"
-              :options="artifactOptions"
-              :placeholder="t('application.componentDetail.placeholders.selectRegistryArtifact')"
-              :empty-text="
-                artifactLoadError || t('application.componentDetail.hints.registryArtifactsEmpty')
-              "
-              :loading="artifactsLoading"
-              :has-more="artifactsHasMore"
-              :filter-options="false"
-              :invalid="Boolean(artifactError)"
-              :aria-invalid="artifactError ? 'true' : undefined"
-              :aria-describedby="artifactError ? 'component-basic-artifact-error' : undefined"
-              :disabled="isBusy || !form.artifact_registry_id"
-              @update:model-value="handleArtifactSelect"
-              @search="handleArtifactSearch"
-              @load-more="loadMoreArtifacts"
-            />
-            <p
-              v-if="artifactError"
-              id="component-basic-artifact-error"
-              class="app-field-error"
-              role="alert"
-            >
-              {{ t(artifactError) }}
-            </p>
-          </div>
-        </template>
+        <div v-if="form.artifact_registry_id" class="sm:col-span-2">
+          <label for="component-basic-artifact" class="app-field-label mb-1.5 block">
+            {{ t('application.componentDetail.fields.registryArtifact') }}
+            <span class="text-destructive">*</span>
+          </label>
+          <ComboboxSelect
+            id="component-basic-artifact"
+            :model-value="form.artifact_id"
+            :options="artifactOptions"
+            :placeholder="t('application.componentDetail.placeholders.selectRegistryArtifact')"
+            :empty-text="
+              artifactLoadError || t('application.componentDetail.hints.registryArtifactsEmpty')
+            "
+            :loading="artifactsLoading"
+            :has-more="artifactsHasMore"
+            :filter-options="false"
+            :invalid="Boolean(artifactError)"
+            :aria-invalid="artifactError ? 'true' : undefined"
+            :aria-describedby="artifactError ? 'component-basic-artifact-error' : undefined"
+            :disabled="isBusy"
+            @update:model-value="handleArtifactSelect"
+            @search="handleArtifactSearch"
+            @load-more="loadMoreArtifacts"
+          />
+          <p
+            v-if="artifactError"
+            id="component-basic-artifact-error"
+            class="app-field-error"
+            role="alert"
+          >
+            {{ t(artifactError) }}
+          </p>
+        </div>
 
         <div v-else class="sm:col-span-2">
           <label for="component-basic-image" class="app-field-label mb-1.5 block">
@@ -240,7 +214,6 @@
   import AppDialog from '@/components/ui/AppDialog.vue';
   import AppDialogActions from '@/components/ui/AppDialogActions.vue';
   import AppInput from '@/components/ui/AppInput.vue';
-  import AppSegmentedControl from '@/components/ui/AppSegmentedControl.vue';
   import AppTextarea from '@/components/ui/AppTextarea.vue';
   import ComboboxSelect, {
     type ComboboxOption,
@@ -261,8 +234,6 @@
     validateComponentBasicFields,
     type ComponentBasicFieldErrors,
   } from '../componentForm';
-
-  type ImageSourceMode = 'custom' | 'registry';
 
   const props = withDefaults(
     defineProps<{
@@ -289,7 +260,6 @@
 
   const saving = ref(false);
   const submitError = ref('');
-  const imageSourceMode = ref<ImageSourceMode>('custom');
   const form = reactive(emptyComponentForm());
   const errors = reactive<ComponentBasicFieldErrors>({
     name: '',
@@ -297,7 +267,6 @@
     pullPolicy: '',
     restartPolicy: '',
   });
-  const registryError = ref('');
   const artifactError = ref('');
 
   const registryArtifacts = ref<ArtifactResp[]>([]);
@@ -321,11 +290,6 @@
 
   const isEdit = computed(() => Boolean(props.component));
   const isBusy = computed(() => saving.value || props.busy);
-
-  const imageSourceOptions = computed(() => [
-    { value: 'custom', label: t('application.componentDetail.imageSources.custom') },
-    { value: 'registry', label: t('application.componentDetail.imageSources.registry') },
-  ]);
 
   const selectedRegistryLabel = computed(() => {
     if (
@@ -429,33 +393,6 @@
     }
   }
 
-  function clearImageValidationErrors() {
-    errors.image = '';
-    registryError.value = '';
-    artifactError.value = '';
-  }
-
-  function handleImageSourceChange(nextModeValue: string) {
-    const nextMode = nextModeValue as ImageSourceMode;
-    if (imageSourceMode.value === nextMode) {
-      return;
-    }
-    clearImageValidationErrors();
-    imageSourceMode.value = nextMode;
-    if (nextMode === 'registry') {
-      form.artifact_id = '';
-      form.image = '';
-      selectedArtifactImageRef.value = '';
-      selectedArtifactOption.value = undefined;
-      return;
-    }
-    form.artifact_registry_id = '';
-    form.artifact_id = '';
-    selectedArtifactImageRef.value = '';
-    selectedArtifactOption.value = undefined;
-    clearRegistryArtifacts();
-  }
-
   function handleRegistryChange(nextRegistryId: string) {
     if (form.artifact_registry_id === nextRegistryId) {
       return;
@@ -465,7 +402,7 @@
     form.image = '';
     selectedArtifactImageRef.value = '';
     selectedArtifactOption.value = undefined;
-    registryError.value = '';
+    errors.image = '';
     artifactError.value = '';
     clearRegistryArtifacts();
     if (nextRegistryId) {
@@ -512,7 +449,6 @@
 
   function resetErrors() {
     Object.assign(errors, { name: '', image: '', pullPolicy: '', restartPolicy: '' });
-    registryError.value = '';
     artifactError.value = '';
     submitError.value = '';
   }
@@ -529,7 +465,6 @@
           form,
           component ? componentFormFromResponse(component) : emptyComponentForm()
         );
-        imageSourceMode.value = component?.artifact_registry_id ? 'registry' : 'custom';
         if (component?.artifact_registry_id) {
           if (component.artifact_id) {
             selectedArtifactImageRef.value = component.artifact_image_ref || component.image;
@@ -565,26 +500,16 @@
       return;
     }
     submitError.value = '';
-    registryError.value = '';
     artifactError.value = '';
 
-    const isRegistryMode = imageSourceMode.value === 'registry';
+    const hasRegistry = Boolean(form.artifact_registry_id.trim());
     const baseErrors = validateComponentBasicFields(form);
-    if (isRegistryMode) {
+    if (hasRegistry) {
       Object.assign(errors, { ...baseErrors, image: '' });
-      if (!form.artifact_registry_id.trim()) {
-        registryError.value = 'application.componentDetail.validation.artifactRegistryRequired';
-      }
       if (!form.artifact_id.trim()) {
         artifactError.value = 'application.componentDetail.validation.artifactRequired';
       }
-      if (
-        errors.name ||
-        errors.pullPolicy ||
-        errors.restartPolicy ||
-        registryError.value ||
-        artifactError.value
-      ) {
+      if (errors.name || errors.pullPolicy || errors.restartPolicy || artifactError.value) {
         return;
       }
       if (!form.image.trim() && selectedArtifactImageRef.value) {
@@ -602,7 +527,7 @@
       return;
     }
 
-    const requestForm = isRegistryMode
+    const requestForm = hasRegistry
       ? form
       : {
           ...form,

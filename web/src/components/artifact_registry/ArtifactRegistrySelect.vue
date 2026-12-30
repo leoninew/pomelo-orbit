@@ -1,16 +1,17 @@
 <template>
   <ComboboxSelect
-    :model-value="modelValue"
-    :options="options"
+    :model-value="effectiveModelValue"
+    :options="effectiveOptions"
     :placeholder="resolvedPlaceholder"
     :width-class="widthClass"
     :disabled="disabled"
     :invalid="invalid"
     :loading="loading"
     :has-more="hasMore"
+    :reset-value="defaultUnconfigured ? UNCONFIGURED_VALUE : undefined"
     :empty-text="loadError || t('artifactRegistry.noData')"
     :filter-options="false"
-    @update:model-value="selectValue"
+    @update:model-value="handleSelect"
     @search="search"
     @load-more="loadMore"
   />
@@ -20,9 +21,14 @@
   import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { artifactRegistryApi } from '@/api/artifact_registry/artifactRegistry';
-  import ComboboxSelect, { type ComboboxOption } from '@/components/ui/ComboboxSelect.vue';
+  import ComboboxSelect, {
+    type ComboboxOption,
+    type ComboboxOptionValue,
+  } from '@/components/ui/ComboboxSelect.vue';
   import { useRemoteSelect } from '@/composables/useRemoteSelect';
   import type { ArtifactRegistryResp } from '@/gen/proto/orbit/v1/artifact_registry/artifact_registry';
+
+  const UNCONFIGURED_VALUE = '__unconfigured__';
 
   const props = withDefaults(
     defineProps<{
@@ -33,8 +39,9 @@
       widthClass?: string;
       disabled?: boolean;
       invalid?: boolean;
+      defaultUnconfigured?: boolean;
     }>(),
-    { widthClass: 'w-full', disabled: false, invalid: false }
+    { widthClass: 'w-full', disabled: false, invalid: false, defaultUnconfigured: false }
   );
   const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
@@ -63,4 +70,23 @@
     toOption,
     onUpdateModelValue: (value) => emit('update:modelValue', value),
   });
+
+  const effectiveModelValue = computed(() =>
+    props.defaultUnconfigured ? props.modelValue || UNCONFIGURED_VALUE : props.modelValue
+  );
+
+  const effectiveOptions = computed<ComboboxOption[]>(() =>
+    props.defaultUnconfigured
+      ? [{ value: UNCONFIGURED_VALUE, label: t('artifactRegistry.unconfigured') }, ...options.value]
+      : options.value
+  );
+
+  function handleSelect(value: ComboboxOptionValue) {
+    const id = String(value);
+    if (props.defaultUnconfigured && id === UNCONFIGURED_VALUE) {
+      selectValue('');
+      return;
+    }
+    selectValue(id);
+  }
 </script>

@@ -61,10 +61,10 @@
     width-class="w-[min(600px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <form class="space-y-4" @submit.prevent="saveArtifact">
+    <form class="space-y-4" novalidate @submit.prevent="saveArtifact">
       <div class="grid gap-4 sm:grid-cols-2">
         <div class="space-y-1.5">
-          <label for="stage-artifact-name" class="app-field-label">
+          <label for="stage-artifact-name" class="app-field-label block">
             {{ t('common.name') }}
             <span class="text-destructive">*</span>
           </label>
@@ -81,7 +81,7 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label class="app-field-label">
+          <label class="app-field-label block">
             {{ t('pipeline.fields.collector') }}
             <span class="text-destructive">*</span>
           </label>
@@ -99,7 +99,7 @@
       </div>
       <div v-if="artifactForm.collector === 'command'" class="space-y-4">
         <div class="space-y-1.5">
-          <label for="stage-artifact-command" class="app-field-label">
+          <label for="stage-artifact-command" class="app-field-label block">
             {{ t('pipeline.fields.command') }}
             <span class="text-destructive">*</span>
           </label>
@@ -116,7 +116,7 @@
           </p>
         </div>
         <div class="space-y-1.5">
-          <label class="app-field-label">
+          <label class="app-field-label block">
             {{ t('pipeline.fields.outputFormat') }}
             <span class="text-destructive">*</span>
           </label>
@@ -133,7 +133,7 @@
         </div>
       </div>
       <div v-else class="space-y-1.5">
-        <label for="stage-artifact-reference" class="app-field-label">
+        <label for="stage-artifact-reference" class="app-field-label block">
           {{ t('pipeline.fields.reference') }}
           <span class="text-destructive">*</span>
         </label>

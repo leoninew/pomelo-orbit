@@ -82,9 +82,9 @@
     :title="t('pipeline.archive.configureTitle')"
     @update:open="handleOpenChange"
   >
-    <form v-if="editingImageOutput" class="space-y-4" @submit.prevent="saveImagePush">
+    <form v-if="editingImageOutput" class="space-y-4" novalidate @submit.prevent="saveImagePush">
       <div class="space-y-1.5">
-        <label for="archive-registry" class="app-field-label">
+        <label for="archive-registry" class="app-field-label block">
           {{ t('pipeline.fields.registry') }}
           <span class="text-destructive">*</span>
         </label>
@@ -116,7 +116,7 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="archive-image" class="app-field-label">
+        <label for="archive-image" class="app-field-label block">
           {{ t('pipeline.fields.targetImageName') }}
           <span class="text-destructive">*</span>
         </label>
@@ -140,7 +140,7 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="archive-preview" class="app-field-label">
+        <label for="archive-preview" class="app-field-label block">
           {{ t('pipeline.fields.pushAddressPreview') }}
         </label>
         <AppInput

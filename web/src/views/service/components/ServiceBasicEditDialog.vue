@@ -10,19 +10,19 @@
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.fields.application') }}
           </label>
           <AppInput :model-value="service.application_name" type="text" disabled />
         </div>
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.fields.code') }}
           </label>
           <AppInput :model-value="service.code" type="text" disabled />
         </div>
         <div class="space-y-1.5">
-          <label class="app-field-label mb-1.5 block">
+          <label class="app-field-label block">
             {{ t('service.fields.version') }}
             <span class="text-destructive">*</span>
           </label>

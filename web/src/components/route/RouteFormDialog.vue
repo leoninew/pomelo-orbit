@@ -176,7 +176,7 @@
           </p>
         </div>
 
-        <div class="space-y-2 border-t border-border pt-4">
+        <div class="space-y-1.5 border-t border-border pt-4">
           <label for="route-form-https-mode" class="app-field-label block">
             {{ t('route.syncCertificateMode') }}
           </label>

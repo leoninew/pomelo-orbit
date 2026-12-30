@@ -8,7 +8,7 @@
     <form class="space-y-4" novalidate @submit.prevent="copyService">
       <button type="submit" class="sr-only" aria-hidden="true" tabindex="-1" />
       <div class="space-y-1.5">
-        <label class="app-field-label mb-1.5 block">
+        <label class="app-field-label block">
           {{ t('service.copy.targetProject') }}
           <span class="text-destructive">*</span>
         </label>
@@ -30,7 +30,7 @@
         </p>
       </div>
       <div class="space-y-1.5">
-        <label for="service-copy-versions" class="app-field-label mb-1.5 block">
+        <label for="service-copy-versions" class="app-field-label block">
           {{ t('service.copy.versions') }}
         </label>
         <SelectControl

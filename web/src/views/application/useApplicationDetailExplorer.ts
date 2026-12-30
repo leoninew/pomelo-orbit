@@ -108,6 +108,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
     try {
       const data = await applicationApi.get(projectId, currentAppId);
       if (
+        !active ||
         requestSeq !== appRequestSeq ||
         getProjectId() !== projectId ||
         getApplicationId() !== currentAppId
@@ -118,6 +119,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
       return true;
     } catch {
       if (
+        !active ||
         requestSeq !== appRequestSeq ||
         getProjectId() !== projectId ||
         getApplicationId() !== currentAppId
@@ -158,7 +160,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
     versionDetailLoadState[versionId] = 'loading';
     try {
       const version = await applicationApi.getVersion(projectId, versionId);
-      if (generation !== detailGeneration || getProjectId() !== projectId) {
+      if (!active || generation !== detailGeneration || getProjectId() !== projectId) {
         if (versionDetailLoadState[versionId] === 'loading') {
           delete versionDetailLoadState[versionId];
         }
@@ -167,7 +169,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
       versionDetails[versionId] = version;
       versionDetailLoadState[versionId] = 'loaded';
     } catch {
-      if (generation !== detailGeneration || getProjectId() !== projectId) {
+      if (!active || generation !== detailGeneration || getProjectId() !== projectId) {
         if (versionDetailLoadState[versionId] === 'loading') {
           delete versionDetailLoadState[versionId];
         }
@@ -194,6 +196,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
         search: versionSearchText.value.trim() || undefined,
       });
       if (
+        !active ||
         requestSeq !== versionsRequestSeq ||
         getProjectId() !== projectId ||
         getApplicationId() !== currentAppId
@@ -208,6 +211,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
           search: versionSearchText.value.trim() || undefined,
         });
         if (
+          !active ||
           requestSeq !== versionsRequestSeq ||
           getProjectId() !== projectId ||
           getApplicationId() !== currentAppId
@@ -229,6 +233,7 @@ export function useApplicationDetailExplorer(options: UseApplicationDetailExplor
       }
     } catch {
       if (
+        !active ||
         requestSeq !== versionsRequestSeq ||
         getProjectId() !== projectId ||
         getApplicationId() !== currentAppId

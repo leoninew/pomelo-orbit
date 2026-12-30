@@ -1,6 +1,6 @@
 <template>
   <AppDialog :open="open" :title="t('pipeline.editPipelineTitle')" @update:open="handleOpenChange">
-    <form class="space-y-4" @submit.prevent="save">
+    <form class="space-y-4" novalidate @submit.prevent="save">
       <div class="space-y-1.5">
         <label for="pipeline-edit-name" class="app-field-label block">
           {{ t('common.name') }}

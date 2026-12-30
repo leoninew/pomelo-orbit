@@ -37,7 +37,7 @@ export function isValidControlledFileMode(mode: string): boolean {
 
 export function validateMountRow(row: MountRow): MountFieldErrors {
   const invalidMountKey = 'application.componentDetail.validation.rowIncomplete';
-  const sourceTypeError = mountSourceTypeValues.includes(row.source_type) ? '' : invalidMountKey;
+  let sourceTypeError = mountSourceTypeValues.includes(row.source_type) ? '' : invalidMountKey;
   const source = row.source.trim();
   let sourceError = source ? '' : invalidMountKey;
   if (
@@ -50,6 +50,25 @@ export function validateMountRow(row: MountRow): MountFieldErrors {
   if (row.shared && (row.source_type !== 'directory' || !isAbsoluteMountSource(source))) {
     sourceError = 'application.componentDetail.validation.sharedSource';
   }
+  const contentOptionsAllowed = row.source_type === 'controlled_file';
+  if (!sourceTypeError) {
+    if (contentOptionsAllowed && row.read_only) {
+      sourceTypeError = invalidMountKey;
+    } else if (
+      !contentOptionsAllowed &&
+      (row.content !== '' || row.mode !== '' || row.ignore_if_exists)
+    ) {
+      sourceTypeError = invalidMountKey;
+    } else if (
+      row.source_is_host_path &&
+      row.source_type !== 'directory' &&
+      row.source_type !== 'file'
+    ) {
+      sourceTypeError = invalidMountKey;
+    } else if (contentOptionsAllowed && !isValidControlledFileMode(row.mode)) {
+      sourceTypeError = invalidMountKey;
+    }
+  }
   return {
     source_type: sourceTypeError,
     source: sourceError,
@@ -60,29 +79,14 @@ export function validateMountRow(row: MountRow): MountFieldErrors {
 function buildMounts(rows: MountRow[]): ComponentMount[] | null {
   const mounts: ComponentMount[] = [];
   for (const row of rows) {
-    const source = row.source.trim();
-    const target = row.target.trim();
     const errors = validateMountRow(row);
     if (errors.source_type || errors.source || errors.target) {
       return null;
     }
-    const contentOptionsAllowed = row.source_type === 'controlled_file';
-    if (contentOptionsAllowed && row.read_only) {
-      return null;
-    }
-    if (!contentOptionsAllowed && (row.content !== '' || row.mode !== '' || row.ignore_if_exists)) {
-      return null;
-    }
-    if (row.source_is_host_path && row.source_type !== 'directory' && row.source_type !== 'file') {
-      return null;
-    }
-    if (contentOptionsAllowed && !isValidControlledFileMode(row.mode)) {
-      return null;
-    }
     mounts.push({
       source_type: row.source_type,
-      source,
-      target,
+      source: row.source.trim(),
+      target: row.target.trim(),
       read_only: row.read_only,
       source_is_host_path: row.source_is_host_path,
       shared: row.shared,

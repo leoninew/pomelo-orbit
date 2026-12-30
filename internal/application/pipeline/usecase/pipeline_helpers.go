@@ -221,20 +221,28 @@ func (s Service) globalRepository(ctx context.Context, repositoryId string) (mod
 	return repo, nil
 }
 
+func (s Service) validateFixedVersion(ctx context.Context, projectId string, pipeline model.Pipeline) (model.Version, error) {
+	version, err := s.application.Version(ctx, projectId, *pipeline.FixedVersionId)
+	if errors.Is(err, repository.ErrNotFound) {
+		return model.Version{}, apperror.New(apperror.KindNotFound, "Fixed version not found")
+	}
+	if err != nil {
+		return model.Version{}, apperror.Wrap(apperror.KindInternal, "Failed to load fixed version", err)
+	}
+	if pipeline.ApplicationId == nil || version.ApplicationId != *pipeline.ApplicationId {
+		return model.Version{}, apperror.New(apperror.KindValidation, "fixed_version_id must belong to pipeline application")
+	}
+	return version, nil
+}
+
 func (s Service) populateFixedVersionLabel(ctx context.Context, projectId string, pipeline *model.Pipeline) error {
 	if pipeline.VersionForkStrategy == nil || *pipeline.VersionForkStrategy != model.VersionForkStrategyFixed || pipeline.FixedVersionId == nil {
 		pipeline.FixedVersionLabel = nil
 		return nil
 	}
-	version, err := s.application.Version(ctx, projectId, *pipeline.FixedVersionId)
-	if errors.Is(err, repository.ErrNotFound) {
-		return apperror.New(apperror.KindNotFound, "Fixed version not found")
-	}
+	version, err := s.validateFixedVersion(ctx, projectId, *pipeline)
 	if err != nil {
-		return apperror.Wrap(apperror.KindInternal, "Failed to load fixed version", err)
-	}
-	if pipeline.ApplicationId == nil || version.ApplicationId != *pipeline.ApplicationId {
-		return apperror.New(apperror.KindValidation, "fixed_version_id must belong to pipeline application")
+		return err
 	}
 	label := version.Label
 	pipeline.FixedVersionLabel = &label

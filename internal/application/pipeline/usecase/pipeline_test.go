@@ -384,10 +384,10 @@ func TestSourceCommitArtifactForStageUsesTransitiveDependency(t *testing.T) {
 		Name:      "build",
 		DependsOn: []string{"source"},
 		Artifacts: []model.ArtifactConfig{{Name: "image", Collector: "docker_image", ComponentName: &componentName}},
-	}, []model.StageDefinition{
+	}, stageDefinitionsById([]model.StageDefinition{
 		{Id: "source", Name: "source", Artifacts: []model.ArtifactConfig{{Name: "commit", Collector: "command", Command: "git rev-parse HEAD", Format: "git_object_id"}}},
 		{Id: "build", Name: "build", DependsOn: []string{"source"}},
-	})
+	}))
 	if err != nil {
 		t.Fatalf("resolve source commit artifact: %v", err)
 	}

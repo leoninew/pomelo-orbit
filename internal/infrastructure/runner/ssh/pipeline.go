@@ -230,11 +230,25 @@ func openCancelableSFTP(ctx context.Context, runtime *Runtime, target environmen
 
 func openStageLogFile(ctx context.Context, platform string, open func() (*sftp.File, error)) (*sftp.File, error) {
 	file, err := open()
-	for attempts := 0; attempts < 40 && platform == model.EnvironmentPlatformWindows && isSFTPSharingFailure(err); attempts++ {
+	if platform != model.EnvironmentPlatformWindows || !isSFTPSharingFailure(err) {
+		return file, err
+	}
+	timer := time.NewTimer(50 * time.Millisecond)
+	defer timer.Stop()
+	for attempts := 0; attempts < 40 && isSFTPSharingFailure(err); attempts++ {
+		if attempts > 0 {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(50 * time.Millisecond)
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
+		case <-timer.C:
 		}
 		file, err = open()
 	}

@@ -197,11 +197,15 @@ func pipelineStageDefinitions(stages []model.PipelineStage) ([]model.StageDefini
 	return definitions, nil
 }
 
-func sourceCommitArtifactForStage(stage model.StageDefinition, stages []model.StageDefinition) (model.ArtifactConfig, error) {
+func stageDefinitionsById(stages []model.StageDefinition) map[string]model.StageDefinition {
 	byId := make(map[string]model.StageDefinition, len(stages))
 	for _, item := range stages {
 		byId[item.Id] = item
 	}
+	return byId
+}
+
+func sourceCommitArtifactForStage(stage model.StageDefinition, byId map[string]model.StageDefinition) (model.ArtifactConfig, error) {
 	seen := map[string]bool{}
 	candidates := make([]model.ArtifactConfig, 0, 1)
 	var visit func(string) error

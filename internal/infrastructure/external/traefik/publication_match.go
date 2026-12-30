@@ -120,6 +120,8 @@ func (m *RouteManager) waitConfiguration(ctx context.Context, projectId string, 
 	}
 	observed := false
 	var lastErr error
+	timer := time.NewTimer(250 * time.Millisecond)
+	defer timer.Stop()
 	for {
 		matched, err := m.queryConfiguration(ctx, projectId, gateway, expected, absent)
 		if err == nil && matched {
@@ -130,13 +132,20 @@ func (m *RouteManager) waitConfiguration(ctx context.Context, projectId string, 
 		} else {
 			lastErr = err
 		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(250 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			if observed {
 				return apperror.WrapWithCode(apperror.KindConflict, "route_sync_configuration_mismatch", "Traefik configuration did not match the committed Route", errors.Join(ctx.Err(), lastErr))
 			}
 			return apperror.WrapWithCode(apperror.KindUnavailable, "route_sync_configuration_unavailable", "Traefik API queries failed or timed out before the Route configuration could be confirmed", errors.Join(ctx.Err(), lastErr))
-		case <-time.After(250 * time.Millisecond):
+		case <-timer.C:
 		}
 	}
 }
@@ -165,14 +174,19 @@ func matchesConfigurationWithMiddlewares(expected dynamicConfiguration, absent [
 			found := false
 			desiredMws := normalizeTraefikNames(desired.Middlewares)
 			for _, router := range routers {
+				if router.Protocol != protocol || router.Provider != "file" || router.Name != name+"@file" {
+					continue
+				}
 				var tlsConfig map[string]any
 				if router.TLSConfig != "" {
-					_ = json.Unmarshal([]byte(router.TLSConfig), &tlsConfig)
+					if err := json.Unmarshal([]byte(router.TLSConfig), &tlsConfig); err != nil {
+						return false
+					}
 				}
 				if tlsConfig["options"] == "default" && desired.TLS["options"] == nil {
 					delete(tlsConfig, "options")
 				}
-				if router.Protocol == protocol && router.Provider == "file" && router.Name == name+"@file" && router.Status == "enabled" && router.Rule == desired.Rule && strings.TrimSuffix(router.Service, "@file") == desired.Service && reflect.DeepEqual(router.Entrypoints, desired.EntryPoints) && reflect.DeepEqual(normalizeTraefikNames(router.Middlewares), desiredMws) && reflect.DeepEqual(tlsConfig, desired.TLS) {
+				if router.Status == "enabled" && router.Rule == desired.Rule && strings.TrimSuffix(router.Service, "@file") == desired.Service && reflect.DeepEqual(router.Entrypoints, desired.EntryPoints) && reflect.DeepEqual(normalizeTraefikNames(router.Middlewares), desiredMws) && reflect.DeepEqual(tlsConfig, desired.TLS) {
 					found = true
 				}
 			}

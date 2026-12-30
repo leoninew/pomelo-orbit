@@ -128,20 +128,21 @@ func (s Service) validatePipelineConfigurationWithOptions(ctx context.Context, p
 			return nil, apperror.New(apperror.KindValidation, "fixed version strategy requires fixed_version_id")
 		}
 		if !opts.fixedVersionValidated {
-			if err := s.populateFixedVersionLabel(ctx, projectId, &pipeline); err != nil {
+			if _, err := s.validateFixedVersion(ctx, projectId, pipeline); err != nil {
 				return nil, err
 			}
 		}
 	default:
 		return nil, apperror.New(apperror.KindValidation, "version_fork_strategy must be latest or fixed")
 	}
+	stagesById := stageDefinitionsById(definitions)
 	seen := map[string]struct{}{}
 	for _, mapping := range mappings {
 		if _, exists := seen[mapping.ComponentName]; exists {
 			return nil, apperror.New(apperror.KindValidation, "component_name may only be mapped by one image artifact")
 		}
 		seen[mapping.ComponentName] = struct{}{}
-		if _, err := sourceCommitArtifactForStage(mapping.Stage, definitions); err != nil {
+		if _, err := sourceCommitArtifactForStage(mapping.Stage, stagesById); err != nil {
 			return nil, apperror.New(apperror.KindValidation, fmt.Sprintf("stage %s artifact %s: %v", mapping.Stage.Name, mapping.Artifact.Name, err))
 		}
 	}
@@ -165,15 +166,7 @@ func validateTemplatePipelineConfiguration(pipeline model.Pipeline, references [
 	}
 	definitions := make([]model.StageDefinition, 0, len(references))
 	for _, reference := range references {
-		if err := validatePipelineStageReference(pipeline, reference); err != nil {
-			return err
-		}
-		artifacts := reference.Artifacts
-		artifactDefinitions, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
-		if err != nil {
-			return err
-		}
-		dependsOn, err := dependsOnFromJSON(reference.DependsOn)
+		artifactDefinitions, dependsOn, err := validatePipelineStageReference(pipeline, reference)
 		if err != nil {
 			return err
 		}
@@ -185,16 +178,20 @@ func validateTemplatePipelineConfiguration(pipeline model.Pipeline, references [
 	return pipelinevariable.ValidateNestedVariableValues(nil, pipeline, definitions)
 }
 
-func validatePipelineStageReference(pipeline model.Pipeline, reference model.PipelineStageReference) error {
+func validatePipelineStageReference(pipeline model.Pipeline, reference model.PipelineStageReference) ([]model.ArtifactConfig, []string, error) {
 	if reference.Id == "" || reference.PipelineId != pipeline.Id || reference.SourceTemplateStageId == "" || strings.TrimSpace(reference.SourceTemplateStageName) == "" || reference.SourceTemplateStageVersion <= 0 || strings.TrimSpace(reference.Name) == "" || strings.TrimSpace(reference.Image) == "" || strings.TrimSpace(reference.Artifacts) == "" || reference.SortOrder < 0 {
-		return apperror.New(apperror.KindValidation, "invalid template pipeline stage reference")
+		return nil, nil, apperror.New(apperror.KindValidation, "invalid template pipeline stage reference")
 	}
-	if err := validateJSONArray(reference.DependsOn, "depends_on"); err != nil {
-		return err
+	dependsOn, err := dependsOnFromJSON(reference.DependsOn)
+	if err != nil {
+		return nil, nil, err
 	}
 	artifacts := reference.Artifacts
-	_, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
-	return err
+	artifactDefinitions, err := templateStageArtifacts(model.PipelineStage{Artifacts: &artifacts})
+	if err != nil {
+		return nil, nil, err
+	}
+	return artifactDefinitions, dependsOn, nil
 }
 
 func validatePipelineVariableScopes(pipeline model.Pipeline, stages []model.StageDefinition) error {

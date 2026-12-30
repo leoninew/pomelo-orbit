@@ -53,28 +53,31 @@
     </template>
 
     <EnvironmentBaseDialog
-      v-model:open="env.isBaseDialogOpen"
+      :open="env.isBaseDialogOpen"
       :environment="env.environment"
       :busy="env.operating"
       :submit-error="env.baseSubmitError"
+      @update:open="env.handleBaseDialogOpenChange"
       @submit="env.saveEnvironmentBase"
     />
 
     <EnvironmentAccessDialog
-      v-model:open="env.isAccessDialogOpen"
+      :open="env.isAccessDialogOpen"
       :environment="env.environment"
       :access="env.editingAccess"
       :busy="env.operating"
       :submit-error="env.accessSubmitError"
+      @update:open="env.handleAccessDialogOpenChange"
       @create="env.createAccess"
       @update="env.updateAccess"
     />
 
     <AppDialog
-      v-model:open="env.isDeleteDialogOpen"
+      :open="env.isDeleteDialogOpen"
       :title="t('project.environment.access.deleteTitle')"
       :busy="env.operating"
       width-class="w-[min(420px,calc(100vw-32px))]"
+      @update:open="env.handleDeleteDialogOpenChange"
     >
       <p class="text-sm text-foreground">
         {{
@@ -91,7 +94,7 @@
           :busy="env.operating"
           variant="destructive"
           :confirm-label="t('common.delete')"
-          @cancel="env.isDeleteDialogOpen = false"
+          @cancel="env.handleDeleteDialogOpenChange(false)"
           @confirm="env.deleteAccess"
         />
       </template>

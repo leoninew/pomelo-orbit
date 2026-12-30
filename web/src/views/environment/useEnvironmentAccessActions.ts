@@ -12,6 +12,7 @@ import type { useProjectStore } from '@/stores/project';
 export interface UseEnvironmentAccessActionsOptions {
   environment: Ref<EnvironmentResp | undefined>;
   projectStore: ReturnType<typeof useProjectStore>;
+  operating: Ref<boolean>;
   executeOperation: <T>(task: () => Promise<T>) => Promise<T>;
   isActive: () => boolean;
   isCurrentProject: (projectId: string) => boolean;
@@ -20,8 +21,16 @@ export interface UseEnvironmentAccessActionsOptions {
 }
 
 export function useEnvironmentAccessActions(options: UseEnvironmentAccessActionsOptions) {
-  const { environment, projectStore, executeOperation, isActive, isCurrentProject, t, toast } =
-    options;
+  const {
+    environment,
+    projectStore,
+    operating,
+    executeOperation,
+    isActive,
+    isCurrentProject,
+    t,
+    toast,
+  } = options;
 
   const isAccessDialogOpen = ref(false);
   const editingAccess = ref<EnvironmentAccessResp>();
@@ -55,6 +64,17 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
     isAccessDialogOpen.value = true;
   }
 
+  function handleAccessDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isAccessDialogOpen.value = open;
+    if (!open) {
+      editingAccess.value = undefined;
+      accessSubmitError.value = '';
+    }
+  }
+
   async function createAccess(payload: EnvironmentAccessCreateReq) {
     accessSubmitError.value = '';
     const projectId = projectStore.activeProjectId;
@@ -75,6 +95,8 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
           toast.success(t('project.environment.access.created'));
         }
         isAccessDialogOpen.value = false;
+        editingAccess.value = undefined;
+        accessSubmitError.value = '';
       });
     } catch (error: unknown) {
       if (!isCurrentProject(projectId)) {
@@ -105,6 +127,8 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
           toast.success(t('project.environment.access.updated'));
         }
         isAccessDialogOpen.value = false;
+        editingAccess.value = undefined;
+        accessSubmitError.value = '';
       });
     } catch (error: unknown) {
       if (!isCurrentProject(projectId)) {
@@ -119,6 +143,17 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
     deletingAccess.value = access;
     deleteSubmitError.value = '';
     isDeleteDialogOpen.value = true;
+  }
+
+  function handleDeleteDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = open;
+    if (!open) {
+      deletingAccess.value = undefined;
+      deleteSubmitError.value = '';
+    }
   }
 
   async function deleteAccess() {
@@ -137,6 +172,8 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
         environment.value = updated;
         toast.success(t('project.environment.access.deleted'));
         isDeleteDialogOpen.value = false;
+        deletingAccess.value = undefined;
+        deleteSubmitError.value = '';
       });
     } catch (error: unknown) {
       if (!isCurrentProject(projectId)) {
@@ -214,9 +251,11 @@ export function useEnvironmentAccessActions(options: UseEnvironmentAccessActions
     resetAccessActions,
     openCreateAccessDialog,
     openEditAccessDialog,
+    handleAccessDialogOpenChange,
     createAccess,
     updateAccess,
     confirmDeleteAccess,
+    handleDeleteDialogOpenChange,
     deleteAccess,
     activateAccess,
     probeAccess,

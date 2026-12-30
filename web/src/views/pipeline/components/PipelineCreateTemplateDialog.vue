@@ -5,7 +5,7 @@
     :busy="busy"
     @update:open="emit('update:open', $event)"
   >
-    <form class="space-y-4" @submit.prevent="emit('submit')">
+    <form class="space-y-4" novalidate @submit.prevent="emit('submit')">
       <div class="space-y-1.5">
         <label for="pipeline-create-name" class="app-field-label block">
           {{ t('common.name') }}

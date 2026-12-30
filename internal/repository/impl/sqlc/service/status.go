@@ -8,6 +8,7 @@ import (
 	status "github.com/leoninew/pomelo-orbit/internal/common/constant"
 	servicesqlc "github.com/leoninew/pomelo-orbit/internal/gen/sqlc/service"
 	"github.com/leoninew/pomelo-orbit/internal/model"
+	"github.com/leoninew/pomelo-orbit/internal/repository"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlc/dbmodel"
 	"github.com/leoninew/pomelo-orbit/internal/repository/impl/sqlcommon"
 )
@@ -74,7 +75,7 @@ func (r Repository) SetServiceCurrentDeployment(ctx context.Context, projectId, 
 		return fmt.Errorf("set current deployment for service %s: %w", id, sqlcommon.TranslateError(err))
 	}
 	if rows != 1 {
-		return fmt.Errorf("service %s or waiting deployment %s not found", id, deploymentId)
+		return fmt.Errorf("service %s or waiting deployment %s: %w", id, deploymentId, repository.ErrNotFound)
 	}
 	return nil
 }

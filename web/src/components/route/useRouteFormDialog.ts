@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { routeApi } from '@/api/route/route';
 import { traefikRouteApi } from '@/api/route/traefik';
 import { domainAfterCodeChange, routeDomainSuffix } from '@/components/route/routeDomain';
@@ -49,6 +49,12 @@ export function useRouteFormDialog(options: UseRouteFormDialogOptions) {
   const domainSuffix = ref('');
   const previousCode = ref('');
   let loadGeneration = 0;
+  let active = true;
+
+  onUnmounted(() => {
+    active = false;
+    loadGeneration += 1;
+  });
 
   const acme = reactive<RouteAcmeCapabilities>({
     http01_available: false,
@@ -66,6 +72,7 @@ export function useRouteFormDialog(options: UseRouteFormDialogOptions) {
     form,
     errors,
     acme,
+    loading,
     isEdit,
     originalHttpsMode,
     getRoute,
@@ -253,7 +260,10 @@ export function useRouteFormDialog(options: UseRouteFormDialogOptions) {
     }
     saving.value = true;
     submitAction.value = action;
+    const submitGeneration = loadGeneration;
     const currentRoute = getRoute();
+    const isCurrentSubmit = () =>
+      active && submitGeneration === loadGeneration && projectStore.activeProjectId === projectId;
     try {
       const savedRoute = currentRoute
         ? await routeApi.update(
@@ -265,16 +275,24 @@ export function useRouteFormDialog(options: UseRouteFormDialogOptions) {
             })
           )
         : await routeApi.create(projectId, buildRouteCreatePayload(form));
+      if (!isCurrentSubmit()) {
+        return;
+      }
       toast.success(t(currentRoute ? 'route.toast.updateSuccess' : 'route.toast.addSuccess'));
       onUpdateOpen(false);
       onSaved(savedRoute, action);
     } catch (cause) {
+      if (!isCurrentSubmit()) {
+        return;
+      }
       submitError.value =
         cause instanceof Error
           ? cause.message
           : t(currentRoute ? 'route.toast.updateFailed' : 'route.toast.addFailed');
     } finally {
-      saving.value = false;
+      if (active && submitGeneration === loadGeneration) {
+        saving.value = false;
+      }
     }
   }
 

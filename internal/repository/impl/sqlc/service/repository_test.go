@@ -324,3 +324,18 @@ func TestServiceBatchQueriesAndProjectKindStatusFilter(t *testing.T) {
 		t.Fatalf("ServiceComponentsByServices = %+v err=%v", comps, err)
 	}
 }
+
+func TestSetServiceCurrentDeploymentReturnsErrNotFoundWhenMissing(t *testing.T) {
+	database, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
+		t.Fatal(err)
+	}
+	err = NewRepository(database).SetServiceCurrentDeployment(context.Background(), "project-1", "missing-svc", "missing-dep")
+	if !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("SetServiceCurrentDeployment() error = %v, want repository.ErrNotFound", err)
+	}
+}

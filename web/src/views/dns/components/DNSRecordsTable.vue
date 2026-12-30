@@ -66,7 +66,7 @@
     </table>
   </div>
   <ListPagination
-    v-if="!loadError && records.length > 0"
+    v-if="records.length > 0"
     :current="page"
     :page-size="perPage"
     :total="total"
@@ -89,7 +89,6 @@
     records: RecordResp[];
     search: string;
     recordTypesLength: number;
-    loadError: string;
     busy: boolean;
     zonesLoading: boolean;
     page: number;

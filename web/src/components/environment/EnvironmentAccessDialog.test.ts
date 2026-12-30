@@ -60,14 +60,13 @@ describe('EnvironmentAccessDialog', () => {
   it('shows inline field validation errors, clears them on input, and emits create payload when valid', async () => {
     const onCreate = vi.fn();
     const target = document.createElement('div');
-    const app = createApp({
-      render: () =>
-        h(EnvironmentAccessDialog, {
-          open: true,
-          environment: baseEnvironment,
-          onCreate,
-        }),
-    });
+    const app = createApp(() =>
+      h(EnvironmentAccessDialog, {
+        open: true,
+        environment: baseEnvironment,
+        onCreate,
+      })
+    );
     app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': messages } }));
     document.body.append(target);
     app.mount(target);
@@ -119,6 +118,39 @@ describe('EnvironmentAccessDialog', () => {
           host_identity_policy: 'negotiated',
         },
       });
+    } finally {
+      app.unmount();
+      target.remove();
+    }
+  });
+
+  it('passes busy to AppDialog and blocks Escape close while submitting', async () => {
+    const onUpdateOpen = vi.fn();
+    const target = document.createElement('div');
+    const app = createApp(() =>
+      h(EnvironmentAccessDialog, {
+        open: true,
+        busy: true,
+        environment: baseEnvironment,
+        'onUpdate:open': onUpdateOpen,
+      })
+    );
+    app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': messages } }));
+    document.body.append(target);
+    app.mount(target);
+
+    try {
+      await nextTick();
+      const dialog = document.body.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      dialog?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      expect(onUpdateOpen).not.toHaveBeenCalled();
+
+      const cancelButton = Array.from(document.body.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === '取消'
+      );
+      expect(cancelButton?.disabled).toBe(true);
     } finally {
       app.unmount();
       target.remove();

@@ -95,9 +95,20 @@ export function useApplicationDetailActions(options: UseApplicationDetailActions
     }
   }
 
+  function setDeleteAppDialogOpen(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isDeleteDialogOpen.value = open;
+    if (!open) {
+      deleteApplicationError.value = '';
+    }
+  }
+
   function closeOverlays() {
     isEditDialogOpen.value = false;
     isDeleteDialogOpen.value = false;
+    deleteApplicationError.value = '';
     setDeleteVersionDialogOpen(false);
     isVersionDialogOpen.value = false;
     editingVersion.value = undefined;
@@ -309,6 +320,7 @@ export function useApplicationDetailActions(options: UseApplicationDetailActions
     editingVersion,
     isForkDialogOpen,
     forkingVersion,
+    setDeleteAppDialogOpen,
     setDeleteVersionDialogOpen,
     closeOverlays,
     openEditModal,

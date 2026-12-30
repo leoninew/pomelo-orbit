@@ -69,7 +69,13 @@ vi.mock('@/components/ui/AppSwitch.vue', () => ({
 
 vi.mock('@/components/ui/SelectControl.vue', () => ({
   default: (
-    props: { id?: string; modelValue?: string; 'model-value'?: string; disabled?: boolean },
+    props: {
+      id?: string;
+      modelValue?: string;
+      'model-value'?: string;
+      disabled?: boolean;
+      options?: Array<{ value: string; label: string; disabled?: boolean }>;
+    },
     { attrs }: SetupContext
   ) =>
     h(
@@ -83,7 +89,9 @@ vi.mock('@/components/ui/SelectControl.vue', () => ({
           handler?.((event.target as HTMLSelectElement).value);
         },
       },
-      [h('option', { value: 'http' }, 'http'), h('option', { value: 'tcp' }, 'tcp')]
+      (props.options ?? []).map((option) =>
+        h('option', { value: option.value, disabled: Boolean(option.disabled) }, option.label)
+      )
     ),
 }));
 
@@ -152,6 +160,44 @@ describe('RouteFormDialog', () => {
         (btn) => btn.getAttribute('aria-label') === i18n.global.t('route.advancedCustomTarget')
       );
       expect(afterSwitch).toBeUndefined();
+    } finally {
+      app.unmount();
+      container.remove();
+    }
+  });
+
+  it('falls back from letsencrypt mode to the first enabled mode when switching to an internal domain', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp(() => h(RouteFormDialog, { open: true }));
+    app.use(i18n);
+    app.mount(container);
+
+    try {
+      await flush();
+
+      const domainInput = container.querySelector<HTMLInputElement>('#route-form-domain');
+      const httpsSelect = container.querySelector<HTMLSelectElement>('#route-form-https-mode');
+      expect(domainInput).not.toBeNull();
+      expect(httpsSelect).not.toBeNull();
+      if (!domainInput || !httpsSelect) {
+        return;
+      }
+
+      domainInput.value = 'app.example.com';
+      domainInput.dispatchEvent(new Event('input'));
+      await nextTick();
+
+      httpsSelect.value = 'letsencrypt_http';
+      httpsSelect.dispatchEvent(new Event('change'));
+      await nextTick();
+      expect(httpsSelect.value).toBe('letsencrypt_http');
+
+      domainInput.value = 'app.local';
+      domainInput.dispatchEvent(new Event('input'));
+      await nextTick();
+      await nextTick();
+      expect(httpsSelect.value).toBe('http');
     } finally {
       app.unmount();
       container.remove();

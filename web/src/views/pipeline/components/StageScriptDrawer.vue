@@ -6,7 +6,7 @@
     body-class="min-h-0 flex-1 overflow-hidden p-0"
     @update:open="handleOpenChange"
   >
-    <form class="flex h-full min-h-0 flex-col gap-3 p-6" @submit.prevent="submit">
+    <form class="flex h-full min-h-0 flex-col gap-3 p-6" novalidate @submit.prevent="submit">
       <div class="min-h-0 flex-1">
         <MonacoEditor v-model="draftScript" language="shell" height="100%" />
       </div>

@@ -37,13 +37,16 @@ func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipe
 		return pipelinerunport.PublishImageResult{}, err
 	}
 	defer closeClient()
+	if err := client.MkdirAll(runPath); err != nil {
+		return pipelinerunport.PublishImageResult{}, fmt.Errorf("ensure remote pipeline run directory: %w", err)
+	}
 	if err := client.Mkdir(directory); err != nil {
 		return pipelinerunport.PublishImageResult{}, fmt.Errorf("create remote Docker configuration: %w", err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		err = errors.Join(err, runner.removeDockerConfig(cleanupCtx, directory))
+		err = errors.Join(err, runner.runtime.removeDockerConfig(cleanupCtx, runner.target, directory))
 	}()
 	platform := runner.target.Environment.Platform
 	if platform == model.EnvironmentPlatformLinux {
@@ -57,18 +60,6 @@ func (runner *pipelineDockerRunner) PublishImage(ctx context.Context, input pipe
 	return pipelinerunner.PublishWithDocker(input, directory, func(args []string, stdin string, stdout, stderr io.Writer) error {
 		return runner.runDocker(ctx, args, stdin, stdout, stderr)
 	})
-}
-
-func (runner *pipelineDockerRunner) removeDockerConfig(ctx context.Context, directory string) error {
-	client, closeClient, err := runner.runtime.openSFTP(ctx, runner.target)
-	if err != nil {
-		return fmt.Errorf("open SFTP to remove Docker configuration: %w", err)
-	}
-	defer closeClient()
-	if err := client.RemoveAll(directory); err != nil {
-		return fmt.Errorf("remove remote Docker configuration: %w", err)
-	}
-	return nil
 }
 
 func (runner *pipelineDockerRunner) dockerArgs(opts pipelinerunport.RunOptions, containerName string) ([]string, error) {

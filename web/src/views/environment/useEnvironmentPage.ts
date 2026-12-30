@@ -57,6 +57,7 @@ export function useEnvironmentPage(options: UseEnvironmentPageOptions) {
   const accessActions = useEnvironmentAccessActions({
     environment,
     projectStore,
+    operating,
     executeOperation,
     isActive,
     isCurrentProject,
@@ -144,6 +145,16 @@ export function useEnvironmentPage(options: UseEnvironmentPageOptions) {
     isBaseDialogOpen.value = true;
   }
 
+  function handleBaseDialogOpenChange(open: boolean) {
+    if (!open && operating.value) {
+      return;
+    }
+    isBaseDialogOpen.value = open;
+    if (!open) {
+      baseSubmitError.value = '';
+    }
+  }
+
   async function saveEnvironmentBase(payload: ProjectEnvironmentUpdateReq) {
     baseSubmitError.value = '';
     const projectId = projectStore.activeProjectId;
@@ -195,6 +206,7 @@ export function useEnvironmentPage(options: UseEnvironmentPageOptions) {
     terminalDrawerKey,
     fetchEnvironment,
     openEditBaseDialog,
+    handleBaseDialogOpenChange,
     saveEnvironmentBase,
     openSshCommand: ssh.openSshCommand,
     dispose,

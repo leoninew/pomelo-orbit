@@ -7,7 +7,7 @@
     width-class="w-[min(420px,calc(100vw-32px))]"
     @update:open="emit('update:delete-app-open', $event)"
   >
-    <p class="mb-4 text-sm text-muted-foreground">
+    <p class="text-sm text-muted-foreground">
       {{
         t('application.detail.dialog.deleteApplicationConfirm', {
           name: applicationName || '-',
@@ -42,7 +42,7 @@
         })
       }}
     </p>
-    <p v-if="deleteVersionError" class="app-field-error" role="alert">
+    <p v-if="deleteVersionError" class="app-field-error mt-3" role="alert">
       {{ deleteVersionError }}
     </p>
     <template #footer>

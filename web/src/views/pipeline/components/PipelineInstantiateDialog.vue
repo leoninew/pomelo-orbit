@@ -5,7 +5,7 @@
     width-class="w-[min(760px,calc(100vw-32px))]"
     @update:open="handleOpenChange"
   >
-    <form class="space-y-4" @submit.prevent="submit">
+    <form class="space-y-4" novalidate @submit.prevent="submit">
       <div class="space-y-1.5">
         <label for="pipeline-instantiate-name" class="app-field-label block">
           {{ t('common.name') }}

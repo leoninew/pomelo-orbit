@@ -3,6 +3,7 @@
     :open="open"
     :title="t('project.environment.editTitle')"
     width-class="w-[min(600px,calc(100vw-32px))]"
+    :busy="busy"
     @update:open="emit('update:open', $event)"
   >
     <form novalidate @submit.prevent="submit">

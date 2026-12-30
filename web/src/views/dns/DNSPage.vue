@@ -74,7 +74,6 @@
         :records="records"
         :search="search"
         :record-types-length="recordTypes.length"
-        :load-error="loadError"
         :busy="busy"
         :zones-loading="zonesLoading"
         :page="page"

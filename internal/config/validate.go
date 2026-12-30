@@ -63,7 +63,7 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(c.Turnstile.VerifyUrl) == "" {
 			return errors.New("turnstile.verify_url is required when turnstile is enabled")
 		}
-		if err := validateHTTPUrl("turnstile.verify_url", c.Turnstile.VerifyUrl, false); err != nil {
+		if _, err := validateHTTPUrl("turnstile.verify_url", c.Turnstile.VerifyUrl, false); err != nil {
 			return err
 		}
 	}
@@ -168,13 +168,13 @@ func validateProjectInitializationConfig(cfg ProjectInitializationConfig) error 
 	if cfg.Gateway.RestApiUrl == "" {
 		return errors.New("project_initialization.gateway.rest_api_url is required")
 	}
-	if err := validateHTTPUrl("project_initialization.gateway.rest_api_url", cfg.Gateway.RestApiUrl, false); err != nil {
+	if _, err := validateHTTPUrl("project_initialization.gateway.rest_api_url", cfg.Gateway.RestApiUrl, false); err != nil {
 		return err
 	}
 	if cfg.Gateway.RestApiHostUrl == "" {
 		return errors.New("project_initialization.gateway.rest_api_host_url is required")
 	}
-	if err := validateHTTPUrl("project_initialization.gateway.rest_api_host_url", cfg.Gateway.RestApiHostUrl, false); err != nil {
+	if _, err := validateHTTPUrl("project_initialization.gateway.rest_api_host_url", cfg.Gateway.RestApiHostUrl, false); err != nil {
 		return err
 	}
 	if cfg.Gateway.InternalDomain == "" {
@@ -249,7 +249,7 @@ func validateLLMConfig(cfg LLMConfig) error {
 	if strings.TrimSpace(cfg.BaseUrl) == "" || strings.TrimSpace(cfg.ApiKey) == "" || strings.TrimSpace(cfg.Model) == "" {
 		return errors.New("llm.base_url, llm.api_key, and llm.model must be configured together")
 	}
-	if err := validateHTTPUrl("llm.base_url", cfg.BaseUrl, false); err != nil {
+	if _, err := validateHTTPUrl("llm.base_url", cfg.BaseUrl, false); err != nil {
 		return err
 	}
 	if cfg.Timeout <= 0 {
@@ -288,16 +288,16 @@ func validateServerRuntimeOriginConfig(cfg ServerConfig) error {
 		return err
 	}
 	if cfg.PublicUrl != "" {
-		if err := validateHTTPUrl("server.public_url", cfg.PublicUrl, false); err != nil {
+		if _, err := validateHTTPUrl("server.public_url", cfg.PublicUrl, false); err != nil {
 			return err
 		}
 	}
 	for _, origin := range cfg.CorsAllowedOrigins {
-		if err := validateHTTPUrl("server.cors_allowed_origins", origin, true); err != nil {
+		parsed, err := validateHTTPUrl("server.cors_allowed_origins", origin, true)
+		if err != nil {
 			return err
 		}
-		parsed, err := url.Parse(strings.TrimSpace(origin))
-		if err != nil || strings.ContainsAny(parsed.Hostname(), "*?[]") {
+		if strings.ContainsAny(parsed.Hostname(), "*?[]") {
 			return errors.New("server.cors_allowed_origins must not contain wildcard characters")
 		}
 	}
@@ -319,21 +319,21 @@ func validateApiPathPrefixes(prefixes []string) error {
 	return nil
 }
 
-func validateHTTPUrl(key string, value string, originOnly bool) error {
+func validateHTTPUrl(key string, value string, originOnly bool) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(value))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return fmt.Errorf("%s must be an absolute http or https URL", key)
+		return nil, fmt.Errorf("%s must be an absolute http or https URL", key)
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return fmt.Errorf("%s must use http or https scheme", key)
+		return nil, fmt.Errorf("%s must use http or https scheme", key)
 	}
 	if parsed.RawQuery != "" || parsed.Fragment != "" {
-		return fmt.Errorf("%s must not include query or fragment", key)
+		return nil, fmt.Errorf("%s must not include query or fragment", key)
 	}
 	if originOnly && parsed.Path != "" {
-		return fmt.Errorf("%s must not include path, query, or fragment", key)
+		return nil, fmt.Errorf("%s must not include path, query, or fragment", key)
 	}
-	return nil
+	return parsed, nil
 }
 
 func validateJwtSecretKey(secretKey string) error {

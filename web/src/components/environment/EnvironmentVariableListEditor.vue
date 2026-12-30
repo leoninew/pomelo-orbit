@@ -1,5 +1,5 @@
 <template>
-  <form class="app-detail-card space-y-4" @submit.prevent="submit">
+  <form class="app-detail-card space-y-4" novalidate @submit.prevent="submit">
     <div class="app-section-header app-detail-section-header">
       <h2 class="app-detail-section-title">{{ title }}</h2>
       <div class="app-detail-section-actions">

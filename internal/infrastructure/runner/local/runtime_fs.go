@@ -107,17 +107,16 @@ func (r *Runtime) writeFile(ctx context.Context, serviceDir string, file deploym
 	if err := ensureWorkspacePath(serviceDir, path); err != nil {
 		return err
 	}
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		return fmt.Errorf("local workspace path %s is a directory", path)
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("inspect local workspace file: %w", err)
-	}
-	if file.IgnoreIfExists {
-		if _, err := os.Stat(path); err == nil {
-			return nil
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("inspect local workspace file: %w", err)
+	info, err := os.Stat(path)
+	if err == nil {
+		if info.IsDir() {
+			return fmt.Errorf("local workspace path %s is a directory", path)
 		}
+		if file.IgnoreIfExists {
+			return nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect local workspace file: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return fmt.Errorf("create local workspace file parent: %w", err)

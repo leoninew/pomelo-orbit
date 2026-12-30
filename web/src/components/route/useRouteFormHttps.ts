@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue';
+import { computed, ref, watch, type Ref } from 'vue';
 import {
   canUseLetsEncryptDomain,
   type RouteAcmeCapabilities,
@@ -13,6 +13,7 @@ export interface UseRouteFormHttpsOptions {
   form: RouteFormState;
   errors: Record<RouteFormErrorKey, string>;
   acme: RouteAcmeCapabilities;
+  loading: Ref<boolean>;
   isEdit: Ref<boolean>;
   originalHttpsMode: Ref<RouteHttpsMode>;
   getRoute: () => RouteResp | undefined;
@@ -20,7 +21,7 @@ export interface UseRouteFormHttpsOptions {
 }
 
 export function useRouteFormHttps(options: UseRouteFormHttpsOptions) {
-  const { form, errors, acme, isEdit, originalHttpsMode, getRoute, t } = options;
+  const { form, errors, acme, loading, isEdit, originalHttpsMode, getRoute, t } = options;
   const pemFileName = ref('');
 
   const canUseLetsEncrypt = computed(() => canUseLetsEncryptDomain(form.domain));
@@ -100,6 +101,20 @@ export function useRouteFormHttps(options: UseRouteFormHttpsOptions) {
     errors.https_mode = '';
     errors.pem_content = '';
   }
+
+  watch([httpsOptions, () => form.https_mode, loading], ([optionsList, currentMode, isLoading]) => {
+    if (isLoading || !currentMode.startsWith('letsencrypt_')) {
+      return;
+    }
+    const currentOption = optionsList.find((item) => item.value === currentMode);
+    if (!currentOption?.disabled) {
+      return;
+    }
+    const fallback = optionsList.find((item) => !item.disabled);
+    if (fallback) {
+      updateHttpsMode(fallback.value);
+    }
+  });
 
   async function selectFile(event: Event) {
     const input = event.target as HTMLInputElement;

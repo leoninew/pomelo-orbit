@@ -18,6 +18,7 @@ import {
   validateComponentBasicFields,
   validateDeviceRow,
   validateHealthcheckFields,
+  validateMountRow,
   validateTmpfsRow,
   validateUlimitRow,
 } from './componentForm';
@@ -559,5 +560,46 @@ describe('componentForm', () => {
     expect(
       validateUlimitRow({ name: 'nofile', soft: '99999999999999999999', hard: '1024' }).soft
     ).toBe('application.componentDetail.validation.invalidUlimit');
+  });
+
+  it('aligns validateMountRow with mount serialization constraints', () => {
+    const baseMount = {
+      source_type: 'controlled_file',
+      source: '/etc/app.conf',
+      target: '/etc/app.conf',
+      read_only: false,
+      source_is_host_path: false,
+      shared: false,
+      content: 'ok',
+      mode: '0644',
+      ignore_if_exists: false,
+    };
+    const invalidKey = 'application.componentDetail.validation.rowIncomplete';
+
+    expect(validateMountRow(baseMount)).toEqual({ source_type: '', source: '', target: '' });
+    expect(validateMountRow({ ...baseMount, read_only: true }).source_type).toBe(invalidKey);
+    expect(validateMountRow({ ...baseMount, mode: '755' }).source_type).toBe(invalidKey);
+    expect(
+      validateMountRow({
+        ...baseMount,
+        source_type: 'named_volume',
+        source: 'data-vol',
+        content: '',
+        mode: '',
+        source_is_host_path: true,
+      }).source_type
+    ).toBe(invalidKey);
+    expect(
+      validateMountRow({
+        ...baseMount,
+        source_type: 'directory',
+        source: '/data',
+        content: 'unexpected',
+        mode: '',
+      }).source_type
+    ).toBe(invalidKey);
+    expect(componentMountsRequestFromForm({ mounts: [{ ...baseMount, read_only: true }] })).toEqual(
+      { valid: false, error: 'mounts' }
+    );
   });
 });

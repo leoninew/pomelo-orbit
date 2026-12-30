@@ -38,6 +38,8 @@ export function useApplicationComponentActions(options: UseApplicationComponentA
   const isComponentDeleteDialogOpen = ref(false);
   const pendingComponentVersionId = ref('');
   const pendingComponent = ref<VersionComponentResp>();
+  const deletingComponentVersionId = ref('');
+  const deletingComponent = ref<VersionComponentResp>();
   const componentDeleteError = ref('');
 
   function openComponentCreateDialog(versionId: string) {
@@ -89,28 +91,41 @@ export function useApplicationComponentActions(options: UseApplicationComponentA
   }
 
   function openComponentDeleteDialog(versionId: string, component: VersionComponentResp) {
-    pendingComponentVersionId.value = versionId;
-    pendingComponent.value = component;
+    deletingComponentVersionId.value = versionId;
+    deletingComponent.value = component;
     componentDeleteError.value = '';
     isComponentDeleteDialogOpen.value = true;
   }
 
   function cancelComponentDeletion() {
     isComponentDeleteDialogOpen.value = false;
-    pendingComponent.value = undefined;
-    pendingComponentVersionId.value = '';
+    deletingComponent.value = undefined;
+    deletingComponentVersionId.value = '';
     componentDeleteError.value = '';
+  }
+
+  function setDeleteComponentDialogOpen(open: boolean) {
+    if (!open) {
+      if (operating.value) {
+        return;
+      }
+      cancelComponentDeletion();
+      return;
+    }
+    isComponentDeleteDialogOpen.value = true;
   }
 
   function closeComponentOverlays() {
     isComponentEditDialogOpen.value = false;
     isComponentIdentityDialogOpen.value = false;
+    pendingComponent.value = undefined;
+    pendingComponentVersionId.value = '';
     cancelComponentDeletion();
   }
 
   async function deleteComponent() {
-    const target = pendingComponent.value;
-    const versionId = pendingComponentVersionId.value;
+    const target = deletingComponent.value;
+    const versionId = deletingComponentVersionId.value;
     if (!target || !versionId || operating.value) {
       return;
     }
@@ -158,6 +173,7 @@ export function useApplicationComponentActions(options: UseApplicationComponentA
     isComponentDeleteDialogOpen,
     pendingComponentVersionId,
     pendingComponent,
+    deletingComponent,
     componentDeleteError,
     openComponentCreateDialog,
     openComponentEditDialog,
@@ -166,6 +182,7 @@ export function useApplicationComponentActions(options: UseApplicationComponentA
     handleComponentIdentitySaved,
     openComponentDeleteDialog,
     cancelComponentDeletion,
+    setDeleteComponentDialogOpen,
     closeComponentOverlays,
     deleteComponent,
   };

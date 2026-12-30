@@ -70,13 +70,12 @@ export function validateUlimitRow(row: UlimitRow): UlimitFieldErrors {
   };
 }
 
-export function validateDeviceRow(
+function validateDeviceFields(
   driver: string,
   count: string,
-  capabilitiesInput: string
+  capabilities: readonly string[]
 ): DeviceFieldErrors {
   const invalidKey = 'application.componentDetail.validation.invalidDevice';
-  const capabilities = parseDeviceCapabilities(capabilitiesInput);
   return {
     driver: driver !== '' && !/\s/.test(driver) ? '' : invalidKey,
     count: count === 'all' || positiveIntegerPattern.test(count) ? '' : invalidKey,
@@ -90,6 +89,14 @@ export function validateDeviceRow(
   };
 }
 
+export function validateDeviceRow(
+  driver: string,
+  count: string,
+  capabilitiesInput: string
+): DeviceFieldErrors {
+  return validateDeviceFields(driver, count, parseDeviceCapabilities(capabilitiesInput));
+}
+
 function buildHealthcheck(form: ComponentForm): ComponentHealthcheck | undefined | null {
   if (!form.healthcheck_enabled) {
     return undefined;
@@ -98,9 +105,7 @@ function buildHealthcheck(form: ComponentForm): ComponentHealthcheck | undefined
   if (errors.test_mode || errors.test || errors.retries) {
     return null;
   }
-  const retries = form.healthcheck_disabled
-    ? optionalNonNegativeInteger(form.healthcheck_retries)
-    : optionalNonNegativeInteger(form.healthcheck_retries);
+  const retries = optionalNonNegativeInteger(form.healthcheck_retries);
   if (retries === null) {
     return null;
   }
@@ -157,15 +162,8 @@ function buildUlimits(rows: UlimitRow[]): ComponentUlimit[] | null {
 function buildDevices(rows: DeviceRow[]): ComponentDeviceRequest[] | null {
   const devices: ComponentDeviceRequest[] = [];
   for (const row of rows) {
-    if (
-      row.driver === '' ||
-      /\s/.test(row.driver) ||
-      (row.count !== 'all' && !positiveIntegerPattern.test(row.count)) ||
-      row.capabilities.length === 0 ||
-      row.capabilities.some((capability) => capability === '' || /\s/.test(capability)) ||
-      new Set(row.capabilities).size !== row.capabilities.length ||
-      (row.driver === 'nvidia' && !row.capabilities.includes('gpu'))
-    ) {
+    const errors = validateDeviceFields(row.driver, row.count, row.capabilities);
+    if (errors.driver || errors.count || errors.capabilities) {
       return null;
     }
     devices.push({

@@ -227,6 +227,7 @@ export function useDNSRecords() {
     page.value = 1;
     searchText.value = '';
     search.value = '';
+    mutations.cancel();
     mutations.reset();
     void loadRecords();
   }

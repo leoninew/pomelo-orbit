@@ -26,16 +26,19 @@ type memoryEnvironmentStore struct {
 	targetMatchErr error
 	sharedTarget   *model.EnvironmentAccess
 
-	created             bool
-	updated             bool
-	accessUpdated       bool
-	recorded            bool
-	probeRevision       int64
-	status              string
-	diagnostic          string
-	envByProjectCalls   int
-	nodeAccessCalls     int
-	accessByTargetCalls int
+	created                         bool
+	updated                         bool
+	accessUpdated                   bool
+	recorded                        bool
+	probeRevision                   int64
+	status                          string
+	diagnostic                      string
+	envByProjectCalls               int
+	nodeAccessCalls                 int
+	accessCalls                     int
+	activeSSHByNodeAndProjectsCalls int
+	accessByTargetCalls             int
+	sharedTargetsCalls              int
 }
 
 func (s *memoryEnvironmentStore) EnvironmentByProject(_ context.Context, projectId string) (model.Environment, error) {
@@ -89,6 +92,7 @@ func (s *memoryEnvironmentStore) UnbindGatewayApplication(_ context.Context, env
 }
 
 func (s *memoryEnvironmentStore) EnvironmentAccess(_ context.Context, accessId string) (model.EnvironmentAccess, error) {
+	s.accessCalls++
 	if s.access.Id == accessId && accessId != "" {
 		return s.hydrateAccess(s.access), nil
 	}
@@ -116,6 +120,72 @@ func (s *memoryEnvironmentStore) ListEnvironmentAccesses(_ context.Context, envi
 	return nil, nil
 }
 
+func (s *memoryEnvironmentStore) ListActiveSSHEnvironmentAccessesByNodeAndProjects(_ context.Context, nodeId string, projectIds []string) ([]repository.ActiveSSHEnvironmentAccess, error) {
+	s.activeSSHByNodeAndProjectsCalls++
+	if s.envErr != nil {
+		return nil, s.envErr
+	}
+	if nodeId == "" || len(projectIds) == 0 {
+		return []repository.ActiveSSHEnvironmentAccess{}, nil
+	}
+	seen := make(map[string]struct{}, len(projectIds))
+	result := make([]repository.ActiveSSHEnvironmentAccess, 0, len(projectIds))
+	for _, projectId := range projectIds {
+		if projectId == "" {
+			continue
+		}
+		if _, dup := seen[projectId]; dup {
+			continue
+		}
+		seen[projectId] = struct{}{}
+		env, ok := s.environments[projectId]
+		if !ok {
+			if s.hasPrimaryEnvironment() && (s.environment.ProjectId == "" || s.environment.ProjectId == projectId) {
+				env = s.environment
+				ok = true
+			}
+		}
+		if !ok || s.noActive {
+			continue
+		}
+		var accessId string
+		if s.nodeAccess != nil {
+			binding, exists := s.nodeAccess[env.Id+":"+nodeId]
+			if !exists {
+				continue
+			}
+			accessId = binding.AccessId
+		} else if s.access.Id != "" && (s.access.EnvironmentId == "" || s.access.EnvironmentId == env.Id) {
+			accessId = s.access.Id
+		} else {
+			continue
+		}
+		var matched *model.EnvironmentAccess
+		for _, item := range s.allAccesses() {
+			if item.Id == accessId {
+				hydrated := s.hydrateAccess(item)
+				matched = &hydrated
+				break
+			}
+		}
+		if matched == nil || !matched.IsSSH() {
+			continue
+		}
+		result = append(result, repository.ActiveSSHEnvironmentAccess{
+			ProjectId:     projectId,
+			EnvironmentId: env.Id,
+			Platform:      env.Platform,
+			AccessId:      matched.Id,
+			AccessName:    matched.Name,
+			TargetType:    matched.TargetType,
+			Host:          matched.SSH.Host,
+			Port:          matched.SSH.Port,
+			Username:      matched.SSH.Username,
+		})
+	}
+	return result, nil
+}
+
 func (s *memoryEnvironmentStore) EnvironmentAccessByTarget(_ context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error) {
 	s.accessByTargetCalls++
 	if s.targetMatchErr != nil {
@@ -141,6 +211,60 @@ func (s *memoryEnvironmentStore) EnvironmentAccessByTarget(_ context.Context, pr
 		}
 	}
 	return model.EnvironmentAccess{}, repository.ErrNotFound
+}
+
+func (s *memoryEnvironmentStore) SharedEnvironmentAccessTargets(_ context.Context, projectId string, localNodeIds []string, sshTargets []repository.EnvironmentSSHTargetKey) (repository.SharedEnvironmentTargets, error) {
+	s.sharedTargetsCalls++
+	if s.targetMatchErr != nil {
+		return repository.SharedEnvironmentTargets{}, s.targetMatchErr
+	}
+	result := repository.SharedEnvironmentTargets{
+		LocalNodeIds: map[string]struct{}{},
+		SSHTargets:   map[repository.EnvironmentSSHTargetKey]struct{}{},
+	}
+	wantedLocal := make(map[string]struct{}, len(localNodeIds))
+	for _, id := range localNodeIds {
+		if id != "" {
+			wantedLocal[id] = struct{}{}
+		}
+	}
+	wantedSSH := make(map[repository.EnvironmentSSHTargetKey]struct{}, len(sshTargets))
+	for _, target := range sshTargets {
+		if target.Host != "" && target.Port > 0 {
+			wantedSSH[target] = struct{}{}
+		}
+	}
+	if s.sharedTarget != nil {
+		for id := range wantedLocal {
+			result.LocalNodeIds[id] = struct{}{}
+		}
+		for target := range wantedSSH {
+			result.SSHTargets[target] = struct{}{}
+		}
+		return result, nil
+	}
+	for otherProjectId, env := range s.environments {
+		if otherProjectId == projectId {
+			continue
+		}
+		for _, item := range s.allAccesses() {
+			if item.EnvironmentId != env.Id {
+				continue
+			}
+			if item.IsLocal() && item.LocalNodeId != nil {
+				if _, ok := wantedLocal[*item.LocalNodeId]; ok {
+					result.LocalNodeIds[*item.LocalNodeId] = struct{}{}
+				}
+			}
+			if item.IsSSH() {
+				key := repository.EnvironmentSSHTargetKey{Host: item.SSH.Host, Port: item.SSH.Port}
+				if _, ok := wantedSSH[key]; ok {
+					result.SSHTargets[key] = struct{}{}
+				}
+			}
+		}
+	}
+	return result, nil
 }
 
 func (s *memoryEnvironmentStore) CreateEnvironmentAccess(_ context.Context, access model.EnvironmentAccess) error {

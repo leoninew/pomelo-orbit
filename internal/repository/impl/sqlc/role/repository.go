@@ -38,6 +38,22 @@ func (r Repository) RoleById(ctx context.Context, id string) (model.Role, error)
 	return roleFromSQLC(role), nil
 }
 
+func (r Repository) RolesByIds(ctx context.Context, ids []string) (map[string]model.Role, error) {
+	uniqueIds := dbmodel.UniqueIds(ids)
+	rolesById := make(map[string]model.Role, len(uniqueIds))
+	if len(uniqueIds) == 0 {
+		return rolesById, nil
+	}
+	rows, err := r.q(ctx).RolesByIds(ctx, uniqueIds)
+	if err != nil {
+		return nil, fmt.Errorf("load roles by ids: %w", sqlcommon.TranslateError(err))
+	}
+	for _, row := range rows {
+		rolesById[row.Id] = roleFromSQLC(row)
+	}
+	return rolesById, nil
+}
+
 func (r Repository) RoleByCode(ctx context.Context, code string) (model.Role, error) {
 	role, err := r.q(ctx).RoleByCode(ctx, code)
 	if err != nil {

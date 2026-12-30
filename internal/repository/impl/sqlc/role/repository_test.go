@@ -268,3 +268,40 @@ func TestRoleRepositoryStandaloneTxErrorsDeleteAndPagination(t *testing.T) {
 		t.Fatalf("empty ListRoles = %+v, err=%v", empty, err)
 	}
 }
+
+func TestRolesByIds(t *testing.T) {
+	database := setupTestRoleDb(t)
+	defer func() { _ = database.Close() }()
+
+	ctx := t.Context()
+	repo := NewRepository(database)
+
+	if err := repo.CreateRole(ctx, model.Role{Id: "r-alpha", Code: "alpha", Name: "Alpha"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateRole(ctx, model.Role{Id: "r-beta", Code: "beta", Name: "Beta"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty and blank-only inputs short-circuit without SQL errors.
+	empty, err := repo.RolesByIds(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("RolesByIds(nil) = %+v, err=%v", empty, err)
+	}
+	blank, err := repo.RolesByIds(ctx, []string{"", ""})
+	if err != nil || len(blank) != 0 {
+		t.Fatalf("RolesByIds(blank) = %+v, err=%v", blank, err)
+	}
+
+	// Multi-value with duplicates and missing IDs returns only existing roles keyed by ID.
+	found, err := repo.RolesByIds(ctx, []string{"r-alpha", "r-alpha", "r-missing", "r-beta", ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 2 || found["r-alpha"].Code != "alpha" || found["r-beta"].Code != "beta" {
+		t.Fatalf("RolesByIds = %+v, want r-alpha and r-beta", found)
+	}
+	if _, ok := found["r-missing"]; ok {
+		t.Fatalf("unexpected r-missing in RolesByIds result: %+v", found)
+	}
+}

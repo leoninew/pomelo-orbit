@@ -7,6 +7,33 @@ import (
 	"github.com/leoninew/pomelo-orbit/internal/model"
 )
 
+// ActiveSSHEnvironmentAccess describes a project's active SSH environment access
+// bound to a specific Orbit node.
+type ActiveSSHEnvironmentAccess struct {
+	ProjectId     string
+	EnvironmentId string
+	Platform      string
+	AccessId      string
+	AccessName    string
+	TargetType    string
+	Host          string
+	Port          int
+	Username      string
+}
+
+// EnvironmentSSHTargetKey identifies an SSH access endpoint by host and port.
+type EnvironmentSSHTargetKey struct {
+	Host string
+	Port int
+}
+
+// SharedEnvironmentTargets holds local nodes and SSH endpoints that are also
+// configured on at least one other active Project.
+type SharedEnvironmentTargets struct {
+	LocalNodeIds map[string]struct{}
+	SSHTargets   map[EnvironmentSSHTargetKey]struct{}
+}
+
 // EnvironmentStore persists the physical Environment of each Project, its
 // access paths, and per-node active access bindings.
 type EnvironmentStore interface {
@@ -18,7 +45,9 @@ type EnvironmentStore interface {
 
 	EnvironmentAccess(ctx context.Context, accessId string) (model.EnvironmentAccess, error)
 	ListEnvironmentAccesses(ctx context.Context, environmentId string) ([]model.EnvironmentAccess, error)
+	ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx context.Context, nodeId string, projectIds []string) ([]ActiveSSHEnvironmentAccess, error)
 	EnvironmentAccessByTarget(ctx context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error)
+	SharedEnvironmentAccessTargets(ctx context.Context, projectId string, localNodeIds []string, sshTargets []EnvironmentSSHTargetKey) (SharedEnvironmentTargets, error)
 	CreateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error
 	UpdateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error
 	DeleteEnvironmentAccess(ctx context.Context, environmentId string, accessId string) error

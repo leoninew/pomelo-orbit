@@ -118,6 +118,23 @@ func (r Repository) PipelineStageTemplate(ctx context.Context, id string) (model
 	return stageTemplateModel(row), sqlcommon.TranslateError(err)
 }
 
+func (r Repository) PipelineStageTemplatesByIds(ctx context.Context, ids []string) (map[string]model.PipelineStageTemplate, error) {
+	uniqueIds := dbmodel.UniqueIds(ids)
+	result := make(map[string]model.PipelineStageTemplate, len(uniqueIds))
+	if len(uniqueIds) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).PipelineStageTemplatesByIds(ctx, uniqueIds)
+	if err != nil {
+		return nil, sqlcommon.TranslateError(err)
+	}
+	for _, row := range rows {
+		item := stageTemplateModel(row)
+		result[item.Id] = item
+	}
+	return result, nil
+}
+
 func (r Repository) PipelineStageTemplateByName(ctx context.Context, name string) (model.PipelineStageTemplate, error) {
 	row, err := r.q(ctx).PipelineStageTemplateByName(ctx, name)
 	return stageTemplateModel(row), sqlcommon.TranslateError(err)
@@ -149,6 +166,26 @@ func (r Repository) PipelineStageNodes(ctx context.Context, projectId string, pi
 	result := make([]model.PipelineStageNode, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, stageNodeModel(row))
+	}
+	return result, nil
+}
+
+func (r Repository) PipelineStageNodesByPipelineIds(ctx context.Context, projectId string, pipelineIds []string) (map[string][]model.PipelineStageNode, error) {
+	uniqueIds := dbmodel.UniqueIds(pipelineIds)
+	result := make(map[string][]model.PipelineStageNode, len(uniqueIds))
+	if len(uniqueIds) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).PipelineStageNodesByPipelineIds(ctx, pipelinesqlc.PipelineStageNodesByPipelineIdsParams{
+		PipelineIds: uniqueIds,
+		ProjectId:   nullString(&projectId),
+	})
+	if err != nil {
+		return nil, sqlcommon.TranslateError(err)
+	}
+	for _, row := range rows {
+		node := stageNodeModel(row)
+		result[node.PipelineId] = append(result[node.PipelineId], node)
 	}
 	return result, nil
 }
@@ -252,6 +289,52 @@ func (r Repository) LatestPipelineSnapshot(ctx context.Context, projectId string
 func (r Repository) PipelineSnapshotAtVersion(ctx context.Context, projectId string, pipelineId string, pipelineVersion int) (model.PipelineSnapshot, error) {
 	item, err := r.q(ctx).PipelineSnapshotAtVersion(ctx, pipelinesqlc.PipelineSnapshotAtVersionParams{PipelineId: pipelineId, PipelineVersion: int64(pipelineVersion), ProjectId: nullString(&projectId)})
 	return snapshotModel(item), sqlcommon.TranslateError(err)
+}
+
+func (r Repository) PipelineSnapshotsByVersions(ctx context.Context, projectId string, keys []repository.PipelineSnapshotVersionKey) (map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot, error) {
+	wanted := make(map[repository.PipelineSnapshotVersionKey]struct{}, len(keys))
+	pipelineIds := make([]string, 0, len(keys))
+	seenPipeline := make(map[string]struct{}, len(keys))
+	versions := make([]int64, 0, len(keys))
+	seenVersion := make(map[int64]struct{}, len(keys))
+	for _, key := range keys {
+		if key.PipelineId == "" || key.PipelineVersion <= 0 {
+			continue
+		}
+		if _, exists := wanted[key]; exists {
+			continue
+		}
+		wanted[key] = struct{}{}
+		if _, exists := seenPipeline[key.PipelineId]; !exists {
+			seenPipeline[key.PipelineId] = struct{}{}
+			pipelineIds = append(pipelineIds, key.PipelineId)
+		}
+		version := int64(key.PipelineVersion)
+		if _, exists := seenVersion[version]; !exists {
+			seenVersion[version] = struct{}{}
+			versions = append(versions, version)
+		}
+	}
+	result := make(map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot, len(wanted))
+	if len(wanted) == 0 {
+		return result, nil
+	}
+	rows, err := r.q(ctx).PipelineSnapshotsByPipelineAndVersions(ctx, pipelinesqlc.PipelineSnapshotsByPipelineAndVersionsParams{
+		PipelineIds:      pipelineIds,
+		PipelineVersions: versions,
+		ProjectId:        nullString(&projectId),
+	})
+	if err != nil {
+		return nil, sqlcommon.TranslateError(err)
+	}
+	for _, row := range rows {
+		snap := snapshotModel(row)
+		key := repository.PipelineSnapshotVersionKey{PipelineId: snap.PipelineId, PipelineVersion: snap.PipelineVersion}
+		if _, ok := wanted[key]; ok {
+			result[key] = snap
+		}
+	}
+	return result, nil
 }
 
 func (r Repository) PipelineSnapshot(ctx context.Context, projectId string, id string) (model.PipelineSnapshot, error) {

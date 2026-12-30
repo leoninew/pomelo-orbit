@@ -11,6 +11,7 @@ import (
 type RepositoryStore interface {
 	ListRepositories(ctx context.Context, page int, perPage int, search string) (Page[model.Repository], error)
 	Repository(ctx context.Context, id string) (model.Repository, error)
+	RepositoriesByIds(ctx context.Context, ids []string) (map[string]model.Repository, error)
 	RepositoryByCode(ctx context.Context, code string) (model.Repository, error)
 	CreateRepository(ctx context.Context, repo model.Repository) error
 	UpdateRepository(ctx context.Context, repo model.Repository) error

@@ -8,6 +8,7 @@ package pipeline
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -667,6 +668,81 @@ func (q *Queries) PipelineSnapshotById(ctx context.Context, arg PipelineSnapshot
 	return i, err
 }
 
+const pipelineSnapshotsByPipelineAndVersions = `-- name: PipelineSnapshotsByPipelineAndVersions :many
+SELECT id, project_id, pipeline_id, pipeline_name, pipeline_version, source_pipeline_id, source_template_name, source_template_version, application_id, application_name, repository_id, repository_name, version_fork_strategy, fixed_version_id, fixed_version_label, stages_snapshot, variables_snapshot, created_at
+FROM pipeline_snapshot
+WHERE pipeline_id IN (/*SLICE:pipeline_ids*/?)
+  AND pipeline_version IN (/*SLICE:pipeline_versions*/?)
+  AND (project_id = ? OR project_id IS NULL)
+`
+
+type PipelineSnapshotsByPipelineAndVersionsParams struct {
+	PipelineIds      []string       `db:"pipeline_ids"`
+	PipelineVersions []int64        `db:"pipeline_versions"`
+	ProjectId        sql.NullString `db:"project_id"`
+}
+
+func (q *Queries) PipelineSnapshotsByPipelineAndVersions(ctx context.Context, arg PipelineSnapshotsByPipelineAndVersionsParams) ([]PipelineSnapshot, error) {
+	query := pipelineSnapshotsByPipelineAndVersions
+	var queryParams []interface{}
+	if len(arg.PipelineIds) > 0 {
+		for _, v := range arg.PipelineIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:pipeline_ids*/?", strings.Repeat(",?", len(arg.PipelineIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:pipeline_ids*/?", "NULL", 1)
+	}
+	if len(arg.PipelineVersions) > 0 {
+		for _, v := range arg.PipelineVersions {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:pipeline_versions*/?", strings.Repeat(",?", len(arg.PipelineVersions))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:pipeline_versions*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.ProjectId)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PipelineSnapshot
+	for rows.Next() {
+		var i PipelineSnapshot
+		if err := rows.Scan(
+			&i.Id,
+			&i.ProjectId,
+			&i.PipelineId,
+			&i.PipelineName,
+			&i.PipelineVersion,
+			&i.SourcePipelineId,
+			&i.SourceTemplateName,
+			&i.SourceTemplateVersion,
+			&i.ApplicationId,
+			&i.ApplicationName,
+			&i.RepositoryId,
+			&i.RepositoryName,
+			&i.VersionForkStrategy,
+			&i.FixedVersionId,
+			&i.FixedVersionLabel,
+			&i.StagesSnapshot,
+			&i.VariablesSnapshot,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pipelineStageNodes = `-- name: PipelineStageNodes :many
 SELECT id, pipeline_id, source_template_stage_id, source_template_stage_name,
        source_template_stage_version, source_template_stage_description,
@@ -693,6 +769,80 @@ type PipelineStageNodesParams struct {
 
 func (q *Queries) PipelineStageNodes(ctx context.Context, arg PipelineStageNodesParams) ([]PipelineStageNode, error) {
 	rows, err := q.db.QueryContext(ctx, pipelineStageNodes, arg.PipelineId, arg.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PipelineStageNode
+	for rows.Next() {
+		var i PipelineStageNode
+		if err := rows.Scan(
+			&i.Id,
+			&i.PipelineId,
+			&i.SourceTemplateStageId,
+			&i.SourceTemplateStageName,
+			&i.SourceTemplateStageVersion,
+			&i.SourceTemplateStageDescription,
+			&i.Name,
+			&i.Image,
+			&i.Script,
+			&i.Description,
+			&i.Artifacts,
+			&i.DependsOn,
+			&i.SortOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pipelineStageNodesByPipelineIds = `-- name: PipelineStageNodesByPipelineIds :many
+SELECT id, pipeline_id, source_template_stage_id, source_template_stage_name,
+       source_template_stage_version, source_template_stage_description,
+       name, image, script, description, artifacts, depends_on, sort_order,
+       created_at, updated_at
+FROM pipeline_stage_node
+WHERE pipeline_id IN (/*SLICE:pipeline_ids*/?)
+  AND EXISTS (
+    SELECT 1
+    FROM pipeline
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = ?)
+      )
+  )
+ORDER BY pipeline_id, sort_order, id
+`
+
+type PipelineStageNodesByPipelineIdsParams struct {
+	PipelineIds []string       `db:"pipeline_ids"`
+	ProjectId   sql.NullString `db:"project_id"`
+}
+
+func (q *Queries) PipelineStageNodesByPipelineIds(ctx context.Context, arg PipelineStageNodesByPipelineIdsParams) ([]PipelineStageNode, error) {
+	query := pipelineStageNodesByPipelineIds
+	var queryParams []interface{}
+	if len(arg.PipelineIds) > 0 {
+		for _, v := range arg.PipelineIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:pipeline_ids*/?", strings.Repeat(",?", len(arg.PipelineIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:pipeline_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.ProjectId)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -774,6 +924,55 @@ func (q *Queries) PipelineStageTemplateByName(ctx context.Context, name string) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const pipelineStageTemplatesByIds = `-- name: PipelineStageTemplatesByIds :many
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) PipelineStageTemplatesByIds(ctx context.Context, ids []string) ([]PipelineStageTemplate, error) {
+	query := pipelineStageTemplatesByIds
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PipelineStageTemplate
+	for rows.Next() {
+		var i PipelineStageTemplate
+		if err := rows.Scan(
+			&i.Id,
+			&i.Name,
+			&i.Image,
+			&i.Script,
+			&i.Description,
+			&i.Version,
+			&i.Artifacts,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateApplicationPipelineIfVersion = `-- name: UpdateApplicationPipelineIfVersion :execrows

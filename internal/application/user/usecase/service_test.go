@@ -186,6 +186,59 @@ func TestUserServicePrivilegeHierarchyAndLockoutGuards(t *testing.T) {
 	})
 }
 
+func TestSetRolesValidatesMultipleRolesInSingleBatchQuery(t *testing.T) {
+	newFixture := func() (*fakeUserStore, *fakeRoleStore, Service) {
+		store := newFakeUserStore()
+		store.users["u-target"] = model.User{Id: "u-target", Username: "bob", Email: "bob@example.test", Status: "enabled"}
+		store.userPerms["u-target"] = []string{"user:read"}
+		roles := &fakeRoleStore{
+			roles: map[string]model.Role{
+				"r-1": {Id: "r-1", Code: "ops", Name: "Ops"},
+				"r-2": {Id: "r-2", Code: "dev", Name: "Dev"},
+				"r-3": {Id: "r-3", Code: "qa", Name: "QA"},
+			},
+			permsByRole: map[string][]string{
+				"r-1": {"project:read"},
+				"r-2": {"service:read"},
+				"r-3": {"route:read"},
+			},
+		}
+		return store, roles, New(store, roles, &fakeProjectMembership{}).WithTransactionRunner(userTestTxRunner{})
+	}
+	actor := userdto.Actor{UserId: "admin-1", Permissions: []string{"user:write", "role:write"}}
+
+	t.Run("multiple roles validated in one RolesByIds call without RoleById", func(t *testing.T) {
+		_, roles, svc := newFixture()
+		if _, err := svc.SetRoles(t.Context(), actor, "u-target", []string{"r-1", "r-2", "r-3"}); err != nil {
+			t.Fatalf("SetRoles err = %v", err)
+		}
+		if roles.rolesByIdsCalls != 1 || roles.roleByIdCalls != 0 {
+			t.Fatalf("expected RolesByIds=1 RoleById=0, got RolesByIds=%d RoleById=%d", roles.rolesByIdsCalls, roles.roleByIdCalls)
+		}
+	})
+
+	t.Run("missing role returns exact KindNotFound error in single batch query", func(t *testing.T) {
+		_, roles, svc := newFixture()
+		_, err := svc.SetRoles(t.Context(), actor, "u-target", []string{"r-1", "r-missing-1", "r-missing-2"})
+		if !apperror.IsKind(err, apperror.KindNotFound) || err.Error() != "Role r-missing-1 not found" {
+			t.Fatalf("SetRoles missing role err = %v, want KindNotFound 'Role r-missing-1 not found'", err)
+		}
+		if roles.rolesByIdsCalls != 1 || roles.roleByIdCalls != 0 {
+			t.Fatalf("expected RolesByIds=1 RoleById=0, got RolesByIds=%d RoleById=%d", roles.rolesByIdsCalls, roles.roleByIdCalls)
+		}
+	})
+
+	t.Run("empty role list skips role existence query", func(t *testing.T) {
+		_, roles, svc := newFixture()
+		if _, err := svc.SetRoles(t.Context(), actor, "u-target", []string{}); err != nil {
+			t.Fatalf("SetRoles empty err = %v", err)
+		}
+		if roles.rolesByIdsCalls != 0 || roles.roleByIdCalls != 0 {
+			t.Fatalf("expected 0 role lookup calls for empty roleIds, got RolesByIds=%d RoleById=%d", roles.rolesByIdsCalls, roles.roleByIdCalls)
+		}
+	})
+}
+
 func ptr(v string) *string { return &v }
 
 type fakeProjectMembership struct {
@@ -203,15 +256,29 @@ func (f *fakeProjectMembership) RemoveUserFromAllProjects(_ context.Context, use
 
 type fakeRoleStore struct {
 	repository.RoleStore
-	roles       map[string]model.Role
-	permsByRole map[string][]string
+	roles           map[string]model.Role
+	permsByRole     map[string][]string
+	roleByIdCalls   int
+	rolesByIdsCalls int
 }
 
 func (f *fakeRoleStore) RoleById(_ context.Context, id string) (model.Role, error) {
+	f.roleByIdCalls++
 	if r, ok := f.roles[id]; ok {
 		return r, nil
 	}
 	return model.Role{}, repository.ErrNotFound
+}
+
+func (f *fakeRoleStore) RolesByIds(_ context.Context, ids []string) (map[string]model.Role, error) {
+	f.rolesByIdsCalls++
+	out := make(map[string]model.Role, len(ids))
+	for _, id := range ids {
+		if r, ok := f.roles[id]; ok {
+			out[id] = r
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRoleStore) RolePermissionCodesByRoleIds(_ context.Context, roleIds []string) (map[string][]string, error) {

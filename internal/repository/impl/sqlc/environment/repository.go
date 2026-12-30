@@ -127,6 +127,37 @@ func (r Repository) ListEnvironmentAccesses(ctx context.Context, environmentId s
 	return items, nil
 }
 
+// ListActiveSSHEnvironmentAccessesByNodeAndProjects loads all active SSH
+// environment accesses bound to nodeId across the specified projects in one query.
+func (r Repository) ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx context.Context, nodeId string, projectIds []string) ([]repository.ActiveSSHEnvironmentAccess, error) {
+	uniqueProjectIds := dbmodel.UniqueIds(projectIds)
+	if nodeId == "" || len(uniqueProjectIds) == 0 {
+		return []repository.ActiveSSHEnvironmentAccess{}, nil
+	}
+	rows, err := r.q(ctx).ListActiveSSHEnvironmentAccessesByNodeAndProjects(ctx, environmentsqlc.ListActiveSSHEnvironmentAccessesByNodeAndProjectsParams{
+		NodeId:     nodeId,
+		ProjectIds: uniqueProjectIds,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list active ssh environment accesses for node %s: %w", nodeId, sqlcommon.TranslateError(err))
+	}
+	items := make([]repository.ActiveSSHEnvironmentAccess, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, repository.ActiveSSHEnvironmentAccess{
+			ProjectId:     row.ProjectId,
+			EnvironmentId: row.EnvironmentId,
+			Platform:      row.Platform,
+			AccessId:      row.AccessId,
+			AccessName:    row.AccessName,
+			TargetType:    row.TargetType,
+			Host:          row.Host.String,
+			Port:          int(row.Port.Int64),
+			Username:      row.Username.String,
+		})
+	}
+	return items, nil
+}
+
 // EnvironmentAccessByTarget finds another active Project with matching access
 // configuration. This does not establish Docker daemon identity.
 func (r Repository) EnvironmentAccessByTarget(ctx context.Context, projectId, targetType, localNodeId, host string, port int) (model.EnvironmentAccess, error) {
@@ -141,6 +172,83 @@ func (r Repository) EnvironmentAccessByTarget(ctx context.Context, projectId, ta
 		return model.EnvironmentAccess{}, fmt.Errorf("load environment access by target: %w", sqlcommon.TranslateError(err))
 	}
 	return accessFrom(environmentsqlc.EnvironmentAccessByIdRow(row)), nil
+}
+
+// SharedEnvironmentAccessTargets checks which of the requested local node IDs
+// and SSH (host, port) targets are also configured on another active Project.
+func (r Repository) SharedEnvironmentAccessTargets(ctx context.Context, projectId string, localNodeIds []string, sshTargets []repository.EnvironmentSSHTargetKey) (repository.SharedEnvironmentTargets, error) {
+	result := repository.SharedEnvironmentTargets{
+		LocalNodeIds: map[string]struct{}{},
+		SSHTargets:   map[repository.EnvironmentSSHTargetKey]struct{}{},
+	}
+	uniqueLocalIds := dbmodel.UniqueIds(localNodeIds)
+	wantedSSH := make(map[repository.EnvironmentSSHTargetKey]struct{}, len(sshTargets))
+	seenHosts := make(map[string]struct{}, len(sshTargets))
+	seenPorts := make(map[int]struct{}, len(sshTargets))
+	hostParams := make([]sql.NullString, 0, len(sshTargets))
+	portParams := make([]sql.NullInt64, 0, len(sshTargets))
+	for _, target := range sshTargets {
+		if target.Host == "" || target.Port <= 0 {
+			continue
+		}
+		if _, exists := wantedSSH[target]; exists {
+			continue
+		}
+		wantedSSH[target] = struct{}{}
+		if _, ok := seenHosts[target.Host]; !ok {
+			seenHosts[target.Host] = struct{}{}
+			hostParams = append(hostParams, sql.NullString{String: target.Host, Valid: true})
+		}
+		if _, ok := seenPorts[target.Port]; !ok {
+			seenPorts[target.Port] = struct{}{}
+			portParams = append(portParams, sql.NullInt64{Int64: int64(target.Port), Valid: true})
+		}
+	}
+	if len(uniqueLocalIds) == 0 && len(wantedSSH) == 0 {
+		return result, nil
+	}
+	q := r.q(ctx)
+	if len(uniqueLocalIds) > 0 {
+		localParams := make([]sql.NullString, 0, len(uniqueLocalIds))
+		for _, id := range uniqueLocalIds {
+			localParams = append(localParams, sql.NullString{String: id, Valid: true})
+		}
+		rows, err := q.SharedLocalEnvironmentAccessNodeIds(ctx, environmentsqlc.SharedLocalEnvironmentAccessNodeIdsParams{
+			ProjectId:    projectId,
+			LocalNodeIds: localParams,
+		})
+		if err != nil {
+			return repository.SharedEnvironmentTargets{}, fmt.Errorf("load shared local environment access targets: %w", sqlcommon.TranslateError(err))
+		}
+		for _, row := range rows {
+			if row.Valid && row.String != "" {
+				result.LocalNodeIds[row.String] = struct{}{}
+			}
+		}
+	}
+	if len(wantedSSH) > 0 {
+		rows, err := q.SharedSSHEnvironmentAccessTargets(ctx, environmentsqlc.SharedSSHEnvironmentAccessTargetsParams{
+			ProjectId: projectId,
+			Hosts:     hostParams,
+			Ports:     portParams,
+		})
+		if err != nil {
+			return repository.SharedEnvironmentTargets{}, fmt.Errorf("load shared ssh environment access targets: %w", sqlcommon.TranslateError(err))
+		}
+		for _, row := range rows {
+			if !row.Host.Valid || !row.Port.Valid {
+				continue
+			}
+			key := repository.EnvironmentSSHTargetKey{
+				Host: row.Host.String,
+				Port: int(row.Port.Int64),
+			}
+			if _, ok := wantedSSH[key]; ok {
+				result.SSHTargets[key] = struct{}{}
+			}
+		}
+	}
+	return result, nil
 }
 
 func (r Repository) CreateEnvironmentAccess(ctx context.Context, access model.EnvironmentAccess) error {

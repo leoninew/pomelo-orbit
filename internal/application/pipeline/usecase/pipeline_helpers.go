@@ -77,7 +77,21 @@ func (s Service) pipelineDetailWithOptions(ctx context.Context, projectId string
 		}
 		repo = &item
 	}
-	templateVariables, err := s.adoptedTemplateVariables(ctx, projectId, pipeline, stageNodes)
+	var snapshot *model.PipelineSnapshot
+	if pipeline.Kind == model.PipelineKindApplication && pipeline.SourcePipelineId != nil && pipeline.SourceTemplateVersion != nil {
+		loaded, err := s.pipeline.PipelineSnapshotAtVersion(ctx, projectId, *pipeline.SourcePipelineId, *pipeline.SourceTemplateVersion)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return pipelinedto.PipelineDetail{}, apperror.Wrap(apperror.KindInternal, "Failed to load adopted template snapshot", err)
+		}
+		if err == nil {
+			snapshot = &loaded
+		}
+	}
+	return assemblePipelineDetail(pipeline, stageNodes, nodes, repo, snapshot)
+}
+
+func assemblePipelineDetail(pipeline model.Pipeline, stageNodes []model.PipelineStageNode, nodeDetails []pipelinedto.PipelineStageNodeDetail, repo *model.Repository, snapshot *model.PipelineSnapshot) (pipelinedto.PipelineDetail, error) {
+	templateVariables, err := adoptedTemplateVariablesFromSnapshot(snapshot, stageNodes)
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
@@ -85,19 +99,12 @@ func (s Service) pipelineDetailWithOptions(ctx context.Context, projectId string
 	if err != nil {
 		return pipelinedto.PipelineDetail{}, err
 	}
-	return pipelinedto.PipelineDetail{Pipeline: pipeline, StageNodes: nodes, Variables: variables}, nil
+	return pipelinedto.PipelineDetail{Pipeline: pipeline, StageNodes: nodeDetails, Variables: variables}, nil
 }
 
-func (s Service) adoptedTemplateVariables(ctx context.Context, projectId string, pipeline model.Pipeline, stages []model.PipelineStageNode) ([]model.VariableDeclaration, error) {
-	if pipeline.Kind != model.PipelineKindApplication || pipeline.SourcePipelineId == nil || pipeline.SourceTemplateVersion == nil {
+func adoptedTemplateVariablesFromSnapshot(snapshot *model.PipelineSnapshot, stages []model.PipelineStageNode) ([]model.VariableDeclaration, error) {
+	if snapshot == nil {
 		return nil, nil
-	}
-	snapshot, err := s.pipeline.PipelineSnapshotAtVersion(ctx, projectId, *pipeline.SourcePipelineId, *pipeline.SourceTemplateVersion)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, nil
-		}
-		return nil, apperror.Wrap(apperror.KindInternal, "Failed to load adopted template snapshot", err)
 	}
 	templateStages, err := snapshotStages(snapshot.StagesSnapshot)
 	if err != nil {

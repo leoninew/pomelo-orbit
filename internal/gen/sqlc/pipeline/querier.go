@@ -29,9 +29,12 @@ type Querier interface {
 	PipelineByName(ctx context.Context, arg PipelineByNameParams) (Pipeline, error)
 	PipelineSnapshotAtVersion(ctx context.Context, arg PipelineSnapshotAtVersionParams) (PipelineSnapshot, error)
 	PipelineSnapshotById(ctx context.Context, arg PipelineSnapshotByIdParams) (PipelineSnapshot, error)
+	PipelineSnapshotsByPipelineAndVersions(ctx context.Context, arg PipelineSnapshotsByPipelineAndVersionsParams) ([]PipelineSnapshot, error)
 	PipelineStageNodes(ctx context.Context, arg PipelineStageNodesParams) ([]PipelineStageNode, error)
+	PipelineStageNodesByPipelineIds(ctx context.Context, arg PipelineStageNodesByPipelineIdsParams) ([]PipelineStageNode, error)
 	PipelineStageTemplateById(ctx context.Context, id string) (PipelineStageTemplate, error)
 	PipelineStageTemplateByName(ctx context.Context, name string) (PipelineStageTemplate, error)
+	PipelineStageTemplatesByIds(ctx context.Context, ids []string) ([]PipelineStageTemplate, error)
 	UpdateApplicationPipelineIfVersion(ctx context.Context, arg UpdateApplicationPipelineIfVersionParams) (int64, error)
 	UpdatePipeline(ctx context.Context, arg UpdatePipelineParams) error
 	UpdatePipelineStageTemplate(ctx context.Context, arg UpdatePipelineStageTemplateParams) error

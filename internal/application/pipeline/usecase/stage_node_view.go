@@ -72,12 +72,30 @@ func (s Service) populateArchiveRegistries(ctx context.Context, pipelineId strin
 					return apperror.Wrap(apperror.KindInternal, "Failed to load pipeline archive registries", err)
 				}
 			}
-			if registry, ok := registries[*output.RegistryId]; ok {
-				output.RegistryName, output.RegistryHost, output.RegistryNamespace = &registry.Name, &registry.Host, &registry.Namespace
-			}
+			applyArchiveRegistry(output, registries)
 		}
 	}
 	return nil
+}
+
+func applyArchiveRegistriesToNodes(nodes []pipelinedto.PipelineStageNodeDetail, registries map[string]model.ArtifactRegistry) {
+	if len(registries) == 0 {
+		return
+	}
+	for _, node := range nodes {
+		for index := range node.Artifacts {
+			applyArchiveRegistry(&node.Artifacts[index], registries)
+		}
+	}
+}
+
+func applyArchiveRegistry(output *pipelinedto.StageArtifactDetail, registries map[string]model.ArtifactRegistry) {
+	if output.RegistryId == nil {
+		return
+	}
+	if registry, ok := registries[*output.RegistryId]; ok {
+		output.RegistryName, output.RegistryHost, output.RegistryNamespace = &registry.Name, &registry.Host, &registry.Namespace
+	}
 }
 
 func stageNodeDetailWithTemplate(pipelineKind string, node model.PipelineStageNode, template *model.PipelineStageTemplate) (pipelinedto.PipelineStageNodeDetail, error) {

@@ -88,14 +88,9 @@ func (s Service) ListPipelines(ctx context.Context, userId string, projectId str
 	if err != nil {
 		return repository.Page[pipelinedto.PipelineDetail]{}, apperror.Wrap(apperror.KindInternal, "Failed to list pipelines", err)
 	}
-	templateCache := make(map[string]*model.PipelineStageTemplate)
-	items := make([]pipelinedto.PipelineDetail, 0, len(pageOfPipelines.Items))
-	for _, pipeline := range pageOfPipelines.Items {
-		detail, err := s.pipelineDetailWithOptions(ctx, projectId, pipeline, pipelineDetailOptions{templateCache: templateCache})
-		if err != nil {
-			return repository.Page[pipelinedto.PipelineDetail]{}, err
-		}
-		items = append(items, detail)
+	items, err := s.batchPipelineDetails(ctx, projectId, pageOfPipelines.Items)
+	if err != nil {
+		return repository.Page[pipelinedto.PipelineDetail]{}, err
 	}
 	return repository.Page[pipelinedto.PipelineDetail]{Items: items, Total: pageOfPipelines.Total, Page: pageOfPipelines.Page, PerPage: pageOfPipelines.PerPage}, nil
 }

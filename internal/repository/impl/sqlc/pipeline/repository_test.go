@@ -397,6 +397,99 @@ func TestUpdateApplicationPipelineWithStageNodesIfVersionRollsBackAtomically(t *
 	}
 }
 
+func TestPipelineBatchReadsHandleEmptyDuplicatesPartialAndScope(t *testing.T) {
+	database := openRepositoryTestDatabase(t)
+	store := NewRepository(database)
+	ctx := context.Background()
+	project1, project2 := "project-1", "project-2"
+
+	// Empty inputs short-circuit without SQL errors.
+	if got, err := store.PipelineStageTemplatesByIds(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty PipelineStageTemplatesByIds = (%+v, %v)", got, err)
+	}
+	if got, err := store.PipelineStageNodesByPipelineIds(ctx, project1, []string{}); err != nil || len(got) != 0 {
+		t.Fatalf("empty PipelineStageNodesByPipelineIds = (%+v, %v)", got, err)
+	}
+	if got, err := store.PipelineSnapshotsByVersions(ctx, project1, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty PipelineSnapshotsByVersions = (%+v, %v)", got, err)
+	}
+
+	// Seed templates, pipelines, nodes, and snapshots.
+	for _, tpl := range []model.PipelineStageTemplate{
+		{Id: "tpl-a", Name: "Build A", Image: "alpine", Script: "echo a", Version: 2, Artifacts: "[]"},
+		{Id: "tpl-b", Name: "Build B", Image: "alpine", Script: "echo b", Version: 3, Artifacts: "[]"},
+	} {
+		if err := store.CreatePipelineStageTemplate(ctx, tpl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.CreatePipelineWithStageNodes(ctx, model.Pipeline{
+		Id: "pipe-tmpl", Kind: model.PipelineKindTemplate, Name: "Template", VariableDeclarations: "[]", Version: 2,
+	}, []model.PipelineStageNode{
+		{Id: "tn-2", PipelineId: "pipe-tmpl", Name: "second", Image: "alpine", Script: "echo 2", Artifacts: "[]", DependsOn: "[]", SortOrder: 2},
+		{Id: "tn-1", PipelineId: "pipe-tmpl", Name: "first", Image: "alpine", Script: "echo 1", Artifacts: "[]", DependsOn: "[]", SortOrder: 1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreatePipelineWithStageNodes(ctx, model.Pipeline{
+		Id: "pipe-p1", ProjectId: &project1, Kind: model.PipelineKindApplication, Name: "App 1", VariableDeclarations: "[]", Version: 1,
+	}, []model.PipelineStageNode{
+		{Id: "an-1", PipelineId: "pipe-p1", Name: "build", Image: "alpine", Script: "echo p1", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreatePipelineWithStageNodes(ctx, model.Pipeline{
+		Id: "pipe-p2", ProjectId: &project2, Kind: model.PipelineKindApplication, Name: "App 2", VariableDeclarations: "[]", Version: 1,
+	}, []model.PipelineStageNode{
+		{Id: "an-2", PipelineId: "pipe-p2", Name: "build", Image: "alpine", Script: "echo p2", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, snap := range []model.PipelineSnapshot{
+		{Id: "snap-t-1", PipelineId: "pipe-tmpl", PipelineName: "Template", PipelineVersion: 1, SourcePipelineId: "pipe-tmpl", SourceTemplateName: "Template", SourceTemplateVersion: 1, RepositoryId: "", RepositoryName: "", StagesSnapshot: "[]", VariablesSnapshot: "[]"},
+		{Id: "snap-t-2", PipelineId: "pipe-tmpl", PipelineName: "Template", PipelineVersion: 2, SourcePipelineId: "pipe-tmpl", SourceTemplateName: "Template", SourceTemplateVersion: 2, RepositoryId: "", RepositoryName: "", StagesSnapshot: "[]", VariablesSnapshot: "[]"},
+		{Id: "snap-p2-1", ProjectId: &project2, PipelineId: "pipe-p2", PipelineName: "App 2", PipelineVersion: 1, SourcePipelineId: "pipe-tmpl", SourceTemplateName: "Template", SourceTemplateVersion: 1, RepositoryId: "r", RepositoryName: "R", StagesSnapshot: "[]", VariablesSnapshot: "[]"},
+	} {
+		if err := store.CreatePipelineSnapshot(ctx, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Templates: duplicate IDs + partial hit.
+	templates, err := store.PipelineStageTemplatesByIds(ctx, []string{"tpl-a", "tpl-a", "missing", "tpl-b"})
+	if err != nil || len(templates) != 2 || templates["tpl-a"].Version != 2 || templates["tpl-b"].Version != 3 {
+		t.Fatalf("PipelineStageTemplatesByIds = (%+v, %v)", templates, err)
+	}
+
+	// Nodes: duplicate IDs + partial hit + project isolation + sort_order ordering.
+	nodesByPipe, err := store.PipelineStageNodesByPipelineIds(ctx, project1, []string{"pipe-tmpl", "pipe-p1", "pipe-p1", "pipe-p2", "missing"})
+	if err != nil {
+		t.Fatalf("PipelineStageNodesByPipelineIds: %v", err)
+	}
+	if len(nodesByPipe) != 2 || len(nodesByPipe["pipe-p2"]) != 0 {
+		t.Fatalf("expected only pipe-tmpl and pipe-p1 nodes for project-1, got %+v", nodesByPipe)
+	}
+	if len(nodesByPipe["pipe-tmpl"]) != 2 || nodesByPipe["pipe-tmpl"][0].Id != "tn-1" || nodesByPipe["pipe-tmpl"][1].Id != "tn-2" {
+		t.Fatalf("template nodes order = %+v", nodesByPipe["pipe-tmpl"])
+	}
+
+	// Snapshots: duplicate keys + partial hit + exact (pipeline_id, version) filtering + project isolation.
+	k1 := repository.PipelineSnapshotVersionKey{PipelineId: "pipe-tmpl", PipelineVersion: 1}
+	k2 := repository.PipelineSnapshotVersionKey{PipelineId: "pipe-tmpl", PipelineVersion: 2}
+	kMissing := repository.PipelineSnapshotVersionKey{PipelineId: "pipe-tmpl", PipelineVersion: 9}
+	kOtherProject := repository.PipelineSnapshotVersionKey{PipelineId: "pipe-p2", PipelineVersion: 1}
+	snaps, err := store.PipelineSnapshotsByVersions(ctx, project1, []repository.PipelineSnapshotVersionKey{k1, k1, kMissing, kOtherProject})
+	if err != nil {
+		t.Fatalf("PipelineSnapshotsByVersions: %v", err)
+	}
+	if len(snaps) != 1 || snaps[k1].Id != "snap-t-1" {
+		t.Fatalf("PipelineSnapshotsByVersions = %+v, want only snap-t-1", snaps)
+	}
+	if _, exists := snaps[k2]; exists {
+		t.Fatalf("unrequested snapshot version 2 should not be included: %+v", snaps)
+	}
+}
+
 func openRepositoryTestDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	database, err := sql.Open("sqlite", ":memory:")

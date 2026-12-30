@@ -416,13 +416,28 @@ func (s *countingProjectStore) IsProjectMember(context.Context, string, string) 
 
 type stubRepoStore struct {
 	repository.RepositoryStore
-	repo  model.Repository
-	calls int
+	repo       model.Repository
+	repos      map[string]model.Repository
+	calls      int
+	batchCalls int
 }
 
 func (s *stubRepoStore) Repository(context.Context, string) (model.Repository, error) {
 	s.calls++
 	return s.repo, nil
+}
+
+func (s *stubRepoStore) RepositoriesByIds(_ context.Context, ids []string) (map[string]model.Repository, error) {
+	s.batchCalls++
+	result := make(map[string]model.Repository, len(ids))
+	for _, id := range ids {
+		if item, ok := s.repos[id]; ok {
+			result[id] = item
+		} else if s.repo.Id == id {
+			result[id] = s.repo
+		}
+	}
+	return result, nil
 }
 
 type stubAppStore struct {
@@ -448,26 +463,31 @@ func (s *stubAppStore) VersionComponentsByVersion(context.Context, string, strin
 
 type usecasePipelineStoreStub struct {
 	repository.PipelineStore
-	pipelines                map[string]model.Pipeline
-	listPage                 repository.Page[model.Pipeline]
-	nodesByPipeline          map[string][]model.PipelineStageNode
-	stageTemplates           map[string]model.PipelineStageTemplate
-	snapshotsByVersion       map[int]model.PipelineSnapshot
-	stageTemplateCalls       int
-	stageNodeCalls           map[string]int
-	createPipelineErr        error
-	updatePipelineErr        error
-	deletePipelineErr        error
-	createStageTemplateErr   error
-	updateStageTemplateErr   error
-	deleteStageTemplateErr   error
-	createPipelineNodesErr   error
-	updatePipelineNodesErr   error
-	updateAppIfVersionErr    error
-	createSnapshotErr        error
-	updateAppIfVersionCalled bool
-	createSnapshotCalls      int
-	callOrder                []string
+	pipelines                    map[string]model.Pipeline
+	listPage                     repository.Page[model.Pipeline]
+	nodesByPipeline              map[string][]model.PipelineStageNode
+	stageTemplates               map[string]model.PipelineStageTemplate
+	snapshotsByVersion           map[int]model.PipelineSnapshot
+	snapshotsByKey               map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot
+	stageTemplateCalls           int
+	stageTemplatesByIdsCalls     int
+	stageNodeCalls               map[string]int
+	stageNodesByPipelineIdsCalls int
+	snapshotAtVersionCalls       int
+	snapshotsByVersionsCalls     int
+	createPipelineErr            error
+	updatePipelineErr            error
+	deletePipelineErr            error
+	createStageTemplateErr       error
+	updateStageTemplateErr       error
+	deleteStageTemplateErr       error
+	createPipelineNodesErr       error
+	updatePipelineNodesErr       error
+	updateAppIfVersionErr        error
+	createSnapshotErr            error
+	updateAppIfVersionCalled     bool
+	createSnapshotCalls          int
+	callOrder                    []string
 }
 
 func (s *usecasePipelineStoreStub) Pipeline(_ context.Context, _ string, id string) (model.Pipeline, error) {
@@ -519,6 +539,17 @@ func (s *usecasePipelineStoreStub) PipelineStageTemplate(_ context.Context, id s
 	return model.PipelineStageTemplate{}, repository.ErrNotFound
 }
 
+func (s *usecasePipelineStoreStub) PipelineStageTemplatesByIds(_ context.Context, ids []string) (map[string]model.PipelineStageTemplate, error) {
+	s.stageTemplatesByIdsCalls++
+	result := make(map[string]model.PipelineStageTemplate, len(ids))
+	for _, id := range ids {
+		if item, ok := s.stageTemplates[id]; ok {
+			result[id] = item
+		}
+	}
+	return result, nil
+}
+
 func (s *usecasePipelineStoreStub) PipelineStageTemplateByName(context.Context, string) (model.PipelineStageTemplate, error) {
 	return model.PipelineStageTemplate{}, repository.ErrNotFound
 }
@@ -541,6 +572,17 @@ func (s *usecasePipelineStoreStub) PipelineStageNodes(_ context.Context, _ strin
 	}
 	s.stageNodeCalls[pipelineId]++
 	return append([]model.PipelineStageNode(nil), s.nodesByPipeline[pipelineId]...), nil
+}
+
+func (s *usecasePipelineStoreStub) PipelineStageNodesByPipelineIds(_ context.Context, _ string, pipelineIds []string) (map[string][]model.PipelineStageNode, error) {
+	s.stageNodesByPipelineIdsCalls++
+	result := make(map[string][]model.PipelineStageNode, len(pipelineIds))
+	for _, pipelineId := range pipelineIds {
+		if nodes, ok := s.nodesByPipeline[pipelineId]; ok {
+			result[pipelineId] = append([]model.PipelineStageNode(nil), nodes...)
+		}
+	}
+	return result, nil
 }
 
 func (s *usecasePipelineStoreStub) CreatePipelineWithStageNodes(_ context.Context, pipeline model.Pipeline, nodes []model.PipelineStageNode) error {
@@ -571,11 +613,28 @@ func (s *usecasePipelineStoreStub) UpdateApplicationPipelineWithStageNodesIfVers
 	return s.updateAppIfVersionErr
 }
 
-func (s *usecasePipelineStoreStub) PipelineSnapshotAtVersion(_ context.Context, _ string, _ string, version int) (model.PipelineSnapshot, error) {
+func (s *usecasePipelineStoreStub) PipelineSnapshotAtVersion(_ context.Context, _ string, pipelineId string, version int) (model.PipelineSnapshot, error) {
+	s.snapshotAtVersionCalls++
+	if snap, ok := s.snapshotsByKey[repository.PipelineSnapshotVersionKey{PipelineId: pipelineId, PipelineVersion: version}]; ok {
+		return snap, nil
+	}
 	if snap, ok := s.snapshotsByVersion[version]; ok {
 		return snap, nil
 	}
 	return model.PipelineSnapshot{}, repository.ErrNotFound
+}
+
+func (s *usecasePipelineStoreStub) PipelineSnapshotsByVersions(_ context.Context, _ string, keys []repository.PipelineSnapshotVersionKey) (map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot, error) {
+	s.snapshotsByVersionsCalls++
+	result := make(map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot, len(keys))
+	for _, key := range keys {
+		if snap, ok := s.snapshotsByKey[key]; ok {
+			result[key] = snap
+		} else if snap, ok := s.snapshotsByVersion[key.PipelineVersion]; ok && snap.PipelineId == key.PipelineId {
+			result[key] = snap
+		}
+	}
+	return result, nil
 }
 
 func (s *usecasePipelineStoreStub) LatestPipelineSnapshot(context.Context, string, string) (model.PipelineSnapshot, error) {
@@ -668,11 +727,189 @@ func TestListPipelinesSharesStageTemplateCacheAcrossPipelinesAndStages(t *testin
 	if len(page.Items) != 2 || len(page.Items[0].StageNodes) != 2 || len(page.Items[1].StageNodes) != 1 {
 		t.Fatalf("unexpected page items: %+v", page.Items)
 	}
-	if pipelineStore.stageTemplateCalls != 1 {
-		t.Fatalf("stageTemplateCalls = %d, want 1 (shared across all stages and pipelines)", pipelineStore.stageTemplateCalls)
+	if pipelineStore.stageTemplatesByIdsCalls != 1 || pipelineStore.stageTemplateCalls != 0 {
+		t.Fatalf("stage template calls = (batch:%d, single:%d), want (1, 0)", pipelineStore.stageTemplatesByIdsCalls, pipelineStore.stageTemplateCalls)
+	}
+	if pipelineStore.stageNodesByPipelineIdsCalls != 1 || len(pipelineStore.stageNodeCalls) != 0 {
+		t.Fatalf("stage node calls = (batch:%d, single:%v), want (1, empty)", pipelineStore.stageNodesByPipelineIdsCalls, pipelineStore.stageNodeCalls)
 	}
 	if got := page.Items[1].StageNodes[0].LatestTemplateStageVersion; got == nil || *got != 3 {
 		t.Fatalf("latest template version = %v, want 3", got)
+	}
+}
+
+type countingRegistryReader struct {
+	repository.ArtifactRegistryReader
+	byId           map[string]model.ArtifactRegistry
+	byPipelineCall int
+	byIdsCall      int
+}
+
+func (r *countingRegistryReader) ArtifactRegistriesByPipeline(_ context.Context, _ string) (map[string]model.ArtifactRegistry, error) {
+	r.byPipelineCall++
+	return r.byId, nil
+}
+
+func (r *countingRegistryReader) ArtifactRegistriesByIds(_ context.Context, ids []string) (map[string]model.ArtifactRegistry, error) {
+	r.byIdsCall++
+	result := make(map[string]model.ArtifactRegistry, len(ids))
+	for _, id := range ids {
+		if item, ok := r.byId[id]; ok {
+			result[id] = item
+		}
+	}
+	return result, nil
+}
+
+func TestListPipelinesBatchesAllAssociationsInConstantQueries(t *testing.T) {
+	t.Parallel()
+
+	projectId := "project-1"
+	snapKey1 := repository.PipelineSnapshotVersionKey{PipelineId: "tpl-pipe-1", PipelineVersion: 1}
+	snapKey2 := repository.PipelineSnapshotVersionKey{PipelineId: "tpl-pipe-2", PipelineVersion: 2}
+	pipelineStore := &usecasePipelineStoreStub{
+		listPage: repository.Page[model.Pipeline]{
+			Items: []model.Pipeline{
+				{Id: "tpl-pipe-1", Kind: model.PipelineKindTemplate, Name: "Template 1", VariableDeclarations: "[]", Version: 1},
+				{Id: "tpl-pipe-2", Kind: model.PipelineKindTemplate, Name: "Template 2", VariableDeclarations: "[]", Version: 2},
+				{
+					Id: "app-pipe-1", ProjectId: &projectId, Kind: model.PipelineKindApplication, Name: "App 1",
+					SourcePipelineId: stringPtr("tpl-pipe-1"), SourceTemplateName: stringPtr("Template 1"), SourceTemplateVersion: intPtr(1),
+					RepositoryId: stringPtr("repo-1"), RepositoryName: stringPtr("Repo 1"),
+					VariableDeclarations: `[{"name":"TAG","value":"v1"}]`, Version: 1,
+				},
+				{
+					Id: "app-pipe-2", ProjectId: &projectId, Kind: model.PipelineKindApplication, Name: "App 2",
+					SourcePipelineId: stringPtr("tpl-pipe-2"), SourceTemplateName: stringPtr("Template 2"), SourceTemplateVersion: intPtr(2),
+					RepositoryId: stringPtr("repo-2"), RepositoryName: stringPtr("Repo 2"),
+					VariableDeclarations: "[]", Version: 1,
+				},
+				{
+					Id: "app-pipe-3", ProjectId: &projectId, Kind: model.PipelineKindApplication, Name: "App 3 No Snap",
+					SourcePipelineId: stringPtr("tpl-pipe-1"), SourceTemplateName: stringPtr("Template 1"), SourceTemplateVersion: intPtr(9),
+					RepositoryId: stringPtr("repo-1"), RepositoryName: stringPtr("Repo 1"),
+					VariableDeclarations: "[]", Version: 1,
+				},
+			},
+			Total: 5, Page: 1, PerPage: 20,
+		},
+		nodesByPipeline: map[string][]model.PipelineStageNode{
+			"tpl-pipe-1": {
+				{Id: "tn-1", PipelineId: "tpl-pipe-1", SourceTemplateStageId: stringPtr("st-build"), SourceTemplateStageName: stringPtr("Build"), SourceTemplateStageVersion: intPtr(1), Name: "build", Image: "alpine", Script: "echo ok", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+			},
+			"tpl-pipe-2": {
+				{Id: "tn-2", PipelineId: "tpl-pipe-2", SourceTemplateStageId: stringPtr("st-deleted"), SourceTemplateStageName: stringPtr("Deleted"), SourceTemplateStageVersion: intPtr(1), Name: "frozen", Image: "alpine", Script: "echo frozen", Artifacts: "[]", DependsOn: "[]", SortOrder: 0},
+			},
+			"app-pipe-1": {
+				{
+					Id: "an-1", PipelineId: "app-pipe-1", SourceTemplateStageId: stringPtr("st-build"), SourceTemplateStageName: stringPtr("Build"), SourceTemplateStageVersion: intPtr(1),
+					Name: "build", Image: "docker:27", Script: "docker build .",
+					Artifacts: `[{"name":"img","collector":"docker_image","reference":"app:1","registry_id":"reg-1","image_name":"org/app"}]`,
+					DependsOn: "[]", SortOrder: 0,
+				},
+			},
+			"app-pipe-2": {
+				{
+					Id: "an-2", PipelineId: "app-pipe-2", SourceTemplateStageId: stringPtr("st-deleted"), SourceTemplateStageName: stringPtr("Deleted"), SourceTemplateStageVersion: intPtr(1),
+					Name: "push", Image: "docker:27", Script: "docker build .",
+					Artifacts: `[{"name":"img","collector":"docker_image","reference":"web:1","registry_id":"reg-2","image_name":"org/web"}]`,
+					DependsOn: "[]", SortOrder: 0,
+				},
+			},
+			"app-pipe-3": {},
+		},
+		stageTemplates: map[string]model.PipelineStageTemplate{
+			"st-build": {Id: "st-build", Name: "Build", Image: "docker:27", Script: "docker build .", Version: 3, Artifacts: "[]"},
+		},
+		snapshotsByKey: map[repository.PipelineSnapshotVersionKey]model.PipelineSnapshot{
+			snapKey1: {
+				Id: "snap-1", PipelineId: "tpl-pipe-1", PipelineVersion: 1,
+				StagesSnapshot:    `[{"id":"tn-1","name":"build","source_template_stage_id":"st-build"}]`,
+				VariablesSnapshot: `[{"name":"TAG","value":"tpl-default","source":"pipeline"}]`,
+			},
+			snapKey2: {
+				Id: "snap-2", PipelineId: "tpl-pipe-2", PipelineVersion: 2,
+				StagesSnapshot: `[]`, VariablesSnapshot: `[]`,
+			},
+		},
+	}
+	repoStore := &stubRepoStore{
+		repos: map[string]model.Repository{
+			"repo-1": {Id: "repo-1", Name: "Repo 1", Code: "repo-1", DefaultBranch: "main", VariableOverrides: "[]"},
+			"repo-2": {Id: "repo-2", Name: "Repo 2", Code: "repo-2", DefaultBranch: "develop", VariableOverrides: "[]"},
+		},
+	}
+	registryReader := &countingRegistryReader{
+		byId: map[string]model.ArtifactRegistry{
+			"reg-1": {Id: "reg-1", Name: "Harbor", Host: "harbor.example.test", Namespace: "team"},
+			"reg-2": {Id: "reg-2", Name: "GHCR", Host: "ghcr.io", Namespace: "org"},
+		},
+	}
+	service := Service{
+		project:    &countingProjectStore{},
+		pipeline:   pipelineStore,
+		repository: repoStore,
+		registries: registryReader,
+	}
+
+	page, err := service.ListPipelines(context.Background(), "user-1", projectId, "", 1, 20, "")
+	if err != nil {
+		t.Fatalf("ListPipelines: %v", err)
+	}
+	if len(page.Items) != 5 {
+		t.Fatalf("items len = %d, want 5", len(page.Items))
+	}
+
+	// Assert O(1) batch calls and 0 per-item calls across all 5 association dimensions.
+	if pipelineStore.stageNodesByPipelineIdsCalls != 1 || len(pipelineStore.stageNodeCalls) != 0 {
+		t.Fatalf("stage nodes calls = (batch:%d, single:%v), want (1, 0)", pipelineStore.stageNodesByPipelineIdsCalls, pipelineStore.stageNodeCalls)
+	}
+	if pipelineStore.stageTemplatesByIdsCalls != 1 || pipelineStore.stageTemplateCalls != 0 {
+		t.Fatalf("stage templates calls = (batch:%d, single:%d), want (1, 0)", pipelineStore.stageTemplatesByIdsCalls, pipelineStore.stageTemplateCalls)
+	}
+	if pipelineStore.snapshotsByVersionsCalls != 1 || pipelineStore.snapshotAtVersionCalls != 0 {
+		t.Fatalf("snapshots calls = (batch:%d, single:%d), want (1, 0)", pipelineStore.snapshotsByVersionsCalls, pipelineStore.snapshotAtVersionCalls)
+	}
+	if repoStore.batchCalls != 1 || repoStore.calls != 0 {
+		t.Fatalf("repositories calls = (batch:%d, single:%d), want (1, 0)", repoStore.batchCalls, repoStore.calls)
+	}
+	if registryReader.byIdsCall != 1 || registryReader.byPipelineCall != 0 {
+		t.Fatalf("registries calls = (batch:%d, single:%d), want (1, 0)", registryReader.byIdsCall, registryReader.byPipelineCall)
+	}
+
+	// Verify assembled semantics: template update availability, deleted-template frozen node, registry metadata, and adopted template variable.
+	if got := page.Items[0].StageNodes[0].LatestTemplateStageVersion; got == nil || *got != 3 {
+		t.Fatalf("tpl-pipe-1 latest template version = %v, want 3", got)
+	}
+	if got := page.Items[1].StageNodes[0].LatestTemplateStageVersion; got != nil {
+		t.Fatalf("tpl-pipe-2 deleted template latest version = %v, want nil", got)
+	}
+	app1Artifact := page.Items[2].StageNodes[0].Artifacts[0]
+	if app1Artifact.RegistryName == nil || *app1Artifact.RegistryName != "Harbor" || app1Artifact.RegistryHost == nil || *app1Artifact.RegistryHost != "harbor.example.test" {
+		t.Fatalf("app-pipe-1 archive registry metadata = %+v", app1Artifact)
+	}
+	foundTemplateVar := false
+	for _, v := range page.Items[2].Variables {
+		if v.Name == "TAG" && v.TemplateConfiguration != nil && v.TemplateConfiguration.Value == "tpl-default" {
+			foundTemplateVar = true
+		}
+	}
+	if !foundTemplateVar {
+		t.Fatalf("app-pipe-1 missing adopted template variable TAG: %+v", page.Items[2].Variables)
+	}
+	if len(page.Items[4].StageNodes) != 0 {
+		t.Fatalf("app-pipe-3 stage nodes = %+v, want empty", page.Items[4].StageNodes)
+	}
+
+	// Empty page performs zero batch association queries.
+	emptyStore := &usecasePipelineStoreStub{listPage: repository.Page[model.Pipeline]{Items: []model.Pipeline{}, Total: 0, Page: 1, PerPage: 20}}
+	emptyService := Service{project: &countingProjectStore{}, pipeline: emptyStore}
+	emptyPage, err := emptyService.ListPipelines(context.Background(), "user-1", projectId, "", 1, 20, "")
+	if err != nil || len(emptyPage.Items) != 0 {
+		t.Fatalf("empty ListPipelines = (%+v, %v)", emptyPage, err)
+	}
+	if emptyStore.stageNodesByPipelineIdsCalls != 0 || emptyStore.stageTemplatesByIdsCalls != 0 || emptyStore.snapshotsByVersionsCalls != 0 {
+		t.Fatalf("empty page must not call batch readers: nodes=%d templates=%d snapshots=%d", emptyStore.stageNodesByPipelineIdsCalls, emptyStore.stageTemplatesByIdsCalls, emptyStore.snapshotsByVersionsCalls)
 	}
 }
 

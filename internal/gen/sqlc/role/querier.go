@@ -22,6 +22,7 @@ type Querier interface {
 	RoleById(ctx context.Context, id string) (Role, error)
 	RoleByName(ctx context.Context, name string) (Role, error)
 	RolePermissionCodesByRoleIds(ctx context.Context, roleIds []string) ([]RolePermissionCodesByRoleIdsRow, error)
+	RolesByIds(ctx context.Context, ids []string) ([]Role, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) (int64, error)
 }
 

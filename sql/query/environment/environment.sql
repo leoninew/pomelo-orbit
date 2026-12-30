@@ -78,6 +78,40 @@ WHERE e.project_id <> sqlc.arg(project_id)
   )
 LIMIT 1;
 
+-- name: ListActiveSSHEnvironmentAccessesByNodeAndProjects :many
+SELECT e.project_id, e.id AS environment_id, e.platform,
+       a.id AS access_id, a.name AS access_name, a.target_type,
+       a.host, a.port, a.username
+FROM environment e
+JOIN environment_node_access ena
+  ON ena.environment_id = e.id AND ena.node_id = sqlc.arg(node_id)
+JOIN environment_access a
+  ON a.id = ena.access_id
+WHERE e.project_id IN (sqlc.slice('project_ids'))
+  AND a.target_type = 'ssh';
+
+-- name: SharedLocalEnvironmentAccessNodeIds :many
+SELECT DISTINCT a.local_node_id
+FROM environment_access a
+JOIN environment e ON e.id = a.environment_id
+JOIN project p ON p.id = e.project_id
+WHERE e.project_id <> sqlc.arg(project_id)
+  AND p.is_active = TRUE
+  AND a.target_type = 'local'
+  AND a.local_node_id IS NOT NULL
+  AND a.local_node_id IN (sqlc.slice('local_node_ids'));
+
+-- name: SharedSSHEnvironmentAccessTargets :many
+SELECT DISTINCT a.host, a.port
+FROM environment_access a
+JOIN environment e ON e.id = a.environment_id
+JOIN project p ON p.id = e.project_id
+WHERE e.project_id <> sqlc.arg(project_id)
+  AND p.is_active = TRUE
+  AND a.target_type = 'ssh'
+  AND a.host IN (sqlc.slice('hosts'))
+  AND a.port IN (sqlc.slice('ports'));
+
 -- name: CreateEnvironmentAccess :exec
 INSERT INTO environment_access (
   id, environment_id, name, target_type, local_slot, local_node_id,

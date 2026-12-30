@@ -251,6 +251,16 @@ func (r *handlerRoleStore) RoleById(_ context.Context, id string) (model.Role, e
 	return model.Role{}, repository.ErrNotFound
 }
 
+func (r *handlerRoleStore) RolesByIds(_ context.Context, ids []string) (map[string]model.Role, error) {
+	out := make(map[string]model.Role, len(ids))
+	for _, id := range ids {
+		if role, ok := r.roles[id]; ok {
+			out[id] = role
+		}
+	}
+	return out, nil
+}
+
 func (r *handlerRoleStore) RolePermissionCodesByRoleIds(_ context.Context, ids []string) (map[string][]string, error) {
 	out := make(map[string][]string, len(ids))
 	for _, id := range ids {

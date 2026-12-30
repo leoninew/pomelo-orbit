@@ -109,6 +109,11 @@ SELECT id, name, image, script, description, version, artifacts, created_at, upd
 FROM pipeline_stage_template
 WHERE id = sqlc.arg(id);
 
+-- name: PipelineStageTemplatesByIds :many
+SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
+FROM pipeline_stage_template
+WHERE id IN (sqlc.slice('ids'));
+
 -- name: PipelineStageTemplateByName :one
 SELECT id, name, image, script, description, version, artifacts, created_at, updated_at
 FROM pipeline_stage_template
@@ -153,6 +158,24 @@ WHERE pipeline_id = sqlc.arg(pipeline_id)
   )
 ORDER BY sort_order, id;
 
+-- name: PipelineStageNodesByPipelineIds :many
+SELECT id, pipeline_id, source_template_stage_id, source_template_stage_name,
+       source_template_stage_version, source_template_stage_description,
+       name, image, script, description, artifacts, depends_on, sort_order,
+       created_at, updated_at
+FROM pipeline_stage_node
+WHERE pipeline_id IN (sqlc.slice('pipeline_ids'))
+  AND EXISTS (
+    SELECT 1
+    FROM pipeline
+    WHERE pipeline.id = pipeline_stage_node.pipeline_id
+      AND (
+        (pipeline.kind = 'template' AND pipeline.project_id IS NULL)
+        OR (pipeline.kind = 'application' AND pipeline.project_id = sqlc.arg(project_id))
+      )
+  )
+ORDER BY pipeline_id, sort_order, id;
+
 -- name: DeletePipelineStageNodes :exec
 DELETE FROM pipeline_stage_node
 WHERE pipeline_id = sqlc.arg(pipeline_id)
@@ -194,6 +217,13 @@ SELECT id, project_id, pipeline_id, pipeline_name, pipeline_version, source_pipe
 FROM pipeline_snapshot
 WHERE pipeline_id = sqlc.arg(pipeline_id)
   AND pipeline_version = sqlc.arg(pipeline_version)
+  AND (project_id = sqlc.arg(project_id) OR project_id IS NULL);
+
+-- name: PipelineSnapshotsByPipelineAndVersions :many
+SELECT id, project_id, pipeline_id, pipeline_name, pipeline_version, source_pipeline_id, source_template_name, source_template_version, application_id, application_name, repository_id, repository_name, version_fork_strategy, fixed_version_id, fixed_version_label, stages_snapshot, variables_snapshot, created_at
+FROM pipeline_snapshot
+WHERE pipeline_id IN (sqlc.slice('pipeline_ids'))
+  AND pipeline_version IN (sqlc.slice('pipeline_versions'))
   AND (project_id = sqlc.arg(project_id) OR project_id IS NULL);
 
 -- name: InsertPipelineSnapshot :exec

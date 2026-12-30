@@ -7,6 +7,15 @@ LEFT JOIN repository_credential AS c
  AND c.type = 'git'
 WHERE r.id = sqlc.arg(id);
 
+-- name: RepositoriesByIds :many
+SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
+       c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at
+FROM repository AS r
+LEFT JOIN repository_credential AS c
+  ON c.id = r.git_credential_id
+ AND c.type = 'git'
+WHERE r.id IN (sqlc.slice('ids'));
+
 -- name: RepositoryByCode :one
 SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
        c.name AS git_credential_name, r.variable_overrides, r.default_branch, r.created_at, r.updated_at

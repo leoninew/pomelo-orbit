@@ -684,33 +684,15 @@ type ListPipelineRunOutputsByRunParams struct {
 	ProjectId     sql.NullString `db:"project_id"`
 }
 
-type ListPipelineRunOutputsByRunRow struct {
-	Id              string         `db:"id"`
-	ProjectId       sql.NullString `db:"project_id"`
-	PipelineRunId   string         `db:"pipeline_run_id"`
-	RepositoryId    string         `db:"repository_id"`
-	RepositoryName  string         `db:"repository_name"`
-	PipelineId      string         `db:"pipeline_id"`
-	PipelineName    string         `db:"pipeline_name"`
-	PipelineStageId string         `db:"pipeline_stage_id"`
-	StageName       string         `db:"stage_name"`
-	Collector       string         `db:"collector"`
-	Name            string         `db:"name"`
-	Location        sql.NullString `db:"location"`
-	Value           sql.NullString `db:"value"`
-	ValueFormat     sql.NullString `db:"value_format"`
-	CreatedAt       time.Time      `db:"created_at"`
-}
-
-func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]ListPipelineRunOutputsByRunRow, error) {
+func (q *Queries) ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]PipelineRunOutput, error) {
 	rows, err := q.db.QueryContext(ctx, listPipelineRunOutputsByRun, arg.PipelineRunId, arg.ProjectId)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPipelineRunOutputsByRunRow
+	var items []PipelineRunOutput
 	for rows.Next() {
-		var i ListPipelineRunOutputsByRunRow
+		var i PipelineRunOutput
 		if err := rows.Scan(
 			&i.Id,
 			&i.ProjectId,

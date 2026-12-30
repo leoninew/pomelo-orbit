@@ -9,6 +9,7 @@ import (
 )
 
 func TestRebindPostgresPlaceholders(t *testing.T) {
+	t.Parallel()
 	backtick := string(rune(96))
 	query := "SELECT ?, 'it''s ?', \"identifier?\", " + backtick + "item?" + backtick + ", " + backtick + "it" + backtick + backtick + "em?" + backtick + ", -- ?\n /* ? */ ?"
 	want := "SELECT $1, 'it''s ?', \"identifier?\", \"item?\", \"it\"\"em?\", -- ?\n /* ? */ $2"
@@ -19,6 +20,7 @@ func TestRebindPostgresPlaceholders(t *testing.T) {
 }
 
 func TestPostgresPlaceholderConnectionRebindsExecutionAndPrepare(t *testing.T) {
+	t.Parallel()
 	connection := &postgresTestConnection{}
 	wrapped := &postgresPlaceholderConn{Conn: connection}
 
@@ -51,7 +53,9 @@ func TestPostgresPlaceholderConnectionRebindsExecutionAndPrepare(t *testing.T) {
 }
 
 func TestPostgresPlaceholderConnectionForwardsValidationAndSessionReset(t *testing.T) {
+	t.Parallel()
 	t.Run("discards invalid connection on return to pool", func(t *testing.T) {
+		t.Parallel()
 		netErr := errors.New("connection reset by peer")
 		first := &postgresPoolTestConnection{
 			valid:   true,
@@ -84,6 +88,7 @@ func TestPostgresPlaceholderConnectionForwardsValidationAndSessionReset(t *testi
 	})
 
 	t.Run("discards stale idle connection on ResetSession and retries", func(t *testing.T) {
+		t.Parallel()
 		first := &postgresPoolTestConnection{valid: true}
 		second := &postgresPoolTestConnection{valid: true}
 		connector := &postgresPoolTestConnector{conns: []*postgresPoolTestConnection{first, second}}

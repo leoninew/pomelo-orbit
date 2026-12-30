@@ -31,6 +31,7 @@ func TestCreateApplicationRollsBackWhenInitialVersionInsertFails(t *testing.T) {
 	for _, stmt := range []string{
 		`PRAGMA foreign_keys = ON`,
 		`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`,
+		`INSERT INTO user (id, username, password_hash, email) VALUES ('user-1', 'user-1', 'hash', 'user-1@example.test')`,
 		`INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`,
 		`CREATE TRIGGER fail_initial_version BEFORE INSERT ON version BEGIN SELECT RAISE(ABORT, 'injected version failure'); END`,
 	} {

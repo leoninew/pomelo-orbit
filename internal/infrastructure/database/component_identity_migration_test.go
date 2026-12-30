@@ -8,11 +8,8 @@ import (
 )
 
 func TestComponentIdentityMigrationPreservesDefaults(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 51); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 51)
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('p', 'Project', 'project')`,
 		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('a', 'p', 'Orbit', 'orbit', 'standard')`,

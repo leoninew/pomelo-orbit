@@ -175,7 +175,6 @@ const artifactRegistryCredentialExists = `-- name: ArtifactRegistryCredentialExi
 SELECT COUNT(*)
 FROM repository_credential
 WHERE id = ?
-  AND project_id IS NULL
   AND type = 'registry'
 `
 

@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	security "github.com/leoninew/pomelo-orbit/internal/common/crypto"
-	"github.com/leoninew/pomelo-orbit/internal/config"
 )
 
 const (
@@ -20,17 +18,9 @@ const (
 )
 
 func TestBackfillEncryptedSecretsEncryptsIdempotentlyAndStripsOptions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	database, err := Open(config.DatabaseConfig{
-		Url: "sqlite:///" + filepath.ToSlash(filepath.Join(t.TempDir(), "backfill.db")),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openLatestMigratedSQLiteDB(t)
 
 	seedBackfillFixtures(t, database, "cf-plain-token", "-----BEGIN PRIVATE KEY-----\nroute-key\n-----END PRIVATE KEY-----", `{"force_recreate":true,"gateway_config":{"ApplicationId":"app-gw","InternalDomain":"internal.test","DNSApiToken":"cf-legacy-snapshot"}}`)
 
@@ -90,17 +80,9 @@ func TestBackfillEncryptedSecretsEncryptsIdempotentlyAndStripsOptions(t *testing
 }
 
 func TestBackfillEncryptedSecretsFailsFastOnWrongKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	database, err := Open(config.DatabaseConfig{
-		Url: "sqlite:///" + filepath.ToSlash(filepath.Join(t.TempDir(), "backfill-wrong-key.db")),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-	if err := MigrateUp(database, config.DatabaseDriverSQLite); err != nil {
-		t.Fatal(err)
-	}
+	database := openLatestMigratedSQLiteDB(t)
 
 	encryptedToken, err := security.EncryptString(backfillTestKeyA, "cf-secret")
 	if err != nil {

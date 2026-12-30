@@ -8,11 +8,8 @@ import (
 )
 
 func TestRouteSyncBaselineMigrationUpAndDown(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 64); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 64)
 	for _, statement := range []string{
 		`PRAGMA foreign_keys = ON`,
 		`INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project', 'proj')`,

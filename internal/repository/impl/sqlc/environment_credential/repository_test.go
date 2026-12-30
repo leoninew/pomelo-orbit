@@ -29,6 +29,9 @@ func TestCredentialBelongsToExistingEnvironmentAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project', 'Project', 'project')`); err != nil {
+		t.Fatal(err)
+	}
 	credentials, environments := NewRepository(database), environmentrepo.NewRepository(database)
 	credential := model.EnvironmentCredential{Id: "key", AccessId: "access-1", PublicKey: "public", EncryptedPrivateKey: "encrypted", Revision: 2, CreatedAt: time.Now().UTC()}
 	if err := credentials.CreateEnvironmentCredential(ctx, credential); err == nil {

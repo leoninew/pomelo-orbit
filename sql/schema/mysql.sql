@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS background_task (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_background_task_poll ON background_task(status, target_node_id, available_at);
 
 
 CREATE TABLE IF NOT EXISTS role (
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS user_role (
     role_id TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, role_id),
+    FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE,
     FOREIGN KEY (role_id) REFERENCES role(id)
 );
 
@@ -115,7 +117,8 @@ CREATE TABLE IF NOT EXISTS project_member (
     user_id TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (project_id, user_id),
-    FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE
+    FOREIGN KEY (project_id) REFERENCES project(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
 );
 
 
@@ -128,11 +131,10 @@ CREATE TABLE IF NOT EXISTS repository_credential (
     revision BIGINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    project_id TEXT REFERENCES project(id),
     CONSTRAINT uq_repository_credential_name UNIQUE (name)
 );
 
-CREATE INDEX idx_repository_credential_type ON repository_credential(project_id, type, id);
+CREATE INDEX idx_repository_credential_type ON repository_credential(type, id);
 
 CREATE TABLE IF NOT EXISTS artifact_registry (
     id TEXT PRIMARY KEY,
@@ -152,7 +154,7 @@ CREATE INDEX idx_artifact_registry_pull_credential ON artifact_registry(pull_cre
 
 CREATE TABLE IF NOT EXISTS pipeline (
     id TEXT PRIMARY KEY,
-    project_id TEXT,
+    project_id TEXT REFERENCES project(id),
     kind TEXT NOT NULL,
     source_pipeline_id TEXT,
     source_template_name TEXT,
@@ -253,12 +255,10 @@ CREATE TABLE IF NOT EXISTS repository (
     default_branch TEXT NOT NULL DEFAULT 'master',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    project_id TEXT REFERENCES project(id),
     FOREIGN KEY (git_credential_id) REFERENCES repository_credential(id)
 );
 
 CREATE UNIQUE INDEX uq_repository_code ON repository(code);
-CREATE INDEX idx_repository_project_id ON repository (project_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline_run (
@@ -307,12 +307,14 @@ CREATE TABLE IF NOT EXISTS pipeline_stage_run (
     started_at DATETIME,
     finished_at DATETIME,
     exit_code BIGINT,
-    error_message TEXT
+    error_message TEXT,
+    FOREIGN KEY (pipeline_run_id) REFERENCES pipeline_run(id) ON DELETE CASCADE
 );
+CREATE INDEX idx_pipeline_stage_run_run_id ON pipeline_stage_run(pipeline_run_id);
 
 
 CREATE TABLE IF NOT EXISTS pipeline_run_version_binding (
-    pipeline_run_id TEXT PRIMARY KEY,
+    pipeline_run_id TEXT PRIMARY KEY REFERENCES pipeline_run(id) ON DELETE CASCADE,
     application_id TEXT NOT NULL,
     application_name TEXT NOT NULL,
     source_version_id TEXT NOT NULL,
@@ -372,15 +374,11 @@ CREATE TABLE IF NOT EXISTS pipeline_run_output (
     location VARCHAR(1024) NULL,
     value TEXT NULL,
     value_format VARCHAR(64) NULL,
-    image_ref VARCHAR(512) NULL,
-    local_image_sha256 VARCHAR(128) NULL,
-    source_output_id VARCHAR(26) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_pipeline_run_output_run (pipeline_run_id),
     INDEX idx_pipeline_run_output_run_stage (pipeline_run_id, pipeline_stage_id),
     INDEX idx_pipeline_run_output_project (project_id),
-    CONSTRAINT fk_pipeline_run_output_project FOREIGN KEY (project_id) REFERENCES project(id),
-    CONSTRAINT fk_pipeline_run_output_source FOREIGN KEY (source_output_id) REFERENCES pipeline_run_output(id) ON DELETE SET NULL
+    CONSTRAINT fk_pipeline_run_output_project FOREIGN KEY (project_id) REFERENCES project(id)
 );
 
 
@@ -589,10 +587,13 @@ CREATE TABLE IF NOT EXISTS service (
     status TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_id) REFERENCES project(id),
     FOREIGN KEY (application_id) REFERENCES application(id),
     FOREIGN KEY (version_id) REFERENCES version(id)
 );
 CREATE UNIQUE INDEX uq_service_project_code ON service(project_id, code);
+CREATE INDEX idx_service_project_app ON service(project_id, application_id);
+CREATE INDEX idx_service_version_id ON service(version_id);
 
 
 CREATE TABLE IF NOT EXISTS service_env (
@@ -720,6 +721,7 @@ CREATE TABLE IF NOT EXISTS deployment (
     FOREIGN KEY (rollback_from_deployment_id) REFERENCES deployment(id)
 );
 CREATE INDEX idx_deployment_rollback_from_deployment_id ON deployment (rollback_from_deployment_id);
+CREATE INDEX idx_deployment_service_id_id ON deployment(service_id, id);
 
 
 CREATE TABLE IF NOT EXISTS route (
@@ -748,6 +750,7 @@ CREATE TABLE IF NOT EXISTS route (
     strip_prefix BOOLEAN NOT NULL DEFAULT 0,
     revision BIGINT NOT NULL DEFAULT 1 CHECK (revision >= 1)
 );
+CREATE INDEX idx_route_service_id ON route(service_id);
 
 CREATE TABLE IF NOT EXISTS deployment_dialogue_conversation (
     id TEXT PRIMARY KEY,
@@ -775,12 +778,12 @@ CREATE INDEX idx_deployment_dialogue_message_conversation_created
     ON deployment_dialogue_message(conversation_id, created_at, id);
 CREATE TABLE IF NOT EXISTS environment (
     id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL UNIQUE,
+    project_id TEXT NOT NULL UNIQUE REFERENCES project(id),
     code TEXT NOT NULL UNIQUE,
     platform VARCHAR(16) NOT NULL,
     workspace_root TEXT,
     target_revision BIGINT NOT NULL,
-    gateway_application_id TEXT UNIQUE,
+    gateway_application_id TEXT UNIQUE REFERENCES application(id),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_environment_platform CHECK (platform IN ('linux', 'windows')),

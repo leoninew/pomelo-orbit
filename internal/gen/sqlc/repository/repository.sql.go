@@ -28,8 +28,7 @@ func (q *Queries) CountPipelinesByRepository(ctx context.Context, repositoryID s
 const countRepositories = `-- name: CountRepositories :one
 SELECT COUNT(*)
 FROM repository
-WHERE project_id IS NULL
-  AND (
+WHERE (
     CAST(? AS CHAR) IS NULL
     OR LOWER(name) LIKE ?
     OR LOWER(code) LIKE ?
@@ -90,7 +89,6 @@ func (q *Queries) CreateRepository(ctx context.Context, arg CreateRepositoryPara
 const deleteRepository = `-- name: DeleteRepository :execrows
 DELETE FROM repository
 WHERE id = ?
-  AND project_id IS NULL
 `
 
 func (q *Queries) DeleteRepository(ctx context.Context, id string) (int64, error) {
@@ -107,10 +105,8 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
-WHERE r.project_id IS NULL
-  AND (
+WHERE (
     CAST(? AS CHAR) IS NULL
     OR LOWER(r.name) LIKE ?
     OR LOWER(r.code) LIKE ?
@@ -188,10 +184,8 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
 WHERE r.code = ?
-  AND r.project_id IS NULL
 `
 
 type RepositoryByCodeRow struct {
@@ -233,10 +227,8 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
 WHERE r.id = ?
-  AND r.project_id IS NULL
 `
 
 type RepositoryByIdRow struct {
@@ -282,7 +274,6 @@ SET name = ?,
     default_branch = ?,
     updated_at = ?
 WHERE id = ?
-  AND project_id IS NULL
 `
 
 type UpdateRepositoryParams struct {

@@ -8,11 +8,8 @@ import (
 )
 
 func TestArtifactRegistryTimestampsMigrationPreservesRegistriesAndReferences(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 63); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 63)
 	for _, statement := range []string{
 		`PRAGMA foreign_keys = ON`,
 		`INSERT INTO repository_credential (id, name, type, subtype, encrypted_data, revision) VALUES ('reg-cred', 'Registry cred', 'registry', '', 'encrypted-reg', 1)`,

@@ -14,6 +14,7 @@ import (
 )
 
 func TestOpenSQLiteConfiguresPragmas(t *testing.T) {
+	t.Parallel()
 	database, err := Open(config.DatabaseConfig{Url: "sqlite:///" + filepath.ToSlash(filepath.Join(t.TempDir(), "pomelo.db"))})
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +47,7 @@ func TestOpenSQLiteConfiguresPragmas(t *testing.T) {
 }
 
 func TestMySQLModeConnectorConfiguresSession(t *testing.T) {
+	t.Parallel()
 	connection := &mysqlModeTestConnection{}
 	connector := mysqlModeConnector{Connector: mysqlModeTestConnector{connection: connection}}
 
@@ -58,6 +60,7 @@ func TestMySQLModeConnectorConfiguresSession(t *testing.T) {
 }
 
 func TestMySQLDsnCountsMatchedRows(t *testing.T) {
+	t.Parallel()
 	parsed, err := url.Parse("mysql://user:p%40ss%3Aword@localhost/orbit?multiStatements=true&loc=Asia%2FShanghai&timeout=5s")
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestOpenSQLiteUrlPaths(t *testing.T) {
 }
 
 func TestOpenSQLiteUrlPreservesQuery(t *testing.T) {
+	t.Parallel()
 	databaseUrl := "sqlite:///" + filepath.ToSlash(filepath.Join(t.TempDir(), "orbit%20%23test.db"))
 	database, err := Open(config.DatabaseConfig{Url: databaseUrl})
 	if err != nil {

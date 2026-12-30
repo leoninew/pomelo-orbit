@@ -4,10 +4,8 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
-WHERE r.id = sqlc.arg(id)
-  AND r.project_id IS NULL;
+WHERE r.id = sqlc.arg(id);
 
 -- name: RepositoryByCode :one
 SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credential_id,
@@ -15,16 +13,13 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
-WHERE r.code = sqlc.arg(code)
-  AND r.project_id IS NULL;
+WHERE r.code = sqlc.arg(code);
 
 -- name: CountRepositories :one
 SELECT COUNT(*)
 FROM repository
-WHERE project_id IS NULL
-  AND (
+WHERE (
     CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR LOWER(name) LIKE sqlc.narg(search_pattern)
     OR LOWER(code) LIKE sqlc.narg(search_pattern)
@@ -37,10 +32,8 @@ SELECT r.id, r.name, r.code, r.repository_type, r.repository_url, r.git_credenti
 FROM repository AS r
 LEFT JOIN repository_credential AS c
   ON c.id = r.git_credential_id
- AND c.project_id IS NULL
  AND c.type = 'git'
-WHERE r.project_id IS NULL
-  AND (
+WHERE (
     CAST(sqlc.narg(search_pattern) AS CHAR) IS NULL
     OR LOWER(r.name) LIKE sqlc.narg(search_pattern)
     OR LOWER(r.code) LIKE sqlc.narg(search_pattern)
@@ -62,8 +55,7 @@ SET name = sqlc.arg(name),
     variable_overrides = sqlc.arg(variable_overrides),
     default_branch = sqlc.arg(default_branch),
     updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL;
+WHERE id = sqlc.arg(id);
 
 -- name: CountPipelinesByRepository :one
 SELECT COUNT(*)
@@ -73,5 +65,4 @@ WHERE kind = 'application'
 
 -- name: DeleteRepository :execrows
 DELETE FROM repository
-WHERE id = sqlc.arg(id)
-  AND project_id IS NULL;
+WHERE id = sqlc.arg(id);

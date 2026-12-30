@@ -36,6 +36,24 @@ type PipelineRun struct {
 	CreatedAt                 time.Time      `db:"created_at"`
 }
 
+type PipelineRunOutput struct {
+	Id              string         `db:"id"`
+	ProjectId       sql.NullString `db:"project_id"`
+	PipelineRunId   string         `db:"pipeline_run_id"`
+	RepositoryId    string         `db:"repository_id"`
+	RepositoryName  string         `db:"repository_name"`
+	PipelineId      string         `db:"pipeline_id"`
+	PipelineName    string         `db:"pipeline_name"`
+	PipelineStageId string         `db:"pipeline_stage_id"`
+	StageName       string         `db:"stage_name"`
+	Collector       string         `db:"collector"`
+	Name            string         `db:"name"`
+	Location        sql.NullString `db:"location"`
+	Value           sql.NullString `db:"value"`
+	ValueFormat     sql.NullString `db:"value_format"`
+	CreatedAt       time.Time      `db:"created_at"`
+}
+
 type PipelineRunVersionBinding struct {
 	PipelineRunId         string         `db:"pipeline_run_id"`
 	ApplicationId         string         `db:"application_id"`

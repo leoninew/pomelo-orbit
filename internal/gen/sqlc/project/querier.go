@@ -12,7 +12,6 @@ import (
 type Querier interface {
 	AddProjectMember(ctx context.Context, arg AddProjectMemberParams) error
 	ClearProjectDeploymentRollbackReferences(ctx context.Context, projectID sql.NullString) error
-	ClearProjectPipelineRunOutputSourceReferences(ctx context.Context, projectID sql.NullString) error
 	CountProjectApplications(ctx context.Context, projectID sql.NullString) (int64, error)
 	CountProjectServices(ctx context.Context, projectID string) (int64, error)
 	CountSoleMemberProjectsByUser(ctx context.Context, userID string) (int64, error)
@@ -30,8 +29,6 @@ type Querier interface {
 	DeleteProjectPipelineStageRuns(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectPipelines(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectRegistryArtifacts(ctx context.Context, projectID string) error
-	DeleteProjectRepositories(ctx context.Context, projectID sql.NullString) error
-	DeleteProjectRepositoryCredentials(ctx context.Context, projectID sql.NullString) error
 	DeleteProjectRoutes(ctx context.Context, projectID sql.NullString) error
 	DeprecateProject(ctx context.Context, arg DeprecateProjectParams) error
 	IsProjectMember(ctx context.Context, arg IsProjectMemberParams) (int64, error)

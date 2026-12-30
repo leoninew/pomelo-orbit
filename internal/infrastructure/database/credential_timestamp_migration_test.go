@@ -8,11 +8,8 @@ import (
 )
 
 func TestCredentialTimestampMigrationPreservesCredentialsAndRepositoryReferences(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 50); err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 50)
 	for _, statement := range []string{
 		`PRAGMA foreign_keys = ON`,
 		`INSERT INTO repository_credential (id, name, type, encrypted_data, revision, created_at) VALUES ('timestamp-credential', 'Timestamp credential', 'github_token', 'encrypted-token', 4, '2025-01-02 03:04:05')`,

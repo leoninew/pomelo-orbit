@@ -2,22 +2,14 @@ package db
 
 import (
 	"database/sql"
-	"path/filepath"
 	"testing"
 
 	"github.com/leoninew/pomelo-orbit/internal/config"
 )
 
 func TestSchemaConstraintsAndIndexesMigrationRoundTrip(t *testing.T) {
-	database, err := Open(config.DatabaseConfig{Url: "sqlite:///" + filepath.ToSlash(filepath.Join(t.TempDir(), "schema72.db"))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close() }()
-
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 71); err != nil {
-		t.Fatalf("MigrateTo(71) error = %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersionWithForeignKeys(t, 71)
 
 	// Pre-seed rows across tables affected by migration 000072.
 	for _, stmt := range []string{

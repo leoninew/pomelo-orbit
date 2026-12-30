@@ -328,7 +328,7 @@ func openRepositoryTestDatabase(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	// Keep list assertions independent of bundled seed templates in this isolated database.
-	if _, err := database.Exec(`DELETE FROM pipeline_stage; DELETE FROM pipeline`); err != nil {
+	if _, err := database.Exec(`DELETE FROM pipeline_stage; DELETE FROM pipeline; INSERT INTO project (id, name, code) VALUES ('project-1', 'Project 1', 'project-1'), ('project-2', 'Project 2', 'project-2')`); err != nil {
 		t.Fatal(err)
 	}
 	return database

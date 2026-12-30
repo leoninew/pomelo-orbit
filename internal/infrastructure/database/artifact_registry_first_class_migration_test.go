@@ -8,11 +8,8 @@ import (
 )
 
 func TestArtifactRegistryFirstClassMigrationBackfillAndForeignKeys(t *testing.T) {
-	database := openMemoryDb(t)
-	database.SetMaxOpenConns(1)
-	if err := MigrateTo(database, config.DatabaseDriverSQLite, 76); err != nil {
-		t.Fatalf("MigrateTo(76): %v", err)
-	}
+	t.Parallel()
+	database := openSQLiteAtVersion(t, 76)
 	for _, stmt := range []string{
 		`PRAGMA foreign_keys = ON`,
 		`INSERT INTO project (id, name, code) VALUES ('p1', 'P1', 'p1')`,

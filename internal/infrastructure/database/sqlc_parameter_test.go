@@ -15,6 +15,7 @@ var (
 )
 
 func TestSQLCStatementsDoNotMixNamedAndAnonymousParameters(t *testing.T) {
+	t.Parallel()
 	queryRoot := filepath.Join(repositoryRoot(t), "sql", "query")
 	err := filepath.WalkDir(queryRoot, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -44,6 +45,7 @@ func TestSQLCStatementsDoNotMixNamedAndAnonymousParameters(t *testing.T) {
 }
 
 func TestSQLCOptionalParametersHaveTypeContext(t *testing.T) {
+	t.Parallel()
 	queryRoot := filepath.Join(repositoryRoot(t), "sql", "query")
 	err := filepath.WalkDir(queryRoot, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {

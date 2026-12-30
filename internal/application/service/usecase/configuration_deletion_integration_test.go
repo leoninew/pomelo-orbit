@@ -29,6 +29,7 @@ func TestRemoveServiceDeletesRunningServiceWithoutRuntimeOperation(t *testing.T)
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO project (id, name, code) VALUES ('project-1', 'Project', 'project')`,
+		`INSERT INTO user (id, username, password_hash, email) VALUES ('user-1', 'user-1', 'hash', 'user-1@example.test')`,
 		`INSERT INTO project_member (project_id, user_id) VALUES ('project-1', 'user-1')`,
 		`INSERT INTO application (id, project_id, name, code, kind) VALUES ('application-1', 'project-1', 'Application', 'application', 'standard')`,
 		`INSERT INTO version (id, application_id, label, status) VALUES ('version-1', 'application-1', 'v1', 'unpublished')`,

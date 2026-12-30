@@ -31,7 +31,7 @@ type Querier interface {
 	InsertPipelineRunVersionBinding(ctx context.Context, arg InsertPipelineRunVersionBindingParams) error
 	InsertPipelineStageRun(ctx context.Context, arg InsertPipelineStageRunParams) error
 	InsertRunArchive(ctx context.Context, arg InsertRunArchiveParams) error
-	ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]ListPipelineRunOutputsByRunRow, error)
+	ListPipelineRunOutputsByRun(ctx context.Context, arg ListPipelineRunOutputsByRunParams) ([]PipelineRunOutput, error)
 	ListPipelineRuns(ctx context.Context, arg ListPipelineRunsParams) ([]ListPipelineRunsRow, error)
 	ListPipelineStageRuns(ctx context.Context, arg ListPipelineStageRunsParams) ([]PipelineStageRun, error)
 	PipelineRunById(ctx context.Context, arg PipelineRunByIdParams) (PipelineRunByIdRow, error)

@@ -60,7 +60,6 @@ LIMIT ? OFFSET ?;
 SELECT COUNT(*)
 FROM repository_credential
 WHERE id = sqlc.arg(id)
-  AND project_id IS NULL
   AND type = 'registry';
 
 -- name: CreateArtifactRegistry :exec

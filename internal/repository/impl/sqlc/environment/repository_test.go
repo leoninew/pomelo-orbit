@@ -25,6 +25,12 @@ func TestRecordAccessHostKeyBindsTargetAndLeavesProbeAndGatewayUntouched(t *test
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('project', 'Project', 'project')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO application (id, name, code, kind, project_id) VALUES ('gateway', 'Traefik', 'traefik', 'standard', 'project')`); err != nil {
+		t.Fatal(err)
+	}
 	revision, statusValue, diagnostic, gateway := int64(3), model.EnvironmentProbeStatusFailed, "Docker unavailable", "gateway"
 	probedAt := time.Now().UTC().Truncate(time.Second)
 	environment := model.Environment{
@@ -120,6 +126,9 @@ func TestEnvironmentNodeAccessAndSingleLocalConstraint(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-1', 'Project One', 'proj-1')`); err != nil {
+		t.Fatal(err)
+	}
 	repo := NewRepository(database)
 	env := model.Environment{
 		Id: "env-1", ProjectId: "proj-1", Code: "proj-1",
@@ -208,6 +217,9 @@ func TestDeleteEnvironmentAccessReturnsErrReferencedOnCredentialFK(t *testing.T)
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if _, err := database.ExecContext(ctx, `INSERT INTO project (id, name, code) VALUES ('proj-ref', 'Project Ref', 'proj-ref')`); err != nil {
+		t.Fatal(err)
+	}
 	repo := NewRepository(database)
 	fixedAt := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 

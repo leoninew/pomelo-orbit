@@ -1,6 +1,6 @@
 # Verification / 验证：多轮熵减治理（2026-12-30）
 
-最后修改时间: 2026-12-30 14:11:00
+最后修改时间: 2026-12-30 14:24:00
 
 ## Review status / 审查状态
 
@@ -12,15 +12,15 @@ In Progress（基线提交：`78df2652`）
 | --- | --- | --- | --- | --- |
 | Round 1 | Phase 1（纯结构） | 前端 3 环 + 1 反向导入 + `DNSPage.vue` / `navigation.ts`；后端 `traefik/publication.go` + `config/config.go`；历史 SpecFlow 归档 | 已完成（Accepted） | `6be4964d` |
 | Round 2 | Phase 1（纯结构） | 后端 `runner/ssh/{runtime,pipeline}.go` + `runner/local/runtime.go`；前端 `ApplicationDetail.vue` + `componentForm.ts` | 已完成（Accepted） | `eee6af79` |
-| Round 3 | Phase 1（纯结构） | 后端 `pipeline/usecase/{stage_node,pipeline,validation}.go`；前端 `PipelineDetail.vue` + `PipelineRunDetail.vue` + `PipelinePage.vue` | 已验收（Accepted） | 本次提交 |
-| Round 4 | Phase 1（纯结构） | 后端 `route/usecase/service.go` + `environment/usecase/service.go` + `sqlc/{application/version_component,service/repository}.go`；前端 `ProjectInitializationPage.vue` + `EnvironmentPage.vue` + `RouteFormDialog.vue` | 待启动 | - |
+| Round 3 | Phase 1（纯结构） | 后端 `pipeline/usecase/{stage_node,pipeline,validation}.go`；前端 `PipelineDetail.vue` + `PipelineRunDetail.vue` + `PipelinePage.vue` | 已完成（Accepted） | `8e9e0b91` |
+| Round 4 | Phase 1（纯结构） | 后端 `route/usecase/service.go` + `environment/usecase/service.go` + `sqlc/{application/version_component,service/repository}.go`；前端 `ProjectInitializationPage.vue` + `EnvironmentPage.vue` + `RouteFormDialog.vue` | 已验收（Accepted） | 本次提交 |
 | Round 5 | Phase 2（内聚优化） | 消化前 4 轮登记的二阶段观察项（多弹窗状态隔离、表单 `novalidate`、查询/测试边界优化等） | 待启动 | - |
 
 ## Phase 2 observation backlog / 二阶段观察清单
 
 > 规则：Phase 1 拆解过程中发现的非纯结构问题（多弹窗状态桶共享、表单缺失 `novalidate`、潜在 N+1、单测边界等）仅在此登记，严禁在 Phase 1 顺手修改；统一留待 Round 5 评估并实施。
 
-- `OBS-01`（全仓审计已确认）：前端 10 处 `<form>` 缺少 `novalidate`（`PipelineCreateTemplateDialog.vue` [原 `PipelinePage.vue`]、`ProjectInitializationPage.vue`、`AssistantComposer.vue`、`StageScriptDrawer.vue`、`PipelineEditDialog.vue`、`PipelineStageNodeDialog.vue`、`PipelineInstantiateDialog.vue`、`PipelineRunDialog.vue`、`PipelineVariableDialog.vue`、`EnvironmentVariableListEditor.vue`）。
+- `OBS-01`（全仓审计已确认）：前端 9 处 `<form>` 缺少 `novalidate`（`PipelineCreateTemplateDialog.vue` [原 `PipelinePage.vue`]、`AssistantComposer.vue`、`StageScriptDrawer.vue`、`PipelineEditDialog.vue`、`PipelineStageNodeDialog.vue`、`PipelineInstantiateDialog.vue`、`PipelineRunDialog.vue`、`PipelineVariableDialog.vue`、`EnvironmentVariableListEditor.vue`；注：原 `ProjectInitializationPage.vue` 表单已含跨行 `novalidate`）。
 - `OBS-02`（Round 1 后端 — `traefik/publication_publish.go`）：`PublishRoute` 单函数 ~207 行，Phase 2 可进一步内聚子步骤。
 - `OBS-03`（Round 1 后端 — `traefik/publication_gateway.go`）：`ValidateGateway` 连续 4 次 `ComposeMountSourceDir` + 2 次 `QueryAtEnvironmentRoot`，可评估合并/复用。
 - `OBS-04`（Round 1 后端 — `traefik/publication.go` & `publication_match.go`）：`publicationFingerprint` 忽略 `json.Marshal` 错误；`matchesConfigurationWithMiddlewares` 忽略 `json.Unmarshal` 错误；`waitConfiguration` 循环使用 `time.After` 可改为复用 `time.NewTimer`。
@@ -37,6 +37,10 @@ In Progress（基线提交：`78df2652`）
 - `OBS-15`（Round 3 后端 — `pipeline/usecase/template_update.go`）：未列入第 3 轮的同包文件当前 `438` 行，后续按需关注。
 - `OBS-16`（Round 3 前端 — `views/pipeline/{usePipelineDetailActions,usePipelineStageTemplateUpdate,usePipelinePageActions}`）：多个写操作共用 `localSaving`/`localOperating` 且缺少独立请求序号/取消控制；`usePipelineStageTemplateUpdate` 串行循环未传 `AbortController`；`openInstantiationFromQuery` 挂在双 watcher。
 - `OBS-17`（Round 3 前端 — `views/pipeline_run/usePipelineRunDetail.ts`）：`startPolling` 静默忽略非终止轮询错误及 `fetchOutputs(true)` 异常，无退避/提示。
+- `OBS-18`（Round 4 后端 — `route/usecase/{crud,https,status_check}.go`）：`CreateRoute`/`UpdateRoute` mkcert 后重复 `ensureProjectMembership` 且与 `setRouteEnabled` 重复 `RouteView`+`enrichRouteView` 回查；`configureRouteHTTPS` 单函数 132 行；`status_check.go` 470 行待按需评估。
+- `OBS-19`（Round 4 后端 — `environment/usecase/{initialization,service,validation}.go`）：`upsertInitialization` 单函数 172 行且结尾两次重查；接入 CRUD 重复成员+环境+接入加载样板；`validWorkspaceRoot` 与 `config/validate.go` Windows 盘符正则重复。
+- `OBS-20`（Round 4 后端 — `sqlc/{application,service}`）：`commandFromJSON`/`commandJSON` 与 `optionalCommandFromJSON`/`optionalCommandJSON` 高度镜像；`SetServiceCurrentDeployment` 未命中返回普通 `fmt.Errorf` 而非 `repository.ErrNotFound`；`serviceFrom`/`serviceListFrom` 字段重复赋值；`hydrateVersionComponents` / `hydrateServiceComponents` 多次子表查询与先删后插模式。
+- `OBS-21`（Round 4 前端 — `views/{project,environment}` & `components/route`）：`useProjectInitialization*` 与 `useEnvironment*` 多个写操作共用单个 `useAbortableRequest`；`EnvironmentPage` 弹窗关闭未清空 `editingAccess`/`deletingAccess`；`useRouteFormDialog.ts` `submit` 缺卸载/项目切换守卫且公网切内网域名时已选 `letsencrypt_*` 未自动回落。
 
 ## Round 1 verification record / 第 1 轮验收记录（Accepted）
 
@@ -62,3 +66,11 @@ In Progress（基线提交：`78df2652`）
   - 后端：`pipeline/usecase/stage_node.go` `853 → 243`（+ 3 文件 `174/194/271`）；`pipeline.go` `717 → 283`（+ 2 文件 `166/294`）；`validation.go` `521 → 284`（+ `validation_artifacts.go` `247`），全部 80 项顶层声明与基线 100% 逐字等价。
   - 前端：`PipelineDetail.vue` `751 → 215`（+ 5 文件 ≤ 312 行）；`PipelineRunDetail.vue` `773 → 193`（+ 4 文件 ≤ 321 行）；`PipelinePage.vue` `609 → 179`（+ 4 文件 ≤ 271 行）；全仓 347 文件保持 0 循环依赖、0 `utils -> stores`、0 反向导入。
 - **独立门禁实测**：`git diff --check eee6af79`（exit 0）、`task check`（exit 0，`0 issues`）、`task test`（exit 0，Web 134 文件 453 用例 + Go `-tags=unit` 全绿）、`go test -count=1 ./internal/application/pipeline/...`（exit 0，3.01s）。
+
+## Round 4 verification record / 第 4 轮验收记录（Accepted，Phase 1 收官）
+
+- **基线**：`8e9e0b91`（独立审查：验收）
+- **量化收敛**：
+  - 后端：`route/usecase/service.go` `860 → 295`（+ `crud.go` `296`、`https.go` `290`）；`environment/usecase/service.go` `769 → 307`（+ `initialization.go` `201`、`validation.go` `287`）；`sqlc/application/version_component.go` `629 → 235`（+ `version_component_config.go` `249`、`version_component_hydrate.go` `169`）；`sqlc/service/repository.go` `599 → 286`（+ `component_overlay.go` `204`、`status.go` `135`），全部 157 项顶层声明与基线 100% 逐字等价。
+  - 前端：`ProjectInitializationPage.vue` `718 → 141`（+ 5 文件 ≤ 334 行）；`EnvironmentPage.vue` `701 → 177`（+ 5 文件 ≤ 224 行）；`RouteFormDialog.vue` `681 → 286`（+ 4 文件 ≤ 313 行，`RouteFormDialog.test.ts` 零修改）；全仓 361 文件保持 0 循环依赖、0 `utils -> stores`、0 反向导入。
+- **独立门禁实测**：`git diff --check 8e9e0b91`（exit 0）、`task check`（exit 0，`0 issues`）、`task test`（exit 0，Web 134 文件 453 用例 + Go `-tags=unit` 全绿）、`go test -count=1 ./internal/application/{route,environment}/... ./internal/repository/impl/sqlc/{application,service}/...`（exit 0，4.84s）、全仓无缓存 `go test -count=1 ./cmd/... ./internal/... ./sql`（exit 0，2m49.19s）。
